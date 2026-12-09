@@ -72,7 +72,10 @@ function feedFuente(): string {
 test('las promociones ya no se filtran por «publicadas esta quincena»', () => {
   const src = feedFuente()
   const i = src.indexOf('tx.promocion.findMany')
-  const bloque = src.slice(i, src.indexOf('take: limit', i))
+  // El tope de cada consulta es `take: pedir` (se piden de más para que lo
+  // seguido no quede fuera del corte); cierra el bloque de promociones.
+  const bloque = src.slice(i, src.indexOf('take: pedir', i))
+  assert.ok(bloque.length > 0 && !bloque.includes('tx.plan.findMany'), 'el bloque debe ser solo el de promociones')
   assert.doesNotMatch(bloque, /publicadaEn: \{ gte: hace14dias \}/)
   // Lo que sí acota es la vigencia, que es lo que de verdad dice si sirve.
   assert.match(bloque, /vigenciaHasta/)
@@ -95,7 +98,8 @@ test('los posts SÍ siguen caducando', () => {
   // convertir el feed en un archivo.
   const src = feedFuente()
   const i = src.indexOf('tx.companyPost.findMany')
-  const bloque = src.slice(i, src.indexOf('take: limit', i))
+  const bloque = src.slice(i, src.indexOf('take: pedir', i))
+  assert.ok(bloque.length > 0, 'no se encontró la consulta de posts')
   assert.match(bloque, /publicadaEn: \{ gte: hace14dias \}/)
   assert.match(bloque, /fechaEvento: \{ gte: now \}/)
 })
@@ -144,7 +148,9 @@ test('las empresas de práctica no se cuelan en el feed', () => {
    * `where` de demo que no sigue al de todos los demás es justo el que se
    * olvida.
    */
-  assert.match(src, /company: \{ \.\.\.SIN_DEMO \}/)
+  // Desde «novedades abiertas» el filtro vive en UN solo sitio, `empresaReal`
+  // (`company: { ...SIN_DEMO, OR: [...] }`), que las tres consultas esparcen.
+  assert.match(src, /const empresaReal[^=]*=\s*\{\s*company: \{\s*\.\.\.SIN_DEMO,/)
   assert.match(fuente(...QUERIES), /import \{ SIN_DEMO \} from '@\/modules\/demo'/)
   // Y se aplica a las TRES consultas, no solo a la nueva.
   assert.equal((src.match(/\.\.\.empresaReal/g) ?? []).length, 3)
