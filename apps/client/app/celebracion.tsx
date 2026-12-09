@@ -1,7 +1,7 @@
-import React from 'react';
-import { View, Text, ScrollView, ActivityIndicator } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, ScrollView, ActivityIndicator, AccessibilityInfo } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { PartyPopper, Gift, ArrowRight } from 'lucide-react-native';
 import { useAuth } from '../src/lib/auth-context';
 import { useCelebracion } from '../src/hooks/useCelebracion';
@@ -13,6 +13,10 @@ import { cn } from '../src/lib/cn';
 /**
  * Growth Engine 3.0 · Pantalla de celebración tras registrarse por invitación.
  * Muestra confeti y el beneficio recién desbloqueado.
+ *
+ * Sin parámetros es la del REGISTRO: el servidor la entrega UNA sola vez y, si
+ * no hay nada pendiente (ya se vio, o no hubo beneficio), se va al inicio sin
+ * festejar. `?origen=regalo` es la de aceptar un regalo.
  * Equivalente RN de src/app/(cliente)/cliente/celebracion/page.tsx
  *
  * Web counterpart uses requireRole('CLIENTE') at page.tsx:13.
@@ -20,7 +24,29 @@ import { cn } from '../src/lib/cn';
 export default function CelebracionScreen() {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
-  const { data, isLoading, isError } = useCelebracion();
+  const { origen } = useLocalSearchParams<{ origen?: string | string[] }>();
+  const origenRegalo = (Array.isArray(origen) ? origen[0] : origen) === 'regalo' ? 'regalo' : undefined;
+  const { data, isLoading, isError } = useCelebracion(origenRegalo);
+
+  // Respeta «reducir movimiento»: sin confeti, mismo mensaje y mismo botón.
+  const [reducirMovimiento, setReducirMovimiento] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((v) => {
+      if (vivo) setReducirMovimiento(v);
+    });
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducirMovimiento);
+    return () => {
+      vivo = false;
+      sub.remove();
+    };
+  }, []);
+
+  // Celebración del registro ya vista (o sin beneficio): no se festeja otra vez.
+  const nadaQueFestejar = !origenRegalo && data?.mostrar === false;
+  useEffect(() => {
+    if (nadaQueFestejar) router.replace('/(tabs)/inicio');
+  }, [nadaQueFestejar, router]);
 
   // Auth gate — matches web's requireRole('CLIENTE')
   if (authLoading) {
@@ -71,6 +97,8 @@ export default function CelebracionScreen() {
     );
   }
 
+  if (nadaQueFestejar) return null;
+
   const { beneficio, compraId } = data ?? { beneficio: null, compraId: null };
 
   // Sin ficha de cliente → empty state
@@ -89,9 +117,11 @@ export default function CelebracionScreen() {
     }
   };
 
-  const ctaLabel = beneficio
-    ? `Reclamar mi ${beneficio} ahora`
-    : 'Ir a mi cuenta';
+  const ctaLabel = origenRegalo
+    ? beneficio
+      ? `Reclamar mi ${beneficio} ahora`
+      : 'Ir a mi cuenta'
+    : 'Ver y usar mi beneficio';
 
   return (
     <LinearGradient
@@ -104,7 +134,7 @@ export default function CelebracionScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Confetti layer */}
-        <ConfettiCelebration />
+        {!reducirMovimiento && <ConfettiCelebration />}
 
         {/* Content */}
         <View className="relative z-10 w-full max-w-md items-center">

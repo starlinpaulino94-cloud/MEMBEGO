@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getApiClientUser, corsHeaders, handleCorsPreflight } from '@/lib/auth/api-guard'
 import { conEmpresaOTodas } from '@/lib/tenant'
+import { consumirCelebracionRegistro } from '@/modules/bienvenida-registro/servicio'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,8 +10,17 @@ export async function OPTIONS(request: Request) {
 }
 
 /**
- * BFF · Celebración (paridad con /cliente/celebracion). Devuelve el beneficio
- * recién otorgado: la compra ACTIVA más reciente del cliente con usos.
+ * BFF · Celebración (paridad con /cliente/celebracion).
+ *
+ * - Sin parámetros: la del REGISTRO. Devuelve el beneficio de bienvenida y lo
+ *   CONSUME en esta misma lectura (una sola vez: una segunda llamada, otro
+ *   dispositivo o recargar devuelven `mostrar: false`). Sin nada pendiente no
+ *   hay nada que festejar.
+ * - `?origen=regalo`: la de aceptar un regalo. Devuelve el beneficio recién
+ *   otorgado: la compra ACTIVA más reciente del cliente con usos.
+ *
+ * `beneficio` y `compraId` se conservan tal cual para las versiones de la app
+ * que aún no leen `mostrar`.
  */
 export async function GET(request: Request) {
   const user = await getApiClientUser(request)
@@ -21,7 +31,21 @@ export async function GET(request: Request) {
   try {
     const clienteId = user.metadata.clienteId
     if (!clienteId) {
-      return NextResponse.json({ beneficio: null, compraId: null }, { headers: corsHeaders(request) })
+      return NextResponse.json(
+        { mostrar: false, beneficio: null, compraId: null },
+        { headers: corsHeaders(request) }
+      )
+    }
+
+    const origen = new URL(request.url).searchParams.get('origen')
+    if (origen !== 'regalo') {
+      const decision = await consumirCelebracionRegistro(clienteId, user.metadata.companyId)
+      return NextResponse.json(
+        decision.mostrar
+          ? { mostrar: true, beneficio: decision.titulo, compraId: decision.compraId }
+          : { mostrar: false, beneficio: null, compraId: null },
+        { headers: corsHeaders(request) }
+      )
     }
 
     const compra = await conEmpresaOTodas(
@@ -37,6 +61,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json(
       {
+        mostrar: Boolean(compra),
         beneficio: compra?.promocion?.titulo ?? null,
         compraId: compra?.id ?? null,
       },

@@ -77,7 +77,7 @@ export interface FilaCelebracion {
 
 export type DecisionCelebracion =
   | { mostrar: false }
-  | { mostrar: true; titulo: string; href: string }
+  | { mostrar: true; titulo: string; href: string; compraId: string | null }
 
 /**
  * ¿Hay que abrir la celebración? Solo si existe un beneficio entregado por el
@@ -91,6 +91,7 @@ export function decidirCelebracion(fila: FilaCelebracion | null): DecisionCelebr
   return {
     mostrar: true,
     titulo,
+    compraId: fila.compraId,
     // Con compra, directo a su QR; sin ella (beneficio no digital), a la wallet.
     href: fila.compraId
       ? `/cliente/mis-promociones/${fila.compraId}`
