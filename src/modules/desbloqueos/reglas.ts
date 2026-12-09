@@ -48,7 +48,20 @@ export const EVENTOS_DISPONIBLES: readonly EventoDesbloqueo[] = [
   'AGOTA_USOS',
 ]
 /** Acciones que hoy resuelve el motor. */
-export const ACCIONES_DISPONIBLES: readonly AccionDesbloqueo[] = ['ENTREGAR']
+export const ACCIONES_DISPONIBLES: readonly AccionDesbloqueo[] = ['ENTREGAR', 'HABILITAR']
+
+/** Visibilidad que tiene una promoción que solo se ve y se compra tras desbloquearla. */
+export const VISIBILIDAD_DESBLOQUEO = 'desbloqueo'
+
+/** ¿Sigue vigente un desbloqueo habilitado? Sin fecha de fin no vence. */
+export function desbloqueoVigente(venceAt: Date | null, ahora: Date = new Date()): boolean {
+  return venceAt === null || venceAt.getTime() > ahora.getTime()
+}
+
+/** Precio que paga quien desbloqueó: el especial de la regla, o el normal. */
+export function precioConDesbloqueo(precioNormal: number | null, precioEspecial: number | null): number {
+  return precioEspecial !== null ? precioEspecial : (precioNormal ?? 0)
+}
 
 export const MAX_RETRASO_DIAS = 365
 export const MAX_PLAZO_DIAS = 3650
@@ -207,6 +220,7 @@ export function describirRegla(r: {
   accion: string
   retrasoDias: number
   plazoDias: number | null
+  precioEspecial?: number | null
 }): string {
   const ev =
     r.evento === 'N_CANJES'
@@ -217,11 +231,13 @@ export function describirRegla(r: {
     r.retrasoDias === 0
       ? 'de inmediato'
       : `${r.retrasoDias} ${r.retrasoDias === 1 ? 'día' : 'días'} después`
+  const dias = r.plazoDias === null ? '' : `${r.plazoDias} ${r.plazoDias === 1 ? 'día' : 'días'}`
+  const habilita = r.accion === 'HABILITAR'
   const plazo =
-    r.plazoDias === null
-      ? ''
-      : `, con ${r.plazoDias} ${r.plazoDias === 1 ? 'día' : 'días'} para usarla`
-  return `Cuando el cliente ${ev} «${r.origenTitulo}», ${cuando} el sistema ${ac} «${r.destinoTitulo}»${plazo}.`
+    r.plazoDias === null ? '' : `, con ${dias} para ${habilita ? 'adquirirla' : 'usarla'}`
+  const precio =
+    habilita && r.precioEspecial != null ? ` a RD$${r.precioEspecial.toLocaleString('es-DO')}` : ''
+  return `Cuando el cliente ${ev} «${r.origenTitulo}», ${cuando} el sistema ${ac} «${r.destinoTitulo}»${precio}${plazo}.`
 }
 
 /**

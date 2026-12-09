@@ -2,7 +2,13 @@ import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { activarCompraPromocion } from '@/modules/pagos/activacionCompra'
 import { registrarTransicionCompra } from '@/modules/promociones/compra'
 import { crearNotificacion } from '@/modules/notificaciones/service'
-import { eventoCoincide, programarPara, vencimientoDesbloqueo } from './reglas'
+import { rutaPublicaPromo } from '@/modules/promociones/slug'
+import {
+  VISIBILIDAD_DESBLOQUEO,
+  eventoCoincide,
+  programarPara,
+  vencimientoDesbloqueo,
+} from './reglas'
 
 /**
  * MOTOR DE REGLAS DE DESBLOQUEO.
@@ -174,6 +180,7 @@ export async function resolverDesbloqueo(
   if (!destino.activo || destino.archivada) {
     return marcarError('La promoción que se iba a desbloquear ya no está disponible.')
   }
+  if (regla.accion === 'HABILITAR') return habilitarPromocion(fila, regla, destino, marcarError)
   if (regla.accion !== 'ENTREGAR') return marcarError('Esta acción todavía no está disponible.')
 
   // ENTREGAR: compra a costo 0, activa de inmediato con su QR.
@@ -243,6 +250,56 @@ export async function resolverDesbloqueo(
 }
 
 /**
+ * HABILITAR: el cliente no recibe la promoción, recibe el DERECHO a adquirirla
+ * (a su precio o a uno especial) durante un plazo. Nada se cobra ni se crea
+ * aquí: la compra la hace él, por el flujo normal, y ahí se comprueba el
+ * desbloqueo en el servidor (`desbloqueos/acceso.ts`).
+ */
+async function habilitarPromocion(
+  fila: {
+    id: string
+    companyId: string
+    clienteId: string
+    cliente: { supabaseId: string }
+  },
+  regla: { nombre: string; plazoDias: number | null },
+  destino: { id: string; titulo: string; slug: string | null; visibilidad: string },
+  marcarError: (msg: string) => Promise<{ ok: false; error: string }>
+): Promise<{ ok: true; titulo: string; compraId: string } | { ok: false; error: string }> {
+  if (destino.visibilidad !== VISIBILIDAD_DESBLOQUEO) {
+    // Si la promoción volvió a ser pública, «habilitarla» no abre nada y el
+    // cliente recibiría un aviso engañoso: mejor dejarlo registrado.
+    return marcarError('La promoción ya no es «solo por desbloqueo».')
+  }
+  const ahora = new Date()
+  const venceAt = vencimientoDesbloqueo(ahora, regla.plazoDias)
+  await conEmpresa(fila.companyId, (tx) =>
+    tx.desbloqueoCliente.update({
+      where: { id: fila.id },
+      data: { estado: 'HABILITADO', resueltoAt: ahora, venceAt, error: null },
+    })
+  )
+
+  const supabaseId = fila.cliente.supabaseId
+  const user = await sinEmpresa(
+    'desbloqueos: usuario del cliente para avisarle del desbloqueo',
+    (tx) => tx.user.findUnique({ where: { supabaseId }, select: { id: true } })
+  ).catch(() => null)
+  if (user) {
+    await crearNotificacion({
+      userId: user.id,
+      tipo: 'PROMOCION_NUEVA',
+      titulo: 'Desbloqueaste una promoción',
+      mensaje: `Ya puedes adquirir «${destino.titulo}»${
+        regla.plazoDias ? ` durante los próximos ${regla.plazoDias} días` : ''
+      }.`,
+      href: rutaPublicaPromo(destino),
+    }).catch((e) => console.error('[desbloqueos] aviso', e))
+  }
+  return { ok: true, titulo: destino.titulo, compraId: '' }
+}
+
+/**
  * Cron: resuelve los desbloqueos cuyo retraso ya se cumplió. Acotado por
  * llamada para no pasarse del tiempo de la función; lo que quede lo toma la
  * siguiente ejecución.
@@ -262,6 +319,17 @@ export async function procesarDesbloqueosPendientes(limite = 200): Promise<{
         select: { id: true },
       })
   )
+  // Los habilitados cuyo plazo terminó pasan a VENCIDO (la compra ya los
+  // rechaza por fecha; esto mantiene el embudo del admin honesto).
+  await sinEmpresa(
+    'desbloqueos: vencer habilitados fuera de plazo (cron cross-tenant)',
+    (tx) =>
+      tx.desbloqueoCliente.updateMany({
+        where: { estado: 'HABILITADO', venceAt: { lt: new Date() } },
+        data: { estado: 'VENCIDO' },
+      })
+  ).catch((e) => console.error('[desbloqueos] vencer', e))
+
   let entregados = 0
   let errores = 0
   for (const p of pendientes) {

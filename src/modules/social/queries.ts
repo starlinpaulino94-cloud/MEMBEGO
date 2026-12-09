@@ -706,7 +706,9 @@ export async function getPromocionesDeEmpresaParaMi(
           companyId,
           // Sin ficha en este negocio, solo lo público. La comprobación se
           // hace arriba contra la base, no con un dato que venga de la vista.
-          ...(ficha ? {} : { visibilidad: 'publica' }),
+          // Con ficha ve también las privadas, pero NUNCA las «solo por
+          // desbloqueo»: esas solo las ve quien las tiene habilitadas.
+          ...(ficha ? { visibilidad: { not: 'desbloqueo' } } : { visibilidad: 'publica' }),
         },
         select: PROMO_SELECT,
         orderBy: [{ prioridad: 'desc' }, { isFeatured: 'desc' }, { publicadaEn: 'desc' }],

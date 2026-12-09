@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireSection } from '@/lib/auth/guards'
 import { resolveCompanyId } from '@/lib/auth/company-context'
 import { conEmpresa } from '@/lib/tenant'
-import { cierraCiclo, normalizarRegla } from './reglas'
+import { VISIBILIDAD_DESBLOQUEO, cierraCiclo, normalizarRegla } from './reglas'
 
 /**
  * Acciones del admin sobre las reglas de desbloqueo. Reusan los permisos de la
@@ -55,11 +55,34 @@ export async function crearRegla(_prev: ReglaState, formData: FormData): Promise
       // Las dos promociones tienen que ser de ESTA empresa y no estar archivadas.
       const promos = await tx.promocion.findMany({
         where: { companyId, id: { in: [r.origenPromocionId, r.destinoPromocionId] } },
-        select: { id: true, archivada: true },
+        select: { id: true, archivada: true, visibilidad: true, esComprable: true, precio: true },
       })
       if (promos.length !== 2) return { error: 'Alguna de las promociones ya no existe.' }
       if (promos.some((p) => p.archivada)) {
         return { error: 'No puedes usar una promoción archivada.' }
+      }
+
+      const destino = promos.find((p) => p.id === r.destinoPromocionId)
+      if (r.accion === 'HABILITAR' && destino) {
+        if (!destino.esComprable) {
+          return {
+            error:
+              'Para habilitarla, la promoción tiene que estar a la venta (aunque sea gratis). Actívalo en su ficha, o usa «entregar».',
+          }
+        }
+        if (destino.visibilidad === 'privada') {
+          return {
+            error:
+              'Esa promoción es privada (solo miembros). Cámbiale la visibilidad o elige otra: no se pueden combinar.',
+          }
+        }
+        if (
+          r.precioEspecial !== null &&
+          destino.precio !== null &&
+          r.precioEspecial > Number(destino.precio)
+        ) {
+          return { error: 'El precio especial no puede ser mayor que el precio normal de la promoción.' }
+        }
       }
 
       const existentes = await tx.reglaDesbloqueo.findMany({
@@ -75,6 +98,18 @@ export async function crearRegla(_prev: ReglaState, formData: FormData): Promise
       }
 
       await tx.reglaDesbloqueo.create({ data: { companyId, ...r } })
+
+      // Habilitar = la promoción deja de verse y de poder comprarse para el
+      // público: pasa a «solo por desbloqueo». Es lo que cierra el candado en
+      // todos los listados (filtran visibilidad 'publica') y en la compra.
+      // No se revierte al borrar la regla: dejarla pública de golpe sería
+      // regalar la promoción; el admin la reabre desde su ficha.
+      if (r.accion === 'HABILITAR' && destino && destino.visibilidad !== VISIBILIDAD_DESBLOQUEO) {
+        await tx.promocion.update({
+          where: { id: r.destinoPromocionId },
+          data: { visibilidad: VISIBILIDAD_DESBLOQUEO },
+        })
+      }
       return { ok: true as const }
     })
     if ('error' in resultado) return { error: resultado.error }

@@ -255,6 +255,14 @@ export async function activarCompraPromocion(
   // Reglas de desbloqueo: «cuando el cliente adquiere esta promoción». Nunca
   // lanza; un fallo aquí no puede deshacer la activación ya confirmada.
   const { dispararReglas } = await import('@/modules/desbloqueos/motor')
+  const { marcarDesbloqueoUsado } = await import('@/modules/desbloqueos/acceso')
+  // Si se compró con un desbloqueo (promoción «solo por desbloqueo»), se gasta
+  // ahora que la compra quedó activa.
+  if (promo.visibilidad === 'desbloqueo') {
+    await conEmpresa(cid, (tx) =>
+      marcarDesbloqueoUsado(tx, { promocionId: promo.id, clienteId: clienteIdCompra, compraId: idCompra })
+    ).catch((e) => console.error('[desbloqueos] marcar usado', e))
+  }
   await dispararReglas('ADQUISICION', compra.id)
 
   return {

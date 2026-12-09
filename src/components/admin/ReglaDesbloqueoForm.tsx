@@ -39,6 +39,7 @@ export function ReglaDesbloqueoForm({ promociones }: { promociones: PromoOpcion[
   const [accion, setAccion] = useState<AccionDesbloqueo>('ENTREGAR')
   const [retraso, setRetraso] = useState('0')
   const [plazo, setPlazo] = useState('')
+  const habilita = accion === 'HABILITAR'
 
   useEffect(() => {
     if (state.success) {
@@ -196,9 +197,13 @@ export function ReglaDesbloqueoForm({ promociones }: { promociones: PromoOpcion[
         <div className="grid gap-4 sm:grid-cols-2">
           <Campo
             id="plazoDias"
-            etiqueta="Plazo para usarla (días)"
+            etiqueta={habilita ? 'Plazo para adquirirla (días)' : 'Plazo para usarla (días)'}
             opcional
-            ayuda="Vacío = lo que ya diga la promoción."
+            ayuda={
+              habilita
+                ? 'Cuánto tiempo tiene el cliente para comprarla. Vacío = sin límite.'
+                : 'Vacío = lo que ya diga la promoción.'
+            }
           >
             {(control) => (
               <Input
@@ -211,6 +216,16 @@ export function ReglaDesbloqueoForm({ promociones }: { promociones: PromoOpcion[
               />
             )}
           </Campo>
+          {habilita && (
+            <Campo
+              id="precioEspecial"
+              etiqueta="Precio especial (RD$)"
+              opcional
+              ayuda="Lo que paga quien la desbloqueó. Vacío = el precio normal de la promoción."
+            >
+              {(control) => <Input name="precioEspecial" type="number" min={0} step="0.01" {...control} />}
+            </Campo>
+          )}
           <Campo
             id="cupoMaximo"
             etiqueta="Tope de clientes"
@@ -222,6 +237,8 @@ export function ReglaDesbloqueoForm({ promociones }: { promociones: PromoOpcion[
         </div>
         <p className="text-sm text-muted-foreground">
           Cada cliente desbloquea una regla una sola vez.
+          {habilita &&
+            ' Al guardar, la promoción que se desbloquea deja de verse para el público y solo la ven quienes la desbloquean.'}
         </p>
       </FormSection>
 

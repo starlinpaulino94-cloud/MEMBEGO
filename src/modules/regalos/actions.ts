@@ -724,6 +724,10 @@ export async function regalarPromocion(
     const ventana = validarVentanaAdquisicion(promo)
     if (!ventana.ok) return { error: ventana.mensaje }
 
+    if (promo.visibilidad === 'desbloqueo') {
+      return { error: 'Esta promoción se desbloquea por cuenta propia y no se puede regalar.' }
+    }
+
     if (promo.visibilidad === 'privada') {
       const activa = await conEmpresa(companyId, (tx) =>
         tx.membership.findFirst({

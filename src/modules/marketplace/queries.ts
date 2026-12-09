@@ -559,6 +559,21 @@ export async function getPromotionDetail(
         if (!esMiembro) return null
       }
 
+      // «Solo por desbloqueo»: la página solo existe para quien la tiene
+      // habilitada; para el resto es como si no existiera.
+      if (promotion.visibilidad === 'desbloqueo') {
+        const { getUser } = await import('@/lib/auth')
+        const user = await getUser()
+        if (!user) return null
+        const ficha = await tx.cliente.findFirst({
+          where: { supabaseId: user.supabaseId, companyId: promotion.company.id },
+          select: { id: true },
+        })
+        if (!ficha) return null
+        const { desbloqueoHabilitado } = await import('@/modules/desbloqueos/acceso')
+        if (!(await desbloqueoHabilitado(tx, promotion.id, ficha.id))) return null
+      }
+
       const {
         activo: _activo, archivada: _arch, visibilidad: _vis,
         esComprable, precio, usosPorCompra, beneficioVigenciaDias, beneficioVigenciaHasta,

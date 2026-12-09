@@ -93,8 +93,8 @@ test('las ofertas privadas del negocio llegan a sus clientes', () => {
   const fn = q.slice(q.indexOf('export async function getPromocionesDeEmpresaParaMi'))
   assert.match(
     fn.slice(0, 1500),
-    /ficha \? \{\} : \{ visibilidad: 'publica' \}/,
-    'Sin ficha en ese negocio, solo lo público.'
+    /ficha \? \{ visibilidad: \{ not: 'desbloqueo' \} \} : \{ visibilidad: 'publica' \}/,
+    'Sin ficha en ese negocio, solo lo público; con ficha, también las privadas pero nunca las «solo por desbloqueo».'
   )
   assert.match(
     fn.slice(0, 1500),

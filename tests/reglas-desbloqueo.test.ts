@@ -13,9 +13,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   cierraCiclo,
+  desbloqueoVigente,
   describirRegla,
   eventoCoincide,
   normalizarRegla,
+  precioConDesbloqueo,
   programarPara,
   vencimientoDesbloqueo,
   type EntradaRegla,
@@ -63,7 +65,29 @@ test('rechaza lo mal formado', () => {
 
 test('lo que aún no está disponible se rechaza con un mensaje claro', () => {
   assert.match(error({ ...base, evento: 'VENCE_SIN_USAR' }), /todavía no/i)
-  assert.match(error({ ...base, accion: 'HABILITAR' }), /todavía no/i)
+})
+
+test('HABILITAR conserva el precio especial; ENTREGAR lo descarta', () => {
+  const h = ok({ ...base, accion: 'HABILITAR', precioEspecial: 150.456, plazoDias: 7 })
+  assert.equal(h.precioEspecial, 150.46)
+  assert.equal(h.plazoDias, 7)
+  assert.equal(ok({ ...base, accion: 'HABILITAR' }).precioEspecial, null)
+  assert.match(error({ ...base, accion: 'HABILITAR', precioEspecial: -1 }), /precio/i)
+})
+
+test('un desbloqueo habilitado vence por fecha; sin fecha no vence', () => {
+  const ahora = new Date('2026-12-10T12:00:00.000Z')
+  assert.equal(desbloqueoVigente(null, ahora), true)
+  assert.equal(desbloqueoVigente(new Date('2026-12-10T12:00:01.000Z'), ahora), true)
+  assert.equal(desbloqueoVigente(new Date('2026-12-10T12:00:00.000Z'), ahora), false)
+  assert.equal(desbloqueoVigente(new Date('2026-12-01T00:00:00.000Z'), ahora), false)
+})
+
+test('quien desbloqueó paga el precio especial, y si no hay, el normal', () => {
+  assert.equal(precioConDesbloqueo(300, 150), 150)
+  assert.equal(precioConDesbloqueo(300, null), 300)
+  assert.equal(precioConDesbloqueo(300, 0), 0) // gratis es un precio especial válido
+  assert.equal(precioConDesbloqueo(null, null), 0)
 })
 
 test('N_CANJES exige un umbral de 2 o más; en los demás eventos se ignora', () => {
@@ -150,4 +174,19 @@ test('la frase resume la regla en lenguaje llano', () => {
   assert.match(g, /canjea 5 veces/)
   assert.match(g, /1 día después/)
   assert.doesNotMatch(g, /para usarla/)
+})
+
+test('la frase de HABILITAR habla de adquirir y menciona el precio especial', () => {
+  const f = describirRegla({
+    origenTitulo: 'Primer lavado',
+    destinoTitulo: 'Segundo lavado',
+    evento: 'PRIMER_CANJE',
+    eventoN: 1,
+    accion: 'HABILITAR',
+    retrasoDias: 0,
+    plazoDias: 15,
+    precioEspecial: 250,
+  })
+  assert.match(f, /le habilita para que pueda adquirir «Segundo lavado» a RD\$250/)
+  assert.match(f, /15 días para adquirirla/)
 })

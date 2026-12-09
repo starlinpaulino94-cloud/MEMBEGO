@@ -58,7 +58,10 @@ export default async function DesbloqueosPage() {
           {reglas.map((r) => {
             const e = r.embudo
             const total = Object.values(e).reduce((a, b) => a + b, 0)
-            const entregados = (e.ENTREGADO ?? 0) + (e.USADO ?? 0) + (e.HABILITADO ?? 0)
+            const habilita = r.accion === 'HABILITAR'
+            const entregados = e.ENTREGADO ?? 0
+            const habilitados = (e.HABILITADO ?? 0) + (e.USADO ?? 0)
+            const adquirieron = e.USADO ?? 0
             return (
               <li key={r.id}>
                 <Card className={r.activo ? '' : 'opacity-70'}>
@@ -88,10 +91,29 @@ export default async function DesbloqueosPage() {
                         <dt className="inline">Clientes alcanzados: </dt>
                         <dd className="inline font-medium text-foreground">{total}</dd>
                       </div>
-                      <div>
-                        <dt className="inline">Beneficio entregado: </dt>
-                        <dd className="inline font-medium text-foreground">{entregados}</dd>
-                      </div>
+                      {habilita ? (
+                        <>
+                          <div>
+                            <dt className="inline">La desbloquearon: </dt>
+                            <dd className="inline font-medium text-foreground">{habilitados}</dd>
+                          </div>
+                          <div>
+                            <dt className="inline">La adquirieron: </dt>
+                            <dd className="inline font-medium text-foreground">{adquirieron}</dd>
+                          </div>
+                          {(e.VENCIDO ?? 0) > 0 && (
+                            <div>
+                              <dt className="inline">Dejaron vencer: </dt>
+                              <dd className="inline font-medium text-foreground">{e.VENCIDO}</dd>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div>
+                          <dt className="inline">Beneficio entregado: </dt>
+                          <dd className="inline font-medium text-foreground">{entregados}</dd>
+                        </div>
+                      )}
                       {(e.PENDIENTE ?? 0) > 0 && (
                         <div>
                           <dt className="inline">Esperando su fecha: </dt>
