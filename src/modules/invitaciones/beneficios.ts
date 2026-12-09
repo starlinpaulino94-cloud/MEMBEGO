@@ -2,6 +2,7 @@ import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { VIGENCIA_BENEFICIO_DEFAULT_DIAS } from '@/lib/beneficios'
 import { crearNotificacion } from '@/modules/notificaciones/service'
 import { otorgarBeneficioReferido } from '@/modules/growth/rewards'
+import { entregarBienvenidaUnaVez } from '@/modules/bienvenida-registro/servicio'
 import type { BenefitType } from '@prisma/client'
 
 /**
@@ -59,11 +60,19 @@ async function usuarioDeCliente(clienteId: string): Promise<string | null> {
   return user?.id ?? null
 }
 
+/** Lo que se entregó, para poder celebrarlo (título y compra con QR). */
+export interface BeneficioEntregado {
+  compraId: string | null
+  promocionId: string | null
+  titulo: string | null
+}
+
+/** Devuelve lo entregado, o null si no había nada nuevo que dar (o falló). */
 export async function otorgarBeneficioCampana(opts: {
   campanaId: string
   clienteId: string
   rol: 'INVITANTE' | 'INVITADO'
-}): Promise<void> {
+}): Promise<BeneficioEntregado | null> {
   try {
     const campana = await sinEmpresa('invitaciones: buscar campaña por id (empresa desconocida)', (tx) =>
       tx.campanaInvitacion.findUnique({
@@ -77,15 +86,16 @@ export async function otorgarBeneficioCampana(opts: {
         },
       })
     )
-    if (!campana) return
+    if (!campana) return null
 
     const beneficio = (
       opts.rol === 'INVITANTE' ? campana.beneficioInvitante : campana.beneficioInvitado
     ) as BeneficioCampanaJson | null
-    if (!beneficio?.descripcion && !beneficio?.valor && !beneficio?.promocionId) return
+    if (!beneficio?.descripcion && !beneficio?.valor && !beneficio?.promocionId) return null
 
     const vigenciaDias = Number(beneficio.vigenciaDias ?? VIGENCIA_BENEFICIO_DEFAULT_DIAS)
     let enWallet = false
+    let compraEntregada: string | null = null
 
     // Vía principal: Beneficio Digital E8 → ProductoCompra + QR + Wallet.
     // (idempotente por cliente+promoción dentro del propio helper.)
@@ -96,12 +106,13 @@ export async function otorgarBeneficioCampana(opts: {
         promocionId: beneficio.promocionId,
       })
       enWallet = compraId !== null
+      compraEntregada = compraId
     }
 
     // Vía de respaldo (o registro de auditoría cuando no hay promoción E8).
     if (!enWallet) {
       const entregado = await otorgarComoBenefitGrant(campana, beneficio, opts)
-      if (!entregado) return // ya lo tenía: no re-notificar
+      if (!entregado) return null // ya lo tenía: no re-notificar
     }
 
     const userId = await usuarioDeCliente(opts.clienteId)
@@ -119,9 +130,32 @@ export async function otorgarBeneficioCampana(opts: {
         href: enWallet ? '/cliente/mis-promociones' : '/cliente/invita-y-gana',
       })
     }
+    return {
+      compraId: compraEntregada,
+      promocionId: beneficio.promocionId ?? null,
+      titulo: await tituloDelBeneficio(campana.companyId, beneficio),
+    }
   } catch (e) {
     console.error('[invitaciones] otorgarBeneficioCampana error:', e)
+    return null
   }
+}
+
+/** Título con el que se celebra: el de la promoción real, o la descripción de la campaña. */
+async function tituloDelBeneficio(
+  companyId: string,
+  beneficio: BeneficioCampanaJson
+): Promise<string | null> {
+  if (beneficio.promocionId) {
+    const promo = await conEmpresa(companyId, (tx) =>
+      tx.promocion.findFirst({
+        where: { id: beneficio.promocionId, companyId },
+        select: { titulo: true },
+      })
+    ).catch(() => null)
+    if (promo?.titulo) return promo.titulo
+  }
+  return beneficio.descripcion?.trim() || beneficio.valor?.trim() || null
 }
 
 /** Respaldo: registra la entrega en el Benefit Engine. true si es nueva. */
@@ -236,7 +270,10 @@ export async function otorgarBienvenidaDirecta(
       })
     )
     if (!campana) return null
-    await otorgarBeneficioCampana({ campanaId: campana.id, clienteId, rol: 'INVITADO' })
+    // Solo la PRIMERA vez de esta ficha (ver bienvenida-registro/nucleo.ts).
+    await entregarBienvenidaUnaVez(clienteId, companyId, () =>
+      otorgarBeneficioCampana({ campanaId: campana.id, clienteId, rol: 'INVITADO' })
+    )
     return campana.id
   } catch (e) {
     console.error('[invitaciones] otorgarBienvenidaDirecta error:', e)
@@ -265,7 +302,10 @@ export async function otorgarRegaloBienvenida(
     )
     if (!campana) return
 
-    await otorgarBeneficioCampana({ campanaId, clienteId, rol: 'INVITADO' })
+    // Solo la PRIMERA vez de esta ficha (ver bienvenida-registro/nucleo.ts).
+    await entregarBienvenidaUnaVez(clienteId, companyId, () =>
+      otorgarBeneficioCampana({ campanaId, clienteId, rol: 'INVITADO' })
+    )
   } catch (e) {
     console.error('[invitaciones] otorgarRegaloBienvenida error:', e)
   }

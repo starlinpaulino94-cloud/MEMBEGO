@@ -142,7 +142,7 @@ export function RegaloRecibidoCard({ regalo }: { regalo: RegaloItem }) {
     if (state.error) toast.error(state.error)
     if (state.success && state.detalle) {
       toast.success(state.detalle)
-      if (decisionRef.current === 'aceptar') router.push('/cliente/celebracion')
+      if (decisionRef.current === 'aceptar') router.push('/cliente/celebracion?origen=regalo')
     }
   }, [state, router])
 
