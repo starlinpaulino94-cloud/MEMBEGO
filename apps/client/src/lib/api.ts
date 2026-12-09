@@ -1300,6 +1300,8 @@ export interface GirarRuletaResponse {
 
 // --- Social: celebración / bienvenida ---
 export interface CelebracionResponse {
+  /** false = nada que festejar (ya se mostró, o no hay beneficio). Ausente en servidores viejos. */
+  mostrar?: boolean
   beneficio: string | null
   compraId: string | null
 }
@@ -1601,6 +1603,9 @@ export const api = {
   girarRuleta: () => postJson<GirarRuletaResponse>('/api/v1/cliente/ruleta', {}),
 
   // --- Social: celebración / bienvenida ---
-  getCelebracion: () => fetchBff<CelebracionResponse>('/api/v1/cliente/celebracion'),
+  getCelebracion: (origen?: 'regalo') =>
+    fetchBff<CelebracionResponse>(
+      origen ? `/api/v1/cliente/celebracion?origen=${origen}` : '/api/v1/cliente/celebracion'
+    ),
   getBienvenida: () => fetchBff<BienvenidaResponse>('/api/v1/cliente/bienvenida'),
 }

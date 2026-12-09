@@ -104,6 +104,7 @@ test('celebración: solo si hay beneficio con título y aún no se vio', () => {
   assert.deepEqual(decidirCelebracion(fila), {
     mostrar: true,
     titulo: 'Lavado gratis',
+    compraId: 'c1',
     href: '/cliente/mis-promociones/c1',
   })
   assert.equal(decidirCelebracion({ ...fila, vistaEn: new Date() }).mostrar, false)
