@@ -1,7 +1,8 @@
-import { sinEmpresa } from '@/lib/tenant'
+import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { membresiaVigente } from '@/modules/membresia/vigencia'
 import { promocionVigente, EMPRESA_EN_VITRINA } from '@/modules/promociones/vigencia'
 import { categoriasVisibles } from './types'
+import { accesoDePromocion, puedeVerSegunAcceso, type AccesoPromocion } from './acceso-promocion'
 import type {
   CompanyPublic,
   PromotionPublic,
@@ -482,9 +483,22 @@ export async function getFeaturedPromotions(limit: number = 6): Promise<Promotio
  * para siempre. Preguntar por ambas en una sola consulta evita además tener
  * que adivinar cuál es cuál.
  */
-export async function getPromotionDetail(
+/** Lo que se cachea del detalle: los datos (iguales para todos) y qué permiso
+ *  hace falta para verlos. NUNCA la respuesta a «¿este visitante puede?». */
+export interface PromotionDetailBase {
+  promotion: PromotionPublic
+  acceso: AccesoPromocion
+}
+
+/**
+ * Datos del detalle SIN decidir quién puede verlos: idénticos para cualquier
+ * visitante, así que esta es la mitad que se puede cachear. Quien la use tiene
+ * que pasar después por `puedeVerPromocion` (o usar `getPromotionDetail`, que
+ * hace las dos cosas).
+ */
+export async function getPromotionDetailBase(
   claveOId: string
-): Promise<PromotionPublic | null> {
+): Promise<PromotionDetailBase | null> {
   if (!claveOId) return null
 
   const now = new Date()
@@ -547,32 +561,9 @@ export async function getPromotionDetail(
       if (!promotion.company.isPublished || !promotion.company.isActive) return null
       if (promotion.vigenciaHasta && promotion.vigenciaHasta < now) return null
 
-      // F4.2: las privadas solo las ve un miembro de esa empresa.
-      if (promotion.visibilidad === 'privada') {
-        const { getUser } = await import('@/lib/auth')
-        const user = await getUser()
-        if (!user) return null
-        const esMiembro = await tx.cliente.findFirst({
-          where: { supabaseId: user.supabaseId, companyId: promotion.company.id },
-          select: { id: true },
-        })
-        if (!esMiembro) return null
-      }
-
-      // «Solo por desbloqueo»: la página solo existe para quien la tiene
-      // habilitada; para el resto es como si no existiera.
-      if (promotion.visibilidad === 'desbloqueo') {
-        const { getUser } = await import('@/lib/auth')
-        const user = await getUser()
-        if (!user) return null
-        const ficha = await tx.cliente.findFirst({
-          where: { supabaseId: user.supabaseId, companyId: promotion.company.id },
-          select: { id: true },
-        })
-        if (!ficha) return null
-        const { desbloqueoHabilitado } = await import('@/modules/desbloqueos/acceso')
-        if (!(await desbloqueoHabilitado(tx, promotion.id, ficha.id))) return null
-      }
+      // El permiso por visitante (privadas, «solo por desbloqueo») NO se decide
+      // aquí: esta función se cachea para todos. Ver `puedeVerPromocion`.
+      const acceso = accesoDePromocion(promotion.visibilidad)
 
       const {
         activo: _activo, archivada: _arch, visibilidad: _vis,
@@ -593,12 +584,75 @@ export async function getPromotionDetail(
             limitePorCliente: limitePorCliente ?? null,
           }
         : null
-      return { ...rest, company, venta } as PromotionPublic
+      return { promotion: { ...rest, company, venta } as PromotionPublic, acceso }
     })
   } catch (error) {
     console.error('[getPromotionDetail] Error:', error)
     return null
   }
+}
+
+/**
+ * ¿Puede ESTA persona ver la promoción? Se pregunta en cada visita, fuera de
+ * toda caché.
+ *  · privada (F4.2): solo un miembro de esa empresa.
+ *  · solo por desbloqueo: la página solo existe para quien la tiene habilitada;
+ *    para el resto es como si no existiera.
+ * Ante un fallo de base de datos se niega: enseñar de más es peor que un 404.
+ */
+export async function puedeVerPromocion(
+  base: { acceso: AccesoPromocion; promotion: { id: string; company: { id: string } } },
+  supabaseId: string | null
+): Promise<boolean> {
+  if (base.acceso === 'publica') return true
+  if (!supabaseId) return false
+  const { id: promocionId, company } = base.promotion
+  try {
+    return await conEmpresa(company.id, async (tx) => {
+      const ficha = await tx.cliente.findFirst({
+        where: { supabaseId, companyId: company.id },
+        select: { id: true },
+      })
+      let tieneDesbloqueo = false
+      if (ficha && base.acceso === 'desbloqueo') {
+        const { desbloqueoHabilitado } = await import('@/modules/desbloqueos/acceso')
+        tieneDesbloqueo = (await desbloqueoHabilitado(tx, promocionId, ficha.id)) !== null
+      }
+      return puedeVerSegunAcceso(base.acceso, { esMiembro: ficha !== null, tieneDesbloqueo })
+    })
+  } catch (error) {
+    console.error('[puedeVerPromocion] Error:', error)
+    return false
+  }
+}
+
+/** Sesión del navegador (cookies), o null. Solo se consulta para promociones
+ *  restringidas: las públicas no leen cookies y siguen siendo cacheables. */
+export async function supabaseIdDeLaSesion(): Promise<string | null> {
+  try {
+    const { getUser } = await import('@/lib/auth')
+    return (await getUser())?.supabaseId ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Detalle completo para un visitante: datos + permiso. `visitante` es quien
+ * mira cuando el llamador ya lo sabe (la API móvil se autentica con Bearer, no
+ * con cookies); si no se pasa, se usa la sesión del navegador.
+ */
+export async function getPromotionDetail(
+  claveOId: string,
+  visitante?: { supabaseId: string | null }
+): Promise<PromotionPublic | null> {
+  const base = await getPromotionDetailBase(claveOId)
+  if (!base) return null
+  if (base.acceso !== 'publica') {
+    const supabaseId = visitante ? visitante.supabaseId : await supabaseIdDeLaSesion()
+    if (!(await puedeVerPromocion(base, supabaseId))) return null
+  }
+  return base.promotion
 }
 
 /** Fase E8 · Datos mínimos para la vista previa al compartir (Open Graph).

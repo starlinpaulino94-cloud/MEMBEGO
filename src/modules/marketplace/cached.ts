@@ -79,14 +79,36 @@ export async function getPromotionsPublic(
   return (await fn()).map(revivePromotion)
 }
 
-export async function getPromotionDetail(promotionId: string): Promise<PromotionPublic | null> {
+/**
+ * Detalle de promoción. Se cachean SOLO los datos (`getPromotionDetailBase`,
+ * iguales para todos); el permiso de verla se decide fuera, en cada visita.
+ *
+ * Antes se cacheaba `q.getPromotionDetail`, que decidía el permiso dentro: la
+ * respuesta del primer visitante valía 120 s para todos, así que una promoción
+ * privada o «solo por desbloqueo» daba 404 a quien sí podía verla, o se
+ * enseñaba a quien no. La clave cambió (`mk-promotion-base`) porque lo guardado
+ * tiene otra forma y la caché sobrevive a los despliegues.
+ *
+ * `visitante`: quien mira, cuando el llamador ya lo sabe (la API móvil entra
+ * con Bearer, sin cookies). Sin él se usa la sesión del navegador, y solo se
+ * consulta si la promoción es restringida: las públicas no tocan cookies.
+ */
+export async function getPromotionDetail(
+  promotionId: string,
+  visitante?: { supabaseId: string | null }
+): Promise<PromotionPublic | null> {
   const fn = unstable_cache(
-    () => q.getPromotionDetail(promotionId),
-    ['mk-promotion', promotionId],
+    () => q.getPromotionDetailBase(promotionId),
+    ['mk-promotion-base', promotionId],
     { revalidate: 120, tags: [MARKETPLACE_TAG] }
   )
-  const p = await fn()
-  return p ? revivePromotion(p) : null
+  const base = await fn()
+  if (!base) return null
+  if (base.acceso !== 'publica') {
+    const supabaseId = visitante ? visitante.supabaseId : await q.supabaseIdDeLaSesion()
+    if (!(await q.puedeVerPromocion(base, supabaseId))) return null
+  }
+  return revivePromotion(base.promotion)
 }
 
 export async function getFeaturedPromotions(limit = 6): Promise<PromotionPublic[]> {

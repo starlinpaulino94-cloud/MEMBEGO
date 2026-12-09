@@ -946,6 +946,10 @@ export async function getNovedadesInicio(
               // sus propios miembros desde otra pantalla.
               archivada: false,
               visibilidad: 'publica',
+              // Una promoción programada a futuro todavía no es novedad: el
+              // listado público ya la esconde hasta su fecha. Sin esta línea
+              // salía aquí, marcada como «nueva», antes de poder usarse.
+              vigenciaDesde: { lte: now },
               OR: [{ vigenciaHasta: null }, { vigenciaHasta: { gte: now } }],
             },
             select: {

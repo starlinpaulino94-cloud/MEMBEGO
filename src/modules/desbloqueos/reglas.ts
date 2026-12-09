@@ -238,6 +238,39 @@ export function vencimientoDesbloqueo(desde: Date, plazoDias: number | null): Da
   return new Date(desde.getTime() + plazoDias * 24 * 60 * 60 * 1000)
 }
 
+/**
+ * Minutos tras los cuales un desbloqueo en PROCESANDO se da por caído. Quien lo
+ * reclama lo resuelve en segundos (el cron entero tiene 60 s), así que pasado
+ * este margen nadie lo está entregando: se cayó a mitad.
+ */
+export const MINUTOS_PROCESANDO_ATASCADO = 15
+
+/** Los PROCESANDO tocados por última vez ANTES de este instante están caídos. */
+export function limiteProcesandoAtascado(ahora: Date): Date {
+  return new Date(ahora.getTime() - MINUTOS_PROCESANDO_ATASCADO * 60 * 1000)
+}
+
+/**
+ * Qué hacer con la compra de una ENTREGA al resolver un desbloqueo, que puede
+ * ser un reintento de uno que se cayó a mitad:
+ *  · CREAR   — nunca llegó a crearse la compra.
+ *  · ACTIVAR — se creó pero quedó SOLICITADA: falta activarla.
+ *  · CERRAR  — el cliente YA la tiene (activa, o incluso usada o vencida desde
+ *              entonces): solo falta anotar el desbloqueo como entregado.
+ *              Volver a crearla sería regalar dos veces.
+ *  · FALLAR  — la compra terminó cancelada o rechazada: no se entregó.
+ */
+export function decidirEntregaRetomada(
+  estadoCompra: string | null
+): 'CREAR' | 'ACTIVAR' | 'CERRAR' | 'FALLAR' {
+  if (estadoCompra === null) return 'CREAR'
+  if (estadoCompra === 'SOLICITADA') return 'ACTIVAR'
+  if (estadoCompra === 'ACTIVA' || estadoCompra === 'CONSUMIDA' || estadoCompra === 'EXPIRADA') {
+    return 'CERRAR'
+  }
+  return 'FALLAR'
+}
+
 /** La frase en lenguaje llano que resume una regla. */
 export function describirRegla(r: {
   origenTitulo: string

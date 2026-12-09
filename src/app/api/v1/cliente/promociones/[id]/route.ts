@@ -28,7 +28,8 @@ export async function GET(
 
   try {
     const { id } = await params
-    const promotion = await getPromotionDetail(id)
+    // La app entra con Bearer: se dice quién mira, porque las cookies no lo saben.
+    const promotion = await getPromotionDetail(id, { supabaseId: user.supabaseId })
     if (!promotion) {
       return NextResponse.json({ error: 'No encontrada' }, { status: 404, headers: corsHeaders(request) })
     }
