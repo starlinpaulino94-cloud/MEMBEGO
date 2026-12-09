@@ -3,6 +3,9 @@ import { cargarPanelPersonal } from '@/modules/cliente/panelPersonal'
 import { getInicioVista } from '@/modules/home/lectura'
 import { getCatalogoPublicoGlobal } from '@/modules/marketplace/cached'
 import { ofertasPublicas } from '@/modules/deals/publico'
+import { conEmpresa } from '@/lib/tenant'
+import { categoriaDeEmpresa } from '@/modules/elegibilidad'
+import { flujoRequiereVehiculo } from '@/modules/onboarding/flujos'
 import { InicioRetail } from '@/components/cliente/inicio/InicioRetail'
 
 export const dynamic = 'force-dynamic'
@@ -37,5 +40,13 @@ export default async function InicioCliente({
     ofertasPublicas({ limite: 8, categoriaNegocio: categoria }).catch(() => []),
     getCatalogoPublicoGlobal({ limite: 8, origen: 'EMPRESAS', categoriaNegocio: categoria }).catch(() => ({ items: [], hayMas: false })),
   ])
-  return <InicioRetail comercial={comercial} personal={personal} comercio={{ ofertas, productos: novedades.items }} />
+  // «Agregar vehículo» solo donde el negocio trabaja con vehículos. Si la
+  // consulta falla, el atajo simplemente no aparece: nunca tumba el Inicio.
+  const companyId = user.metadata.companyId
+  const pideVehiculo = companyId
+    ? await conEmpresa(companyId, (tx) => categoriaDeEmpresa(tx, companyId))
+        .then((c) => flujoRequiereVehiculo(c))
+        .catch(() => false)
+    : false
+  return <InicioRetail comercial={comercial} personal={personal} comercio={{ ofertas, productos: novedades.items }} pideVehiculo={pideVehiculo} />
 }

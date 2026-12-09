@@ -1151,6 +1151,7 @@ model Company {
   homeRevisiones    HomeRevision[]
   bannersInicio     BannerInicio[]
   bienvenidasRegistro BienvenidaRegistro[]
+  reglasDesbloqueo  ReglaDesbloqueo[]
   busquedaSinonimos BusquedaSinonimo[]
   ofertaPrivadas    OfertaPrivada[]
   regalos           Regalo[]

@@ -26,6 +26,7 @@ import {
 } from '@/lib/vehiculoPlan'
 import { VehicleSelector } from '@/components/cliente/VehicleSelector'
 import { MobilePlanTabs } from '@/components/cliente/MobilePlanTabs'
+import { CompraEnHoja } from '@/components/cliente/CompraEnHoja'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 
@@ -184,13 +185,19 @@ export function PlanesGrid({
     if (recomendadoId) setTabId(recomendadoId)
   }
 
+  // Compra en una hoja: la membresía ya se creó; el pago se hace aquí mismo,
+  // sin cambiar de página. Cerrar la hoja la deja pendiente en «Mis membresías».
+  const [compraId, setCompraId] = useState<string | null>(null)
+  const [estadoVisto, setEstadoVisto] = useState(selectState)
+  if (selectState !== estadoVisto) {
+    // Ajuste de estado durante el render (patrón de React): cada respuesta
+    // nueva del servidor se atiende una sola vez.
+    setEstadoVisto(selectState)
+    if (selectState.success && selectState.membershipId) setCompraId(selectState.membershipId)
+  }
   useEffect(() => {
-    if (selectState.success && selectState.membershipId) {
-      toast.success('Plan seleccionado. Sube tu comprobante.')
-      router.push(`/membresia/${selectState.membershipId}${retornoQs}`)
-    }
     if (selectState.error) toast.error(selectState.error)
-  }, [selectState, router, retornoQs])
+  }, [selectState])
 
   const tabs = planes.map((p) => {
     const { base, variante } = parseNombre(p.nombre)
@@ -199,6 +206,13 @@ export function PlanesGrid({
 
   return (
     <div>
+      <CompraEnHoja
+        membershipId={compraId}
+        onCerrar={() => {
+          setCompraId(null)
+          router.refresh()
+        }}
+      />
       {/* Contexto inteligente: para qué vehículo estamos recomendando */}
       {vehiculo && (
         <div className="animate-fade-up mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted-foreground">

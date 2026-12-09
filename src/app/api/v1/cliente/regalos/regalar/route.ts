@@ -147,6 +147,13 @@ async function regalarPromocion(input: {
     return NextResponse.json({ error: ventana.mensaje }, { status: 400, headers: corsHeaders(request) })
   }
 
+  if (promo.visibilidad === 'desbloqueo') {
+    return NextResponse.json(
+      { error: 'Esta promoción se desbloquea por cuenta propia y no se puede regalar.' },
+      { status: 400, headers: corsHeaders(request) }
+    )
+  }
+
   if (promo.visibilidad === 'privada') {
     const activa = await conEmpresa(companyId, (tx) =>
       tx.membership.findFirst({

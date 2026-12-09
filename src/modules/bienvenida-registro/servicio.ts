@@ -39,7 +39,7 @@ export async function entregarBienvenidaUnaVez(
           return r.count === 1 ? 'RECLAMADO' : 'YA_EXISTIA'
         } catch (e) {
           // Tabla ausente (migración pendiente): se entrega como antes, sin candado.
-          console.error('[bienvenida-registro] sin candado (¿migración 20261094?):', e)
+          console.error('[bienvenida-registro] sin candado (¿migración 20261095?):', e)
           return 'SIN_CANDADO'
         }
       },
