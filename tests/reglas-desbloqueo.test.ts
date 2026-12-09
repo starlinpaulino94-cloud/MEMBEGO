@@ -15,6 +15,7 @@ import {
   cierraCiclo,
   desbloqueoVigente,
   describirRegla,
+  esVencidaSinUsar,
   eventoCoincide,
   normalizarRegla,
   precioConDesbloqueo,
@@ -63,8 +64,26 @@ test('rechaza lo mal formado', () => {
   assert.match(error({ ...base, cupoMaximo: 0 }), /tope/i)
 })
 
-test('lo que aún no está disponible se rechaza con un mensaje claro', () => {
-  assert.match(error({ ...base, evento: 'VENCE_SIN_USAR' }), /todavía no/i)
+test('VENCE_SIN_USAR ya es un disparador válido', () => {
+  assert.equal(ok({ ...base, evento: 'VENCE_SIN_USAR' }).evento, 'VENCE_SIN_USAR')
+})
+
+test('«venció sin usar» se decide por la fecha y exige cero canjes', () => {
+  const ahora = new Date('2026-12-10T12:00:00.000Z')
+  const pasada = new Date('2026-12-01T00:00:00.000Z')
+  const futura = new Date('2026-12-20T00:00:00.000Z')
+  const c = { estado: 'ACTIVA', fechaVencimiento: pasada, usosIncluidos: 3, usosRestantes: 3 }
+  // La compra que nadie volvió a tocar sigue ACTIVA con la fecha pasada: cuenta.
+  assert.equal(esVencidaSinUsar(c, ahora), true)
+  assert.equal(esVencidaSinUsar({ ...c, estado: 'EXPIRADA' }, ahora), true)
+  // Usó aunque sea una vez: ya no es «sin usar».
+  assert.equal(esVencidaSinUsar({ ...c, usosRestantes: 2 }, ahora), false)
+  // Todavía vigente, o sin fecha de vencimiento: no venció.
+  assert.equal(esVencidaSinUsar({ ...c, fechaVencimiento: futura }, ahora), false)
+  assert.equal(esVencidaSinUsar({ ...c, fechaVencimiento: null }, ahora), false)
+  // Otros estados no cuentan (consumida, cancelada, en pago…).
+  assert.equal(esVencidaSinUsar({ ...c, estado: 'CONSUMIDA' }, ahora), false)
+  assert.equal(esVencidaSinUsar({ ...c, estado: 'CANCELADA' }, ahora), false)
 })
 
 test('HABILITAR conserva el precio especial; ENTREGAR lo descarta', () => {

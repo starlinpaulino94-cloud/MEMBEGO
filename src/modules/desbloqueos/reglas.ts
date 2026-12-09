@@ -46,7 +46,34 @@ export const EVENTOS_DISPONIBLES: readonly EventoDesbloqueo[] = [
   'PRIMER_CANJE',
   'N_CANJES',
   'AGOTA_USOS',
+  'VENCE_SIN_USAR',
 ]
+
+/** Cuántos días hacia atrás mira el barrido de «vence sin usar». */
+export const DIAS_MIRADA_VENCIMIENTO = 60
+
+/**
+ * ¿Esta compra venció sin que el cliente la usara ni una vez?
+ *
+ * El vencimiento de las compras es PEREZOSO: solo se marca EXPIRADA cuando
+ * alguien la escanea. Una compra que nadie volvió a tocar sigue ACTIVA con la
+ * fecha pasada, y es justo la del cliente que no volvió, así que se decide por
+ * la fecha y no por el estado.
+ */
+export function esVencidaSinUsar(
+  compra: {
+    estado: string
+    fechaVencimiento: Date | null
+    usosIncluidos: number
+    usosRestantes: number
+  },
+  ahora: Date = new Date()
+): boolean {
+  if (compra.estado !== 'ACTIVA' && compra.estado !== 'EXPIRADA') return false
+  if (compra.fechaVencimiento === null) return false
+  if (compra.fechaVencimiento.getTime() >= ahora.getTime()) return false
+  return compra.usosRestantes === compra.usosIncluidos
+}
 /** Acciones que hoy resuelve el motor. */
 export const ACCIONES_DISPONIBLES: readonly AccionDesbloqueo[] = ['ENTREGAR', 'HABILITAR']
 

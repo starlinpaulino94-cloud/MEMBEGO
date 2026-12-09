@@ -5,6 +5,8 @@ import { crearNotificacion } from '@/modules/notificaciones/service'
 import { rutaPublicaPromo } from '@/modules/promociones/slug'
 import {
   VISIBILIDAD_DESBLOQUEO,
+  esVencidaSinUsar,
+  DIAS_MIRADA_VENCIMIENTO,
   eventoCoincide,
   programarPara,
   vencimientoDesbloqueo,
@@ -37,6 +39,64 @@ const VACIO = (): ResultadoDisparo => ({ entregados: [], programados: 0, errores
 /** ¿Es el error de «ya existe» de Prisma (candado de una vez por cliente)? */
 function esDuplicado(e: unknown): boolean {
   return typeof e === 'object' && e !== null && (e as { code?: string }).code === 'P2002'
+}
+
+type ReglaFila = {
+  id: string
+  nombre: string
+  retrasoDias: number
+  cupoMaximo: number | null
+}
+
+/**
+ * Registra el desbloqueo de un cliente (candado «una vez por cliente» y tope
+ * de la regla) y lo resuelve en el acto, o lo deja programado si la regla
+ * tiene espera. Nunca lanza: anota el resultado en `res`.
+ */
+async function aplicarRegla(
+  regla: ReglaFila,
+  ctx: { companyId: string; clienteId: string; compraId: string },
+  res: ResultadoDisparo
+): Promise<void> {
+  try {
+    const { companyId, clienteId, compraId } = ctx
+    const programadoPara = programarPara(new Date(), regla.retrasoDias)
+
+    const creado = await conEmpresa(companyId, async (tx) => {
+      if (regla.cupoMaximo !== null) {
+        const usadosCupo = await tx.desbloqueoCliente.count({
+          where: { reglaId: regla.id, estado: { not: 'ERROR' } },
+        })
+        if (usadosCupo >= regla.cupoMaximo) return null
+      }
+      return tx.desbloqueoCliente.create({
+        data: {
+          companyId,
+          reglaId: regla.id,
+          clienteId,
+          estado: 'PENDIENTE',
+          compraOrigenId: compraId,
+          programadoPara,
+        },
+        select: { id: true },
+      })
+    })
+    if (!creado) return
+
+    if (regla.retrasoDias > 0) {
+      res.programados += 1
+      return
+    }
+    const r = await resolverDesbloqueo(creado.id)
+    if (r.ok) res.entregados.push({ reglaNombre: regla.nombre, titulo: r.titulo, compraId: r.compraId })
+    else res.errores.push(r.error)
+  } catch (e) {
+    // P2002 = el cliente ya tenía este desbloqueo: no es un error.
+    if (!esDuplicado(e)) {
+      console.error('[desbloqueos] regla', regla.id, e)
+      res.errores.push('No se pudo evaluar una regla.')
+    }
+  }
 }
 
 /**
@@ -85,47 +145,7 @@ export async function dispararReglas(
       const coincide =
         momento === 'ADQUISICION' ? regla.evento === 'ADQUIERE' : eventoCoincide(regla, situacion)
       if (!coincide) continue
-
-      try {
-        const ahora = new Date()
-        const programadoPara = programarPara(ahora, regla.retrasoDias)
-
-        // Candado «una vez por cliente» + tope de la regla, en una transacción.
-        const creado = await conEmpresa(companyId, async (tx) => {
-          if (regla.cupoMaximo !== null) {
-            const usadosCupo = await tx.desbloqueoCliente.count({
-              where: { reglaId: regla.id, estado: { not: 'ERROR' } },
-            })
-            if (usadosCupo >= regla.cupoMaximo) return null
-          }
-          return tx.desbloqueoCliente.create({
-            data: {
-              companyId,
-              reglaId: regla.id,
-              clienteId,
-              estado: 'PENDIENTE',
-              compraOrigenId: compra.id,
-              programadoPara,
-            },
-            select: { id: true },
-          })
-        })
-        if (!creado) continue
-
-        if (regla.retrasoDias > 0) {
-          res.programados += 1
-          continue
-        }
-        const r = await resolverDesbloqueo(creado.id)
-        if (r.ok) res.entregados.push({ reglaNombre: regla.nombre, titulo: r.titulo, compraId: r.compraId })
-        else res.errores.push(r.error)
-      } catch (e) {
-        // P2002 = el cliente ya tenía este desbloqueo: no es un error.
-        if (!esDuplicado(e)) {
-          console.error('[desbloqueos] regla', regla.id, e)
-          res.errores.push('No se pudo evaluar una regla.')
-        }
-      }
+      await aplicarRegla(regla, { companyId, clienteId, compraId: compra.id }, res)
     }
   } catch (e) {
     console.error('[desbloqueos] disparar', e)
@@ -297,6 +317,73 @@ async function habilitarPromocion(
     }).catch((e) => console.error('[desbloqueos] aviso', e))
   }
   return { ok: true, titulo: destino.titulo, compraId: '' }
+}
+
+/**
+ * Barrido de «deja vencer sin usar»: para cada regla activa con ese evento,
+ * busca las compras de la promoción de origen que vencieron sin un solo canje.
+ *
+ * DOS LÍMITES, a propósito:
+ *  · Solo cuenta lo vencido DESPUÉS de crear la regla. Sin esto, crear una
+ *    regla hoy regalaría a todos los que dejaron vencer algo hace un año.
+ *  · Y como mucho `DIAS_MIRADA_VENCIMIENTO` días atrás, para que el cron no
+ *    recorra historia vieja ni dispare un desbloqueo por algo que el cliente
+ *    ya olvidó.
+ * Excluye de entrada a quien ya tiene su desbloqueo de esa regla.
+ */
+export async function detectarVencimientosSinUsar(limitePorRegla = 100): Promise<{
+  reglas: number
+  desbloqueados: number
+  programados: number
+  errores: number
+}> {
+  const salida = { reglas: 0, desbloqueados: 0, programados: 0, errores: 0 }
+  try {
+    const reglas = await sinEmpresa(
+      'desbloqueos: reglas de vencimiento sin uso de todas las empresas (cron cross-tenant)',
+      (tx) => tx.reglaDesbloqueo.findMany({ where: { evento: 'VENCE_SIN_USAR', activo: true } })
+    )
+    const ahora = new Date()
+    const piso = new Date(ahora.getTime() - DIAS_MIRADA_VENCIMIENTO * 24 * 60 * 60 * 1000)
+
+    for (const regla of reglas) {
+      salida.reglas += 1
+      const desde = regla.createdAt > piso ? regla.createdAt : piso
+      const candidatas = await conEmpresa(regla.companyId, (tx) =>
+        tx.productoCompra.findMany({
+          where: {
+            companyId: regla.companyId,
+            promocionId: regla.origenPromocionId,
+            estado: { in: ['ACTIVA', 'EXPIRADA'] },
+            fechaVencimiento: { gte: desde, lt: ahora },
+            cliente: { desbloqueos: { none: { reglaId: regla.id } } },
+          },
+          select: {
+            id: true,
+            estado: true,
+            clienteId: true,
+            fechaVencimiento: true,
+            usosIncluidos: true,
+            usosRestantes: true,
+          },
+          orderBy: { fechaVencimiento: 'asc' },
+          take: limitePorRegla,
+        })
+      )
+      for (const c of candidatas) {
+        if (!esVencidaSinUsar(c, ahora)) continue
+        const res = VACIO()
+        await aplicarRegla(regla, { companyId: regla.companyId, clienteId: c.clienteId, compraId: c.id }, res)
+        salida.desbloqueados += res.entregados.length
+        salida.programados += res.programados
+        salida.errores += res.errores.length
+      }
+    }
+  } catch (e) {
+    console.error('[desbloqueos] vencimientos sin usar', e)
+    salida.errores += 1
+  }
+  return salida
 }
 
 /**

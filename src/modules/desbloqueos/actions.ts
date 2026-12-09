@@ -55,11 +55,32 @@ export async function crearRegla(_prev: ReglaState, formData: FormData): Promise
       // Las dos promociones tienen que ser de ESTA empresa y no estar archivadas.
       const promos = await tx.promocion.findMany({
         where: { companyId, id: { in: [r.origenPromocionId, r.destinoPromocionId] } },
-        select: { id: true, archivada: true, visibilidad: true, esComprable: true, precio: true },
+        select: {
+          id: true,
+          archivada: true,
+          visibilidad: true,
+          esComprable: true,
+          precio: true,
+          beneficioVigenciaDias: true,
+          beneficioVigenciaHasta: true,
+        },
       })
       if (promos.length !== 2) return { error: 'Alguna de las promociones ya no existe.' }
       if (promos.some((p) => p.archivada)) {
         return { error: 'No puedes usar una promoción archivada.' }
+      }
+
+      const origen = promos.find((p) => p.id === r.origenPromocionId)
+      if (
+        r.evento === 'VENCE_SIN_USAR' &&
+        origen &&
+        origen.beneficioVigenciaDias === null &&
+        origen.beneficioVigenciaHasta === null
+      ) {
+        return {
+          error:
+            'La promoción de origen no vence nunca, así que esta regla jamás se dispararía. Ponle una vigencia en su ficha o elige otro disparador.',
+        }
       }
 
       const destino = promos.find((p) => p.id === r.destinoPromocionId)
