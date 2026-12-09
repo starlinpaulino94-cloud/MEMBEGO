@@ -11,6 +11,8 @@ import {
   mensajeLimitePorCliente,
 } from '@/modules/promociones/compra'
 import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
+import { desbloqueoHabilitado, type DesbloqueoHabilitado } from '@/modules/desbloqueos/acceso'
+import { VISIBILIDAD_DESBLOQUEO, precioConDesbloqueo } from '@/modules/desbloqueos/reglas'
 
 const ESTADOS_VIVOS = ['SOLICITADA', 'PENDIENTE_PAGO', 'EN_VALIDACION', 'APROBADA', 'ACTIVA'] as const
 
@@ -44,6 +46,23 @@ export async function adquirirPromocion(
 
   const ventana = validarVentanaAdquisicion(promo)
   if (!ventana.ok) return { error: ventana.mensaje ?? 'Esta promoción no está disponible.' }
+
+  // «Solo por desbloqueo»: se comprueba en el servidor, con la ficha del
+  // cliente EN la empresa de la promoción (sin crearla: si no la tiene, no
+  // desbloqueó nada).
+  let desbloqueo: DesbloqueoHabilitado | null = null
+  if (promo.visibilidad === VISIBILIDAD_DESBLOQUEO) {
+    desbloqueo = await conEmpresa(promo.companyId, async (tx) => {
+      const ficha = await tx.cliente.findFirst({
+        where: { supabaseId: user.supabaseId, companyId: promo.companyId },
+        select: { id: true },
+      })
+      return ficha ? desbloqueoHabilitado(tx, promo.id, ficha.id) : null
+    })
+    if (!desbloqueo) {
+      return { error: 'Esta promoción se desbloquea cumpliendo otra. Aún no la tienes habilitada.' }
+    }
+  }
 
   if (promo.visibilidad === 'privada') {
     const activa = await conEmpresa(promo.companyId, (tx) =>
@@ -88,7 +107,12 @@ export async function adquirirPromocion(
     if (limite.alcanzado) return { error: mensajeLimitePorCliente(promo.limitePorCliente) }
   }
 
-  const gratis = Number(promo.precio ?? 0) <= 0
+  // Quien desbloqueó paga el precio especial de la regla, si lo tiene.
+  const precioFinal = precioConDesbloqueo(
+    promo.precio === null ? null : Number(promo.precio),
+    desbloqueo?.precioEspecial ?? null
+  )
+  const gratis = precioFinal <= 0
   const compra = await conEmpresa(promo.companyId, async (tx) => {
     const creada = await tx.productoCompra.create({
       data: {
@@ -97,7 +121,7 @@ export async function adquirirPromocion(
         companyId: promo.companyId,
         clienteId,
         promocionId: promo.id,
-        precioCongelado: promo.precio,
+        precioCongelado: desbloqueo?.precioEspecial != null ? precioFinal : promo.precio,
         usosIncluidos: promo.usosPorCompra,
       },
     })

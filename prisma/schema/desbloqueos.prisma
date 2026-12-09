@@ -1,0 +1,81 @@
+// ──────────────────────────────────────────────────────────────────────────
+// REGLAS DE DESBLOQUEO ENTRE PROMOCIONES
+//
+// «Cuando el cliente [evento] la promoción A, el sistema [acción] la promoción
+// B». Una cadena (A→B→C) sale de encadenar reglas; también hay ramas y
+// reglas que se disparan sobre promociones de otra regla. A y B son promociones
+// NORMALES de la empresa, de cualquier tipo: nada aquí depende del tipo.
+//
+// Convención del repo: evento y acción son TEXT validado en código
+// (src/modules/desbloqueos/reglas.ts), igual que `CampanaGlobal.modo`.
+// ──────────────────────────────────────────────────────────────────────────
+
+/// Una regla de la empresa: evento sobre la promoción de origen → acción sobre
+/// la de destino. Pertenece a UNA empresa (multi-tenant): origen y destino son
+/// promociones de esa misma empresa.
+model ReglaDesbloqueo {
+  id                 String    @id @default(cuid())
+  companyId          String
+  company            Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  nombre             String
+  origenPromocionId  String
+  origenPromocion    Promocion @relation("ReglaDesbloqueoOrigen", fields: [origenPromocionId], references: [id], onDelete: Cascade)
+  destinoPromocionId String
+  destinoPromocion   Promocion @relation("ReglaDesbloqueoDestino", fields: [destinoPromocionId], references: [id], onDelete: Cascade)
+  /// 'ADQUIERE' | 'PRIMER_CANJE' | 'N_CANJES' | 'AGOTA_USOS' | 'VENCE_SIN_USAR'
+  evento             String
+  /// Umbral para N_CANJES (ignorado en los demás).
+  eventoN            Int       @default(1)
+  /// 'ENTREGAR' (regalo activo con QR) | 'HABILITAR' (queda disponible para adquirir)
+  accion             String
+  /// Espera entre el evento y la acción. 0 = de inmediato.
+  retrasoDias        Int       @default(0)
+  /// Días que el cliente tiene para usar lo desbloqueado. null = lo que ya
+  /// diga la promoción destino.
+  plazoDias          Int?
+  /// Solo HABILITAR: precio que paga quien desbloqueó (null = el de la promoción).
+  precioEspecial     Decimal?  @db.Decimal(10, 2)
+  /// Tope de clientes a los que la regla puede desbloquear. null = sin tope.
+  cupoMaximo         Int?
+  activo             Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  desbloqueos DesbloqueoCliente[]
+
+  @@index([companyId, activo])
+  @@index([origenPromocionId, activo])
+  @@index([destinoPromocionId])
+  @@map("reglas_desbloqueo")
+}
+
+/// Lo que una regla le hizo a un cliente. Es el candado «una vez por cliente»
+/// (`@@unique`), la cola de los desbloqueos con retraso y la base de las métricas.
+model DesbloqueoCliente {
+  id              String          @id @default(cuid())
+  companyId       String
+  reglaId         String
+  regla           ReglaDesbloqueo @relation(fields: [reglaId], references: [id], onDelete: Cascade)
+  clienteId       String
+  cliente         Cliente         @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  /// 'PENDIENTE' (esperando el retraso) | 'PROCESANDO' (reclamado por quien lo
+  /// entrega) | 'ENTREGADO' | 'HABILITADO' | 'USADO' | 'VENCIDO' | 'ERROR'
+  estado          String          @default("PENDIENTE")
+  /// Compra que disparó el desbloqueo.
+  compraOrigenId  String?
+  /// Compra entregada (acción ENTREGAR).
+  compraDestinoId String?
+  /// Cuándo toca resolver el desbloqueo (ahora + retraso).
+  programadoPara  DateTime        @default(now())
+  resueltoAt      DateTime?
+  /// Fin del plazo para usar lo desbloqueado.
+  venceAt         DateTime?
+  error           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@unique([reglaId, clienteId])
+  @@index([companyId, estado, programadoPara])
+  @@index([clienteId, estado])
+  @@map("desbloqueos_cliente")
+}

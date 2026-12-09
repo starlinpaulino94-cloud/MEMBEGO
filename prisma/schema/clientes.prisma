@@ -125,6 +125,8 @@ model Cliente {
   // Growth Engine 3.0.
   growthLinks   GrowthLink[]   @relation("GrowthLinks")
   growthRewards GrowthReward[] @relation("GrowthRewards")
+
+  desbloqueos DesbloqueoCliente[]
   growthWallets GrowthWallet[] @relation("GrowthWallet")
 
   // Engagement Engine · Fase 6B (Ruleta de premios).

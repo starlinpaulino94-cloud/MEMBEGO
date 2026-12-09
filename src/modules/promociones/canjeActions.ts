@@ -274,6 +274,18 @@ export async function confirmarCanjePromocion(
       }
     }
 
+    // Reglas de desbloqueo de la empresa: canjear esta promoción puede
+    // desbloquear otra (primer canje, N canjes o agotar los usos). Mismo trato
+    // que la cadena: va después del canje confirmado y nunca lo revierte.
+    {
+      const { dispararReglas } = await import('@/modules/desbloqueos/motor')
+      const disparo = await dispararReglas('CANJE', compra.id)
+      const primero = disparo.entregados[0]
+      if (primero && !siguientePaso) {
+        siguientePaso = { titulo: primero.titulo, companyName: compra.cliente.company.name }
+      }
+    }
+
     // Payload del ticket (Receipt Engine) — plantilla de la empresa.
     const [plantilla, promosActivas] = await conEmpresa(compra.companyId, (tx) =>
       Promise.all([
