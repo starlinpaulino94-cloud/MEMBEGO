@@ -24,6 +24,11 @@ export function mensajeDeStorage(error: unknown, opciones: { maxMb: number }): s
   if (/exceeded the maximum allowed size|payload too large|too large|entity too large|413/.test(texto)) {
     return `La imagen no puede superar ${opciones.maxMb} MB.`
   }
+  // Sin sesión válida en el navegador la subida sale como «anon» y Storage responde con un error de RLS aunque
+  // el usuario tenga permiso: ocurre cuando el token de renovación caducó o se invalidó (visto en producción).
+  if (/row-level security|violates row.level/.test(texto)) {
+    return 'Tu sesión caducó o no tienes permiso para subir aquí. Cierra sesión, vuelve a entrar e inténtalo de nuevo.'
+  }
   if (/jwt|invalid signature|signature verification|unauthorized|invalid token|401|403|not authorized/.test(texto)) {
     return 'El servidor no tiene acceso al almacenamiento (clave de servicio de Supabase no válida). Avisa al administrador de la plataforma.'
   }
