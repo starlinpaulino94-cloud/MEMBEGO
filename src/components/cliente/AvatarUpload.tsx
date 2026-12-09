@@ -1,5 +1,6 @@
 'use client'
 
+import { mensajeDeStorage } from '@/lib/storage-errores'
 import Image from 'next/image'
 import { useRef, useState } from 'react'
 import { Loader2, Camera, User } from 'lucide-react'
@@ -50,7 +51,7 @@ export function AvatarUpload({ clienteId, currentUrl, nombre, onUploaded }: Prop
       toast.success('Foto actualizada.')
     } catch (err) {
       console.error('[avatar-upload]', err)
-      toast.error('No se pudo subir la imagen. Intenta de nuevo.')
+      toast.error(mensajeDeStorage(err, { maxMb: 3 }))
     } finally {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''
