@@ -68,7 +68,7 @@ export function CompraEnHoja({
     <Sheet open={abierta} onOpenChange={(v) => !v && onCerrar()}>
       <SheetContent
         side="bottom"
-        className="mx-auto max-h-[92svh] w-full max-w-xl rounded-t-3xl p-0 sm:max-h-[90svh]"
+        className="mx-auto max-h-[92svh] w-full max-w-xl rounded-t-2xl p-0 sm:max-h-[90svh]"
       >
         <SheetHeader className="px-5 pt-5 text-left">
           <SheetTitle className="text-xl">Completa tu compra</SheetTitle>
