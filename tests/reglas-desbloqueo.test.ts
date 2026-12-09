@@ -1,0 +1,153 @@
+/**
+ * Reglas de desbloqueo entre promociones — parte pura. Ejecutar: npm test
+ *
+ * Lo que se protege:
+ *  1. La validación: una regla mal formada no llega a la base de datos.
+ *  2. QUÉ canje dispara QUÉ regla (primero, N-ésimo, último). Si esto se
+ *     equivoca, el cliente recibe el beneficio dos veces o nunca.
+ *  3. Los ciclos (A→B, B→A), que casi siempre son un error de configuración.
+ *  4. La frase en lenguaje llano que ve el admin.
+ */
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  cierraCiclo,
+  describirRegla,
+  eventoCoincide,
+  normalizarRegla,
+  programarPara,
+  vencimientoDesbloqueo,
+  type EntradaRegla,
+} from '../src/modules/desbloqueos/reglas'
+
+const base: EntradaRegla = {
+  nombre: 'Primer lavado → segundo al 50%',
+  origenPromocionId: 'A',
+  destinoPromocionId: 'B',
+  evento: 'PRIMER_CANJE',
+  accion: 'ENTREGAR',
+}
+
+function ok(e: EntradaRegla) {
+  const r = normalizarRegla(e)
+  assert.equal(r.ok, true, r.ok ? '' : r.error)
+  return r.ok ? r.regla : (null as never)
+}
+function error(e: EntradaRegla): string {
+  const r = normalizarRegla(e)
+  assert.equal(r.ok, false)
+  return r.ok ? '' : r.error
+}
+
+test('una regla mínima válida toma los valores por defecto', () => {
+  const r = ok(base)
+  assert.equal(r.retrasoDias, 0)
+  assert.equal(r.plazoDias, null)
+  assert.equal(r.cupoMaximo, null)
+  assert.equal(r.eventoN, 1)
+})
+
+test('rechaza lo mal formado', () => {
+  assert.match(error({ ...base, nombre: 'ab' }), /nombre/i)
+  assert.match(error({ ...base, origenPromocionId: '' }), /origen/i)
+  assert.match(error({ ...base, destinoPromocionId: '' }), /desbloquea/i)
+  assert.match(error({ ...base, destinoPromocionId: 'A' }), /misma/i)
+  assert.match(error({ ...base, evento: 'INVENTADO' }), /dispara/i)
+  assert.match(error({ ...base, accion: 'INVENTADA' }), /qué hace/i)
+  assert.match(error({ ...base, retrasoDias: -1 }), /espera/i)
+  assert.match(error({ ...base, retrasoDias: 4000 }), /espera/i)
+  assert.match(error({ ...base, plazoDias: 0 }), /plazo/i)
+  assert.match(error({ ...base, cupoMaximo: 0 }), /tope/i)
+})
+
+test('lo que aún no está disponible se rechaza con un mensaje claro', () => {
+  assert.match(error({ ...base, evento: 'VENCE_SIN_USAR' }), /todavía no/i)
+  assert.match(error({ ...base, accion: 'HABILITAR' }), /todavía no/i)
+})
+
+test('N_CANJES exige un umbral de 2 o más; en los demás eventos se ignora', () => {
+  assert.match(error({ ...base, evento: 'N_CANJES', eventoN: 1 }), /canjes/i)
+  assert.equal(ok({ ...base, evento: 'N_CANJES', eventoN: 3 }).eventoN, 3)
+  assert.equal(ok({ ...base, evento: 'PRIMER_CANJE', eventoN: 7 }).eventoN, 1)
+})
+
+test('el precio especial no aplica a ENTREGAR', () => {
+  assert.equal(ok({ ...base, precioEspecial: 50 }).precioEspecial, null)
+})
+
+test('quién dispara qué: primer canje, N-ésimo y agotar usos', () => {
+  const primero = { evento: 'PRIMER_CANJE', eventoN: 1 }
+  const tercero = { evento: 'N_CANJES', eventoN: 3 }
+  const ultimo = { evento: 'AGOTA_USOS', eventoN: 1 }
+
+  // Promoción de 3 usos: tras cada canje.
+  const tras1 = { usados: 1, restantes: 2 }
+  const tras2 = { usados: 2, restantes: 1 }
+  const tras3 = { usados: 3, restantes: 0 }
+
+  assert.equal(eventoCoincide(primero, tras1), true)
+  assert.equal(eventoCoincide(primero, tras2), false)
+  assert.equal(eventoCoincide(tercero, tras2), false)
+  assert.equal(eventoCoincide(tercero, tras3), true)
+  assert.equal(eventoCoincide(ultimo, tras2), false)
+  assert.equal(eventoCoincide(ultimo, tras3), true)
+
+  // Promoción de un solo uso: el primero Y el último canje son el mismo.
+  const unico = { usados: 1, restantes: 0 }
+  assert.equal(eventoCoincide(primero, unico), true)
+  assert.equal(eventoCoincide(ultimo, unico), true)
+
+  // ADQUIERE no lo decide el canje.
+  assert.equal(eventoCoincide({ evento: 'ADQUIERE', eventoN: 1 }, unico), false)
+})
+
+test('programar y vencer con días', () => {
+  const t = new Date('2026-12-01T10:00:00.000Z')
+  assert.equal(programarPara(t, 0).getTime(), t.getTime())
+  assert.equal(programarPara(t, 2).toISOString(), '2026-12-03T10:00:00.000Z')
+  assert.equal(vencimientoDesbloqueo(t, null), null)
+  assert.equal(vencimientoDesbloqueo(t, 15)?.toISOString(), '2026-12-16T10:00:00.000Z')
+})
+
+test('detecta los ciclos, directos e indirectos', () => {
+  const existentes = [
+    { origen: 'A', destino: 'B' },
+    { origen: 'B', destino: 'C' },
+  ]
+  assert.equal(cierraCiclo(existentes, { origen: 'B', destino: 'A' }), true)
+  assert.equal(cierraCiclo(existentes, { origen: 'C', destino: 'A' }), true)
+  // Una rama nueva o una continuación no cierran nada.
+  assert.equal(cierraCiclo(existentes, { origen: 'A', destino: 'C' }), false)
+  assert.equal(cierraCiclo(existentes, { origen: 'C', destino: 'D' }), false)
+  assert.equal(cierraCiclo([], { origen: 'A', destino: 'B' }), false)
+})
+
+test('la frase resume la regla en lenguaje llano', () => {
+  const f = describirRegla({
+    origenTitulo: 'Primer lavado a RD$100',
+    destinoTitulo: 'Segundo lavado al 50%',
+    evento: 'PRIMER_CANJE',
+    eventoN: 1,
+    accion: 'ENTREGAR',
+    retrasoDias: 0,
+    plazoDias: 15,
+  })
+  assert.match(f, /canjea por primera vez «Primer lavado a RD\$100»/)
+  assert.match(f, /de inmediato/)
+  assert.match(f, /«Segundo lavado al 50%»/)
+  assert.match(f, /15 días para usarla/)
+
+  const g = describirRegla({
+    origenTitulo: 'X',
+    destinoTitulo: 'Y',
+    evento: 'N_CANJES',
+    eventoN: 5,
+    accion: 'ENTREGAR',
+    retrasoDias: 1,
+    plazoDias: null,
+  })
+  assert.match(g, /canjea 5 veces/)
+  assert.match(g, /1 día después/)
+  assert.doesNotMatch(g, /para usarla/)
+})

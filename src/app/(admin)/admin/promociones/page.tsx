@@ -17,7 +17,7 @@ import { Badge } from '@/components/ui/badge'
 import { DeletePromocionButton } from '@/components/admin/DeletePromocionButton'
 import { PromoControls } from '@/components/admin/PromoControls'
 import { CompartirOfertaButton } from '@/components/admin/CompartirOfertaButton'
-import { Gift, Plus, Pencil, Lock, Globe, Eye, Share2, Heart, LayoutTemplate } from 'lucide-react'
+import { Gift, Plus, Pencil, Lock, Globe, Eye, Share2, Heart, LayoutTemplate, Unlock } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
 
@@ -277,6 +277,12 @@ export default async function PromocionesPage({
         description="Crea, programa y controla tus ofertas. Tus seguidores se notifican automáticamente."
         action={
           <div className="flex gap-2">
+            <Link href="/admin/promociones/desbloqueos">
+              <Button variant="outline">
+                <Unlock className="mr-2 h-4 w-4" />
+                Desbloqueos
+              </Button>
+            </Link>
             <Link href="/admin/promociones/plantillas">
               <Button variant="outline">
                 <LayoutTemplate className="mr-2 h-4 w-4" />

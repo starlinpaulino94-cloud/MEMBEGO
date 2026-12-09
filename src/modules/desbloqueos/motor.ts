@@ -1,0 +1,273 @@
+import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { activarCompraPromocion } from '@/modules/pagos/activacionCompra'
+import { registrarTransicionCompra } from '@/modules/promociones/compra'
+import { crearNotificacion } from '@/modules/notificaciones/service'
+import { eventoCoincide, programarPara, vencimientoDesbloqueo } from './reglas'
+
+/**
+ * MOTOR DE REGLAS DE DESBLOQUEO.
+ *
+ * Se llama DESPUÉS de que un canje o una activación ya quedó confirmada, y
+ * JAMÁS lanza: una regla mal configurada, una promoción destino agotada o un
+ * fallo de base de datos no pueden deshacer algo ya cobrado (misma regla de
+ * oro que `campanas/cadena.ts`).
+ *
+ * UNA VEZ POR CLIENTE: la fila `DesbloqueoCliente` tiene `@@unique([reglaId,
+ * clienteId])`. Es el candado y también lo que acota los ciclos (A→B, B→A):
+ * cada regla dispara a lo más una vez por cliente, así que la recursión por
+ * activaciones encadenadas termina sola.
+ */
+
+export interface ResultadoDisparo {
+  /** Desbloqueos entregados ahora mismo. */
+  entregados: { reglaNombre: string; titulo: string; compraId: string }[]
+  /** Desbloqueos que quedaron esperando su retraso. */
+  programados: number
+  errores: string[]
+}
+
+const VACIO = (): ResultadoDisparo => ({ entregados: [], programados: 0, errores: [] })
+
+/** ¿Es el error de «ya existe» de Prisma (candado de una vez por cliente)? */
+function esDuplicado(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && (e as { code?: string }).code === 'P2002'
+}
+
+/**
+ * Evalúa las reglas activas que tienen como origen la promoción de esta compra
+ * y resuelve (o programa) las que corresponden al evento.
+ */
+export async function dispararReglas(
+  momento: 'ADQUISICION' | 'CANJE',
+  compraId: string
+): Promise<ResultadoDisparo> {
+  const res = VACIO()
+  try {
+    const compra = await sinEmpresa(
+      'desbloqueos: compra por id para evaluar reglas (la empresa se deriva de la compra)',
+      (tx) =>
+        tx.productoCompra.findUnique({
+          where: { id: compraId },
+          select: {
+            id: true,
+            companyId: true,
+            clienteId: true,
+            promocionId: true,
+            usosIncluidos: true,
+            usosRestantes: true,
+          },
+        })
+    )
+    if (!compra?.promocionId) return res
+    const { companyId, clienteId, promocionId } = compra
+
+    const reglas = await conEmpresa(companyId, (tx) =>
+      tx.reglaDesbloqueo.findMany({
+        where: { companyId, origenPromocionId: promocionId, activo: true },
+        orderBy: { createdAt: 'asc' },
+      })
+    )
+    if (reglas.length === 0) return res
+
+    // Un canje puede cumplir varios eventos a la vez (el primero Y el último
+    // de una promoción de un solo uso): cada regla se evalúa por separado
+    // contra la misma situación.
+    const usados = compra.usosIncluidos - compra.usosRestantes
+    const situacion = { usados, restantes: compra.usosRestantes }
+
+    for (const regla of reglas) {
+      const coincide =
+        momento === 'ADQUISICION' ? regla.evento === 'ADQUIERE' : eventoCoincide(regla, situacion)
+      if (!coincide) continue
+
+      try {
+        const ahora = new Date()
+        const programadoPara = programarPara(ahora, regla.retrasoDias)
+
+        // Candado «una vez por cliente» + tope de la regla, en una transacción.
+        const creado = await conEmpresa(companyId, async (tx) => {
+          if (regla.cupoMaximo !== null) {
+            const usadosCupo = await tx.desbloqueoCliente.count({
+              where: { reglaId: regla.id, estado: { not: 'ERROR' } },
+            })
+            if (usadosCupo >= regla.cupoMaximo) return null
+          }
+          return tx.desbloqueoCliente.create({
+            data: {
+              companyId,
+              reglaId: regla.id,
+              clienteId,
+              estado: 'PENDIENTE',
+              compraOrigenId: compra.id,
+              programadoPara,
+            },
+            select: { id: true },
+          })
+        })
+        if (!creado) continue
+
+        if (regla.retrasoDias > 0) {
+          res.programados += 1
+          continue
+        }
+        const r = await resolverDesbloqueo(creado.id)
+        if (r.ok) res.entregados.push({ reglaNombre: regla.nombre, titulo: r.titulo, compraId: r.compraId })
+        else res.errores.push(r.error)
+      } catch (e) {
+        // P2002 = el cliente ya tenía este desbloqueo: no es un error.
+        if (!esDuplicado(e)) {
+          console.error('[desbloqueos] regla', regla.id, e)
+          res.errores.push('No se pudo evaluar una regla.')
+        }
+      }
+    }
+  } catch (e) {
+    console.error('[desbloqueos] disparar', e)
+    res.errores.push('No se pudieron evaluar las reglas de desbloqueo.')
+  }
+  return res
+}
+
+/**
+ * Resuelve un desbloqueo pendiente: ejecuta la acción de su regla. Lo llama el
+ * disparo (sin retraso) y el cron (con retraso). Idempotente: solo actúa sobre
+ * filas PENDIENTE, y las reclama de forma atómica antes de entregar.
+ */
+export async function resolverDesbloqueo(
+  desbloqueoId: string
+): Promise<{ ok: true; titulo: string; compraId: string } | { ok: false; error: string }> {
+  const fila = await sinEmpresa(
+    'desbloqueos: desbloqueo por id (la empresa se deriva de la fila)',
+    (tx) =>
+      tx.desbloqueoCliente.findUnique({
+        where: { id: desbloqueoId },
+        include: {
+          regla: { include: { destinoPromocion: true } },
+          cliente: { select: { supabaseId: true } },
+        },
+      })
+  )
+  if (!fila) return { ok: false, error: 'Desbloqueo no encontrado.' }
+  const { companyId, regla } = fila
+
+  // Reclamo atómico: dos cron/disparos simultáneos no entregan dos veces.
+  const reclamo = await conEmpresa(companyId, (tx) =>
+    tx.desbloqueoCliente.updateMany({
+      where: { id: fila.id, estado: 'PENDIENTE' },
+      data: { estado: 'PROCESANDO' },
+    })
+  )
+  if (reclamo.count === 0) return { ok: false, error: 'El desbloqueo ya se resolvió.' }
+
+  const marcarError = async (msg: string) => {
+    await conEmpresa(companyId, (tx) =>
+      tx.desbloqueoCliente.update({
+        where: { id: fila.id },
+        data: { estado: 'ERROR', error: msg.slice(0, 300), resueltoAt: new Date() },
+      })
+    ).catch(() => null)
+    return { ok: false as const, error: msg }
+  }
+
+  if (!regla.activo) return marcarError('La regla está pausada.')
+  const destino = regla.destinoPromocion
+  if (!destino.activo || destino.archivada) {
+    return marcarError('La promoción que se iba a desbloquear ya no está disponible.')
+  }
+  if (regla.accion !== 'ENTREGAR') return marcarError('Esta acción todavía no está disponible.')
+
+  // ENTREGAR: compra a costo 0, activa de inmediato con su QR.
+  const ahora = new Date()
+  const compra = await conEmpresa(companyId, async (tx) => {
+    const creada = await tx.productoCompra.create({
+      data: {
+        tipo: 'PROMOCION',
+        estado: 'SOLICITADA',
+        companyId,
+        clienteId: fila.clienteId,
+        promocionId: destino.id,
+        precioCongelado: 0,
+        usosIncluidos: destino.usosPorCompra,
+      },
+      select: { id: true },
+    })
+    await registrarTransicionCompra(tx, {
+      compraId: creada.id,
+      desde: null,
+      hacia: 'SOLICITADA',
+      motivo: `Regla de desbloqueo · ${regla.nombre}`,
+      userId: null,
+    })
+    return creada
+  })
+
+  const activada = await activarCompraPromocion(compra.id, null, { ipAddress: null, userAgent: null }, {
+    motivo: `Regla de desbloqueo: ${regla.nombre}`,
+  })
+  if (!activada.ok) return marcarError(activada.error)
+
+  // El plazo de la regla manda sobre la vigencia propia de la promoción.
+  const venceAt = vencimientoDesbloqueo(ahora, regla.plazoDias)
+  if (venceAt) {
+    await conEmpresa(companyId, (tx) =>
+      tx.productoCompra.update({ where: { id: compra.id }, data: { fechaVencimiento: venceAt } })
+    ).catch((e) => console.error('[desbloqueos] plazo', e))
+  }
+
+  await conEmpresa(companyId, (tx) =>
+    tx.desbloqueoCliente.update({
+      where: { id: fila.id },
+      data: { estado: 'ENTREGADO', compraDestinoId: compra.id, resueltoAt: new Date(), venceAt, error: null },
+    })
+  )
+
+  // Aviso al cliente (fuera de todo: si falla, el desbloqueo ya ocurrió).
+  const supabaseId = fila.cliente.supabaseId
+  const user = await sinEmpresa(
+    'desbloqueos: usuario del cliente para avisarle del desbloqueo',
+    (tx) => tx.user.findUnique({ where: { supabaseId }, select: { id: true } })
+  ).catch(() => null)
+  if (user) {
+    await crearNotificacion({
+      userId: user.id,
+      tipo: 'PROMOCION_NUEVA',
+      titulo: 'Desbloqueaste un beneficio',
+      mensaje: `Ya tienes «${destino.titulo}» disponible${
+        regla.plazoDias ? ` por ${regla.plazoDias} días` : ''
+      }. Muestra tu QR para usarla.`,
+      href: `/cliente/mis-promociones/${compra.id}`,
+    }).catch((e) => console.error('[desbloqueos] aviso', e))
+  }
+
+  return { ok: true, titulo: destino.titulo, compraId: compra.id }
+}
+
+/**
+ * Cron: resuelve los desbloqueos cuyo retraso ya se cumplió. Acotado por
+ * llamada para no pasarse del tiempo de la función; lo que quede lo toma la
+ * siguiente ejecución.
+ */
+export async function procesarDesbloqueosPendientes(limite = 200): Promise<{
+  revisados: number
+  entregados: number
+  errores: number
+}> {
+  const pendientes = await sinEmpresa(
+    'desbloqueos: cola global de desbloqueos con retraso cumplido (cron cross-tenant)',
+    (tx) =>
+      tx.desbloqueoCliente.findMany({
+        where: { estado: 'PENDIENTE', programadoPara: { lte: new Date() } },
+        orderBy: { programadoPara: 'asc' },
+        take: limite,
+        select: { id: true },
+      })
+  )
+  let entregados = 0
+  let errores = 0
+  for (const p of pendientes) {
+    const r = await resolverDesbloqueo(p.id).catch(() => ({ ok: false as const, error: 'excepción' }))
+    if (r.ok) entregados += 1
+    else errores += 1
+  }
+  return { revisados: pendientes.length, entregados, errores }
+}

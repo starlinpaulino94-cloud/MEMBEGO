@@ -89,6 +89,10 @@ model Promocion {
   growthLinks          GrowthLink[] @relation("GrowthLinkBeneficio")
   growthRulesBeneficio GrowthRule[] @relation("GrowthRuleBeneficio")
 
+  // Reglas de desbloqueo: esta promoción como origen y como destino.
+  reglasComoOrigen  ReglaDesbloqueo[] @relation("ReglaDesbloqueoOrigen")
+  reglasComoDestino ReglaDesbloqueo[] @relation("ReglaDesbloqueoDestino")
+
   // Engagement Engine · Fase 6B: promoción como premio de la ruleta.
   ruletaPremios RuletaPremio[]
 

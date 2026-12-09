@@ -252,6 +252,11 @@ export async function activarCompraPromocion(
   // entregado y se avisa a ambas partes. Nunca rompe la activación.
   await resolverRegaloPagado({ compraId: compra.id })
 
+  // Reglas de desbloqueo: «cuando el cliente adquiere esta promoción». Nunca
+  // lanza; un fallo aquí no puede deshacer la activación ya confirmada.
+  const { dispararReglas } = await import('@/modules/desbloqueos/motor')
+  await dispararReglas('ADQUISICION', compra.id)
+
   return {
     ok: true,
     compraId: compra.id,
