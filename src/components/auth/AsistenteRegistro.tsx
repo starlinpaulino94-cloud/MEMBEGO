@@ -23,7 +23,6 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { ComoNosConociste } from '@/components/adquisicion/ComoNosConociste'
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton'
 import {
-  SelectorUbicacionVivienda,
   UBICACION_SELECCIONADA_VACIA,
   type UbicacionSeleccionada,
 } from '@/components/geo/SelectorUbicacionVivienda'
@@ -50,19 +49,7 @@ export interface TipoVehiculoOpcion {
   iconoUrl: string | null
 }
 
-type PasoId =
-  | 'nombre'
-  | 'email'
-  | 'password'
-  | 'telefono'
-  | 'ubicacion'
-  | 'vehCategoria'
-  | 'vehMarca'
-  | 'vehModelo'
-  | 'vehAnio'
-  | 'vehColor'
-  | 'vehPlaca'
-  | 'confirmar'
+type PasoId = 'cuenta' | 'vehiculo' | 'confirmar'
 
 interface Datos {
   nombre: string
@@ -93,25 +80,10 @@ const DATOS_VACIOS: Datos = {
 }
 
 const TITULOS: Record<PasoId, { titulo: string; ayuda?: string }> = {
-  nombre: { titulo: '¿Cómo te llamas?' },
-  email: { titulo: '¿Cuál es tu correo?', ayuda: 'Será tu usuario para entrar.' },
-  password: { titulo: 'Crea tu contraseña', ayuda: 'Mínimo 6 caracteres.' },
-  telefono: {
-    titulo: '¿Cuál es tu teléfono?',
-    ayuda: 'Lo usamos para confirmar tus citas y beneficios.',
-  },
-  ubicacion: {
-    titulo: '¿Dónde vives?',
-    ayuda: 'Es opcional: úsalo para encontrar negocios y ofertas cerca de ti.',
-  },
-  vehCategoria: { titulo: '¿Qué tipo de vehículo tienes?' },
-  vehMarca: { titulo: '¿Qué marca es?' },
-  vehModelo: { titulo: '¿Qué modelo?' },
-  vehAnio: { titulo: '¿De qué año?' },
-  vehColor: { titulo: '¿De qué color?' },
-  vehPlaca: {
-    titulo: 'La placa de tu vehículo',
-    ayuda: 'Con ella identificamos tu vehículo al llegar.',
+  cuenta: { titulo: 'Crea tu cuenta', ayuda: 'Tu correo será tu usuario para entrar.' },
+  vehiculo: {
+    titulo: 'Tu vehículo',
+    ayuda: 'Con la placa identificamos tu vehículo al llegar.',
   },
   confirmar: { titulo: 'Revisa y confirma' },
 }
@@ -158,14 +130,8 @@ export function AsistenteRegistro({
 
   const pasos = useMemo<PasoId[]>(
     () => [
-      'nombre',
-      'email',
-      'password',
-      'telefono',
-      'ubicacion',
-      ...(requiereVehiculo
-        ? (['vehCategoria', 'vehMarca', 'vehModelo', 'vehAnio', 'vehColor', 'vehPlaca'] as PasoId[])
-        : []),
+      'cuenta',
+      ...(requiereVehiculo ? (['vehiculo'] as PasoId[]) : []),
       'confirmar',
     ],
     [requiereVehiculo]
@@ -250,40 +216,25 @@ export function AsistenteRegistro({
   // ── Validación por paso (el servidor re-valida todo al final) ─────────────
   function validarPasoCon(p: PasoId, d: Datos): string | null {
     switch (p) {
-      case 'nombre':
-        return d.nombre.trim() ? null : 'Escribe tu nombre.'
-      case 'email':
-        return /^\S+@\S+\.\S+$/.test(d.email.trim())
-          ? null
-          : 'Escribe un correo válido, por ejemplo maria@correo.com.'
-      case 'password':
-        return password.length >= 6 ? null : 'La contraseña debe tener al menos 6 caracteres.'
-      case 'telefono':
-        return (d.telefono.match(/\d/g)?.length ?? 0) >= 7
-          ? null
-          : 'Escribe un teléfono válido, por ejemplo 809-555-0000.'
-      case 'ubicacion':
-        // Opcional por diseño (§20): se puede omitir sin bloquear el registro.
+      case 'cuenta':
+        if (!d.nombre.trim()) return 'Escribe tu nombre.'
+        if (!/^\S+@\S+\.\S+$/.test(d.email.trim()))
+          return 'Escribe un correo válido, por ejemplo maria@correo.com.'
+        if (password.length < 6) return 'La contraseña debe tener al menos 6 caracteres.'
+        if ((d.telefono.match(/\d/g)?.length ?? 0) < 7)
+          return 'Escribe un teléfono válido, por ejemplo 809-555-0000.'
         return null
-      case 'vehCategoria':
+      case 'vehiculo': {
         // Sin categorías configuradas no se puede exigir una (la página ya
-        // omite los pasos de vehículo en ese caso; esto es defensa extra).
-        return tiposVehiculo.length === 0 || d.tipoVehiculoId
-          ? null
-          : 'Elige la categoría de tu vehículo.'
-      case 'vehMarca':
-        return d.marca.trim() ? null : 'Indica la marca (o escríbela si no aparece).'
-      case 'vehModelo':
-        return d.modelo.trim() ? null : 'Indica el modelo de tu vehículo.'
-      case 'vehAnio': {
-        const r = validarAnio(d.anio)
-        return r.ok ? null : r.error!
-      }
-      case 'vehColor':
-        return d.color.trim() ? null : 'Indica el color de tu vehículo.'
-      case 'vehPlaca': {
-        const r = validarPlaca(d.placa)
-        return r.ok ? null : r.error!
+        // omite el paso en ese caso; esto es defensa extra).
+        if (tiposVehiculo.length > 0 && !d.tipoVehiculoId) return 'Elige la categoría de tu vehículo.'
+        if (!d.marca.trim()) return 'Indica la marca (o escríbela si no aparece).'
+        if (!d.modelo.trim()) return 'Indica el modelo de tu vehículo.'
+        const a = validarAnio(d.anio)
+        if (!a.ok) return a.error!
+        if (!d.color.trim()) return 'Indica el color de tu vehículo.'
+        const pl = validarPlaca(d.placa)
+        return pl.ok ? null : pl.error!
       }
       case 'confirmar':
         return null
@@ -357,10 +308,7 @@ export function AsistenteRegistro({
    * justo lo que separa un asistente guiado de un chatbot.
    */
   const primerNombre = datos.nombre.trim().split(/\s+/)[0] ?? ''
-  const saludo =
-    pasos[idx - 1] === 'nombre' && primerNombre.length > 1
-      ? `Encantado, ${primerNombre}.`
-      : null
+  const saludo: string | null = null
   const tipoElegido = tiposVehiculo.find((tv) => tv.id === datos.tipoVehiculoId)
   const sugerenciasMarca = buscarMarcas(datos.marca)
   const estiloPrimario = colorPrimario ? { backgroundColor: colorPrimario } : undefined
@@ -407,31 +355,7 @@ export function AsistenteRegistro({
               la validación es la nuestra (mensajes propios, consistentes);
               sin esto, type=email dispara el tooltip nativo del navegador y
               se salta nuestros mensajes. */}
-          {paso === 'ubicacion' ? (
-            /* ── Ubicación: selector multi-paso opcional (con su propia navegación) ── */
-            <div className="space-y-4">
-              <div>
-                {saludo && <p className="mb-1 text-small text-primary">{saludo}</p>}
-                <h1 className="text-h1 text-balance">{t.titulo}</h1>
-                {t.ayuda && <p className="mt-1.5 text-small text-muted-foreground">{t.ayuda}</p>}
-              </div>
-              <SelectorUbicacionVivienda
-                sinEncabezado
-                /* En el registro NO se pide marcar el punto exacto en un mapa:
-                   es el momento de menos confianza que hay con la persona, y
-                   pedirle su dirección exacta ahí hace que abandone. Ciudad y
-                   sector bastan para enseñar negocios cerca; el mapa sigue
-                   disponible en el perfil, cuando ya decidió quedarse. */
-                sinMapa
-                value={datos.ubicacion}
-                onChange={(v) => {
-                  setError(null)
-                  setDatos((d) => ({ ...d, ubicacion: v }))
-                }}
-                onDone={() => avanzar()}
-              />
-            </div>
-          ) : paso !== 'confirmar' ? (
+          {paso !== 'confirmar' ? (
             <form onSubmit={avanzar} noValidate className="space-y-5" key={paso}>
               <div>
                 {saludo && <p className="mb-1 text-small text-primary">{saludo}</p>}
@@ -445,182 +369,168 @@ export function AsistenteRegistro({
                 </Alert>
               )}
 
-              {paso === 'nombre' && (
-                <div className="space-y-2">
-                  <Label htmlFor="nombre" className="sr-only">Nombre completo</Label>
-                  {campo('nombre', { placeholder: 'Nombre y apellido', autoComplete: 'name' })}
-                </div>
-              )}
-
-              {paso === 'email' && (
-                <div className="space-y-2">
-                  <Label htmlFor="email" className="sr-only">Correo electrónico</Label>
-                  {campo('email', {
-                    type: 'email',
-                    placeholder: 'tucorreo@ejemplo.com',
-                    autoComplete: 'email',
-                    inputMode: 'email',
-                  })}
-                </div>
-              )}
-
-              {paso === 'password' && (
-                <div className="space-y-2">
-                  <Label htmlFor="password" className="sr-only">Contraseña</Label>
-                  <PasswordInput
-                    id="password"
-                    value={password}
-                    onChange={(e) => {
-                      setError(null)
-                      setPassword(e.target.value)
-                    }}
-                    autoFocus
-                    minLength={6}
-                    autoComplete="new-password"
-                    aria-invalid={!!error}
-                    className="h-12 text-lg"
-                  />
-                </div>
-              )}
-
-              {paso === 'telefono' && (
-                <div className="space-y-2">
-                  <Label htmlFor="telefono" className="sr-only">Teléfono</Label>
-                  {campo('telefono', {
-                    type: 'tel',
-                    placeholder: '809-555-0000',
-                    autoComplete: 'tel',
-                    inputMode: 'tel',
-                  })}
-                </div>
-              )}
-
-              {paso === 'vehCategoria' && (
-                <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Categoría del vehículo">
-                  {tiposVehiculo.map((tv) => {
-                    const activo = datos.tipoVehiculoId === tv.id
-                    return (
-                      <button
-                        key={tv.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={activo}
-                        onClick={() => {
-                          setError(null)
-                          setDatos((d) => ({ ...d, tipoVehiculoId: tv.id }))
-                          avanzar(undefined, { tipoVehiculoId: tv.id })
-                        }}
-                        className={`rounded-xl border p-4 text-left transition ${
-                          activo
-                            ? 'border-primary bg-primary/15 ring-2 ring-primary'
-                            : 'border-border bg-card hover:border-primary/40 hover:bg-muted/60'
-                        }`}
-                      >
-                        {tv.iconoUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={tv.iconoUrl} alt="" className="mb-2 h-8 w-8 object-contain" />
-                        ) : (
-                          <Car className="mb-2 h-6 w-6 text-muted-foreground" aria-hidden />
-                        )}
-                        <p className="font-semibold">{tv.nombre}</p>
-                        {tv.descripcion && (
-                          <p className="mt-0.5 text-caption">{tv.descripcion}</p>
-                        )}
-                        {activo && <Check className="mt-1 h-4 w-4 text-primary" aria-hidden />}
-                      </button>
-                    )
-                  })}
-                  {tiposVehiculo.length === 0 && (
-                    <p className="col-span-2 text-small text-muted-foreground">
-                      Este negocio aún no tiene categorías configuradas. Continúa: podrás
-                      completar tu vehículo más adelante.
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {paso === 'vehMarca' && (
-                <div className="space-y-3">
-                  <Label htmlFor="marca" className="sr-only">Marca</Label>
-                  {campo('marca', { placeholder: 'Busca o escribe la marca' })}
-                  <div className="flex flex-wrap gap-2" aria-label="Marcas sugeridas">
-                    {sugerenciasMarca.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => {
-                          setError(null)
-                          setDatos((d) => ({ ...d, marca: m }))
-                        }}
-                        className={`rounded-full border px-3 py-1.5 text-sm transition ${
-                          datos.marca === m
-                            ? 'border-primary bg-primary/20'
-                            : 'border-border bg-card hover:border-primary/40 hover:bg-muted/60'
-                        }`}
-                      >
-                        {m}
-                      </button>
-                    ))}
+              {paso === 'cuenta' && (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="nombre">Nombre completo</Label>
+                    {campo('nombre', { placeholder: 'Nombre y apellido', autoComplete: 'name' })}
                   </div>
-                  <p className="text-caption">
-                    ¿No aparece? Escríbela tal cual — vale cualquier marca.
-                  </p>
-                </div>
-              )}
-
-              {paso === 'vehModelo' && (
-                <div className="space-y-2">
-                  <Label htmlFor="modelo" className="sr-only">Modelo</Label>
-                  {campo('modelo', { placeholder: datos.marca ? `Modelo de tu ${datos.marca}` : 'Modelo' })}
-                </div>
-              )}
-
-              {paso === 'vehAnio' && (
-                <div className="space-y-2">
-                  <Label htmlFor="anio" className="sr-only">Año</Label>
-                  {campo('anio', {
-                    type: 'number',
-                    placeholder: String(new Date().getFullYear()),
-                    inputMode: 'numeric',
-                  })}
-                </div>
-              )}
-
-              {paso === 'vehColor' && (
-                <div className="space-y-3">
-                  <Label htmlFor="color" className="sr-only">Color</Label>
-                  {campo('color', { placeholder: 'Color del vehículo' })}
-                  <div className="flex flex-wrap gap-2" aria-label="Colores frecuentes">
-                    {COLORES_FRECUENTES.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => {
-                          setError(null)
-                          setDatos((d) => ({ ...d, color: c }))
-                        }}
-                        className={`rounded-full border px-3 py-1.5 text-sm transition ${
-                          datos.color === c
-                            ? 'border-primary bg-primary/20'
-                            : 'border-border bg-card hover:border-primary/40 hover:bg-muted/60'
-                        }`}
-                      >
-                        {c}
-                      </button>
-                    ))}
+                  <div className="space-y-2">
+                    <Label htmlFor="email">Correo electrónico</Label>
+                    {campo('email', {
+                      type: 'email',
+                      placeholder: 'tucorreo@ejemplo.com',
+                      autoComplete: 'email',
+                      inputMode: 'email',
+                      autoFocus: false,
+                    })}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="password">Contraseña</Label>
+                    <PasswordInput
+                      id="password"
+                      value={password}
+                      onChange={(e) => {
+                        setError(null)
+                        setPassword(e.target.value)
+                      }}
+                      minLength={6}
+                      autoComplete="new-password"
+                      aria-invalid={!!error}
+                      className="h-12 text-lg"
+                    />
+                    <p className="text-caption">Mínimo 6 caracteres.</p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="telefono">Teléfono</Label>
+                    {campo('telefono', {
+                      type: 'tel',
+                      placeholder: '809-555-0000',
+                      autoComplete: 'tel',
+                      inputMode: 'tel',
+                      autoFocus: false,
+                    })}
+                    <p className="text-caption">Lo usamos para confirmar tus citas y beneficios.</p>
                   </div>
                 </div>
               )}
 
-              {paso === 'vehPlaca' && (
-                <div className="space-y-2">
-                  <Label htmlFor="placa" className="sr-only">Placa</Label>
-                  {campo('placa', { placeholder: 'A123456', autoComplete: 'off' })}
-                  {datos.placa.trim() && normalizarPlaca(datos.placa) !== datos.placa.trim() && (
-                    <p className="text-caption">
-                      Se guardará como <span className="font-mono">{normalizarPlaca(datos.placa)}</span>.
-                    </p>
+              {paso === 'vehiculo' && (
+                <div className="space-y-5">
+                  {tiposVehiculo.length > 0 && (
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-medium">Tipo de vehículo</legend>
+                      <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Categoría del vehículo">
+                        {tiposVehiculo.map((tv) => {
+                          const activo = datos.tipoVehiculoId === tv.id
+                          return (
+                            <button
+                              key={tv.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={activo}
+                              onClick={() => {
+                                setError(null)
+                                setDatos((d) => ({ ...d, tipoVehiculoId: tv.id }))
+                              }}
+                              className={`rounded-xl border p-3 text-left transition ${
+                                activo
+                                  ? 'border-primary bg-primary/15 ring-2 ring-primary'
+                                  : 'border-border bg-card hover:border-primary/40 hover:bg-muted/60'
+                              }`}
+                            >
+                              {tv.iconoUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={tv.iconoUrl} alt="" className="mb-1.5 h-7 w-7 object-contain" />
+                              ) : (
+                                <Car className="mb-1.5 h-6 w-6 text-muted-foreground" aria-hidden />
+                              )}
+                              <p className="flex items-center justify-between font-semibold">
+                                {tv.nombre}
+                                {activo && <Check className="h-4 w-4 text-primary" aria-hidden />}
+                              </p>
+                              {tv.descripcion && <p className="mt-0.5 text-caption">{tv.descripcion}</p>}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </fieldset>
                   )}
+
+                  <div className="space-y-2">
+                    <Label htmlFor="marca">Marca</Label>
+                    {campo('marca', { placeholder: 'Busca o escribe la marca', autoFocus: false, autoComplete: 'off' })}
+                    {datos.marca.trim() && !sugerenciasMarca.includes(datos.marca) && (
+                      <div className="flex flex-wrap gap-2" aria-label="Marcas sugeridas">
+                        {sugerenciasMarca.slice(0, 8).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => {
+                              setError(null)
+                              setDatos((d) => ({ ...d, marca: m }))
+                            }}
+                            className="rounded-full border border-border bg-card px-3 py-1.5 text-sm transition hover:border-primary/40 hover:bg-muted/60"
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-[1fr_6.5rem] gap-3">
+                    <div className="space-y-2">
+                      <Label htmlFor="modelo">Modelo</Label>
+                      {campo('modelo', {
+                        placeholder: datos.marca ? `Modelo de tu ${datos.marca}` : 'Modelo',
+                        autoFocus: false,
+                      })}
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="anio">Año</Label>
+                      {campo('anio', {
+                        type: 'number',
+                        placeholder: String(new Date().getFullYear()),
+                        inputMode: 'numeric',
+                        autoFocus: false,
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="color">Color</Label>
+                    {campo('color', { placeholder: 'Color del vehículo', autoFocus: false })}
+                    <div className="flex flex-wrap gap-2" aria-label="Colores frecuentes">
+                      {COLORES_FRECUENTES.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => {
+                            setError(null)
+                            setDatos((d) => ({ ...d, color: c }))
+                          }}
+                          className={`rounded-full border px-3 py-1.5 text-sm transition ${
+                            datos.color === c
+                              ? 'border-primary bg-primary/20'
+                              : 'border-border bg-card hover:border-primary/40 hover:bg-muted/60'
+                          }`}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="placa">Placa</Label>
+                    {campo('placa', { placeholder: 'A123456', autoComplete: 'off', autoFocus: false })}
+                    {datos.placa.trim() && normalizarPlaca(datos.placa) !== datos.placa.trim() && (
+                      <p className="text-caption">
+                        Se guardará como <span className="font-mono">{normalizarPlaca(datos.placa)}</span>.
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
 

@@ -9,6 +9,7 @@ import { VibeReferidos } from './VibeReferidos'
 import type { ItemPublicoResumen } from '@/modules/catalog/publico-nucleo'
 import type { OfertaPublica } from '@/modules/deals/publico-nucleo'
 import { VibeMembresiasActivas } from './VibeMembresiasActivas'
+import { AtajosInicio, atajosDelInicio } from './AtajosInicio'
 
 /**
  * EL INICIO DEL CLIENTE — rediseño violeta enriquecido (Stitch «amazon style»):
@@ -20,11 +21,14 @@ export function InicioRetail({
   comercial,
   personal,
   comercio,
+  pideVehiculo = false,
 }: {
   comercial: InicioVista
   personal: PanelPersonal
   /** Ofertas vivas y novedades del catálogo (Commerce Core). Vacío = sin bandas. */
   comercio?: { ofertas: readonly OfertaPublica[]; productos: readonly ItemPublicoResumen[] }
+  /** El negocio trabaja con vehículos: se ofrece «Agregar vehículo». */
+  pideVehiculo?: boolean
 }) {
   return (
     // Margen negativo espejo del CustomerShell (`px-4 py-4 lg:px-6`): el
@@ -42,6 +46,9 @@ export function InicioRetail({
       ) : null}
 
       <div className="mx-auto w-full max-w-md md:max-w-xl lg:max-w-7xl">
+        {!personal.walletError ? (
+          <AtajosInicio atajos={atajosDelInicio(personal.wallet, { pideVehiculo })} />
+        ) : null}
         {/* Widget superior compacto si tiene membresías activas */}
         {/* {!personal.walletError && personal.wallet.length > 0 ? (
           <VibeMembresiasActivas wallet={personal.wallet} />
