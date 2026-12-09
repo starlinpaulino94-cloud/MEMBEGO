@@ -1,5 +1,6 @@
 'use client'
 
+import { mensajeDeStorage } from '@/lib/storage-errores'
 import { useRef, useState } from 'react'
 import { ImageIcon, Loader2, UploadCloud, X, Plus, Crop } from 'lucide-react'
 import { toast } from 'sonner'
@@ -61,7 +62,7 @@ export function ExcursionImagenUpload({
       toast.success('Imagen subida correctamente.')
     } catch (e) {
       console.error('[excursion-imagen] upload:', e)
-      toast.error('No se pudo subir la imagen. Intenta de nuevo.')
+      toast.error(mensajeDeStorage(e, { maxMb: MAX_MB }))
     } finally {
       setUploading(false)
       if (tipo === 'portada' && portadaRef.current) portadaRef.current.value = ''

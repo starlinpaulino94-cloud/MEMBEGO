@@ -7,6 +7,7 @@
  * el modelo ya soporta galería futura (Promocion.imagenes[]).
  */
 
+import { mensajeDeStorage } from '@/lib/storage-errores'
 import { useRef, useState } from 'react'
 import { Crop, ImageIcon, Loader2, Trash2, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
@@ -91,7 +92,7 @@ export function PromoImagenUpload({
       toast.success('Imagen subida.')
     } catch (e) {
       console.error('[promo-imagen] upload:', e)
-      toast.error('No se pudo subir la imagen. Intenta de nuevo.')
+      toast.error(mensajeDeStorage(e, { maxMb: MAX_MB }))
     } finally {
       setUploading(false)
       if (fileRef.current) fileRef.current.value = ''

@@ -1,5 +1,6 @@
 'use client'
 
+import { mensajeDeStorage } from '@/lib/storage-errores'
 import { useRef, useState } from 'react'
 import { Loader2, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -55,7 +56,7 @@ export function GalleryManager({ companyId, initialImages }: GalleryManagerProps
       toast.success('Imagen agregada a la galería.')
     } catch (err) {
       console.error('[gallery-upload]', err)
-      toast.error('No se pudo subir la imagen. Intenta de nuevo.')
+      toast.error(mensajeDeStorage(err, { maxMb: 5 }))
     } finally {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''

@@ -22,6 +22,7 @@
  * acaba de tomar con el celular sería una regla sin motivo.
  */
 
+import { mensajeDeStorage } from '@/lib/storage-errores'
 import { useRef, useState } from 'react'
 import { Crop, ImageIcon, Loader2, Trash2, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
@@ -92,7 +93,7 @@ export function PlanImagenUpload({
       toast.success('Imagen lista. Guarda el plan para que los clientes la vean.')
     } catch (e) {
       console.error('[plan-imagen] subida:', e)
-      toast.error('No se pudo subir la imagen. Intenta de nuevo.')
+      toast.error(mensajeDeStorage(e, { maxMb: MAX_MB }))
     } finally {
       setSubiendo(false)
       if (archivoRef.current) archivoRef.current.value = ''

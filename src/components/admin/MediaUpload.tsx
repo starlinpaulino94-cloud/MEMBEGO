@@ -1,5 +1,6 @@
 'use client'
 
+import { mensajeDeStorage } from '@/lib/storage-errores'
 import { useRef, useState } from 'react'
 import { Loader2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -61,7 +62,7 @@ export function MediaUpload({
       toast.success(`${label} actualizado.`)
     } catch (err) {
       console.error('[media-upload]', err)
-      toast.error('No se pudo subir la imagen. Intenta de nuevo.')
+      toast.error(mensajeDeStorage(err, { maxMb: 5 }))
     } finally {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''
