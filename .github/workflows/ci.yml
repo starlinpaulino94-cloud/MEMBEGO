@@ -42,8 +42,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # tsc carga ~5 900 archivos y llega a ~4,6 GB de memoria (medido con
+      # --extendedDiagnostics). Node 22 limita el heap por defecto a ~2 GB, así
+      # que moría con «heap out of memory» (exit 134) sin fallar ningún tipo. El
+      # runner estándar tiene 7 GB: se deja margen sin pasarse.
       - name: Tipos
         run: npx tsc --noEmit
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
       - name: Linter
         run: npm run lint
       - name: Pruebas
