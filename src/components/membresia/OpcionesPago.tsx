@@ -74,6 +74,8 @@ interface Props {
    * el selector para no atar este componente a una sola superficie de pago.
    */
   comprobanteForm: ReactNode
+  /** Adónde ir cuando la tarjeta se cobra (la hoja de compra manda a la membresía). */
+  urlExito?: string
 }
 
 type Opcion = 'tarjeta' | 'transferencia' | 'presencial'
@@ -100,6 +102,7 @@ export function OpcionesPago({
   tokensConfig,
   logoUrl,
   comprobanteForm,
+  urlExito,
 }: Props) {
   const esMembresia = 'membershipId' in objetivo
   // Las opciones que existen para esta membresía, en orden de preferencia.
@@ -205,6 +208,7 @@ export function OpcionesPago({
           ambiente={tokensConfig.ambiente}
           companyName={companyName}
           logoUrl={logoUrl}
+          urlExito={urlExito}
           /* Cuando la pasarela no está disponible, el componente de tarjeta
              necesita poder mandar al cliente a otra forma de pago. La lista de
              métodos vive aquí, así que la decisión también. Se elige la
