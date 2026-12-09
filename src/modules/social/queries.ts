@@ -870,11 +870,15 @@ export interface NovedadInicio {
  * catálogo como si fuera un titular.
  *
  * ────────────────────────────────────────────────────────────────────────────
- * SIGUE HACIENDO FALTA SEGUIR A LA EMPRESA
+ * YA NO HACE FALTA SEGUIR A NADIE PARA QUE HAYA NOVEDADES
  *
- * Es una decisión, no un olvido: este feed es «lo de los negocios que sigo».
- * Quien quiera descubrir negocios nuevos tiene Explorar. Sin ese límite, la
- * pantalla sería el catálogo entero de MembeGo y dejaría de ser de nadie.
+ * MembeGo es un marketplace: quien tiene cuenta ve lo que hay, siga o no a una
+ * empresa. Lo de los negocios que sigue va PRIMERO (a igualdad de novedad) y el
+ * resto de empresas publicadas completa el feed. Así un cliente recién
+ * registrado no se encuentra la pantalla vacía.
+ *
+ * Lo que NO cambia: las empresas de práctica (`SIN_DEMO`) y las promociones
+ * privadas siguen fuera. Una empresa no publicada solo entra si la sigues.
  */
 export async function getNovedadesInicio(
   dbUserId: string,
@@ -890,7 +894,7 @@ export async function getNovedadesInicio(
         })
     )
     const companyIds = follows.map((f) => f.companyId)
-    if (companyIds.length === 0) return []
+    const seguidas = new Set(companyIds)
 
     /**
      * Las empresas de práctica quedan fuera.
@@ -911,7 +915,16 @@ export async function getNovedadesInicio(
      * el entrenamiento; una oferta de práctica mezclada con las reales es un
      * cliente que va al negocio a reclamar algo que no existe.
      */
-    const empresaReal = { companyId: { in: companyIds }, company: { ...SIN_DEMO } } as const
+    const empresaReal: { company: Prisma.CompanyWhereInput } = {
+      company: {
+        ...SIN_DEMO,
+        // Las que sigo, publicadas o no; el resto, solo si están publicadas.
+        OR: [{ id: { in: companyIds } }, { isActive: true, isPublished: true }],
+      },
+    }
+    // Se piden de más para que lo seguido no quede fuera del corte por orden
+    // de fecha: el recorte real es el de abajo, ya con la prioridad aplicada.
+    const pedir = limit * 3
 
     const now = new Date()
     const hace14dias = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000)
@@ -942,10 +955,11 @@ export async function getNovedadesInicio(
               tipo: true,
               vigenciaHasta: true,
               publicadaEn: true,
+              companyId: true,
               company: companySel,
             },
             orderBy: { publicadaEn: 'desc' },
-            take: limit,
+            take: pedir,
           }),
           // MEMBRESÍAS. No existía en el feed, y es lo que el negocio más
           // quiere vender: un cliente que sigue al lavadero veía sus noticias
@@ -963,10 +977,11 @@ export async function getNovedadesInicio(
               lavadosIncluidos: true,
               vigenciaDias: true,
               createdAt: true,
+              companyId: true,
               company: companySel,
             },
             orderBy: [{ createdAt: 'desc' }, { orden: 'asc' }],
-            take: limit,
+            take: pedir,
           }),
           tx.companyPost.findMany({
             where: {
@@ -986,15 +1001,16 @@ export async function getNovedadesInicio(
               contenido: true,
               fechaEvento: true,
               publicadaEn: true,
+              companyId: true,
               company: companySel,
             },
             orderBy: { publicadaEn: 'desc' },
-            take: limit,
+            take: pedir,
           }),
         ])
     )
 
-    const items: NovedadInicio[] = [
+    const items: (NovedadInicio & { seguida: boolean })[] = [
       ...promos.map((p) => ({
         id: p.id,
         tipo: 'PROMOCION',
@@ -1010,6 +1026,7 @@ export async function getNovedadesInicio(
         precio: null,
         incluye: null,
         nuevo: esNuevo(p.publicadaEn),
+        seguida: seguidas.has(p.companyId),
       })),
       ...planes.map((p) => ({
         id: p.id,
@@ -1029,6 +1046,7 @@ export async function getNovedadesInicio(
         precio: Number(p.precio),
         incluye: resumenDePlan(p.esIlimitado, p.lavadosIncluidos, p.vigenciaDias),
         nuevo: esNuevo(p.createdAt),
+        seguida: seguidas.has(p.companyId),
       })),
       ...posts.map((p) => ({
         id: p.id,
@@ -1045,6 +1063,7 @@ export async function getNovedadesInicio(
         precio: null,
         incluye: null,
         nuevo: esNuevo(p.publicadaEn),
+        seguida: seguidas.has(p.companyId),
       })),
     ]
 
@@ -1054,9 +1073,11 @@ export async function getNovedadesInicio(
     // sí es novedad — que es para lo que el cliente la abre.
     items.sort((a, b) => {
       if (a.nuevo !== b.nuevo) return a.nuevo ? -1 : 1
+      // A igualdad de novedad, primero lo de los negocios que sigo.
+      if (a.seguida !== b.seguida) return a.seguida ? -1 : 1
       return new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
     })
-    return items.slice(0, limit)
+    return items.slice(0, limit).map(({ seguida: _seguida, ...resto }) => resto)
   } catch (e) {
     console.error('[social] getNovedadesInicio', e)
     return []
@@ -1081,13 +1102,14 @@ export interface OnboardingCliente {
 
 /**
  * Checklist B2C calculado desde datos reales (retomable por diseño):
- * cuenta → perfil → intereses → seguir empresas → primera membresía.
+ * cuenta → perfil → intereses → primera membresía. Seguir empresas dejó de ser
+ * un paso: es opcional y no condiciona nada de lo que el cliente ve.
  */
 export async function getOnboardingCliente(
   dbUserId: string,
   supabaseId: string
 ): Promise<OnboardingCliente> {
-  const [cliente, intereses, follows, memberships] = await sinEmpresa(
+  const [cliente, intereses, memberships] = await sinEmpresa(
     'social: onboarding cruza las empresas del cliente (cliente por supabaseId, intereses y follows por usuario)',
     (tx) =>
       Promise.all([
@@ -1096,7 +1118,6 @@ export async function getOnboardingCliente(
           select: { fechaNacimiento: true, telefono: true },
         }),
         tx.userInteres.count({ where: { userId: dbUserId } }),
-        tx.companyFollow.count({ where: { userId: dbUserId } }),
         tx.membership.count({
           where: { cliente: { supabaseId } },
         }),
@@ -1126,13 +1147,6 @@ export async function getOnboardingCliente(
       done: intereses > 0,
       href: '/cliente/intereses',
       cta: 'Elegir intereses',
-    },
-    {
-      key: 'seguidas',
-      label: 'Sigues al menos una empresa',
-      done: follows > 0,
-      href: '/cliente/explorar',
-      cta: 'Descubrir empresas',
     },
     {
       key: 'membresia',

@@ -81,13 +81,13 @@ export function CtaEmpresa({
         {pending ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : null}
-        {esCliente ? `Ver planes de ${companyName}` : `Unirme a ${companyName}`}
+        Ver planes de {companyName}
         {!pending && <ArrowRight className="h-4 w-4" />}
       </button>
       <p className="mt-1.5 text-caption text-muted-foreground">
         {esCliente
           ? 'Cambiaremos a este negocio para mostrarte sus planes.'
-          : 'Sin registrarte de nuevo: ya tienes cuenta en Membego.'}
+          : 'Sin registrarte de nuevo: ya tienes cuenta en Membego y te unimos a este negocio al instante.'}
       </p>
     </form>
   )
