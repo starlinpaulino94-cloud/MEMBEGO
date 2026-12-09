@@ -1150,6 +1150,7 @@ model Company {
   // Home comercial (F2): revisiones de composición y sinónimos de búsqueda.
   homeRevisiones    HomeRevision[]
   bannersInicio     BannerInicio[]
+  bienvenidasRegistro BienvenidaRegistro[]
   busquedaSinonimos BusquedaSinonimo[]
   ofertaPrivadas    OfertaPrivada[]
   regalos           Regalo[]

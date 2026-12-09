@@ -1,4 +1,6 @@
+import { redirect } from 'next/navigation'
 import { requireRole } from '@/lib/auth/guards'
+import { consumirCelebracionRegistro } from '@/modules/bienvenida-registro/servicio'
 import { conEmpresaOTodas } from '@/lib/tenant'
 import { ConfettiCelebration } from '@/components/growth/ConfettiCelebration'
 import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
@@ -6,10 +8,20 @@ import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
 export const dynamic = 'force-dynamic'
 
 /**
- * Growth Engine 3.0 · Pantalla de celebración tras registrarse por invitación
- * (req #4). Muestra confeti y el beneficio recién desbloqueado.
+ * Pantalla de celebración con confeti.
+ *
+ * - Sin parámetros: es la del REGISTRO. Muestra el beneficio de bienvenida
+ *   entregado al registrarse y se consume al abrirla (una sola vez: recargar,
+ *   volver o abrirla desde otro dispositivo ya no la muestra). Si no hay nada
+ *   pendiente, no se festeja: se va al inicio.
+ * - `?origen=regalo`: la de aceptar un regalo (comportamiento anterior).
  */
-export default async function CelebracionPage() {
+export default async function CelebracionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ origen?: string }>
+}) {
+  const { origen } = await searchParams
   const user = await requireRole('CLIENTE')
   const clienteId = user.metadata.clienteId
   // Una cuenta de Membego que todavía no es cliente de ningún negocio. No
@@ -17,6 +29,19 @@ export default async function CelebracionPage() {
   // `SinEmpresaTodavia`.
   if (!clienteId) {
     return <SinEmpresaTodavia que="nada que celebrar todavía" />
+  }
+
+  if (origen !== 'regalo') {
+    const decision = await consumirCelebracionRegistro(clienteId, user.metadata.companyId)
+    if (!decision.mostrar) redirect('/cliente/inicio')
+    return (
+      <ConfettiCelebration
+        porRegistro
+        beneficio={decision.titulo}
+        href={decision.href}
+        ctaLabel="Ver y usar mi beneficio"
+      />
+    )
   }
 
   // Beneficio recién otorgado: la compra ACTIVA más reciente del cliente.

@@ -3,6 +3,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { PartyPopper, Gift, ArrowRight } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
 const emptySubscribe = () => () => {}
 
@@ -12,9 +13,19 @@ interface ConfettiCelebrationProps {
   /** Ruta del botón principal. */
   href: string
   ctaLabel?: string
+  /** true = el beneficio es el regalo de bienvenida por registrarse (texto propio). */
+  porRegistro?: boolean
 }
 
-const COLORES = ['#A855F7', '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#EC4899']
+// Tokens del tema (sin colores sueltos): el confeti toma la paleta de la empresa.
+const COLORES = [
+  'var(--color-primary)',
+  'var(--color-success)',
+  'var(--color-warning)',
+  'var(--color-info)',
+  'var(--color-destructive)',
+  'var(--color-accent)',
+]
 
 /**
  * Growth Engine 3.0 · Celebración premium a pantalla completa tras el registro
@@ -24,6 +35,7 @@ export function ConfettiCelebration({
   beneficio,
   href,
   ctaLabel = 'Ver mi beneficio',
+  porRegistro = false,
 }: ConfettiCelebrationProps) {
   // Solo se anima en el cliente (evita mismatch de hidratación).
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
@@ -46,7 +58,7 @@ export function ConfettiCelebration({
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-primary/15 via-card to-card px-4 text-center">
       {/* Confeti */}
       {mounted && (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+        <div className="mg-confetti-capa pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
           {piezas.map((p, i) => (
             <span
               key={i}
@@ -69,6 +81,10 @@ export function ConfettiCelebration({
           0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
           100% { transform: translateY(110vh) rotate(540deg); opacity: 0.9; }
         }
+        /* Sin animación para quien pidió menos movimiento: el mensaje queda igual. */
+        @media (prefers-reduced-motion: reduce) {
+          .mg-confetti-capa { display: none; }
+        }
       `}</style>
 
       <div className="relative z-10 w-full max-w-md">
@@ -80,7 +96,9 @@ export function ConfettiCelebration({
 
         {beneficio && (
           <div className="mt-6 rounded-2xl border border-success/25 bg-success/10 p-5">
-            <p className="text-sm font-semibold text-success">Has desbloqueado</p>
+            <p className="text-sm font-semibold text-success">
+              {porRegistro ? 'Por registrarte obtuviste' : 'Has desbloqueado'}
+            </p>
             <div className="mt-2 flex items-center justify-center gap-2">
               <Gift className="h-6 w-6 text-success" />
               <span className="text-xl font-bold text-foreground">{beneficio}</span>
@@ -88,12 +106,11 @@ export function ConfettiCelebration({
           </div>
         )}
 
-        <Link
-          href={href}
-          className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-6 py-4 text-lg font-bold text-primary-foreground shadow-glow transition hover:opacity-95"
-        >
-          {ctaLabel} <ArrowRight className="h-5 w-5" />
-        </Link>
+        <Button asChild size="lg" className="mt-8 w-full">
+          <Link href={href}>
+            {ctaLabel} <ArrowRight className="h-5 w-5" />
+          </Link>
+        </Button>
       </div>
     </div>
   )
