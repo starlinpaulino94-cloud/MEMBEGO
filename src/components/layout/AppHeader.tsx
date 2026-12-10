@@ -207,7 +207,7 @@ export function AppHeader({
       </button>
 
       {/* ── Izquierda: dónde estoy ─────────────────────────────────────── */}
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
         {/* Conmutador de ámbito (solo superadmin): en qué mundo estoy y cómo
             paso al otro. El personal de una empresa ve solo su nombre. En móvil
             se oculta: ahí manda el título de la pantalla. */}
@@ -307,7 +307,7 @@ export function AppHeader({
           className={cn(
             buscarMovil
               ? 'absolute inset-0 z-10 flex items-center gap-2 bg-background px-3'
-              : 'relative hidden w-64 xl:block 2xl:w-80'
+              : 'relative hidden w-52 xl:block 2xl:w-72'
           )}
         >
           <div className="relative min-w-0 flex-1">
@@ -402,15 +402,15 @@ export function AppHeader({
             href={`/api/integraciones/abrir/${encodeURIComponent(s.slug)}`}
             target="_blank"
             rel="noopener"
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border/70 px-3 text-sm font-medium text-foreground transition-colors duration-fast hover:bg-muted max-sm:hidden"
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-label-lg text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-sm:hidden"
             title={`Abrir ${s.nombre}`}
           >
             <ExternalLink className="h-4 w-4 text-muted-foreground" aria-hidden />
             {/* El rótulo solo desde xl: entre lg y xl la columna lateral ya
                 ocupa 280 px y, con el nombre del sistema, las acciones no
                 cabían y empujaban la cabecera fuera de la pantalla. */}
-            <span className="hidden xl:inline">{s.nombre}</span>
-            <span className="sr-only xl:hidden">{s.nombre}</span>
+            <span className="hidden 2xl:inline">{s.nombre}</span>
+            <span className="sr-only 2xl:hidden">{s.nombre}</span>
           </a>
         ))}
         {/* CANJE RÁPIDO — el atajo que el diseño pone en la barra superior.
@@ -428,8 +428,8 @@ export function AppHeader({
             className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3 text-label-lg text-primary-foreground shadow-sm transition-colors duration-fast hover:bg-brand-primary-hover focus-visible:ring-2 focus-visible:ring-primary"
           >
             <QrCode className="size-4" aria-hidden />
-            <span className="hidden lg:inline">Canje rápido</span>
-            <span className="sr-only lg:hidden">Canje rápido</span>
+            <span className="hidden xl:inline">Canje rápido</span>
+            <span className="sr-only xl:hidden">Canje rápido</span>
           </Link>
         )}
         {/* Los tutoriales de la pantalla actual. Para todos los roles: son videos públicos, sin datos de la empresa. */}

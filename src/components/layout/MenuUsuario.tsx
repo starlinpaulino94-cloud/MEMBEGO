@@ -72,8 +72,11 @@ export function MenuUsuario({
   rotuloRol?: string
 }) {
   const idFormSalir = useId()
-  const identidad = userName?.trim() || userEmail
-  const inicial = (identidad[0] ?? 'U').toUpperCase()
+  // EL CORREO NO SE ENSEÑA AQUÍ. Ni en el botón ni en el panel: quien quiera verlo o cambiarlo va a «Mi cuenta». Lo que se dice
+  // de la persona es su nombre (si se conoce) y su rol. El correo solo sirve para la inicial del avatar cuando no hay nombre.
+  const nombre = userName?.trim() || null
+  const rol = rotuloRol ?? roleLabel(role)
+  const inicial = ((nombre ?? userEmail)[0] ?? 'U').toUpperCase()
 
   return (
     <DropdownMenu>
@@ -81,43 +84,42 @@ export function MenuUsuario({
         aria-label="Tu cuenta"
         className={cn(
           rotuloRol
-            ? 'flex h-10 min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-1 outline-none transition-colors duration-fast hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:pr-2'
+            ? 'flex h-11 min-w-0 items-center gap-1 rounded-full py-1 pl-1 pr-1 outline-none transition-colors duration-fast hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:pr-2'
             : 'flex h-10 w-10 items-center justify-center rounded-lg outline-none transition-colors duration-fast hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
           triggerClassName
         )}
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-brand text-[13px] font-semibold text-white">
+        {/* En la cabecera el avatar es más grande y lleva un aro: es lo único que se ve de la cuenta, y tiene que leerse como un
+            botón de perfil. En el pie del riel (sin `rotuloRol`) queda como siempre. */}
+        <span
+          className={cn(
+            'flex shrink-0 items-center justify-center rounded-full bg-gradient-brand font-semibold text-white',
+            rotuloRol ? 'h-9 w-9 text-sm shadow-sm ring-2 ring-background outline outline-1 outline-border/70' : 'h-8 w-8 text-[13px]'
+          )}
+        >
           {inicial}
         </span>
-        {rotuloRol ? (
-          <>
-            {/* Nombre y rol solo en 2xl: por debajo le quitaban a las migas el ancho que necesitan. */}
-            <span className="hidden min-w-0 max-w-[11rem] text-left 2xl:block" aria-hidden>
-              <span className="block truncate text-label-lg text-foreground">{identidad}</span>
-              <span className="block truncate text-label-md text-muted-foreground">{rotuloRol}</span>
-            </span>
-            <ChevronDown className="hidden h-4 w-4 shrink-0 text-muted-foreground md:block" aria-hidden />
-          </>
-        ) : null}
+        {rotuloRol ? <ChevronDown className="hidden h-4 w-4 shrink-0 text-muted-foreground md:block" aria-hidden /> : null}
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align={align} side={side} className="w-60">
-        <DropdownMenuLabel className="font-normal">
-          <p className="truncate text-small font-medium text-foreground" title={identidad}>
-            {identidad}
-          </p>
-          <p className="text-caption">{roleLabel(role)}</p>
+        <DropdownMenuLabel className="flex items-center gap-3 font-normal">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-brand text-base font-semibold text-white" aria-hidden>
+            {inicial}
+          </span>
+          <span className="min-w-0">
+            {nombre ? <p className="truncate text-small font-medium text-foreground">{nombre}</p> : null}
+            <p className={nombre ? 'truncate text-caption' : 'truncate text-small font-medium text-foreground'}>{rol}</p>
+          </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
 
-        {role === 'CLIENTE' && (
-          <DropdownMenuItem asChild>
-            <Link href="/cliente/perfil">
-              <User aria-hidden />
-              Mi perfil
-            </Link>
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem asChild>
+          <Link href={role === 'CLIENTE' ? '/cliente/perfil' : '/cuenta'}>
+            <User aria-hidden />
+            Mi cuenta
+          </Link>
+        </DropdownMenuItem>
 
         {ayudaHref && (
           <DropdownMenuItem asChild>

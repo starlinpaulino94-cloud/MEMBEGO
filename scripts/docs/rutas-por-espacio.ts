@@ -46,6 +46,8 @@ export const ESPACIO_DE: Record<string, Espacio> = {
   '(empleado)': 'paneles',
   '(vendedor)': 'paneles',
   '(onboarding)': 'paneles',
+  // «Mi cuenta»: el personal ve y cambia sus propios datos (el cliente tiene la suya en su espacio y es redirigido).
+  cuenta: 'paneles',
   api: 'api',
   offline: 'sistema',
   og: 'sistema',
