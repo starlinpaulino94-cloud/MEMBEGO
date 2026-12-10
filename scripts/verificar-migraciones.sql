@@ -1,6 +1,6 @@
 -- =============================================================================
 -- ¿ESTÁN APLICADAS TODAS LAS MIGRACIONES DE prisma/migrations? (versión larga)
--- Generado con scripts/generar-verificar-migraciones.mjs en 91723153: 262 migraciones, última 20261210_config_plataforma.
+-- Generado con scripts/generar-verificar-migraciones.mjs en 39703bd6: 263 migraciones, última 20261211_promotions_columnas_heredadas.
 -- Solo lee; no modifica nada. Es UNA sola sentencia.
 --
 -- Ejecútalo desde el archivo, no pegado (es largo y los pegados se recortan):
@@ -275,7 +275,8 @@ WITH repo(nombre, checksum) AS (VALUES
   ('20261093_notificaciones_eliminadas','37c2ecd0739d8839bcf0cfd06d3c553e773781597939c82a8cc9762af855d587'),
   ('20261094_reglas_desbloqueo','19cefb64cef7f17c7fb3502c6e9b07b024dcae5f37b10b9f35fac359bcfd88ff'),
   ('20261095_bienvenida_registro','0704165e0108f100d5516a8b653b2d6660e6801794626c271844b266c8c871e4'),
-  ('20261210_config_plataforma','cc6378eb795ebd4aa398ae913289e646693fd1d196da55ae9a8238c669581db3')
+  ('20261210_config_plataforma','cc6378eb795ebd4aa398ae913289e646693fd1d196da55ae9a8238c669581db3'),
+  ('20261211_promotions_columnas_heredadas','afdcadf49d4f8f227bcf30313799318ae498a14e73cf80258f81dea090ddd5e6')
 ),
 hallazgos AS (
   SELECT 1 AS orden, 'FALTANTE' AS tipo, r.nombre AS migracion,

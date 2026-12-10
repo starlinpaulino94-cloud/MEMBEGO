@@ -1,5 +1,5 @@
 -- ¿Están aplicadas TODAS las migraciones de prisma/migrations? (versión corta)
--- Generado con scripts/generar-verificar-migraciones.mjs en 91723153: 262 migraciones, última 20261210_config_plataforma.
+-- Generado con scripts/generar-verificar-migraciones.mjs en 39703bd6: 263 migraciones, última 20261211_promotions_columnas_heredadas.
 -- Pégalo entero en el SQL Editor de Supabase. Solo lee. Devuelve UNA fila.
 --   veredicto = 'OK' → no falta ninguna y coinciden nombre y contenido.
 --   Si no, el detalle de qué falta lo da scripts/verificar-migraciones.sql
@@ -10,9 +10,9 @@ WITH base AS (
   FROM _prisma_migrations
   WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
 ), esperado AS (
-  SELECT 262 AS total, '20261210_config_plataforma' AS ultima,
-         '1c5d4aaa68818ef0b935ea5154685b44' AS nombres,
-         'a54878e507f6b73569dc51c59505b7d3' AS checksums
+  SELECT 263 AS total, '20261211_promotions_columnas_heredadas' AS ultima,
+         '87e4ac4388e1b663e142c39b1de19607' AS nombres,
+         'f8db5eb3e95bf7fbedba1b081947af69' AS checksums
 ), real AS (
   SELECT count(*) AS aplicadas,
          max(n COLLATE "C") AS ultima,
