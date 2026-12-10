@@ -21,12 +21,19 @@ import {
 } from 'lucide-react'
 import { QRShareCard } from '@/components/qr/QRShareCard'
 import { OpcionesPago } from '@/components/membresia/OpcionesPago'
+import { ComprobantePagoForm } from '@/components/cliente/ComprobantePagoForm'
 import { CancelarPagoBoton } from '@/components/membresia/CancelarPagoBoton'
 import { CancelarMembresiaBoton } from '@/components/membresia/CancelarMembresiaBoton'
+import { RenovacionAutomatica } from '@/components/membresia/RenovacionAutomatica'
 import { Reveal } from '@/components/ui/reveal'
-import { formatMoney } from '@/lib/format'
+import { formatMoney, formatPrice } from '@/lib/format'
 import { ofrecerTransferencia, getMetodosParaCompraNueva } from '@/modules/pagos/metodosDisponibles'
 import { getTokensPublicConfig } from '@/lib/payments/cardnet-tokens'
+import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
+import { esperaPagoInicial } from '@/modules/membresia/esperaPago'
+import { periodoDelPlan } from '@/modules/pagos/consentimientosCore'
+import { cargarPanelDeRenovacion } from '@/modules/pagos/renovacionPuerta'
+import { renovacionVisible } from '@/modules/pagos/renovacionFormato'
 
 export const metadata = {
   title: 'Detalles de Membresía',
@@ -158,7 +165,13 @@ export default async function MembershipDetail({
     ? differenceInCalendarDays(membership.fechaVencimiento, now)
     : null
 
-  const needsInitialPayment = ['PENDIENTE', 'RECHAZADA'].includes(membership.estado)
+  // `PENDIENTE_PAGO` también espera pago: el comprobante está enviado pero el
+  // cobro no se ha cerrado. Dejarla fuera era el callejón sin salida medido en
+  // F3 — el CTA de `/cliente/planes` promete pagar y la pantalla no ofrecía ni
+  // un método. Incluirla muestra la transferencia con su comprobante para
+  // completar o corregir el pago; una ACTIVA sin cambio pendiente NO entra aquí
+  // (ya está pagada y no se le vuelve a pedir dinero).
+  const needsInitialPayment = esperaPagoInicial(membership.estado)
   const isChangePending = isActive && membership.planIdSolicitado != null
   const needsPayment = needsInitialPayment || isChangePending
 
@@ -185,7 +198,14 @@ export default async function MembershipDetail({
     !isChangePending && membership.fechaInicio == null
       ? Number(membership.descuentoBienvenida ?? 0)
       : 0
-  const montoAPagar = Math.max(0, Number(planAPagar?.precio ?? 0) - descuentoBienvenida)
+  const montoAPagar = isChangePending
+    ? calcularPagoCambioPlan({
+        precioNuevo: Number(membership.planSolicitado?.precio ?? 0),
+        precioVigente: Number(membership.plan.precio),
+        fechaVencimiento: membership.fechaVencimiento,
+        vigenciaDias: membership.plan.vigenciaDias,
+      }).aPagar
+    : Math.max(0, Number(planAPagar?.precio ?? 0) - descuentoBienvenida)
 
   // La transferencia se ofrece si la empresa la tiene encendida O si esta
   // membresía ya se comprometió con ella (eligió cuenta o subió comprobante).
@@ -232,8 +252,43 @@ export default async function MembershipDetail({
       ]))
     : [[], []]
 
-  const estadoLabel = membresiaEstadoUi(membership.estado).label
+  const transferencias = metodosPago
+    .filter((m) => m.tipo === 'TRANSFERENCIA')
+    .map((m) => ({
+      id: m.id,
+      nombre: m.nombre,
+      titular: m.titular,
+      numeroCuenta: m.numeroCuenta,
+      tipoCuenta: m.tipoCuenta,
+      instrucciones: m.instrucciones,
+    }))
+
+  // `labelCliente`, no `label`: esta pantalla es del cliente. Usar la etiqueta
+  // de administración aquí anulaba el motivo de que existan las dos.
+  const estadoLabel = membresiaEstadoUi(membership.estado).labelCliente
   const company = membership.cliente.company
+
+  // RENOVACIÓN AUTOMÁTICA. Solo donde el cobro podría ocurrir (`renovacionVisible`:
+  // las mismas condiciones que exige el cobro), y se ofrece ACTIVAR si la empresa
+  // puede cobrar con tarjeta ahora; si ya está activa se muestra siempre, para poder
+  // desactivarla aunque la empresa haya apagado el cobro. La app móvil usa las
+  // mismas dos funciones (`/api/v1/cliente/membresias/[id]/renovacion`).
+  //
+  // Fail-safe: si cualquiera de las consultas fallara, `cargarPanelDeRenovacion`
+  // devuelve null y el panel no aparece — NUNCA tumba la página de la membresía.
+  const renovacion = renovacionVisible({
+    estado: membership.estado,
+    fechaVencimiento: membership.fechaVencimiento,
+    planIdSolicitado: membership.planIdSolicitado,
+    canceladaAlVencimiento: membership.canceladaAlVencimiento,
+    precioPlan: Number(membership.plan.precio),
+  })
+    ? await cargarPanelDeRenovacion({
+        id: membership.id,
+        companyId: empresaDeLaMembresia,
+        clienteId: membership.clienteId,
+      })
+    : null
 
   // Tono del chip de estado en la cabecera.
   const tone = isActive
@@ -261,6 +316,20 @@ export default async function MembershipDetail({
       >
         <ArrowLeft className="h-4 w-4" /> {retornoParam ? 'Volver' : 'Mis membresías'}
       </Link>
+
+      {/* Imagen del plan, si el negocio subió una. Es lo primero que se ve
+          porque es lo que el cliente reconoce: el nombre del plan se lo sabe,
+          la foto de lo que compró le dice que está en el sitio correcto. */}
+      {membership.plan.imagenUrl && (
+        <div className="mb-6 overflow-hidden rounded-2xl border border-border/60">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={membership.plan.imagenUrl}
+            alt=""
+            className="aspect-[16/9] w-full max-w-full object-cover"
+          />
+        </div>
+      )}
 
       {/* Cabecera simple: la tarjeta visual vive en Mis membresías */}
       <header className="mb-8 flex items-start justify-between gap-4">
@@ -300,7 +369,7 @@ export default async function MembershipDetail({
                 </p>
                 <Link
                   href="/cliente/planes"
-                  className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                  className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-brand-primary-hover"
                 >
                   Renovar membresía
                 </Link>
@@ -331,7 +400,7 @@ export default async function MembershipDetail({
                 <div className="relative mb-3 space-y-1.5 border-b border-white/20 pb-3">
                   <div className="flex items-center justify-between text-sm text-white/80">
                     <span>Plan {planAPagar?.nombre}</span>
-                    <span>{formatMoney(Number(planAPagar?.precio ?? 0), company)}</span>
+                    <span>{formatPrice(Number(planAPagar?.precio ?? 0), company)}</span>
                   </div>
                   <div className="flex items-center justify-between text-sm font-medium text-white">
                     <span className="inline-flex items-center gap-1.5">
@@ -347,7 +416,7 @@ export default async function MembershipDetail({
                     Total a pagar
                   </p>
                   <p className="mt-1 text-4xl font-bold tracking-tight">
-                    {formatMoney(montoAPagar, company)}
+                    {formatPrice(montoAPagar, company)}
                   </p>
                 </div>
                 {descuentoBienvenida <= 0 && (
@@ -366,21 +435,18 @@ export default async function MembershipDetail({
 
             <div className="mt-5">
               <OpcionesPago
-                membershipId={membership.id}
+                objetivo={{ membershipId: membership.id }}
                 companyName={company.name}
-                transferencias={metodosPago
-                  .filter((m) => m.tipo === 'TRANSFERENCIA')
-                  .map((m) => ({
-                    id: m.id,
-                    nombre: m.nombre,
-                    titular: m.titular,
-                    numeroCuenta: m.numeroCuenta,
-                    tipoCuenta: m.tipoCuenta,
-                    instrucciones: m.instrucciones,
-                  }))}
+                transferencias={transferencias}
                 presenciales={metodosPago
                   .filter((m) => m.tipo === 'PRESENCIAL')
                   .map((m) => ({ id: m.id, nombre: m.nombre, instrucciones: m.instrucciones }))}
+                comprobanteForm={
+                  <ComprobantePagoForm
+                    objetivo={{ membershipId: membership.id }}
+                    metodosPago={transferencias}
+                  />
+                }
                 sucursales={sucursales}
                 avisoPresencialEnviado={
                   membership.metodoPago?.tipo === 'PRESENCIAL' && !membership.comprobanteUrl
@@ -388,13 +454,14 @@ export default async function MembershipDetail({
                 referencia={membership.referencia}
                 transferenciaDisponible={transferenciaActiva}
                 tarjetaDisponible={tarjetaDisponible}
-                montoTexto={`RD$${montoAPagar.toLocaleString('es-DO')}`}
+                montoTexto={formatPrice(montoAPagar, company)}
                 tokensConfig={
                   tokensConfig
                     ? {
                         publicKey: tokensConfig.publicKey,
                         captureUrl: tokensConfig.captureUrl,
                         scriptUrl: tokensConfig.scriptUrl,
+                        ambiente: tokensConfig.ambiente,
                       }
                     : null
                 }
@@ -575,6 +642,23 @@ export default async function MembershipDetail({
               ))}
             </div>
           </section>
+        )}
+
+        {renovacion && (
+          <RenovacionAutomatica
+            membershipId={membership.id}
+            empresa={company.name}
+            montoTexto={formatMoney(Number(membership.plan.precio), company)}
+            periodoTexto={periodoDelPlan(membership.plan.vigenciaDias)}
+            proximoCobroTexto={
+              membership.fechaVencimiento ? fmtFechaLarga(membership.fechaVencimiento) : null
+            }
+            puedeActivar={renovacion.puedeActivar}
+            activa={renovacion.estado.activa}
+            heredada={renovacion.estado.origen === 'HEREDADO'}
+            tarjetaActual={renovacion.estado.tarjeta}
+            tarjetas={renovacion.tarjetas}
+          />
         )}
 
         {/* Cancelación por el cliente (decisión de producto 12-08-2026):

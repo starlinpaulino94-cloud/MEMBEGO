@@ -60,6 +60,29 @@ export interface PerfilCompanyData {
 
 const init: PerfilState = {}
 
+/**
+ * Las zonas que un negocio de esta plataforma usa de verdad. No es el catálogo
+ * IANA entero —son más de cuatrocientas y una lista así no ayuda a elegir—:
+ * son el país, sus vecinos y los husos de quien opera desde fuera.
+ */
+const ZONAS_SUGERIDAS = [
+  'America/Santo_Domingo',
+  'America/Puerto_Rico',
+  'America/Port-au-Prince',
+  'America/Havana',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Bogota',
+  'America/Panama',
+  'America/Caracas',
+  'America/Mexico_City',
+  'Europe/Madrid',
+  'UTC',
+]
+
+
 function SubmitBtn() {
   const { pending } = useFormStatus()
   return (
@@ -157,7 +180,7 @@ export function PerfilPublicoForm({
         title="Información del negocio"
         description="Qué ofreces, cuándo abres y en qué filtros del directorio apareces."
       >
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="description">Descripción</Label>
             <Textarea
@@ -206,7 +229,7 @@ export function PerfilPublicoForm({
         title="Ubicación"
         description="Dónde estás. El punto del mapa es lo que te hace aparecer en «Cerca de mí»."
       >
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="direccion">Dirección</Label>
             <Input
@@ -297,7 +320,7 @@ export function PerfilPublicoForm({
         title="Contacto y redes sociales"
         description="Por dónde te escriben. Aparece en tu página pública."
       >
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="telefono">Teléfono</Label>
             <Input
@@ -374,7 +397,7 @@ export function PerfilPublicoForm({
         title="Configuración"
         description="Moneda, formato y las políticas que el cliente acepta al comprarte."
       >
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="moneda">Moneda</Label>
             <select
@@ -408,7 +431,25 @@ export function PerfilPublicoForm({
               name="zonaHoraria"
               defaultValue={company.zonaHoraria}
               placeholder="America/Santo_Domingo"
+              list="zonas-horarias"
+              autoComplete="off"
+              spellCheck={false}
             />
+            {/* SUGERENCIAS, NO UNA LISTA CERRADA.
+                El marcador de posición enseñaba el formato y se borraba al
+                escribir, así que «GMT-4» o «Santo Domingo» entraban sin
+                resistencia — y con ellas Reportes deja de cargar, porque
+                `Intl` lanza ante una zona que no reconoce. Un `datalist` deja
+                a mano las que de verdad se usan sin cerrar la puerta a una
+                zona rara; el servidor rechaza lo que no sea IANA válida. */}
+            <datalist id="zonas-horarias">
+              {ZONAS_SUGERIDAS.map((z) => (
+                <option key={z} value={z} />
+              ))}
+            </datalist>
+            <p className="text-caption text-muted-foreground">
+              Formato IANA. Decide el corte del día en los reportes y la caja.
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="colorPrimario">Color de marca</Label>
@@ -416,8 +457,13 @@ export function PerfilPublicoForm({
               id="colorPrimario"
               name="colorPrimario"
               defaultValue={company.colorPrimario ?? ''}
-              placeholder="#0ea5e9"
+              placeholder="#RRGGBB"
+              pattern="#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})"
+              title="Usa formato hexadecimal: #RGB o #RRGGBB."
             />
+            <p className="text-xs text-muted-foreground">
+              Este color se comparte con personalización, membresías y ofertas.
+            </p>
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="politicaCancelacion">Política de cancelación</Label>

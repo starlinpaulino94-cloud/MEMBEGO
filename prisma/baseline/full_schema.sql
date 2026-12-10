@@ -3822,3 +3822,73 @@ ALTER TABLE "support_tickets" ADD CONSTRAINT "support_tickets_clienteId_fkey" FO
 -- AddForeignKey
 ALTER TABLE "ticket_mensajes" ADD CONSTRAINT "ticket_mensajes_ticketId_fkey" FOREIGN KEY ("ticketId") REFERENCES "support_tickets"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
+CREATE TYPE "PushPlatform" AS ENUM ('ANDROID', 'IOS');
+
+CREATE TABLE "push_tokens" (
+    "id" TEXT NOT NULL,
+    "token" TEXT NOT NULL,
+    "platform" "PushPlatform" NOT NULL,
+    "userId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "push_tokens_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX "push_tokens_token_key" ON "push_tokens"("token");
+CREATE INDEX "push_tokens_userId_idx" ON "push_tokens"("userId");
+
+ALTER TABLE "push_tokens"
+ADD CONSTRAINT "push_tokens_userId_fkey"
+FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "push_tokens" ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE "web_push_suscripciones" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "endpoint" TEXT NOT NULL,
+    "p256dh" TEXT NOT NULL,
+    "auth" TEXT NOT NULL,
+    "userAgent" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "web_push_suscripciones_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX "web_push_suscripciones_endpoint_key" ON "web_push_suscripciones"("endpoint");
+CREATE INDEX "web_push_suscripciones_userId_idx" ON "web_push_suscripciones"("userId");
+
+ALTER TABLE "web_push_suscripciones"
+ADD CONSTRAINT "web_push_suscripciones_userId_fkey"
+FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "web_push_suscripciones" ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE "banners_inicio" (
+    "id" TEXT NOT NULL,
+    "companyId" TEXT NOT NULL,
+    "origenTipo" TEXT NOT NULL,
+    "origenId" TEXT NOT NULL,
+    "plantilla" TEXT,
+    "fijado" BOOLEAN NOT NULL DEFAULT false,
+    "oculto" BOOLEAN NOT NULL DEFAULT false,
+    "orden" INTEGER NOT NULL DEFAULT 0,
+    "colorDominante" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "banners_inicio_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX "banners_inicio_companyId_origenTipo_origenId_key" ON "banners_inicio"("companyId", "origenTipo", "origenId");
+CREATE INDEX "banners_inicio_companyId_fijado_orden_idx" ON "banners_inicio"("companyId", "fijado", "orden");
+
+ALTER TABLE "banners_inicio"
+ADD CONSTRAINT "banners_inicio_companyId_fkey"
+FOREIGN KEY ("companyId") REFERENCES "companies"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "banners_inicio" ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE "notificaciones" ADD COLUMN "eliminadaEn" TIMESTAMP(3);

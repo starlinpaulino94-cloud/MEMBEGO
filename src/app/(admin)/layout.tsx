@@ -1,5 +1,6 @@
-import { requireRole } from '@/lib/auth/guards'
-import { sinEmpresa } from '@/lib/tenant'
+import { nombreDeMiCuenta } from '@/modules/auth/cuenta'
+import { requirePanel } from '@/lib/auth/guards'
+import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import {
   ROLES_EXENTOS_PERMISOS,
   resolverPermisosUsuario,
@@ -9,9 +10,9 @@ import { hrefsNegadosPorPermisos } from '@/components/layout/nav-config'
 import { AppShell } from '@/components/layout/AppShell'
 import { AdminCompanySwitcher } from '@/components/admin/AdminCompanySwitcher'
 import { SentryUserSync } from '@/components/SentryUserSync'
-import { ADMIN_ROLES } from '@/types'
 import { getUnreadCount } from '@/modules/notificaciones/actions'
 import { BannerDemo } from '@/components/system/BannerDemo'
+import { RetornoAlAsistente } from '@/components/onboarding/RetornoAlAsistente'
 import { nombreSiEsDemo } from '@/modules/demo'
 import { sistemasParaLanzador } from '@/modules/integraciones/sso'
 import { contextoDeNavegacion } from '@/modules/navegacion/contexto'
@@ -84,7 +85,11 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode
 }) {
-  const user = await requireRole(ADMIN_ROLES)
+  // `requirePanel` y no `requireRole(ADMIN_ROLES)`: el rol abre el panel de
+  // par en par, y a quien no lo tiene se lo abre una sección CONCEDIDA, solo
+  // para lo concedido. Con el guardia por rol, conceder Clientes a un empleado
+  // se guardaba en la base y este layout lo echaba antes de mirarlo.
+  const user = await requirePanel()
   // `hiddenNav` ya no lo alimenta nada aquí.
   //
   // Había una función que escondía del menú lateral las entradas «que ya viven
@@ -136,6 +141,19 @@ export default async function AdminLayout({
   ])
   const nombreEmpresaActiva =
     empresas.find((e) => e.id === (user.metadata.companyId ?? null))?.name ?? null
+  // La sede que acompaña al nombre en la tarjeta del menú (contrato Stitch:
+  // «CARTOWN Wash · Sede Higüey 23000»). Sale de la ciudad de la empresa; si
+  // no la tiene, la tarjeta enseña solo el nombre en vez de inventarse una.
+  const sedeEmpresaActiva = user.metadata.companyId
+    ? await conEmpresa(user.metadata.companyId, (tx) =>
+        tx.company.findUnique({
+          where: { id: user.metadata.companyId! },
+          select: { ciudad: true, provincia: true },
+        })
+      )
+        .then((c) => (c?.ciudad ? `Sede ${c.ciudad}` : (c?.provincia ?? null)))
+        .catch(() => null)
+    : null
 
   return (
     <AppShell
@@ -146,19 +164,32 @@ export default async function AdminLayout({
       ctx={ctx}
       title="MembeGo"
       userEmail={user.email}
+      userName={await nombreDeMiCuenta(user.metadata.dbUserId)}
       notifCount={notifCount}
       badges={badges}
       sistemasExternos={sistemasExternos}
       nombreEmpresa={nombreEmpresaActiva}
+      sedeEmpresa={sedeEmpresaActiva}
+      // El conmutador vive en la barra lateral, bajo la marca (contrato
+      // Stitch): sobre qué empresa trabajas se lee antes de decidir a dónde
+      // ir. Con una sola empresa no se monta y la columna pinta su tarjeta
+      // estática con el mismo aspecto.
+      conmutadorEmpresa={
+        empresas.length >= 2 ? (
+          <AdminCompanySwitcher
+            empresas={empresas}
+            activaId={user.metadata.companyId ?? null}
+            sede={sedeEmpresaActiva}
+          />
+        ) : undefined
+      }
     >
       <SentryUserSync userId={user.metadata.dbUserId} email={user.email} role={user.metadata.role} companyId={user.metadata.companyId} />
       {/* Antes que nada: si esta empresa es de práctica, que se sepa desde el
           primer vistazo y en todas las pantallas del panel. */}
-      {demo && <BannerDemo nombreEmpresa={demo} />}
-      <AdminCompanySwitcher
-        empresas={empresas}
-        activaId={user.metadata.companyId ?? null}
-      />
+      {demo && <BannerDemo nombreEmpresa={demo} variante="panel" />}
+      {/* Viniste de un paso del asistente de configuración: el camino de vuelta (7.5). */}
+      <RetornoAlAsistente />
       {children}
     </AppShell>
   )

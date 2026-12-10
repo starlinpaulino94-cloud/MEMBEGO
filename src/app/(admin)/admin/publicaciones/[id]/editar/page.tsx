@@ -1,9 +1,11 @@
 import { notFound } from 'next/navigation'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { requireRole } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { PostForm } from '@/components/admin/PostForm'
+import Link from 'next/link'
+import { PageHeader } from '@/components/ui/page-header'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,19 +15,15 @@ export default async function EditarPublicacionPage({
   params: Promise<{ id: string }>
 }) {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user)
+  const companyId = await requireCompanyContext(user)
   const { id } = await params
 
-  const post = await conEmpresaOTodas(
-    companyId,
-    'publicaciones · [id] · editar: sin empresa activa es el superadmin, que cruza empresas a propósito',
+  const post = await conEmpresa(companyId,
     (tx) => tx.companyPost.findUnique({ where: { id } })
   )
   if (!post) notFound()
 
-  const campanas = await conEmpresaOTodas(
-    companyId,
-    'publicaciones · [id] · editar: sin empresa activa es el superadmin, que cruza empresas a propósito',
+  const campanas = await conEmpresa(companyId,
     (tx) => tx.campana.findMany({
       where: { companyId: post.companyId, activo: true },
       select: { id: true, nombre: true },
@@ -36,11 +34,18 @@ export default async function EditarPublicacionPage({
   if (companyId && post.companyId !== companyId) notFound()
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Editar publicación</h1>
-        <p className="text-muted-foreground">{post.titulo}</p>
-      </div>
+    <div className="mx-auto w-full max-w-[720px] space-y-6">
+      <PageHeader
+        variant="formulario"
+        className="mb-0 sm:mb-0"
+        back={
+          <Link href="/admin/publicaciones" className="text-muted-foreground hover:text-foreground">
+            ‹ Publicaciones
+          </Link>
+        }
+        title="Editar publicación"
+        description={post.titulo}
+      />
       <PostForm
         campanas={campanas}
         existing={{
@@ -58,3 +63,4 @@ export default async function EditarPublicacionPage({
     </div>
   )
 }
+

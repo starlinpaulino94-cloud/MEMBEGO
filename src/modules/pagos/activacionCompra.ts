@@ -10,6 +10,7 @@
  */
 
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { consumirCupoPromocion } from '@/modules/promociones/cupo'
 import { crearNotificacion } from '@/modules/notificaciones/service'
 import { emitirEventoEstrategia } from '@/modules/estrategias/eventos'
 import { procesarReferidoCompletado } from '@/modules/referidos/actions'
@@ -21,6 +22,7 @@ import {
 import { nuevoTokenQr, vencimientoQr } from '@/modules/qr/token'
 
 type Meta = { ipAddress: string | null; userAgent: string | null }
+type FulfillmentClaim = { intentoId: string; claimAt: Date }
 
 type ActivarCompraResult =
   | { ok: true; compraId: string; clienteId: string; companyId: string; promoTitulo: string }
@@ -33,7 +35,7 @@ export async function activarCompraPromocion(
   compraId: string,
   userId: string | null,
   meta: Meta,
-  opts: { motivo?: string } = {}
+  opts: { motivo?: string; fulfillmentClaim?: FulfillmentClaim } = {}
 ): Promise<ActivarCompraResult> {
   let compra = await sinEmpresa(
     'pagos: localizar compra de promoción por id (su empresa se deriva de la compra)',
@@ -81,15 +83,32 @@ export async function activarCompraPromocion(
 
   try {
     await conEmpresa(cid, async (tx) => {
-      // Cupo atómico: `canjes` cuenta ventas activadas contra `maxCanjes`.
-      // Guard en SQL para que dos aprobaciones concurrentes no sobrevendan.
-      const cupo = await tx.$queryRaw<{ id: string }[]>`
-        UPDATE "promociones" SET "canjes" = "canjes" + 1
-         WHERE "id" = ${promo.id}
-           AND ("maxCanjes" IS NULL OR "canjes" < "maxCanjes")
-        RETURNING "id"
-      `
-      if (cupo.length === 0) throw new Error('CUPO_AGOTADO')
+      let datosCobro: { canal: string | null; intentoId: string } | null = null
+      if (opts.fulfillmentClaim) {
+        const claim = await tx.pagoIntento.updateMany({
+          where: {
+            id: opts.fulfillmentClaim.intentoId,
+            companyId: cid,
+            estado: 'APROBADO',
+            fulfillmentEstado: 'PROCESANDO',
+            updatedAt: opts.fulfillmentClaim.claimAt,
+          },
+          data: {
+            fulfillmentEstado: 'COMPLETADA',
+            fulfillmentAt: now,
+            fulfillmentError: null,
+          },
+        })
+        if (claim.count !== 1) throw new Error('FULFILLMENT_CLAIM_LOST')
+        const cobro = await tx.pagoIntento.findUnique({ where: { id: opts.fulfillmentClaim.intentoId }, select: { canal: true } })
+        datosCobro = { canal: cobro?.canal ?? null, intentoId: opts.fulfillmentClaim.intentoId }
+      }
+
+      // Cupo atómico: `canjes` cuenta entregas contra `maxCanjes`. La consulta
+      // vivía aquí; se mudó a `promociones/cupo.ts` cuando las recompensas del
+      // Growth Engine pasaron a descontar también. Dos copias de un guard de
+      // concurrencia son dos sitios donde arreglarlo, y solo se arregla uno.
+      if (!(await consumirCupoPromocion(tx, promo.id))) throw new Error('CUPO_AGOTADO')
 
       // Guard anti-doble-activación (mismo patrón que el QR de un solo uso).
       const upd = await tx.productoCompra.updateMany({
@@ -137,7 +156,12 @@ export async function activarCompraPromocion(
             accion: 'PAGO_APROBADO',
             entidadTipo: 'ProductoCompra',
             entidadId: idCompra,
-            payload: { promocionId: promo.id, clienteId: clienteIdCompra, monto },
+            payload: {
+              promocionId: promo.id,
+              clienteId: clienteIdCompra,
+              monto,
+              ...(datosCobro ? { metodo: 'TARJETA', canal: datosCobro.canal, intentoId: datosCobro.intentoId } : {}),
+            },
             ...meta,
           },
         ],
@@ -149,6 +173,9 @@ export async function activarCompraPromocion(
     }
     if (e instanceof Error && e.message === 'ESTADO_CAMBIADO') {
       return { ok: false, error: 'La compra cambió de estado; recarga e intenta de nuevo.' }
+    }
+    if (e instanceof Error && e.message === 'FULFILLMENT_CLAIM_LOST') {
+      return { ok: false, error: 'FULFILLMENT_CLAIM_LOST' }
     }
     console.error('[pagos] activarCompraPromocion:', e)
     return { ok: false, error: 'No se pudo activar la compra.' }
@@ -224,6 +251,19 @@ export async function activarCompraPromocion(
   // Regalos P2P (R3): si esta compra venía envuelta en un regalo, se marca
   // entregado y se avisa a ambas partes. Nunca rompe la activación.
   await resolverRegaloPagado({ compraId: compra.id })
+
+  // Reglas de desbloqueo: «cuando el cliente adquiere esta promoción». Nunca
+  // lanza; un fallo aquí no puede deshacer la activación ya confirmada.
+  const { dispararReglas } = await import('@/modules/desbloqueos/motor')
+  const { marcarDesbloqueoUsado } = await import('@/modules/desbloqueos/acceso')
+  // Si se compró con un desbloqueo (promoción «solo por desbloqueo»), se gasta
+  // ahora que la compra quedó activa.
+  if (promo.visibilidad === 'desbloqueo') {
+    await conEmpresa(cid, (tx) =>
+      marcarDesbloqueoUsado(tx, { promocionId: promo.id, clienteId: clienteIdCompra, compraId: idCompra })
+    ).catch((e) => console.error('[desbloqueos] marcar usado', e))
+  }
+  await dispararReglas('ADQUISICION', compra.id)
 
   return {
     ok: true,

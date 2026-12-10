@@ -1,6 +1,7 @@
 import { unstable_cache } from 'next/cache'
 import type { CompanyPublic, PromotionPublic } from '@/modules/marketplace/types'
 import * as q from '@/modules/marketplace/queries'
+import { catalogoDeEmpresasRelacionadas, catalogoPublicoDeEmpresa, catalogoPublicoGlobal, itemCatalogoPublico, itemsPublicosPorIds, type FiltrosDescubrimiento } from '@/modules/catalog/publico'
 import type { MarketplaceFilters, PromotionFilters } from '@/modules/marketplace/types'
 
 /**
@@ -78,14 +79,36 @@ export async function getPromotionsPublic(
   return (await fn()).map(revivePromotion)
 }
 
-export async function getPromotionDetail(promotionId: string): Promise<PromotionPublic | null> {
+/**
+ * Detalle de promoción. Se cachean SOLO los datos (`getPromotionDetailBase`,
+ * iguales para todos); el permiso de verla se decide fuera, en cada visita.
+ *
+ * Antes se cacheaba `q.getPromotionDetail`, que decidía el permiso dentro: la
+ * respuesta del primer visitante valía 120 s para todos, así que una promoción
+ * privada o «solo por desbloqueo» daba 404 a quien sí podía verla, o se
+ * enseñaba a quien no. La clave cambió (`mk-promotion-base`) porque lo guardado
+ * tiene otra forma y la caché sobrevive a los despliegues.
+ *
+ * `visitante`: quien mira, cuando el llamador ya lo sabe (la API móvil entra
+ * con Bearer, sin cookies). Sin él se usa la sesión del navegador, y solo se
+ * consulta si la promoción es restringida: las públicas no tocan cookies.
+ */
+export async function getPromotionDetail(
+  promotionId: string,
+  visitante?: { supabaseId: string | null }
+): Promise<PromotionPublic | null> {
   const fn = unstable_cache(
-    () => q.getPromotionDetail(promotionId),
-    ['mk-promotion', promotionId],
+    () => q.getPromotionDetailBase(promotionId),
+    ['mk-promotion-base', promotionId],
     { revalidate: 120, tags: [MARKETPLACE_TAG] }
   )
-  const p = await fn()
-  return p ? revivePromotion(p) : null
+  const base = await fn()
+  if (!base) return null
+  if (base.acceso !== 'publica') {
+    const supabaseId = visitante ? visitante.supabaseId : await q.supabaseIdDeLaSesion()
+    if (!(await q.puedeVerPromocion(base, supabaseId))) return null
+  }
+  return revivePromotion(base.promotion)
 }
 
 export async function getFeaturedPromotions(limit = 6): Promise<PromotionPublic[]> {
@@ -131,12 +154,14 @@ export async function getPlanesPublic(
   return fn()
 }
 
-/** Categorías: cambian poco — 1 h de TTL (solo primitivos, sin revivir). */
-export const getCategoriesPublic = unstable_cache(
-  () => q.getCategoriesPublic(),
-  ['mk-categories'],
-  { revalidate: 3600, tags: [MARKETPLACE_TAG] }
-)
+export const getCategoriesPublic =
+  process.env.NODE_ENV === 'development'
+    ? () => q.getCategoriesPublic()
+    : unstable_cache(
+        () => q.getCategoriesPublic(),
+        ['mk-categories'],
+        { revalidate: 3600, tags: [MARKETPLACE_TAG] }
+      )
 
 /** Stats de plataforma para la landing: números — 10 min. */
 export const getPlatformStats = unstable_cache(
@@ -144,6 +169,15 @@ export const getPlatformStats = unstable_cache(
   ['mk-platform-stats'],
   { revalidate: 600, tags: [MARKETPLACE_TAG] }
 )
+
+export async function getResenasEmpresa(companyId: string) {
+  const fn = unstable_cache(
+    () => q.getResenasEmpresa(companyId),
+    ['mk-resenas', companyId],
+    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+  )
+  return fn()
+}
 
 export async function getCompanyStats(companySlug: string) {
   const fn = unstable_cache(
@@ -166,3 +200,63 @@ export {
 } from '@/modules/marketplace/queries'
 export { getCompanyPostsPublic, getSucursalesPublic } from '@/modules/marketplace/queries'
 export type { PlatformStats } from '@/modules/marketplace/queries'
+
+// ── Catálogo unificado (Commerce Core · F1.3) ────────────────────────────────
+
+/**
+ * Vitrina de una empresa. Cacheada como el resto del marketplace público; el
+ * panel invalida el tag al publicar, pausar o editar (ver `catalog/actions.ts`).
+ */
+export async function getCatalogoPublicoDeEmpresa(companyId: string, limite = 24) {
+  const fn = unstable_cache(
+    () => catalogoPublicoDeEmpresa(companyId, limite),
+    ['mk-catalogo-empresa', companyId, String(limite)],
+    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+  )
+  return fn()
+}
+
+/** Los ítems de una colección de banner (por ids), en orden. Mismo tag que la vitrina. */
+export async function getItemsPublicosPorIds(companyId: string, ids: readonly string[]) {
+  const fn = unstable_cache(
+    () => itemsPublicosPorIds(companyId, ids),
+    ['mk-catalogo-coleccion', companyId, ids.join(',')],
+    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+  )
+  return fn()
+}
+
+/** Lo que venden las empresas relacionadas con una (misma categoría de negocio). */
+export async function getCatalogoDeEmpresasRelacionadas(companyId: string, limite = 12) {
+  const fn = unstable_cache(
+    () => catalogoDeEmpresasRelacionadas(companyId, limite),
+    ['mk-catalogo-relacionadas', companyId, String(limite)],
+    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+  )
+  return fn()
+}
+
+export async function getCatalogoPublicoGlobal(filtros: FiltrosDescubrimiento = {}) {
+  const fn = unstable_cache(
+    () => catalogoPublicoGlobal(filtros),
+    ['mk-catalogo-global', JSON.stringify(filtros)],
+    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+  )
+  return fn()
+}
+
+/**
+ * Ficha pública de un ítem. Pasa por el MISMO tag que la vitrina y el descubrimiento:
+ * sin él, pausar un ítem o cambiar su precio dejaba la ficha sirviendo lo viejo hasta
+ * 2 minutos (el `revalidateTag` del panel no la alcanzaba; hallazgo M3 de la auditoría
+ * del 2026-10-07). `null` (no existe o no es público) también se cachea: tiene el mismo
+ * TTL y el mismo tag, y publicar el ítem lo invalida.
+ */
+export async function getItemCatalogoPublico(companySlug: string, itemSlug: string) {
+  const fn = unstable_cache(
+    () => itemCatalogoPublico(companySlug, itemSlug),
+    ['mk-catalogo-item', companySlug, itemSlug],
+    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+  )
+  return fn()
+}

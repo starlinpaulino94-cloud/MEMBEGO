@@ -1,10 +1,10 @@
 import Form from 'next/form'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import Link from 'next/link'
 import { Search } from 'lucide-react'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import {
   ESTADOS_MEMBRESIA,
   USOS_OPCIONES,
@@ -20,10 +20,10 @@ import {
 import { FiltrosChips, type GrupoFiltro } from '@/components/admin/FiltrosChips'
 import { MembresíasTable, type MembershipRow } from '@/components/admin/MembresíasTable'
 import type { PlanOption } from '@/components/admin/CambiarPlanDialog'
+import { formatPrice } from '@/lib/format'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { formatMoney } from '@/lib/format'
 import { leerPaginacion } from '@/lib/paginacion'
 import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
 import { BotonExportar } from '@/components/ui/boton-exportar'
@@ -61,7 +61,7 @@ export default async function MembresiasPage({
 }) {
   const user = await requireRole(ADMIN_ROLES)
   const sp = await searchParams
-  const companyId = companyFilter(user)
+  const companyId = await requireCompanyContext(user)
   const pag = leerPaginacion(sp, POR_PAGINA)
   const busqueda = (sp.q ?? '').trim()
 
@@ -77,9 +77,7 @@ export default async function MembresiasPage({
   let total = 0
   let fallo = false
   try {
-    const [data, planesData, cuenta, tipos] = await conEmpresaOTodas(
-      companyId,
-      'membresias: sin empresa activa es el superadmin, que cruza empresas a propósito',
+    const [data, planesData, cuenta, tipos] = await conEmpresa(companyId,
       (tx) => Promise.all([
         tx.membership.findMany({
           where,
@@ -116,7 +114,7 @@ export default async function MembresiasPage({
     planes = planesData.map((p) => ({
       id: p.id,
       nombre: p.nombre,
-      precioLabel: formatMoney(Number(p.precio)),
+      precioLabel: formatPrice(Number(p.precio)),
     }))
   } catch (e) {
     fallo = true
@@ -236,3 +234,4 @@ export default async function MembresiasPage({
     </div>
   )
 }
+

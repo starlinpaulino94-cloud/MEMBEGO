@@ -1,9 +1,9 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { ADMIN_ROLES } from '@/types'
 import { MapPin, Plus, Pencil, Phone, Navigation } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { Card, CardContent } from '@/components/ui/card'
 import { EmptyState } from '@/components/system/EmptyState'
 import { Button } from '@/components/ui/button'
@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function SucursalesPage() {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user)
+  const companyId = await requireCompanyContext(user)
 
   // Self-heal para empresas creadas antes de la sucursal automática: al
   // entrar aquí, si no hay ninguna, se crea la principal con los datos de
@@ -31,9 +31,7 @@ export default async function SucursalesPage() {
     company: { name: string }; _count: { visits: number }
   }[] = []
   try {
-    sucursales = await conEmpresaOTodas(
-      companyId,
-      'sucursales: el superadmin las ve de todas las empresas',
+    sucursales = await conEmpresa(companyId,
       (tx) => tx.sucursal.findMany({
         where: companyId ? { companyId } : {},
         include: {
@@ -78,7 +76,7 @@ export default async function SucursalesPage() {
           }
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {sucursales.map((s) => (
             <Card key={s.id} className={`card-interactive ${!s.activa ? 'opacity-60' : ''}`}>
               <CardContent className="p-5">
@@ -156,7 +154,7 @@ export default async function SucursalesPage() {
                   </p>
                   <Badge
                     variant="secondary"
-                    className={s.activa ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground'}
+                    className={s.activa ? 'bg-success-soft text-success-ink' : 'bg-muted text-muted-foreground'}
                   >
                     {s.activa ? 'Activa' : 'Inactiva'}
                   </Badge>
@@ -169,3 +167,4 @@ export default async function SucursalesPage() {
     </div>
   )
 }
+

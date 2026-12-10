@@ -1,11 +1,12 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { notFound } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
-import { EditarPlanForm } from '@/components/admin/EditarPlanForm'
+import { requireCompanyContext } from '@/lib/auth/company-context'
+import { PlanForm } from '@/components/admin/PlanForm'
+import { PageHeader } from '@/components/ui/page-header'
+import { valoresDePlanGuardado } from '@/modules/planes/formulario'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,12 +16,10 @@ export default async function EditarPlanEmpresaPage({
   params: Promise<{ id: string }>
 }) {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user)
+  const companyId = await requireCompanyContext(user)
   const { id } = await params
 
-  const plan = await conEmpresaOTodas(
-    companyId,
-    'planes · [id] · editar: sin empresa activa es el superadmin, que cruza empresas a propósito',
+  const plan = await conEmpresa(companyId,
     (tx) => tx.plan.findUnique({ where: { id } })
   )
   if (!plan) notFound()
@@ -28,17 +27,19 @@ export default async function EditarPlanEmpresaPage({
   if (companyId && plan.companyId !== companyId) notFound()
 
   return (
-    <div className="max-w-xl space-y-6">
-      <Link
-        href="/admin/planes"
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" /> Volver a planes
-      </Link>
-      <h1 className="text-2xl font-bold text-foreground">
-        Editar plan — {plan.nombre}
-      </h1>
-      <EditarPlanForm plan={plan} redirectTo="/admin/planes" />
+    <div className="mx-auto w-full max-w-[720px] space-y-6">
+      <PageHeader
+        variant="formulario"
+        className="mb-0 sm:mb-0"
+        back={
+          <Link href="/admin/planes" className="text-muted-foreground hover:text-foreground">
+            ‹ Planes
+          </Link>
+        }
+        title={`Editar plan — ${plan.nombre}`}
+      />
+      <PlanForm modo="editar" planId={plan.id} inicial={valoresDePlanGuardado(plan)} redirectTo="/admin/planes" />
     </div>
   )
 }
+

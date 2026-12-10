@@ -1,8 +1,7 @@
 import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { getAgendaConfig } from '@/modules/citas/queries'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
@@ -13,7 +12,7 @@ export const metadata = { title: 'Configuración de citas' }
 
 export default async function ConfiguracionCitasPage() {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user) ?? user.metadata.companyId ?? null
+  const companyId = await requireCompanyContext(user)
 
   if (!companyId) {
     return <SinEmpresaActiva seccion="la agenda de citas" />
@@ -22,15 +21,15 @@ export default async function ConfiguracionCitasPage() {
   const config = await getAgendaConfig(companyId)
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <Link
-        href="/admin/citas"
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" /> Citas
-      </Link>
-
+    <div className="mx-auto w-full max-w-[720px] space-y-6">
       <PageHeader
+        variant="formulario"
+        className="mb-0 sm:mb-0"
+        back={
+          <Link href="/admin/citas" className="text-muted-foreground hover:text-foreground">
+            ‹ Citas
+          </Link>
+        }
         title="Configuración de la agenda"
         description="Define cuántas citas aceptas por turno y por día, tu horario semanal y las reglas de reserva. Los cambios aplican de inmediato."
       />
@@ -39,3 +38,4 @@ export default async function ConfiguracionCitasPage() {
     </div>
   )
 }
+

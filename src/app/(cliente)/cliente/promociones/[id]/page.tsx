@@ -40,7 +40,7 @@ export default async function ClientePromocionPage({
   const { id } = await params
   const { retorno } = await searchParams
 
-  const promotion = await getPromotionDetail(id)
+  const promotion = await getPromotionDetail(id, { supabaseId: user.supabaseId })
   if (!promotion) notFound()
 
   const esMiEmpresa = promotion.company.id === user.metadata.companyId

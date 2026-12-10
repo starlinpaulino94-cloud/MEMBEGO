@@ -3,7 +3,7 @@ import { requireRole } from '@/lib/auth/guards'
 import {
   vendedorDeUsuario,
   miEmbudo,
-  misComisiones,
+  misSaldos,
 } from '@/modules/excursiones/panel/queries'
 import { getExcursionesConfig } from '@/modules/excursiones/config'
 import { urlDeEnlace, urlDeQr } from '@/modules/excursiones/vendedores/nucleo'
@@ -37,7 +37,9 @@ export default async function VendedorInicioPage() {
 
   const [embudo, comisiones, metas, config] = await Promise.all([
     miEmbudo(vendedor.companyId, vendedor.id),
-    misComisiones(vendedor.companyId, vendedor.id),
+    // Solo los saldos: el Inicio no pinta la lista, y la suma la hace la base
+    // de datos sobre TODAS las comisiones (no sobre las últimas 200).
+    misSaldos(vendedor.companyId, vendedor.id),
     metasDeVendedor(vendedor.companyId, vendedor.id),
     getExcursionesConfig(vendedor.companyId),
   ])
@@ -61,7 +63,7 @@ export default async function VendedorInicioPage() {
   return (
     <div className="space-y-6">
       {/* ── SECCIÓN SUPERIOR: BALANCE & MÉTRICAS PRINCIPALES ── */}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-2xl border border-primary/20 bg-primary/5 p-5 shadow-sm flex flex-col justify-between">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-primary">Comisión por cobrar</span>
@@ -88,7 +90,7 @@ export default async function VendedorInicioPage() {
       </div>
 
       {/* ── GRID PRINCIPAL RESPONSIVO: QR A LA IZQ / EMBUDO Y METAS A LA DER ── */}
-      <div className="grid gap-6 lg:grid-cols-12 items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
         {/* Columna Izquierda: Tarjeta QR y Enlaces */}
         <div className="space-y-6 lg:col-span-6">
           {vendedor.slug ? (

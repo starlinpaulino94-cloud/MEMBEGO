@@ -1,9 +1,11 @@
 import { notFound } from 'next/navigation'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { SucursalForm } from '@/components/admin/SucursalForm'
+import Link from 'next/link'
+import { PageHeader } from '@/components/ui/page-header'
 
 export default async function EditarSucursalPage({
   params,
@@ -13,10 +15,8 @@ export default async function EditarSucursalPage({
   const user = await requireRole(ADMIN_ROLES)
   const { id } = await params
 
-  const companyId = companyFilter(user)
-  const suc = await conEmpresaOTodas(
-    companyId,
-    'sucursales · [id] · editar: sin empresa activa es el superadmin, que cruza empresas a propósito',
+  const companyId = await requireCompanyContext(user)
+  const suc = await conEmpresa(companyId,
     (tx) => tx.sucursal.findUnique({ where: { id } })
   )
   if (!suc) return notFound()
@@ -24,11 +24,18 @@ export default async function EditarSucursalPage({
   if (companyId && suc.companyId !== companyId) return notFound()
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Editar sucursal</h1>
-        <p className="text-sm text-muted-foreground">{suc.nombre}</p>
-      </div>
+    <div className="mx-auto w-full max-w-[720px] space-y-6">
+      <PageHeader
+        variant="formulario"
+        className="mb-0 sm:mb-0"
+        back={
+          <Link href="/admin/sucursales" className="text-muted-foreground hover:text-foreground">
+            ‹ Sucursales
+          </Link>
+        }
+        title="Editar sucursal"
+        description={suc.nombre}
+      />
       <SucursalForm
         existing={{
           id: suc.id,
@@ -41,3 +48,4 @@ export default async function EditarSucursalPage({
     </div>
   )
 }
+

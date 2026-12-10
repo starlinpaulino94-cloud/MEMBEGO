@@ -70,7 +70,7 @@ export function SolicitudAcciones({
   }, [crearState, router])
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {/* Estado del embudo */}
       <section className="rounded-2xl border border-border bg-card p-5">
         <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Estado</h2>
@@ -180,6 +180,15 @@ export function SolicitudAcciones({
                 La solicitud está incompleta: no se puede crear en automático.
               </p>
             ) : null}
+            {/* La misma alta, pero eligiendo tú la cuenta del administrador (p. ej. si el dueño ya tiene una) y revisando los datos
+                antes de crear: el formulario de «Empresas → Nueva» llega con lo de la solicitud ya escrito. */}
+            <p className="text-xs text-muted-foreground">
+              ¿El dueño ya tiene una cuenta, o quieres revisar los datos antes de crear?{' '}
+              <Link href={`/superadmin/empresas/nueva?solicitud=${id}`} className="font-semibold text-primary hover:underline">
+                Crear con los datos precargados
+              </Link>
+              .
+            </p>
           </div>
         )}
       </section>

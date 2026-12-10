@@ -1,9 +1,10 @@
 import { requireRole } from '@/lib/auth/guards'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { ADMIN_ROLES } from '@/types'
 import { resolveCompanyId } from '@/lib/auth/company-context'
 import { PageHeader } from '@/components/ui/page-header'
 import { CampanaInvitacionForm } from '@/components/invitaciones/CampanaInvitacionForm'
+import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Nueva campaña de invitación' }
@@ -16,9 +17,7 @@ export default async function NuevaCampanaInvitacionPage() {
 
   // Promociones vigentes de la empresa: candidatas a beneficio digital (E8).
   const promociones = companyId
-    ? await conEmpresaOTodas(
-      companyId,
-      'invitaciones · nueva: sin empresa activa es el superadmin, que cruza empresas a propósito',
+    ? await conEmpresa(companyId,
       (tx) => tx.promocion.findMany({
           where: { companyId, activo: true, archivada: false },
           select: { id: true, titulo: true },
@@ -28,8 +27,15 @@ export default async function NuevaCampanaInvitacionPage() {
     : []
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-[720px] space-y-6">
       <PageHeader
+        variant="formulario"
+        className="mb-0 sm:mb-0"
+        back={
+          <Link href="/admin/invitaciones" className="text-muted-foreground hover:text-foreground">
+            ‹ Invita y Gana
+          </Link>
+        }
         title="Nueva campaña"
         description="Configura una campaña 'Invita y Gana' para que tus clientes traigan amigos."
       />
@@ -37,3 +43,4 @@ export default async function NuevaCampanaInvitacionPage() {
     </div>
   )
 }
+

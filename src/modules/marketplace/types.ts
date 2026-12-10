@@ -5,6 +5,7 @@ export interface CompanyPublic {
   name: string
   slug: string
   type: string
+  colorPrimario?: string | null
   description: string | null
   logoUrl: string | null
   bannerUrl: string | null
@@ -38,6 +39,9 @@ export interface PromotionPublic {
   slug: string | null
   descripcion: string
   imagenUrl: string | null
+  /** Galería adicional del perfil. Solo la trae el detalle (getPromotionDetail);
+   *  en los listados viaja undefined. */
+  imagenes?: string[]
   tipo: string
   descuento: number | null
   codigo: string | null
@@ -52,6 +56,7 @@ export interface PromotionPublic {
     name: string
     slug: string
     logoUrl: string | null
+    colorPrimario?: string | null
     /**
      * ¿La empresa tiene planes de membresía publicados? Solo lo trae el detalle
      * (`getPromotionDetail`); en los listados viaja `undefined` y la UI no
@@ -116,6 +121,7 @@ export interface MarketplaceFilters {
   featured?: boolean
   limit?: number
   offset?: number
+  sortBy?: 'rating' | 'recent' | 'name'
 }
 
 export interface PromotionFilters {

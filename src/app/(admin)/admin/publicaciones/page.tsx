@@ -1,8 +1,8 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -23,8 +23,8 @@ export const dynamic = 'force-dynamic'
 
 const TIPO_META: Record<string, { label: string; icon: LucideIcon; chip: string }> = {
   EVENTO: { label: 'Evento', icon: CalendarDays, chip: 'bg-primary/10 text-primary' },
-  NOTICIA: { label: 'Noticia', icon: Newspaper, chip: 'bg-info/10 text-info' },
-  BENEFICIO: { label: 'Beneficio', icon: BadgeCheck, chip: 'bg-success/10 text-success' },
+  NOTICIA: { label: 'Noticia', icon: Newspaper, chip: 'bg-info-soft text-info-ink' },
+  BENEFICIO: { label: 'Beneficio', icon: BadgeCheck, chip: 'bg-success-soft text-success-ink' },
 }
 
 // Sección del perfil público donde se muestra cada tipo de publicación.
@@ -44,11 +44,11 @@ function fmtFecha(d: Date | null) {
 
 export default async function PublicacionesPage() {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user)
+  const companyId = await requireCompanyContext(user)
 
   let posts: Awaited<ReturnType<typeof query>> = []
   async function query() {
-    return conEmpresaOTodas(companyId, 'publicaciones: sin empresa activa es el superadmin', (tx) =>
+    return conEmpresa(companyId, (tx) =>
       tx.companyPost.findMany({
       where: companyId ? { companyId } : {},
       include: { company: { select: { name: true, slug: true } } },
@@ -89,7 +89,7 @@ export default async function PublicacionesPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {posts.map((p) => {
             const meta = TIPO_META[p.tipo] ?? TIPO_META.NOTICIA
             return (
@@ -162,3 +162,4 @@ export default async function PublicacionesPage() {
     </div>
   )
 }
+

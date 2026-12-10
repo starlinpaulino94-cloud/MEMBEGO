@@ -1,9 +1,10 @@
 import Link from 'next/link'
+import { rutaDeExcursion } from '@/modules/comercio/rutas'
 import { redirect } from 'next/navigation'
 import { CalendarDays, Crown, ArrowRight, Sparkles } from 'lucide-react'
 import { getUser } from '@/lib/auth'
 import { conEmpresa } from '@/lib/tenant'
-import { formatMoney, formatDate } from '@/lib/format'
+import { formatPrice, formatDate } from '@/lib/format'
 import { excursionesPublicas, companyIdPorSlug } from '@/modules/excursiones/catalogo/public-queries'
 import { getCompanyPublic } from '@/modules/marketplace/cached'
 
@@ -122,7 +123,7 @@ export default async function BienvenidaRefPage({ params }: BienvenidaRefPagePro
               {excursiones.map((exc: (typeof excursiones)[number]) => (
                 <Link
                   key={exc.slug}
-                  href={`/empresas/${companySlug}/excursiones/${exc.slug}`}
+                  href={rutaDeExcursion('app', companySlug, exc.slug)}
                   className="flex items-center gap-4 p-4 transition hover:bg-muted/30"
                 >
                   {exc.portadaUrl ? (
@@ -147,7 +148,7 @@ export default async function BienvenidaRefPage({ params }: BienvenidaRefPagePro
                   <div className="text-right">
                     {exc.precioDesde != null && (
                       <p className="text-sm font-semibold text-primary">
-                        {formatMoney(exc.precioDesde, { moneda: exc.moneda })}
+                        {formatPrice(exc.precioDesde, { moneda: exc.moneda })}
                       </p>
                     )}
                     <ArrowRight className="ml-auto h-4 w-4 text-muted-foreground" />

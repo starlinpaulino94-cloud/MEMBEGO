@@ -39,6 +39,7 @@ const DECLARADOS = new Map<string, string>([
   ['src/components/facturas/FacturaPrintDialog.tsx', 'comprobante impreso'],
   ['src/components/scanner/ComprobanteReceipt.tsx', 'comprobante impreso'],
   ['src/components/admin/ReceiptTemplateEditor.tsx', 'vista previa del ticket impreso'],
+  ['src/components/cliente/inicio/TarjetaBanner.tsx', 'botón blanco sobre el panel de color de la pieza; el panel usa texto claro u oscuro según su fondo (textoSobre)'],
   // `src/app/(admin)/admin/registros/page.tsx` estaba aquí por su
   // `text-black`: ahora el color del papel lo pone `ReporteImprimible` en su
   // `@media print`, así que la página ya no mezcla nada.
@@ -47,7 +48,8 @@ const DECLARADOS = new Map<string, string>([
   ['src/components/admin/CompanyQRRegistro.tsx', 'fondo del QR'],
   ['src/components/wallet/WalletStack.tsx', 'reverso de la tarjeta con el QR'],
   // Superficie sobre un degradado de marca, que siempre es oscuro.
-  ['src/components/cliente/FeedNovedades.tsx', 'CTA sobre degradado de marca'],
+  // (FeedNovedades salió de aquí en F3: sus filas densas ya no llevan
+  // degradado ni blanco fijo.)
   ['src/components/engagement/MarketingCampaignForm.tsx', 'vista previa sobre degradado'],
   ['src/components/engagement/Gamificacion.tsx', 'barra de progreso sobre degradado'],
   // PromotionCard salió de aquí en la Fase 4: sus chips pasaron de `bg-white/90`
@@ -73,10 +75,27 @@ function archivosTsx(dir: string, salida: string[] = []): string[] {
 }
 
 /** Contenido del archivo sin las líneas que ya declaran su variante `dark:`. */
+/**
+ * El cuerpo que se inspecciona: sin variantes `dark:` y SIN COMENTARIOS.
+ *
+ * Lo de los comentarios se añadió porque la guardia señalaba a un archivo que
+ * hacía lo correcto y lo explicaba: la cabecera del cliente pinta píldoras
+ * blancas sobre un degradado de marca a propósito, y el comentario que dice
+ * «con `text-foreground` el tema oscuro lo pintaba claro sobre blanco» bastaba
+ * para que saltara. Una guardia que castiga explicar la regla enseña a no
+ * explicarla, y el comentario es justo lo que evita que alguien lo «arregle»
+ * mal dentro de seis meses.
+ *
+ * Solo se quitan los bloques `/* … *\/` —que son también los comentarios de
+ * JSX— y las líneas que EMPIEZAN por `//`. Un `//` a media línea no se toca: en
+ * una URL dentro de una cadena, cortar ahí se llevaría por delante las clases
+ * que vinieran después y la mezcla quedaría sin detectar.
+ */
 function cuerpoSinVariantes(ruta: string): string {
   return readFileSync(ruta, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
     .split('\n')
-    .filter((l) => !l.includes('dark:'))
+    .filter((l) => !l.includes('dark:') && !/^\s*\/\//.test(l))
     .join('\n')
 }
 

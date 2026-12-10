@@ -29,10 +29,10 @@ export default async function CuentasPage({
 
   const volver = (
     <Link
-      href="/admin/app/carwash"
+      href="/admin/dashboard"
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
     >
-      <ArrowLeft className="h-4 w-4" /> Car Wash
+      <ArrowLeft className="h-4 w-4" /> Resumen
     </Link>
   )
 
@@ -62,7 +62,7 @@ export default async function CuentasPage({
       {cuentas === null ? (
         // Migración sin correr: se DICE, no se finge una lista vacía. Un módulo
         // que parece vacío se abandona; uno que explica qué falta se arregla.
-        <div className="flex items-start gap-2 rounded-2xl border border-warning/30 bg-warning/10 p-5 text-sm">
+        <div className="flex items-start gap-2 rounded-2xl border border-warning/30 bg-warning-soft p-5 text-sm">
           <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
           <div>
             <p className="font-bold text-foreground">Falta correr la migración</p>

@@ -9,9 +9,11 @@ import {
   refsGuardado,
   textoSeguroWidget,
   imagenSeguraWidget,
+  esMensajeCapturaCardnetConfiable,
 } from '@/lib/payments/cardnet-widget'
 import { normalizarCodigoActivacion } from '@/lib/payments/cardnet-tokens-core'
 import { Button } from '@/components/ui/button'
+import { PagoCardnetGuardada } from '@/components/membresia/PagoCardnetGuardada'
 
 /**
  * Pago con tarjeta HOSPEDADO por CardNET (tokenización).
@@ -67,14 +69,21 @@ declare global {
   }
 }
 
+export type ObjetivoPagoCliente = { membershipId: string } | { compraId: string }
+
 interface Props {
-  membershipId: string
+  objetivo: ObjetivoPagoCliente
   /** Texto del monto para el botón (ej. "RD$1,600"). */
   montoTexto: string
   /** Config PÚBLICA de la pasarela (no incluye la llave privada). */
   publicKey: string
   captureUrl: string
   scriptUrl: string
+  /**
+   * Ambiente de la pasarela. En `pruebas` CardNET NO hace el cargo real de
+   * RD$1.00, así que el código de activación jamás llega al banco.
+   */
+  ambiente?: 'pruebas' | 'produccion'
   /** Marca que ve el cliente dentro de la ventana de pago. */
   companyName?: string
   /** Logo (URL absoluta) que la ventana de pago muestra en su cabecera. */
@@ -139,15 +148,17 @@ interface RespuestaPago {
 const rastro = (...datos: unknown[]) => console.warn(...datos)
 
 export function PagoTokenCardnet({
-  membershipId,
+  objetivo,
   montoTexto,
   publicKey,
   scriptUrl: scriptUrlProp,
+  ambiente,
   companyName,
   logoUrl,
   urlExito,
   onElegirOtroMetodo,
 }: Props) {
+  const producto = 'compraId' in objetivo ? 'promoción' : 'membresía'
   const router = useRouter()
   /**
    * De dónde se carga el widget. Arranca con el valor de la configuración y
@@ -233,6 +244,7 @@ export function PagoTokenCardnet({
   const customerIdRef = useRef<string | null>(null)
   // Sesión pre-creada en segundo plano para que el clic abra al instante.
   const sesionRef = useRef<SesionCaptura | null>(null)
+  const capturaActivaRef = useRef<SesionCaptura | null>(null)
   // Último payload de tokenCreated: de aquí salen las referencias para guardar.
   const tokenDataRef = useRef<unknown>(null)
   const guardarRef = useRef(false)
@@ -253,21 +265,35 @@ export function PagoTokenCardnet({
     })
   }, [])
 
-  // Guarda la tarjeta (Fase 2) tras un cobro aprobado, si el cliente lo pidió.
+  const pagoGuardadoAprobado = useCallback(() => {
+    setEstado('aprobado')
+    anotarComprobante('compraId' in objetivo ? { compraId: objetivo.compraId } : { membershipId: objetivo.membershipId })
+    toast.success(`¡Pago aprobado! Tu ${producto} está activa.`)
+    if (urlExito) router.push(urlExito)
+    else router.refresh()
+  }, [anotarComprobante, objetivo, producto, router, urlExito])
+
+  const prepararPagoGuardado = useCallback(() => {
+    sesionRef.current = null
+    capturaActivaRef.current = null
+    customerIdRef.current = null
+  }, [])
+
+  // Pide al servidor guardar el perfil recién aprobado, si el cliente lo pidió.
   const guardarTarjeta = useCallback(async () => {
     const refs = refsGuardado(tokenDataRef.current)
-    if (!refs.customerId && !refs.paymentProfileId && !refs.token) return
+    if (!refs.paymentProfileId) return
     try {
       await fetch('/api/pagos/cardnet-token/guardar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ membershipId, ...refs }),
+        body: JSON.stringify({ paymentProfileId: refs.paymentProfileId, consentimiento: true }),
       })
     } catch {
       // No es crítico para el cobro (que ya aprobó): si falla, el cliente
-      // simplemente no queda con renovación automática. No se le alarma.
+          // simplemente no queda guardada. No se le alarma.
     }
-  }, [membershipId])
+  }, [objetivo])
 
   // Cobra en nuestro servidor con el token que devolvió el iframe.
   const cobrar = useCallback(
@@ -284,7 +310,7 @@ export function PagoTokenCardnet({
         const resp = await fetch('/api/pagos/cardnet-token/cobrar', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ membershipId, trxToken }),
+          body: JSON.stringify({ ...objetivo, trxToken }),
         })
         const data = (await resp.json().catch(() => ({}))) as RespuestaPago
         rastro('[pago] resultado del cobro:', data.estado ?? resp.status, data.motivo ?? '')
@@ -292,7 +318,7 @@ export function PagoTokenCardnet({
           if (guardarRef.current) await guardarTarjeta()
           anotarComprobante(data)
           setEstado('aprobado')
-          toast.success('¡Pago aprobado! Tu membresía está activa.')
+          toast.success(`¡Pago aprobado! Tu ${producto} está activa.`)
           // El refresco ya NO es automático: lo dispara el cliente desde la
           // pantalla de pago aprobado. Ver la nota larga en esa pantalla.
           if (urlExito) router.push(urlExito)
@@ -331,7 +357,7 @@ export function PagoTokenCardnet({
         cobrandoRef.current = false
       }
     },
-    [membershipId, router, urlExito, guardarTarjeta, anotarComprobante]
+    [objetivo, producto, router, urlExito, guardarTarjeta, anotarComprobante]
   )
 
   // Carga el script de CardNET una sola vez y engancha el callback del token.
@@ -514,7 +540,7 @@ export function PagoTokenCardnet({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          membershipId,
+          ...objetivo,
           guardar: guardarRef.current,
           conteoAntes: conteoAntesRef.current,
           customerId: customerIdRef.current,
@@ -525,7 +551,7 @@ export function PagoTokenCardnet({
       if (data.estado === 'aprobado') {
         anotarComprobante(data)
         setEstado('aprobado')
-        toast.success('¡Pago aprobado! Tu membresía está activa.')
+        toast.success(`¡Pago aprobado! Tu ${producto} está activa.`)
         if (urlExito) router.push(urlExito)
         return true
       }
@@ -560,7 +586,7 @@ export function PagoTokenCardnet({
     } finally {
       confirmandoRef.current = false
     }
-  }, [membershipId, router, urlExito, anotarComprobante])
+  }, [objetivo, producto, router, urlExito, anotarComprobante])
 
   // OJO: NO se consulta al proveedor mientras la ventana está abierta —
   // cualquier operación sobre el Customer invalida el UniqueID de la ventana
@@ -616,7 +642,12 @@ export function PagoTokenCardnet({
   // página (postMessage). Si en alguno viene el token, se cobra con él.
   useEffect(() => {
     const alMensaje = (ev: MessageEvent) => {
-      if (!/gtp-seglan\.com|cardnet\.com\.do/i.test(ev.origin)) return
+      if (estado !== 'capturando') return
+      const iframes = Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe')).map((frame) => ({
+        src: frame.src,
+        contentWindow: frame.contentWindow,
+      }))
+      if (!esMensajeCapturaCardnetConfiable(ev, capturaActivaRef.current, iframes)) return
       if (cobrandoRef.current) return
       const d: unknown = ev.data
       let t = ''
@@ -637,7 +668,7 @@ export function PagoTokenCardnet({
     }
     window.addEventListener('message', alMensaje)
     return () => window.removeEventListener('message', alMensaje)
-  }, [cobrar])
+  }, [cobrar, estado])
 
   // PLAN E: si a pesar de todo el formulario llegó a navegar (recarga con
   // ?PWToken=... en la URL), se rescata el token al montar y se cobra.
@@ -802,6 +833,7 @@ export function PagoTokenCardnet({
       )
       return
     }
+    capturaActivaRef.current = null
     setEstado('capturando')
     setMensaje(null)
     setTipoError('otro')
@@ -823,6 +855,7 @@ export function PagoTokenCardnet({
     }
     conteoAntesRef.current = sesion.conteoPerfiles
     customerIdRef.current = sesion.customerId
+    capturaActivaRef.current = sesion
 
     // Los textos van SANEADOS: el widget los arrastra a la URL de la ventana
     // de captura sin escaparlos, y un `&` —como el de «CARTOWN Wash &
@@ -892,7 +925,7 @@ export function PagoTokenCardnet({
         // gastar otro de sus 3 intentos.
         signal: AbortSignal.timeout(70_000),
         body: JSON.stringify({
-          membershipId,
+          ...objetivo,
           // Se manda el YA normalizado para que «Se enviará: XXXXXX» sea
           // literalmente cierto. El servidor lo normaliza igual (no se confía
           // en el navegador); normalizar lo normalizado no lo cambia.
@@ -909,7 +942,7 @@ export function PagoTokenCardnet({
         setTarjetaPendiente(null)
         anotarComprobante(data)
         setEstado('aprobado')
-        toast.success('¡Tarjeta activada y pago aprobado! Tu membresía está activa.')
+        toast.success(`¡Tarjeta activada y pago aprobado! Tu ${producto} está activa.`)
         if (urlExito) router.push(urlExito)
         return
       }
@@ -963,7 +996,7 @@ export function PagoTokenCardnet({
     } finally {
       setActivando(false)
     }
-  }, [activando, codigoNormalizado, membershipId, router, urlExito, anotarComprobante])
+  }, [activando, codigoNormalizado, objetivo, producto, router, urlExito, anotarComprobante])
 
   /* PAGO COMPLETADO.
 
@@ -1006,7 +1039,7 @@ export function PagoTokenCardnet({
             Pago completado
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            Tu membresía quedó activa al instante.
+            Tu {producto} quedó activa al instante.
           </p>
         </div>
 
@@ -1047,7 +1080,7 @@ export function PagoTokenCardnet({
             onClick={() => router.refresh()}
             className="w-full rounded-full py-6 text-base font-semibold"
           >
-            Ver mi membresía
+            Ver mi {producto}
           </Button>
           <p className="text-center text-xs leading-relaxed text-muted-foreground">
             Te enviamos el comprobante de este pago a tu correo.
@@ -1097,7 +1130,7 @@ export function PagoTokenCardnet({
             {tipoError === 'rechazo' ? (
               <p className="rounded-xl border border-border/60 bg-muted/30 p-3 text-center text-xs leading-relaxed text-muted-foreground">
                 <strong className="font-semibold text-foreground">
-                  No se aplicó ningún cargo por tu membresía.
+                  No se aplicó ningún cargo por tu {producto}.
                 </strong>{' '}
                 Puedes intentar con la misma tarjeta o registrar otra.
               </p>
@@ -1137,6 +1170,13 @@ export function PagoTokenCardnet({
                 entra el código y se completa el pago — no hace falta volver a
                 escribir la tarjeta.
               </p>
+              {/* En pruebas ese cargo no va a aparecer nunca. Decírselo aquí
+                  evita que alguien vuelva tres veces a mirar su banco. */}
+              {ambiente === 'pruebas' && (
+                <p className="mt-1 text-xs font-semibold text-destructive">
+                  Pasarela en modo de pruebas: el banco no enviará ningún código real.
+                </p>
+              )}
             </div>
           </div>
           <Button
@@ -1207,6 +1247,23 @@ export function PagoTokenCardnet({
           </div>
 
           <div className="space-y-5 px-6 pb-6 pt-4">
+            {/* AMBIENTE DE PRUEBAS: en laboratorio CardNET no cobra el
+                RD$1.00 y ningún banco muestra un código. Sin este aviso, esa
+                configuración parece una demora del banco. */}
+            {ambiente === 'pruebas' && (
+              <p
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-xs leading-relaxed text-foreground"
+              >
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" aria-hidden />
+                <span>
+                  <strong className="font-semibold">Pasarela en modo de pruebas.</strong>{' '}
+                  En este modo el banco no envía ningún código real. El
+                  administrador debe configurar el ambiente de producción
+                  (CARDNET_TOKENS_AMBIENTE=produccion).
+                </span>
+              </p>
+            )}
             <p className="text-center text-sm leading-relaxed text-muted-foreground">
               Tu banco hizo un cargo de{' '}
               <strong className="font-semibold text-foreground">RD$1.00</strong> para
@@ -1229,6 +1286,36 @@ export function PagoTokenCardnet({
                 <span className="shrink-0 font-mono text-sm text-muted-foreground">RD$1.00</span>
               </div>
             </div>
+
+            {/* LAS DOS NEGATIVAS, JUNTO AL EJEMPLO.
+
+                El ejemplo enseña QUÉ buscar. Faltaba lo que hace que la gente
+                no llegue a buscarlo nunca:
+
+                  · NO llega por mensaje. El cliente acaba de pasar el 3DS de
+                    su banco —con su SMS de verdad— dentro de la ventana de
+                    captura. Pedirle «un código» media pantalla después hace
+                    que espere otro mensaje, y mientras espera no abre el
+                    movimiento, que es el único sitio donde el código existe.
+
+                  · NO es inmediato. El código aparece cuando el cargo se
+                    ASIENTA: minutos u horas. Quien mira a los treinta segundos
+                    no ve nada y concluye que el pago se rompió.
+
+                Van en amarillo y no en gris: esto no es letra pequeña, es la
+                instrucción sin la cual la pantalla no se puede completar. */}
+            <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 p-3 text-xs leading-relaxed text-muted-foreground">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+              <span>
+                <strong className="font-semibold text-foreground">
+                  No te va a llegar ningún mensaje.
+                </strong>{' '}
+                El código no viene por SMS ni por correo: está dentro del detalle
+                de ese movimiento, en tu app del banco. Y puede tardar de unos
+                minutos a varias horas en aparecer — si todavía no está, sal con{' '}
+                «Lo haré después» y vuelve: tu tarjeta sigue registrada.
+              </span>
+            </p>
 
             <div>
               <label
@@ -1435,7 +1522,7 @@ export function PagoTokenCardnet({
               <strong className="font-semibold text-foreground">
                 No se te ha cobrado nada.
               </strong>{' '}
-              Puedes completar tu membresía con otra forma de pago ahora mismo.
+              Puedes completar tu {producto} con otra forma de pago ahora mismo.
             </p>
             {onElegirOtroMetodo ? (
               <Button
@@ -1453,14 +1540,16 @@ export function PagoTokenCardnet({
 
       {!pasarelaNoDisponible && estado !== 'activacion' && (
         <div className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
-        {/* Fase 2: renovación automática, con interruptor. Solo antes de pagar. */}
+        {(estado === 'listo' || estado === 'error') ? (
+          <PagoCardnetGuardada objetivo={objetivo} montoTexto={montoTexto} onAprobado={pagoGuardadoAprobado} onIniciar={prepararPagoGuardado} />
+        ) : null}
+        {/* Guardar tarjeta, con consentimiento explícito y separado de la renovación. */}
         {(estado === 'listo' || estado === 'error') && (
           <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-border/60 bg-card p-4 transition-colors hover:border-primary/30">
             <span className="text-sm">
-              <span className="font-semibold text-foreground">Renovación automática</span>
+              <span className="font-semibold text-foreground">Guardar esta tarjeta para futuras compras</span>
               <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-                Guarda tu tarjeta de forma encriptada y renueva sola cada período.
-                Puedes quitarla cuando quieras.
+                CardNET conserva el perfil de pago de forma segura. Este permiso no activa renovaciones automáticas.
               </span>
             </span>
             <span className="relative inline-flex shrink-0">
@@ -1472,7 +1561,7 @@ export function PagoTokenCardnet({
               />
               <span
                 className="block h-6 w-11 rounded-full bg-muted transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40"
-                aria-hidden
+              aria-hidden
               />
               <span
                 className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5"

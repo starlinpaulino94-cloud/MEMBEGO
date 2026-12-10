@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import {
   Users,
   Gift,
@@ -12,9 +12,10 @@ import {
   Megaphone,
 } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
+import { registrarAccesoLegado } from '@/modules/navegacion/legado'
 import { referidoEstadoUi } from '@/lib/estados'
 import { ADMIN_ROLES } from '@/types'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { getRegionalPrefs } from '@/modules/empresas/regional'
 import { formatMoney } from '@/lib/format'
 import {
@@ -66,7 +67,9 @@ function Bar({ value, max, className }: { value: number; max: number; className?
 
 export default async function ReferidosPage() {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user)
+  const companyId = await requireCompanyContext(user)
+  // Fase 6 · 6.4: la ruta sigue igual; solo se cuenta quién la abre, para decidir con datos si se puede retirar.
+  registrarAccesoLegado('/admin/referidos', companyId)
   const isSuperadmin = user.metadata.role === 'SUPERADMIN'
   const where = companyId ? { companyId } : {}
   const prefs = await getRegionalPrefs(companyId)
@@ -82,9 +85,7 @@ export default async function ReferidosPage() {
     // fuera del envoltorio para no anidar transacciones (agota el pool).
     ;[dash, [reglas, companies]] = await Promise.all([
       getEmpresaReferidosDashboard(companyId ?? null),
-      conEmpresaOTodas(
-      companyId,
-      'referidos: sin empresa activa es el superadmin, que cruza empresas a propósito',
+      conEmpresa(companyId,
       (tx) => Promise.all([
         tx.reglaRecompensa.findMany({
           where,
@@ -229,7 +230,7 @@ export default async function ReferidosPage() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Evolución mensual */}
         <Card>
           <CardHeader>
@@ -499,3 +500,4 @@ export default async function ReferidosPage() {
     </div>
   )
 }
+

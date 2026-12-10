@@ -9,7 +9,7 @@ import { Check, Infinity as InfinityIcon, Plus, Pencil } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DeletePlanButton } from '@/components/admin/DeletePlanButton'
 import { PlanPausarBoton } from '@/components/admin/PlanPausarBoton'
-import { formatMoney, type RegionalPrefs } from '@/lib/format'
+import { formatPrice, type RegionalPrefs } from '@/lib/format'
 import { sufijoPeriodo, textoVigencia } from '@/modules/planes/periodo'
 import { plural } from '@/lib/plural'
 
@@ -152,7 +152,7 @@ export default async function SuperadminPlanesPage({
         return (
           <section key={company.id} className="space-y-4">
             <h2 className="text-lg font-semibold text-foreground border-b pb-2">{company.name}</h2>
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               {company.planes.map((plan) => (
                 <Card key={plan.id} className={!plan.activo ? 'opacity-60' : ''}>
                   <CardHeader>
@@ -160,7 +160,7 @@ export default async function SuperadminPlanesPage({
                       <CardTitle className="text-base">{plan.nombre}</CardTitle>
                       <div className="flex gap-1">
                         {plan.esIlimitado && (
-                          <Badge className="bg-warning/15 text-warning text-caption">
+                          <Badge className="bg-warning-soft text-warning-ink text-caption">
                             <InfinityIcon className="mr-1 h-3 w-3" />Ilimitado
                           </Badge>
                         )}
@@ -172,7 +172,7 @@ export default async function SuperadminPlanesPage({
                   </CardHeader>
                   <CardContent className="space-y-3">
                     <p className="text-h2 tabular-nums text-foreground">
-                      {formatMoney(Number(plan.precio), prefs)}
+                      {formatPrice(Number(plan.precio), prefs)}
                       {/*
                         EL SUFIJO SALE DE LA VIGENCIA, no de una suposición.
                         Estaba escrito «/mes» a mano, siempre: un plan anual
@@ -208,7 +208,7 @@ export default async function SuperadminPlanesPage({
                       </p>
                       <div className="flex gap-2">
                         <Button size="sm" variant="outline" asChild>
-                          <Link href={`/superadmin/planes/${plan.id}/editar`}>
+                          <Link href={`/superadmin/planes/${plan.id}/editar`} aria-label={`Editar ${plan.nombre}`}>
                             <Pencil className="h-3.5 w-3.5" />
                           </Link>
                         </Button>
@@ -234,7 +234,7 @@ export default async function SuperadminPlanesPage({
             {plural(sinPlanes.length, 'empresa sin planes', 'empresas sin planes')}:
           </span>{' '}
           {sinPlanes.map((c) => c.name).join(', ')}.{' '}
-          <Link href="/superadmin/planes/nuevo" className="text-primary hover:underline">
+          <Link href="/superadmin/planes/nuevo" className="text-primary underline underline-offset-2 hover:no-underline">
             Crear uno
           </Link>
         </p>

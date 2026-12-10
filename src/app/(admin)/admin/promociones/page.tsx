@@ -1,9 +1,9 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import type { CompraEstado } from '@prisma/client'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { rutaPublicaPromo } from '@/modules/promociones/slug'
 import { PROMO_TIPO_LABEL } from '@/lib/promociones'
 import { formatDate, formatMoney } from '@/lib/format'
@@ -17,7 +17,7 @@ import { Badge } from '@/components/ui/badge'
 import { DeletePromocionButton } from '@/components/admin/DeletePromocionButton'
 import { PromoControls } from '@/components/admin/PromoControls'
 import { CompartirOfertaButton } from '@/components/admin/CompartirOfertaButton'
-import { Gift, Plus, Pencil, Lock, Globe, Eye, Share2, Heart, LayoutTemplate } from 'lucide-react'
+import { Gift, Plus, Pencil, Lock, Globe, Eye, Share2, Heart, LayoutTemplate, Unlock } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,10 +38,10 @@ const ETIQUETA_ESTADO: Record<EstadoPromo, string> = {
   borradores: 'Borradores',
 }
 
-async function fetchPromos(companyId: string | null) {
-  return conEmpresaOTodas(companyId, 'promociones: sin empresa activa es el superadmin', (tx) =>
+async function fetchPromos(companyId: string) {
+  return conEmpresa(companyId, (tx) =>
     tx.promocion.findMany({
-    where: companyId ? { companyId } : {},
+      where: { companyId },
     include: {
       company: { select: { name: true } },
       _count: { select: { guardadaPor: true } },
@@ -57,20 +57,20 @@ function PromoCard({ p, showCompany }: { p: PromoRow; showCompany: boolean }) {
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="rounded-lg bg-warning/15 p-2">
+            <div className="rounded-lg bg-warning-soft p-2">
               <Gift className="h-5 w-5 text-warning" />
             </div>
             <div>
               <p className="font-semibold text-foreground">{p.titulo}</p>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="rounded-full bg-info/10 px-2 py-0.5 font-medium text-info">
+                <span className="rounded-full bg-info-soft px-2 py-0.5 font-medium text-info-ink">
                   {PROMO_TIPO_LABEL[p.tipo] ?? p.tipo}
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
                     p.visibilidad === 'privada'
                       ? 'bg-muted text-muted-foreground'
-                      : 'bg-success/10 text-success'
+                      : 'bg-success-soft text-success-ink'
                   }`}
                 >
                   {p.visibilidad === 'privada' ? (
@@ -158,12 +158,10 @@ function PromoCard({ p, showCompany }: { p: PromoRow; showCompany: boolean }) {
  * desde el dato real (ProductoCompra) — sin estimaciones:
  *   ventas · conversión · abandonos · QR usados · clientes nuevos/recurrentes.
  */
-async function fetchVentas(companyId: string | null) {
-  const where = companyId ? { companyId } : {}
+async function fetchVentas(companyId: string) {
+  const where = { companyId }
   const activadas: CompraEstado[] = ['ACTIVA', 'CONSUMIDA', 'EXPIRADA']
-  const [porEstado, ingresos, usos, porCliente] = await conEmpresaOTodas(
-    companyId,
-    'promociones: sin empresa activa es el superadmin, que cruza empresas a propósito',
+  const [porEstado, ingresos, usos, porCliente] = await conEmpresa(companyId,
     (tx) => Promise.all([
       tx.productoCompra.groupBy({ by: ['estado'], where, _count: { _all: true } }),
       tx.productoCompra.aggregate({
@@ -215,7 +213,7 @@ export default async function PromocionesPage({
   searchParams: Promise<{ estado?: string }>
 }) {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user)
+  const companyId = await requireCompanyContext(user)
 
   const { estado: estadoRaw } = await searchParams
   const estadoActivo: EstadoPromo = ESTADOS_PROMO.includes(estadoRaw as EstadoPromo)
@@ -279,6 +277,12 @@ export default async function PromocionesPage({
         description="Crea, programa y controla tus ofertas. Tus seguidores se notifican automáticamente."
         action={
           <div className="flex gap-2">
+            <Link href="/admin/promociones/desbloqueos">
+              <Button variant="outline">
+                <Unlock className="mr-2 h-4 w-4" />
+                Desbloqueos
+              </Button>
+            </Link>
             <Link href="/admin/promociones/plantillas">
               <Button variant="outline">
                 <LayoutTemplate className="mr-2 h-4 w-4" />
@@ -320,7 +324,7 @@ export default async function PromocionesPage({
           baja a una franja de referencia. */}
       {ventas && ventas.total > 0 && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               accent="brand"
               label="Ingresos por promociones"
@@ -409,7 +413,7 @@ export default async function PromocionesPage({
           }
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {visibles.map((p) => (
             <PromoCard key={p.id} p={p} showCompany={!companyId} />
           ))}
@@ -418,3 +422,4 @@ export default async function PromocionesPage({
     </div>
   )
 }
+

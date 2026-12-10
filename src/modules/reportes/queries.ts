@@ -13,7 +13,7 @@
 import { conEmpresa, type Tx } from '@/lib/tenant'
 import { armarCsvBloques } from '@/lib/csv'
 import { membresiaVigente } from '@/modules/membresia/vigencia'
-import { whereCobrado } from '@/modules/pagos/cobrado'
+import { sinVentaDePasarelaEnElPeriodo, whereCobrado } from '@/modules/pagos/cobrado'
 import type { Prisma } from '@prisma/client'
 import { diaLocal, diasDelRango, variacion, type Rango } from './rango'
 
@@ -63,8 +63,15 @@ export interface PuntoSerie {
 }
 
 export interface Reporte {
-  ingresosCaja: Kpi
-  ingresosMembresias: Kpi
+  /**
+   * `null` = quien mira no tiene `ver_financieros`.
+   *
+   * Null y no cero a propósito: un cero dice «no facturaste», que es una
+   * afirmación falsa sobre el negocio. La pantalla y el CSV enseñan «sin
+   * permiso», que es lo que pasa de verdad.
+   */
+  ingresosCaja: Kpi | null
+  ingresosMembresias: Kpi | null
   operaciones: Kpi
   entregas: Kpi
   clientesNuevos: Kpi
@@ -76,6 +83,28 @@ export interface Reporte {
   /** Alguna consulta falló: mejor decirlo que enseñar ceros como si fueran reales. */
   incompleto: boolean
 }
+
+/**
+ * Lo que devuelven las trece consultas del resumen, en orden. Existe con nombre
+ * para poder declarar el VALOR DE RESPALDO cuando la transacción entera falla:
+ * sin el tipo, ese respaldo sería un `as` a ciegas y añadir una consulta
+ * catorceava dejaría de avisar de que falta su respaldo.
+ */
+type DatosResumen = [
+  { ingresos: number; operaciones: number },
+  { ingresos: number; operaciones: number },
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  PuntoSerie[],
+  Reporte['porTipo'],
+  Reporte['porMetodo'],
+  Reporte['topClientes'],
+  Reporte['activasPorPlan'],
+]
 
 /** Transacciones que de verdad ocurrieron (una cancelada no es actividad). */
 function whereAplicadas(companyId: string, desde: Date, hasta: Date): Prisma.TransactionWhereInput {
@@ -111,7 +140,8 @@ async function sumarMembresias(tx: Tx, companyId: string, desde: Date, hasta: Da
   // sin rellenar: un cobro sin fecha es mejor contarlo por su aproximación que
   // desaparecer de los ingresos sin avisar.
   const agg = await tx.membership.aggregate({
-    where: whereCobrado(desde, hasta, { companyId }),
+    // El pago con tarjeta de la pasarela ya está en la caja como venta: no se cuenta dos veces.
+    where: whereCobrado(desde, hasta, { companyId, ...sinVentaDePasarelaEnElPeriodo(desde, hasta) }),
     _sum: { montoPagado: true },
   })
   return Number(agg._sum.montoPagado ?? 0)
@@ -253,14 +283,48 @@ const kpi = (valor: number, anterior: number): Kpi => ({
 export async function getReporte(
   companyId: string,
   rango: Rango,
-  timeZone: string
+  timeZone: string,
+  /**
+   * Permisos de quien pide el reporte. El filtro va AQUÍ y no en el
+   * componente: una pantalla que esconde una columna mientras la consulta la
+   * sigue devolviendo no protege nada, porque la ruta de exportación usa esta
+   * misma función y se llevaría el dato igual.
+   */
+  opciones: { verFinancieros?: boolean } = {}
 ): Promise<Reporte> {
+  const verFinancieros = opciones.verFinancieros !== false
   const fallos = { n: 0 }
   const cero = { ingresos: 0, operaciones: 0 }
 
   // Todo el reporte va con el contexto de empresa puesto (RLS Capa 2). El
   // `where: { companyId }` de cada consulta NO se quita: RLS es la segunda
   // barrera, no la primera.
+  /**
+   * LA TRANSACCIÓN TAMBIÉN PUEDE FALLAR, Y ESO NO ESTABA CUBIERTO.
+   *
+   * Las trece consultas van cada una dentro de `seguro()`: si una revienta, el
+   * reporte sale con el resto y marca `incompleto`. Toda la filosofía de este
+   * módulo es esa — un dato que no se pudo leer no puede tumbar la pantalla.
+   *
+   * Pero el envoltorio quedaba fuera. `conEmpresa` abre una transacción
+   * interactiva con `maxWait` 20 s y `timeout` 45 s, y cuando esos números no
+   * alcanzan lanza `P2028: Unable to start a transaction in the given time`.
+   * Ese error pasa POR ENCIMA de los trece `seguro()` —ninguno llega a
+   * ejecutarse— y sale del render como una excepción sin recoger: «No se pudo
+   * cargar esta sección» y un número de error.
+   *
+   * No es hipotético: `lib/tenant.ts` documenta ese incidente del 12-08-2026 y
+   * describe el síntoma con esas mismas palabras. Y Reportes es la pantalla más
+   * cara del panel —trece agregados serializados sobre UNA conexión—, o sea la
+   * primera candidata a agotar el presupuesto.
+   *
+   * Ahora el envoltorio usa el MISMO `seguro()` que sus consultas: se degrada a
+   * un reporte vacío marcado `incompleto`, que la vista ya sabe anunciar con su
+   * aviso de «El reporte está incompleto». Un reporte que avisa de que le
+   * faltan datos es peor que uno completo y muchísimo mejor que ninguno.
+   */
+  const VACIO_RESUMEN: DatosResumen = [cero, cero, 0, 0, 0, 0, 0, 0, [], [], [], [], []]
+
   const [
     ventas,
     ventasAnt,
@@ -275,7 +339,8 @@ export async function getReporte(
     porMetodo,
     clientes,
     planes,
-  ] = await conEmpresa(companyId, (tx) =>
+  ] = await seguro(
+    conEmpresa(companyId, (tx) =>
     Promise.all([
       seguro(sumarVentas(tx, companyId, rango.desde, rango.hasta), cero, fallos),
       seguro(sumarVentas(tx, companyId, rango.anterior.desde, rango.anterior.hasta), cero, fallos),
@@ -295,11 +360,14 @@ export async function getReporte(
       seguro(topClientes(tx, companyId, rango.desde, rango.hasta), [], fallos),
       seguro(activasPorPlan(tx, companyId), [], fallos),
     ])
+    ),
+    VACIO_RESUMEN,
+    fallos
   )
 
   return {
-    ingresosCaja: kpi(ventas.ingresos, ventasAnt.ingresos),
-    ingresosMembresias: kpi(membresias, membresiasAnt),
+    ingresosCaja: verFinancieros ? kpi(ventas.ingresos, ventasAnt.ingresos) : null,
+    ingresosMembresias: verFinancieros ? kpi(membresias, membresiasAnt) : null,
     operaciones: kpi(ventas.operaciones, ventasAnt.operaciones),
     entregas: kpi(entregas, entregasAnt),
     clientesNuevos: kpi(nuevos, nuevosAnt),
@@ -333,6 +401,20 @@ export function reporteToCsv(
   r: Reporte,
   contexto: { empresa: string; desdeDia: string; hastaDia: string; dias: number }
 ): string {
+  return armarCsvBloques(reporteToBloques(r, contexto))
+}
+
+/**
+ * Los bloques del reporte, antes de convertirse en un archivo.
+ *
+ * Están separados de `reporteToCsv` para que el MISMO contenido pueda salir en
+ * CSV y en Excel. Si cada formato armara su lista, la segunda se quedaría atrás
+ * a la primera cifra nueva — y el fallo no se ve, se descarga.
+ */
+export function reporteToBloques(
+  r: Reporte,
+  contexto: { empresa: string; desdeDia: string; hastaDia: string; dias: number }
+): { titulo: string; encabezados: string[]; filas: unknown[][] }[] {
   const totalSerie = r.serie.reduce(
     (acc, p) => ({
       ventas: acc.ventas + p.ventas,
@@ -342,14 +424,15 @@ export function reporteToCsv(
     { ventas: 0, entregas: 0, ingresos: 0 }
   )
 
-  const conVariacion = (label: string, k: Kpi, dinero = false) => [
-    label,
-    dinero ? k.valor.toFixed(2) : k.valor,
-    dinero ? k.anterior.toFixed(2) : k.anterior,
-    k.variacion ?? '',
-  ]
+  // Sin permiso, la fila SALE igual y dice por qué está vacía. Omitirla haría
+  // que dos exportaciones del mismo periodo tuvieran distinto número de filas
+  // sin ninguna explicación dentro del archivo.
+  const conVariacion = (label: string, k: Kpi | null, dinero = false) =>
+    k === null
+      ? [label, 'sin permiso', 'sin permiso', '']
+      : [label, dinero ? k.valor.toFixed(2) : k.valor, dinero ? k.anterior.toFixed(2) : k.anterior, k.variacion ?? '']
 
-  return armarCsvBloques([
+  return [
     {
       titulo: 'Alcance del reporte',
       encabezados: ['Concepto', 'Valor'],
@@ -358,6 +441,10 @@ export function reporteToCsv(
         ['Periodo', `${contexto.desdeDia} a ${contexto.hastaDia}`],
         ['Dias', contexto.dias],
         ['Datos completos', r.incompleto ? 'NO - alguna consulta fallo' : 'Si'],
+        [
+          'Cifras de dinero',
+          r.ingresosCaja === null ? 'OCULTAS - sin permiso financiero' : 'Incluidas',
+        ],
       ],
     },
     {
@@ -409,5 +496,5 @@ export function reporteToCsv(
       encabezados: ['Plan', 'Activas'],
       filas: r.activasPorPlan.map((p) => [p.plan, p.count]),
     },
-  ])
+  ]
 }

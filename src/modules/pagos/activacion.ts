@@ -20,8 +20,10 @@ import { anotarFallo } from '@/lib/prisma-errors'
 import { nuevoTokenQr, vencimientoQr } from '@/modules/qr/token'
 import { revalidateTag } from 'next/cache'
 import { NAV_CLIENTE_TAG } from '@/modules/cliente/cacheTags'
+import { registrarEventoMembresia } from '@/modules/membresia/eventos'
 
 type Meta = { ipAddress: string | null; userAgent: string | null }
+type FulfillmentClaim = { intentoId: string; claimAt: Date }
 
 type ActivarResult =
   | { ok: true; clienteId: string; companyId: string; supabaseId: string; planNombre: string; esPrimera: boolean }
@@ -33,7 +35,8 @@ const ESTADOS_ACTIVABLES = new Set(['PENDIENTE', 'PENDIENTE_PAGO', 'RECHAZADA', 
 export async function activarMembresia(
   membershipId: string,
   userId: string | null,
-  meta: Meta
+  meta: Meta,
+  fulfillmentClaim?: FulfillmentClaim
 ): Promise<ActivarResult> {
   // Se busca la membresía por id sin conocer aún la empresa (cross-tenant por
   // diseño: el caller ya autorizó; aquí solo se revalida estado y se lee el
@@ -65,6 +68,30 @@ export async function activarMembresia(
   // esPrimera se calcula dentro de la transacción para evitar race condition
   // con activaciones concurrentes del mismo cliente EN ESTA EMPRESA.
   const { esPrimera } = await conEmpresa(membership.companyId, async (tx) => {
+    let datosCobro: { canal: string | null; intentoId: string; cobradoAt: Date | null } | null = null
+    if (fulfillmentClaim) {
+      const claim = await tx.pagoIntento.updateMany({
+        where: {
+          id: fulfillmentClaim.intentoId,
+          companyId: membership.companyId,
+          estado: 'APROBADO',
+          fulfillmentEstado: 'PROCESANDO',
+          updatedAt: fulfillmentClaim.claimAt,
+        },
+        data: {
+          fulfillmentEstado: 'COMPLETADA',
+          fulfillmentAt: now,
+          fulfillmentError: null,
+        },
+      })
+      if (claim.count !== 1) throw new Error('FULFILLMENT_CLAIM_LOST')
+      const cobro = await tx.pagoIntento.findUnique({
+        where: { id: fulfillmentClaim.intentoId },
+        select: { canal: true, activadoAt: true },
+      })
+      datosCobro = { canal: cobro?.canal ?? null, intentoId: fulfillmentClaim.intentoId, cobradoAt: cobro?.activadoAt ?? null }
+    }
+
     const previasConfirmadas = await tx.membership.count({
       where: {
         clienteId: membership.clienteId,
@@ -86,7 +113,13 @@ export async function activarMembresia(
         // Cuándo entró el dinero, de una vez y para siempre: los reportes
         // fechaban el cobro por `updatedAt`, así que cualquier edición
         // posterior lo movía de mes (auditoría · A-6).
-        fechaPago: now,
+        //
+        // En un cobro de pasarela el dinero entró cuando la pasarela lo aprobó
+        // (`activadoAt`), no cuando se entregó el producto: una entrega
+        // reintentada días después, o al otro lado de un cambio de mes, dejaría
+        // la membresía en un periodo y la venta del libro en otro, y la guarda
+        // de los reportes (que cuenta lo cobrado UNA vez) los sumaría los dos.
+        fechaPago: datosCobro?.cobradoAt ?? now,
         rechazadoReason: null,
         adminNota: null,
       },
@@ -124,9 +157,41 @@ export async function activarMembresia(
         accion: 'PAGO_APROBADO',
         entidadTipo: 'Membership',
         entidadId: membership.id,
-        payload: { planId: membership.planId, clienteId: membership.clienteId, monto: Number(membership.plan.precio) },
+        payload: {
+          planId: membership.planId,
+          clienteId: membership.clienteId,
+          monto: Number(membership.plan.precio),
+          // Cobro de pasarela: el historial «Mis pagos» y el comprobante dicen con qué y por dónde se pagó.
+          ...(datosCobro ? { metodo: 'TARJETA', canal: datosCobro.canal, intentoId: datosCobro.intentoId } : {}),
+        },
         ...meta,
       },
+    })
+
+    /**
+     * ACTIVADA o RENOVADA, y la diferencia la decide `fechaInicio`.
+     *
+     * Esta misma función activa una membresía nueva y reactiva una que venció.
+     * Para el negocio no son lo mismo: la primera es una venta, la segunda es
+     * que alguien volvió. `fechaInicio == null` es lo que las separa, y es el
+     * mismo criterio que ya usa el descuento de bienvenida unas líneas arriba
+     * — no se inventa aquí una regla nueva.
+     */
+    await registrarEventoMembresia(tx, {
+      companyId: membership.companyId,
+      membershipId: membership.id,
+      clienteId: membership.clienteId,
+      tipo: membership.fechaInicio == null ? 'ACTIVADA' : 'RENOVADA',
+      origen: userId ? 'ADMIN' : 'API',
+      estadoAnterior: membership.estado,
+      estadoNuevo: 'ACTIVA',
+      planAnteriorId: membership.planId,
+      planNuevoId: membership.planId,
+      precioNuevo: Number(membership.plan.precio),
+      monto: montoNeto,
+      actorUserId: userId,
+      ocurridoEn: now,
+      payload: { descuentoBienvenida, esPrimera },
     })
 
     return { esPrimera }

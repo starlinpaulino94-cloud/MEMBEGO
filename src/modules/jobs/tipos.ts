@@ -106,6 +106,51 @@ export interface CargaEventoMeta {
   companyId: string | null
 }
 
+/**
+ * UN reintento de UNA entrega de las colas de salida (auditoría A-1).
+ *
+ * Es el trabajo más pequeño del catálogo a propósito: una fila, un intento. Lo
+ * que antes hacía el cron para cien entregas a la vez —y solo una vez al día—
+ * ahora lo programa cada entrega para sí misma, con la espera que le toca
+ * (`modules/integraciones/reintentos.ts`).
+ *
+ * `intentos` es un CERROJO OPTIMISTA, no información: el trabajo solo actúa si
+ * la fila sigue teniendo exactamente ese número de intentos. Sin él, un
+ * reintento de QStash sobre un trabajo que ya se ejecutó gastaría un intento de
+ * más, y el cron y la cola podrían atender la misma entrega a la vez.
+ */
+export interface CargaReintentoEntrega {
+  tipo: 'reintento-entrega'
+  /** `satelite` → `eventos_salientes`; `empresa` → `entregas_webhook`. */
+  cola: 'satelite' | 'empresa'
+  entregaId: string
+  /** Intentos que la fila tenía al programarse. Si cambió, el trabajo no hace nada. */
+  intentos: number
+  companyId: string
+}
+
+/**
+ * EFECTO DEL OUTBOX DE SUPPLY (Slice 9 · bloque 2).
+ *
+ * El trabajo no lleva el efecto: lleva el ID de la fila del outbox. La fila es
+ * la fuente de la verdad —su estado, sus intentos, su payload— y el trabajo
+ * solo dice «ve a entregar esa». Llevar el payload dentro del mensaje haría que
+ * un reintento de la cola entregara una versión vieja de algo que la base ya
+ * cambió.
+ *
+ * `intentos` es los que la fila tenía al despacharse, con el mismo propósito
+ * que en `CargaReintentoEntrega`: distinguir el tercer intento del segundo en
+ * la clave de deduplicación, sin que dos publicaciones del MISMO tercero sean
+ * dos trabajos.
+ */
+export interface CargaEfectoSupplyV2 {
+  tipo: 'supply-v2-efecto'
+  outboxId: string
+  /** El hilo de la operación, para que los logs del worker lo lleven. */
+  correlationId: string
+  intentos: number
+}
+
 export type CargaTrabajo =
   | CargaNotificar
   | CargaAutomatizaciones
@@ -114,6 +159,8 @@ export type CargaTrabajo =
   | CargaRecompensas
   | CargaCampanaDirigida
   | CargaEventoMeta
+  | CargaReintentoEntrega
+  | CargaEfectoSupplyV2
 
 /** Tipos aceptados por el endpoint `/api/jobs` (cada caso del ejecutor). */
 export const TIPOS_TRABAJO = [
@@ -124,6 +171,8 @@ export const TIPOS_TRABAJO = [
   'recompensas-referido',
   'campana-dirigida',
   'meta-evento',
+  'reintento-entrega',
+  'supply-v2-efecto',
 ] as const
 
 /** Ruta del endpoint que ejecuta los trabajos. */

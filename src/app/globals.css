@@ -6,6 +6,11 @@
 @source "../../packages/ui/src";
 
 @custom-variant dark (&:is(.dark *));
+/* Lo que solo cambia en los PANELES (admin, superadmin, empleado, vendedor).
+   `AppShell` lleva `data-superficie="panel"`; con `:has()` en la raíz, la
+   variante alcanza también lo que Radix pinta en un portal (diálogos, menús),
+   que vive fuera del AppShell. El portal del cliente no la lleva y no cambia. */
+@custom-variant panel (&:is(:root:has([data-superficie="panel"]) *));
 
 @theme inline {
   --font-sans: var(--font-geist-sans);
@@ -47,6 +52,59 @@
   --color-danger: var(--destructive);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  /* Tintes vivos (ver `:root`): fondo pastel + texto que se lee encima. */
+  --color-success-soft: var(--success-soft);
+  --color-success-ink: var(--success-ink);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-ink: var(--warning-ink);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
+  --color-info-soft: var(--info-soft);
+  --color-info-ink: var(--info-ink);
+  --color-demo: var(--demo);
+  --color-demo-border: var(--demo-border);
+  --color-demo-foreground: var(--demo-foreground);
+  --color-tinte-violeta: var(--tinte-violeta);
+  --color-tinte-violeta-ink: var(--tinte-violeta-ink);
+  --color-tinte-turquesa: var(--tinte-turquesa);
+  --color-tinte-turquesa-ink: var(--tinte-turquesa-ink);
+  --color-tinte-naranja: var(--tinte-naranja);
+  --color-tinte-naranja-ink: var(--tinte-naranja-ink);
+  --color-tinte-rosa: var(--tinte-rosa);
+  --color-tinte-rosa-ink: var(--tinte-rosa-ink);
+  --color-tinte-azul: var(--tinte-azul);
+  --color-tinte-azul-ink: var(--tinte-azul-ink);
+  --color-tinte-verde: var(--tinte-verde);
+  --color-tinte-verde-ink: var(--tinte-verde-ink);
+
+  /* Supply · paleta del rediseño (Stitch). Solo la usan las pantallas de
+     Supply; los valores viven en el bloque `--sv2-*` más abajo. */
+  --font-sv2: var(--font-sv2-inter);
+  --font-sv2-mono: var(--font-sv2-jetbrains);
+  --color-sv2-canvas: var(--sv2-canvas);
+  --color-sv2-well: var(--sv2-well);
+  --color-sv2-head: var(--sv2-head);
+  --color-sv2-border: var(--sv2-border);
+  --color-sv2-divider: var(--sv2-divider);
+  --color-sv2-soft: var(--sv2-soft);
+  --color-sv2-soft-hover: var(--sv2-soft-hover);
+  --color-sv2-track: var(--sv2-track);
+  --color-sv2-ink-variant: var(--sv2-ink-variant);
+  --color-sv2-outline: var(--sv2-outline);
+  --color-sv2-accent: var(--sv2-accent);
+  --color-sv2-accent-hover: var(--sv2-accent-hover);
+  --color-sv2-primary: var(--sv2-primary);
+  --color-sv2-primary-fixed: var(--sv2-primary-fixed);
+  --color-sv2-on-primary-fixed: var(--sv2-on-primary-fixed);
+  --color-sv2-secondary: var(--sv2-secondary);
+  --color-sv2-secondary-container: var(--sv2-secondary-container);
+  --color-sv2-on-secondary-container: var(--sv2-on-secondary-container);
+  --color-sv2-tertiary: var(--sv2-tertiary);
+  --color-sv2-tertiary-fixed: var(--sv2-tertiary-fixed);
+  --color-sv2-on-tertiary-fixed: var(--sv2-on-tertiary-fixed);
+  --color-sv2-error: var(--sv2-error);
+  --color-sv2-error-container: var(--sv2-error-container);
+  --color-sv2-on-error-container: var(--sv2-on-error-container);
 
   /* ── Radios ─────────────────────────────────────────────────────────
      DS 2.0 · Una familia, un radio. Los valores ya eran correctos; lo que
@@ -140,6 +198,33 @@
 }
 
 @theme {
+  /* ── RETAIL · azules comerciales del contrato Stitch (una sola fuente: las
+     pantallas usan las utilidades, el ámbito .retail las referencias) ── */
+  --color-retail-blue: #0284c7;
+  --color-retail-deep: #0369a1;
+  --color-retail-cyan: #06b6d4;
+  --color-retail-mist: #f0f9ff;
+  --color-retail-star: #f59e0b;
+  /* El verde azulado del banner comercial de Stitch (su `secondary`): el
+     degradado retail-blue → retail-lagoon es la receta de la tarjeta
+     «Canje inmediato» del Inicio. */
+  --color-retail-lagoon: #00687a;
+  /* ── VIBE · Rediseño violeta del Inicio (Stitch «amazon style», aprobado
+     2026-09-10). Los degradados viven como clases `grad-vibe-*` más abajo;
+     aquí, los sólidos. El cian del contrato es `retail-cyan` (#06b6d4): no
+     se duplica. */
+  --color-vibe-violet: #7c3aed;
+  --color-vibe-deep: #5b21b6;
+  --color-vibe-ink: #630ed4;
+  --color-vibe-cobalt: #2563eb;
+  --color-vibe-lavanda: #dce9ff;
+  --color-vibe-niebla: #e5eeff;
+  --color-vibe-borde: #e0e7ff;
+  --color-vibe-chip: #ddd6fe;
+  --color-vibe-fondo: #f8f9ff;
+  --color-vibe-celeste: #c7d2fe;
+  --color-vibe-sky: #38bdf8;
+  --color-vibe-aqua: #67e8f9;
   /* ── MMS · Motion tokens ────────────────────────────────────────────
      Duraciones y curvas oficiales del Membego Motion System. TODA
      animación DEBE consumir estos valores, nunca números sueltos.
@@ -308,31 +393,68 @@
   --glass-border: oklch(1 0 0 / 45%);
   --glow-color: 59 130 246;
 
-  /* Sidebar — deep navy (matches logo background) */
-  --sidebar: oklch(0.14 0.035 260);
-  --sidebar-foreground: oklch(0.80 0.010 260);
-  /* DS 2.0 · NO es `--primary`: el azul de marca (L .55) sobre este navy
-     (L .14) se queda en ~3.4:1, por debajo de AA. Este azul aclarado
-     (L .72) da ~7:1 contra el navy y es el que marca la selección del
-     menú. Si se toca el navy, hay que recalcular este par. */
-  --sidebar-primary: oklch(0.72 0.15 255);
-  --sidebar-primary-foreground: oklch(0.16 0.03 255);
-  --sidebar-accent: oklch(0.20 0.035 260);
-  --sidebar-accent-foreground: oklch(0.92 0.008 260);
-  --sidebar-border: oklch(0.22 0.030 260);
-  --sidebar-ring: oklch(0.72 0.15 255);
-  /* DS 2.0 · Superficies de interacción del menú, antes escritas a mano
-     como `bg-white/[0.05]` y `bg-white/[0.08]` en cada enlace. */
-  --sidebar-hover: oklch(1 0 0 / 6%);
-  --sidebar-active: oklch(1 0 0 / 10%);
-  /* DS 3.0 - Riel de espacios: un escalon MAS oscuro que el panel. */
-  --sidebar-rail: oklch(0.105 0.030 260);
+  /* ── Barra lateral, tema CLARO ─────────────────────────────────────────
+     Era navy profundo, a juego con el fondo del logo. Los ocho diseños
+     administrativos de Stitch la pintan clara: superficie casi blanca, texto
+     oscuro, rótulos de grupo en gris y el módulo activo en azul de marca.
+
+     Con el navy, el panel quedaba partido en dos identidades —columna oscura,
+     contenido claro— que no está en ningún diseño. El navy sigue vivo en el
+     tema oscuro, unos bloques más abajo, para quien lo elija con el toggle. */
+  --sidebar: oklch(0.985 0.002 260);
+  --sidebar-foreground: oklch(0.42 0.012 260);
+  /* Sobre superficie clara, el azul de marca SÍ vale: da 4.6:1 contra
+     blanco. El aclarado de antes existía porque el fondo era navy. */
+  --sidebar-primary: oklch(0.55 0.22 255);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.955 0.006 260);
+  --sidebar-accent-foreground: oklch(0.22 0.02 260);
+  --sidebar-border: oklch(0.91 0.005 260);
+  --sidebar-ring: oklch(0.55 0.22 255);
+  /* Superficies de interacción del menú. En claro son sombras del texto, no
+     velos blancos: sobre casi-blanco, `white/6%` no se ve. */
+  --sidebar-hover: oklch(0.22 0.02 260 / 6%);
+  --sidebar-active: oklch(0.22 0.02 260 / 10%);
+  /* Riel de espacios: un escalón más OSCURO que el panel también en claro. */
+  --sidebar-rail: oklch(0.955 0.006 260);
   /* Seleccion del menu, relleno solido (el patron del rediseno). Toma los
      mismos valores que el boton principal, que ya esta auditado a 4.5:1:
      una pastilla azul con texto blanco no puede tener otro contraste que
      el boton azul con texto blanco de la misma pantalla. */
   --sidebar-selected: oklch(0.55 0.22 255);
   --sidebar-selected-foreground: oklch(0.99 0 0);
+
+  /* TINTES VIVOS de los paneles (oct 2026). El estado con un 10 % de su propio
+     color sobre blanco quedaba gris y apagado: «Publicada», «Pendiente» o
+     «Suspendida» se leían como etiquetas sin color. `-soft` es un fondo pastel
+     con saturación propia y `-ink` el texto que va encima (≥ 4.5:1 sobre su
+     `-soft`). Solo los usan los paneles: en `@membego/ui` van detrás de la
+     variante `panel:`, así que el portal del cliente no cambia. */
+  --success-soft: oklch(0.958 0.041 156.4);
+  --success-ink: oklch(0.499 0.117 157.1);
+  --warning-soft: oklch(0.956 0.055 91.4);
+  --warning-ink: oklch(0.539 0.156 43);
+  --danger-soft: oklch(0.939 0.029 23);
+  --danger-ink: oklch(0.5 0.182 29.5);
+  --info-soft: oklch(0.951 0.03 225);
+  --info-ink: oklch(0.49 0.1 228);
+  /* El aviso de empresa de PRÁCTICA: amarillo vivo con texto casi negro (11:1). */
+  --demo: oklch(0.883 0.165 92.2);
+  --demo-border: oklch(0.833 0.17 90.6);
+  --demo-foreground: oklch(0.252 0.052 92.1);
+  /* Logos sin imagen: un tinte por empresa (lo elige `tinteDeNombre`). */
+  --tinte-violeta: oklch(0.943 0.028 292.6);
+  --tinte-violeta-ink: oklch(0.491 0.241 292.6);
+  --tinte-turquesa: oklch(0.953 0.050 186.4);
+  --tinte-turquesa-ink: oklch(0.511 0.086 186.4);
+  --tinte-naranja: oklch(0.954 0.037 38.4);
+  --tinte-naranja-ink: oklch(0.553 0.174 38.4);
+  --tinte-rosa: oklch(0.948 0.028 4.0);
+  --tinte-rosa-ink: oklch(0.525 0.199 4.0);
+  --tinte-azul: oklch(0.932 0.032 264.4);
+  --tinte-azul-ink: oklch(0.488 0.217 264.4);
+  --tinte-verde: oklch(0.962 0.044 150.1);
+  --tinte-verde-ink: oklch(0.527 0.137 150.1);
 }
 
 .dark {
@@ -389,6 +511,28 @@
   --sidebar-rail: oklch(0.085 0.004 260);
   --sidebar-selected: oklch(0.55 0.22 255);
   --sidebar-selected-foreground: oklch(0.99 0 0);
+
+  /* Tintes vivos en oscuro: fondo profundo del mismo matiz, texto claro. */
+  --success-soft: oklch(0.3 0.07 158);
+  --success-ink: oklch(0.84 0.14 158);
+  --warning-soft: oklch(0.32 0.07 70);
+  --warning-ink: oklch(0.86 0.13 80);
+  --danger-soft: oklch(0.3 0.09 25);
+  --danger-ink: oklch(0.84 0.1 25);
+  --info-soft: oklch(0.3 0.06 228);
+  --info-ink: oklch(0.84 0.09 225);
+  --tinte-violeta: oklch(0.3 0.07 292.6);
+  --tinte-violeta-ink: oklch(0.85 0.1 292.6);
+  --tinte-turquesa: oklch(0.3 0.07 186.4);
+  --tinte-turquesa-ink: oklch(0.85 0.1 186.4);
+  --tinte-naranja: oklch(0.3 0.07 38.4);
+  --tinte-naranja-ink: oklch(0.85 0.1 38.4);
+  --tinte-rosa: oklch(0.3 0.07 4.0);
+  --tinte-rosa-ink: oklch(0.85 0.1 4.0);
+  --tinte-azul: oklch(0.3 0.07 264.4);
+  --tinte-azul-ink: oklch(0.85 0.1 264.4);
+  --tinte-verde: oklch(0.3 0.07 150.1);
+  --tinte-verde-ink: oklch(0.85 0.1 150.1);
 }
 
 /* Landing pública: identidad azul + blanco original de MembeGo. Se aplica al
@@ -469,6 +613,110 @@
      el boton azul con texto blanco de la misma pantalla. */
   --sidebar-selected: oklch(0.55 0.22 255);
   --sidebar-selected-foreground: oklch(0.99 0 0);
+
+  /* Tintes vivos: el mismo valor que en claro (ver `:root`). */
+  --success-soft: oklch(0.958 0.041 156.4);
+  --success-ink: oklch(0.499 0.117 157.1);
+  --warning-soft: oklch(0.956 0.055 91.4);
+  --warning-ink: oklch(0.539 0.156 43);
+  --danger-soft: oklch(0.939 0.029 23);
+  --danger-ink: oklch(0.5 0.182 29.5);
+  --info-soft: oklch(0.951 0.03 225);
+  --info-ink: oklch(0.49 0.1 228);
+  --tinte-violeta: oklch(0.943 0.028 292.6);
+  --tinte-violeta-ink: oklch(0.491 0.241 292.6);
+  --tinte-turquesa: oklch(0.953 0.050 186.4);
+  --tinte-turquesa-ink: oklch(0.511 0.086 186.4);
+  --tinte-naranja: oklch(0.954 0.037 38.4);
+  --tinte-naranja-ink: oklch(0.553 0.174 38.4);
+  --tinte-rosa: oklch(0.948 0.028 4.0);
+  --tinte-rosa-ink: oklch(0.525 0.199 4.0);
+  --tinte-azul: oklch(0.932 0.032 264.4);
+  --tinte-azul-ink: oklch(0.488 0.217 264.4);
+  --tinte-verde: oklch(0.962 0.044 150.1);
+  --tinte-verde-ink: oklch(0.527 0.137 150.1);
+}
+
+/* ── Supply · paleta del rediseño (Stitch, "Precision Procurement Engine") ──
+   Los valores claros son los de la maqueta tal cual; los oscuros son su
+   equivalente para que el modo oscuro no quede con superficies lavanda sobre
+   negro. Solo los consumen los componentes de `components/supply-v2`. */
+:root {
+  /* Dirección visual «blanca» (oct 2026): el lienzo y las tarjetas son
+     blancos; los grises neutros (sin tinte lila) solo separan piezas internas
+     —filtros, cabeceras de tabla, pozos—. El color queda para detalles. */
+  --sv2-canvas: #ffffff;
+  --sv2-well: #f8f9fc;
+  --sv2-head: #fafafc;
+  --sv2-border: #e8eaf0;
+  --sv2-divider: #f0f1f5;
+  --sv2-soft: #f3f4f7;
+  --sv2-soft-hover: #ebedf1;
+  --sv2-track: #e8eaf0;
+  --sv2-ink-variant: #434655;
+  --sv2-outline: #6a6d7d;
+  --sv2-accent: #2563eb;
+  --sv2-accent-hover: #1d4ed8;
+  --sv2-primary: #004ac6;
+  --sv2-primary-fixed: #eaf0ff;
+  --sv2-on-primary-fixed: #0b3aa8;
+  --sv2-secondary: #057a55;
+  --sv2-secondary-container: #e3f8ee;
+  --sv2-on-secondary-container: #046c4b;
+  --sv2-tertiary: #9a5200;
+  --sv2-tertiary-fixed: #fff1e3;
+  --sv2-on-tertiary-fixed: #8a4600;
+  --sv2-error: #c4281c;
+  --sv2-error-container: #fdecea;
+  --sv2-on-error-container: #93000a;
+}
+
+.dark {
+  --sv2-canvas: var(--background);
+  --sv2-well: oklch(0.205 0.006 264);
+  --sv2-head: oklch(0.215 0.006 264);
+  --sv2-border: oklch(1 0 0 / 9%);
+  --sv2-divider: oklch(1 0 0 / 6%);
+  --sv2-soft: oklch(0.26 0.016 264);
+  --sv2-soft-hover: oklch(0.30 0.02 264);
+  --sv2-track: oklch(0.32 0.02 264);
+  --sv2-ink-variant: oklch(0.78 0.012 264);
+  --sv2-outline: oklch(0.64 0.012 264);
+  --sv2-accent: #2563eb;
+  --sv2-accent-hover: #3b74f0;
+  --sv2-primary: #b4c5ff;
+  --sv2-primary-fixed: oklch(0.32 0.08 264);
+  --sv2-on-primary-fixed: #dbe1ff;
+  --sv2-secondary: #68dba9;
+  --sv2-secondary-container: oklch(0.33 0.07 160);
+  --sv2-on-secondary-container: #85f8c4;
+  --sv2-tertiary: #ffb77d;
+  --sv2-tertiary-fixed: oklch(0.34 0.07 60);
+  --sv2-on-tertiary-fixed: #ffdcc3;
+  --sv2-error: #ffb4ab;
+  --sv2-error-container: oklch(0.34 0.09 25);
+  --sv2-on-error-container: #ffdad6;
+}
+
+/* ── El color por defecto del microcopy ────────────────────────────────────
+   `.text-caption` y `.text-overline` llevan color gris por defecto, y eso está
+   bien: casi siempre son texto secundario sobre fondo claro.
+
+   Pero vivían en `@layer utilities`, la MISMA capa que `text-white` o
+   `text-primary`, y se escribían después. Resultado: `class="text-overline
+   text-primary"` salía gris, en silencio, y nadie podía darles otro color sin
+   `!important`. Sobre el banner azul del Inicio eso dejaba el sobretítulo y el
+   pie ilegibles — un fallo de contraste que parecía de diseño y era de
+   cascada.
+
+   En `@layer components` el valor sigue aplicándose donde nadie pide otro
+   color, y cualquier utilidad `text-*` explícita le gana, que es justo lo que
+   quien la escribe está pidiendo. */
+@layer components {
+  .text-caption,
+  .text-overline {
+    color: var(--muted-foreground);
+  }
 }
 
 @layer base {
@@ -649,14 +897,63 @@
   .text-caption {          /* Microcopy · 12.5px — el suelo */
     font-size: 0.78125rem;
     line-height: 1.45;
-    color: var(--muted-foreground);
   }
   .text-overline {         /* Etiquetas de sección en mayúsculas · 12px */
     font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--muted-foreground);
+  }
+  /* El color por defecto de estas dos vive en `@layer components` (más
+     abajo), NO aquí. Ver allí el porqué. */
+
+  /* ── Escala de etiqueta y precio (contrato Stitch) ──────────────────
+     El DESIGN.md de Stitch define `label-*` y `price-*` además de los
+     roles de arriba. Las etiquetas son el texto funcional de las fichas
+     —sobretítulos de empresa, sellos, botones—, y el precio es su propio
+     rol porque en una app comercial el número manda sobre el título.
+
+     DESVIACIÓN DELIBERADA: Stitch pone `label-sm` en 11px. Aquí es 12px.
+     El suelo de 12px de este sistema salió de una auditoría de 218 tamaños
+     escritos a mano por debajo de ese valor, y bajarlo ahora reabre
+     exactamente lo que esa decisión cerró. Un píxel no cambia la
+     composición; sí cambia quién puede leerla. */
+  .text-label-lg {         /* Etiqueta de acción · 14px */
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.125rem;
+  }
+  .text-label-md {         /* Metadato · 12px */
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
+  }
+  .text-label-sm {         /* Sello · 12px (Stitch dice 11px; ver arriba) */
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 0.875rem;
+  }
+  /* Fase 4 · la cifra de un KPI del panel: UNA sola talla (docs/auditoria-admin/10 §2). Hoy hay cinco. Clase NUEVA: no
+     cambia nada de lo que ya existe. La usa `StatCard variante="panel"`. */
+  .text-kpi {              /* Cifra de KPI · 28/32 → 24/28 bajo 640px */
+    font-size: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 2rem;
+  }
+  @media (max-width: 639px) {
+    .text-kpi { font-size: 1.5rem; line-height: 1.75rem; }
+  }
+  .text-price-lg {         /* El número que decide · 20px */
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.5rem;
+    letter-spacing: -0.01em;
+  }
+  .text-price-sm {         /* Precio secundario · 13px */
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1rem;
   }
 
   /* ── Elevaciones (alias semánticos de las sombras) ──────────────────
@@ -685,6 +982,75 @@
       0 2px 4px rgb(15 23 42 / 0.04),
       0 8px 24px -4px rgb(15 23 42 / 0.08),
       0 24px 56px -12px rgb(15 23 42 / 0.14);
+  }
+
+  /* ── VIBE · degradados del rediseño violeta del Inicio (recetas EXACTAS
+     del export de Stitch, aprobado 2026-09-10). Como clases y no como hex
+     inline: la guardia de deuda cuenta hex en la interfaz, y un degradado
+     repetido a mano en seis sitios es como se desincroniza un diseño. */
+  .grad-vibe-header {
+    background: linear-gradient(135deg, #5b21b6 0%, #7c3aed 35%, #2563eb 70%, #06b6d4 100%);
+  }
+  .grad-vibe {
+    background: linear-gradient(90deg, #7c3aed 0%, #2563eb 100%);
+  }
+  .grad-vibe-cta {
+    background: linear-gradient(90deg, #7c3aed 0%, #2563eb 60%, #06b6d4 100%);
+  }
+  .grad-vibe-cyan {
+    background: linear-gradient(90deg, #06b6d4 0%, #2563eb 100%);
+  }
+  /* ── VIBE · los seis colores de las fichas de categoría del Inicio.
+     Estaban escritos como clases sueltas de la paleta de Tailwind
+     (`from-amber-500 to-orange-500`…), que NO cambian con el tema: en modo
+     oscuro se veían exactamente igual que en claro, y la guardia de deuda de
+     diseño las contaba una a una.
+
+     Aquí conservan el color EXACTO —son los mismos valores oklch que emite
+     Tailwind para esas clases, copiados del CSS compilado, no reconstruidos de
+     memoria—, así que la pantalla se ve igual que antes. La diferencia es que
+     ahora tienen un solo sitio donde darles una variante oscura el día que el
+     violeta del Inicio la tenga.
+
+     La primera ficha no está aquí: usa `grad-vibe`, que ya existía. */
+  .grad-categoria-1 {
+    background-image: linear-gradient(
+      to right,
+      oklch(76.9% 0.188 70.08),
+      oklch(70.5% 0.213 47.604)
+    );
+  }
+  .grad-categoria-2 {
+    background-image: linear-gradient(
+      to right,
+      oklch(69.6% 0.17 162.48),
+      oklch(70.4% 0.14 182.503)
+    );
+  }
+  .grad-categoria-3 {
+    background-image: linear-gradient(
+      to right,
+      oklch(71.5% 0.143 215.221),
+      oklch(68.5% 0.169 237.323)
+    );
+  }
+  .grad-categoria-4 {
+    background-image: linear-gradient(
+      to right,
+      oklch(58.5% 0.233 277.117),
+      oklch(62.3% 0.214 259.815)
+    );
+  }
+  .grad-categoria-5 {
+    background-image: linear-gradient(
+      to right,
+      oklch(65.6% 0.241 354.308),
+      oklch(64.5% 0.246 16.439)
+    );
+  }
+
+  .grad-vibe-noche {
+    background: linear-gradient(to top, #0b0f19 0%, rgb(30 27 75 / 0.5) 50%, transparent 100%);
   }
 
   /* Skeleton con shimmer (en vez de spinners) */
@@ -816,8 +1182,8 @@
     width: 38px;
     height: 38px;
     border-radius: 999px;
-    background: var(--card);
-    border: 2px solid var(--primary);
+    background: var(--mg-company-color, var(--card));
+    border: 2px solid var(--mg-company-color, var(--primary));
     box-shadow: 0 2px 6px rgb(15 23 42 / 0.3);
     overflow: hidden;
     position: relative;
@@ -850,8 +1216,8 @@
     justify-content: center;
     font-size: 15px;
     font-weight: 700;
-    color: var(--primary);
-    background: var(--primary-soft);
+    color: var(--mg-company-foreground, var(--primary));
+    background: var(--mg-company-color, var(--primary-soft));
   }
   /* Punta: mantiene la lectura de "esto señala un punto del mapa", que un
      disco suelto pierde. */
@@ -863,18 +1229,12 @@
     width: 10px;
     height: 10px;
     transform: translateX(-50%) rotate(45deg);
-    background: var(--primary);
+    background: var(--mg-company-color, var(--primary));
     border-radius: 2px;
     z-index: -1;
   }
   /* Punto ámbar: este negocio tiene ofertas vivas — la única razón para
      mirar el mapa antes que la lista. */
-  .mg-pin--oferta {
-    border-color: var(--warning);
-  }
-  .mg-pin--oferta::after {
-    background: var(--warning);
-  }
   .mg-pin__oferta {
     position: absolute;
     top: 0;
@@ -890,9 +1250,9 @@
      "cuál estoy mirando" tiene que responderse sin leer. */
   .mg-pin--activo {
     transform: scale(1.18);
-    border-color: var(--primary);
+    border-color: var(--mg-company-color, var(--primary));
     box-shadow:
-      0 0 0 4px var(--primary-soft),
+      0 0 0 4px color-mix(in srgb, var(--mg-company-color, var(--primary)) 20%, transparent),
       0 4px 14px rgb(15 23 42 / 0.45);
     z-index: 1;
   }
@@ -1136,3 +1496,93 @@
     .card-lift:hover { transform: none; }
   }
 }
+
+/* ── RETAIL · ámbito visual de la experiencia del cliente (contrato Stitch) ──
+   Inter + azules comerciales sobre lienzo claro, siempre en claro
+   (color-scheme: light) aunque el resto de la app use otro tema. Las
+   utilidades semánticas (bg-primary, text-muted…) siguen funcionando porque
+   leen estas mismas variables. */
+.retail {
+  color-scheme: light;
+  --font-display: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --background: #ffffff;
+  --foreground: #111827;
+  --card: #ffffff;
+  --card-foreground: #111827;
+  --muted: #f3f4f6;
+  --muted-foreground: #4b5563;
+  --border: #e5e7eb;
+  --input: #e5e7eb;
+  --ring: var(--color-retail-blue);
+  --primary: var(--color-retail-blue);
+  --primary-foreground: #ffffff;
+  --primary-hover: var(--color-retail-deep);
+  --primary-soft: #e0f2fe;
+  --secondary: #f3f4f6;
+  --secondary-foreground: #111827;
+  --accent: #e0f2fe;
+  --accent-foreground: var(--color-retail-deep);
+  font-family: var(--font-sans);
+}
+
+.retail-header {
+  background: linear-gradient(90deg, var(--color-retail-blue) 0%, var(--color-retail-cyan) 100%);
+}
+
+/* ── PANEL · ámbito del sistema de diseño del panel administrativo (docs/auditoria-admin/10 §2, fase 4 · tarea 4.8) ──────
+   La escala tipográfica del panel: Inter, base 14/20, títulos en 600, cifras tabulares en TODO el cuerpo. Se reutilizan los
+   NOMBRES de clase que ya existen (`text-h1`…`text-caption`) y se cambian sus valores en un solo sitio, detrás de este
+   ámbito, para no tocar ni el cliente (`.retail`, `theme-landing`) ni las 200 pantallas que ya los usan.
+
+   ESTÁ DEFINIDO Y APAGADO A PROPÓSITO. Nada en `src/` aplica `.panel-ds`: la fase 4 construye la infraestructura «sin cambiar
+   ninguna pantalla» (docs/auditoria-admin/12). Encenderlo es UN cambio, en `AppShell`: ponerle `panel-ds` y
+   `fuentePanel.variable` (`src/components/layout/fuente-panel.ts`) a la raíz. Cuando se haga, `tests/panel-ds.test.ts` obliga a
+   actualizar su contador de usos y a medir antes y después con el harness de capturas.
+
+   Inter se carga con `next/font` (`--font-panel-inter`); Plus Jakarta y Geist salen DEL PANEL, no del producto. */
+.panel-ds {
+  --font-sans: var(--font-panel-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-panel-inter), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 0.875rem; /* 14 */
+  line-height: 1.25rem; /* 20 */
+  font-variant-numeric: tabular-nums;
+}
+.panel-ds .text-h1 { /* Título de página · 24/32 · 600 · −0,01em */
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+@media (max-width: 639px) {
+  .panel-ds .text-h1 { font-size: 1.25rem; line-height: 1.75rem; } /* 20/28 bajo 640px */
+}
+.panel-ds .text-h2 { /* Título de sección · 18/24 · 600 · −0,005em */
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.panel-ds .text-h3,
+.panel-ds .text-h4 { /* Título de tarjeta · 16/22 · 600 */
+  font-size: 1rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.panel-ds .text-body { /* Texto base · 14/20 · 400 */
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.panel-ds .text-small { /* Texto secundario · 13/18 · 400 */
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.panel-ds .text-caption,
+.panel-ds .text-overline { /* Etiqueta y cabecera de tabla · 12/16 · 500–600 · +0,02em */
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.02em;
+}
+.panel-ds .text-overline { letter-spacing: 0.06em; font-weight: 600; } /* mayúsculas solo en cabeceras de tabla y rótulos de grupo */

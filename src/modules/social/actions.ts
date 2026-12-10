@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { getUser } from '@/lib/auth'
+import { toggleFavoritaEmpresaDirecto, toggleSeguirEmpresaDirecto, type SocialResult } from './directo'
 
 // ─── FASE 3: capa social — acciones de seguir/favorita/guardar ──────────────
 
@@ -47,14 +48,9 @@ export async function getEstadoSeguimiento(
   }
 }
 
-export interface SocialResult {
-  error?: string
-  following?: boolean
-  esFavorita?: boolean
-  guardada?: boolean
-}
+export type { SocialResult }
 
-/** Seguir / dejar de seguir una empresa. */
+/** Seguir / dejar de seguir una empresa (Server Action). */
 export async function toggleSeguirEmpresa(
   companyId: string
 ): Promise<SocialResult> {
@@ -62,53 +58,10 @@ export async function toggleSeguirEmpresa(
   if (!user?.metadata.dbUserId || user.metadata.role !== 'CLIENTE') {
     return { error: 'Inicia sesión como cliente para seguir empresas.' }
   }
-  const userId = user.metadata.dbUserId
-
-  try {
-    return await conEmpresa(companyId, async (tx) => {
-      const company = await tx.company.findUnique({
-        where: { id: companyId },
-        select: { isActive: true, isPublished: true, esDemo: true },
-      })
-      if (!company || !company.isActive || !company.isPublished) {
-        return { error: 'Empresa no disponible.' }
-      }
-      // Una empresa de práctica no se sigue: seguirla la metería en el feed y en
-      // "mis empresas" de alguien que nunca pidió verla. Al entrenamiento se
-      // entra por el enlace de registro, que es otra cosa.
-      if (company.esDemo) return { error: 'Empresa no disponible.' }
-
-      const existing = await tx.companyFollow.findUnique({
-        where: { userId_companyId: { userId, companyId } },
-        select: { id: true },
-      })
-
-      let following: boolean
-      if (existing) {
-        await tx.companyFollow.delete({ where: { id: existing.id } })
-        following = false
-      } else {
-        await tx.companyFollow.create({ data: { userId, companyId } })
-        following = true
-      }
-
-      return { following }
-    }).then((result) => {
-      if (!result.error) {
-        revalidatePath('/cliente/empresas')
-        revalidatePath('/cliente/explorar')
-        revalidatePath('/mis-membresias')
-        revalidatePath('/cliente/ayuda')
-      }
-      return result
-    })
-  } catch (e) {
-    console.error('[social] toggleSeguirEmpresa', e)
-    return { error: 'No se pudo completar. Intenta de nuevo.' }
-  }
+  return toggleSeguirEmpresaDirecto(user.metadata.dbUserId, companyId)
 }
 
-/** Marcar / desmarcar una empresa seguida como favorita. */
+/** Marcar / desmarcar una empresa seguida como favorita (Server Action). */
 export async function toggleFavoritaEmpresa(
   companyId: string
 ): Promise<SocialResult> {
@@ -116,35 +69,7 @@ export async function toggleFavoritaEmpresa(
   if (!user?.metadata.dbUserId || user.metadata.role !== 'CLIENTE') {
     return { error: 'Inicia sesión como cliente.' }
   }
-  const userId = user.metadata.dbUserId
-
-  try {
-    return await conEmpresa(companyId, async (tx) => {
-      const follow = await tx.companyFollow.findUnique({
-        where: { userId_companyId: { userId, companyId } },
-        select: { id: true, esFavorita: true },
-      })
-      if (!follow) {
-        // Marcar favorita implica seguir.
-        await tx.companyFollow.create({
-          data: { userId, companyId, esFavorita: true },
-        })
-        revalidatePath('/cliente/empresas')
-        return { following: true, esFavorita: true }
-      }
-
-      const updated = await tx.companyFollow.update({
-        where: { id: follow.id },
-        data: { esFavorita: !follow.esFavorita },
-        select: { esFavorita: true },
-      })
-      revalidatePath('/cliente/empresas')
-      return { following: true, esFavorita: updated.esFavorita }
-    })
-  } catch (e) {
-    console.error('[social] toggleFavoritaEmpresa', e)
-    return { error: 'No se pudo completar. Intenta de nuevo.' }
-  }
+  return toggleFavoritaEmpresaDirecto(user.metadata.dbUserId, companyId)
 }
 
 /** Guardar / quitar una promoción de "Mis promociones guardadas". */

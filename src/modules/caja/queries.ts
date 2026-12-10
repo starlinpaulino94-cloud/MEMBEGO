@@ -1,5 +1,9 @@
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { normalizarBusqueda } from '@/modules/busqueda/normalizar'
+import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
+import { getCobrosEnLineaDelDia, getCobrosEnLineaDelTurno } from '@/modules/pagos/cobros-en-linea'
+import type { ResumenCobrosEnLinea } from '@/modules/pagos/cobros-en-linea-resumen'
+import { ETIQUETA_CANAL } from '@/modules/pagos/comprobante-tarjeta'
 
 /**
  * Caja (POS) · consultas del turno y búsqueda de órdenes pendientes.
@@ -185,6 +189,11 @@ export interface CierreReporte {
   movimientos: { tipo: 'ENTRADA' | 'SALIDA'; concepto: string; monto: number; fecha: Date }[]
   movimientosEntrada: number
   movimientosSalida: number
+  /**
+   * Cobros con tarjeta de la pasarela (app, web, renovación) de la empresa DURANTE el turno. Informativo: no entran a la
+   * gaveta ni al arqueo. Si hubo varias cajas abiertas a la vez, cada cierre los repite (son de la empresa, no de la caja).
+   */
+  enLinea: { cantidad: number; total: number; porCanal: { etiqueta: string; cantidad: number; total: number }[] }
   empresa: {
     nombre: string
     logoUrl: string | null
@@ -242,6 +251,8 @@ export async function getCierreReporte(
       }),
     ])
   )
+
+  const enLinea = await getCobrosEnLineaDelTurno(companyId, sesion.abiertaAt, sesion.cerradaAt ?? new Date())
 
   let movimientosEntrada = 0
   let movimientosSalida = 0
@@ -306,6 +317,7 @@ export async function getCierreReporte(
     })),
     movimientosEntrada,
     movimientosSalida,
+    enLinea,
     empresa: {
       nombre: sesion.company.name,
       logoUrl: sesion.company.logoUrl,
@@ -403,6 +415,16 @@ export interface ReporteEmpleadoDia {
   porTipo: { tipo: string; label: string; cantidad: number; total: number }[]
   /** Desglose por origen: caja (turno) vs panel (transferencias/confirmaciones). */
   porOrigen: { caja: number; cajaTotal: number; panel: number; panelTotal: number }
+  /**
+   * Cobros con tarjeta de la pasarela (app, web, renovación) de TODA la empresa ese día. No son del empleado ni pasan
+   * por la gaveta: van aparte y NO suman al total de arriba, para que el cuadre del efectivo siga cuadrando.
+   */
+  enLinea: ResumenCobrosEnLinea & {
+    /** Vacío si quien lo pidió no tiene acceso a Comprobantes: ver `detalleOculto`. */
+    items: { ticketNumero: string; cliente: string; detalle: string; monto: number; canal: string; hora: string }[]
+    /** Hay cobros en línea pero este reporte no los enseña uno por uno (el resumen sí es completo). */
+    detalleOculto: boolean
+  }
   empresa: {
     nombre: string
     logoUrl: string | null
@@ -423,7 +445,9 @@ export async function getReporteEmpleadoDia(
   empleadoId: string,
   empleadoNombre: string,
   fecha: string,
-  timeZone: string
+  timeZone: string,
+  /** El detalle de los cobros en línea de TODA la empresa solo lo ve quien puede abrir Comprobantes. Negado por defecto. */
+  opciones: { conDetalleEnLinea?: boolean } = {}
 ): Promise<ReporteEmpleadoDia> {
   const empresa = await conEmpresa(companyId, (tx) =>
     tx.company.findUnique({
@@ -433,6 +457,7 @@ export async function getReporteEmpleadoDia(
   )
 
   const { gte, lt } = rangoDiaLocal(fecha, timeZone)
+  const enLinea = await getCobrosEnLineaDelDia(companyId, fecha, timeZone, { conDetalle: opciones.conDetalleEnLinea === true })
   const cobros = await conEmpresa(companyId, (tx) =>
     tx.transaction.findMany({
       where: {
@@ -480,6 +505,18 @@ export async function getReporteEmpleadoDia(
     total,
     porMetodo,
     porOrigen,
+    enLinea: {
+      ...enLinea.resumen,
+      detalleOculto: enLinea.detalleOculto,
+      items: enLinea.items.map((i) => ({
+        ticketNumero: i.ticketNumero,
+        cliente: i.cliente,
+        detalle: i.detalle,
+        monto: i.monto,
+        canal: i.canal ? ETIQUETA_CANAL[i.canal] : 'canal no registrado',
+        hora: i.creadoAt.toISOString(),
+      })),
+    },
     porTipo: [...tipoMap.entries()]
       .map(([tipo, v]) => ({ tipo, label: TIPO_LABEL[tipo] ?? tipo, ...v }))
       .sort((a, b) => b.total - a.total),
@@ -550,7 +587,7 @@ export async function buscarOrdenesPendientes(
         },
         include: {
           cliente: { select: { nombre: true, telefono: true, email: true } },
-          plan: { select: { nombre: true, precio: true } },
+          plan: { select: { nombre: true, precio: true, vigenciaDias: true } },
           planSolicitado: { select: { nombre: true, precio: true } },
           sucursalPago: { select: { nombre: true } },
         },
@@ -580,7 +617,18 @@ export async function buscarOrdenesPendientes(
     ...memberships.map((m): OrdenPendiente => {
       const esCambio = m.estado === 'ACTIVA' && m.planIdSolicitado != null
       const plan = esCambio ? m.planSolicitado : m.plan
-      const descuento = m.fechaInicio == null ? Number(m.descuentoBienvenida ?? 0) : 0
+      const monto = esCambio && m.planSolicitado
+        ? calcularPagoCambioPlan({
+            precioNuevo: Number(m.planSolicitado.precio),
+            precioVigente: Number(m.plan.precio),
+            fechaVencimiento: m.fechaVencimiento,
+            vigenciaDias: m.plan.vigenciaDias,
+          }).aPagar
+        : Math.max(
+            0,
+            Number(plan?.precio ?? 0) -
+              (m.fechaInicio == null ? Number(m.descuentoBienvenida ?? 0) : 0)
+          )
       return {
         tipo: 'MEMBRESIA',
         id: m.id,
@@ -590,7 +638,7 @@ export async function buscarOrdenesPendientes(
         clienteTelefono: m.cliente.telefono,
         clienteEmail: m.cliente.email,
         detalle: `${esCambio ? 'Cambio a ' : 'Plan '}${plan?.nombre ?? '—'}`,
-        monto: Math.max(0, Number(plan?.precio ?? 0) - descuento),
+        monto,
         sucursalPago: m.sucursalPago?.nombre ?? null,
         createdAt: m.createdAt,
       }

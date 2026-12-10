@@ -1,14 +1,14 @@
 import { ComprobantePreview } from '@/components/pagos/ComprobanteLink'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import Link from 'next/link'
 import { ADMIN_ROLES } from '@/types'
 import { notFound } from 'next/navigation'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { emitirQrMembresia } from '@/modules/admin/actions'
 import { getRegionalPrefs } from '@/modules/empresas/regional'
 import { RenovarMembresiaDialog } from '@/components/admin/RenovarMembresiaDialog'
-import { formatMoney, formatDate, formatDateTime } from '@/lib/format'
+import { formatMoney, formatPrice, formatDate, formatDateTime } from '@/lib/format'
 import { fechaInputLocal } from '@/lib/periodos'
 import { QRDisplay } from '@/components/qr/QRDisplay'
 import { EstadoBadge } from '@/components/EstadoBadge'
@@ -25,11 +25,16 @@ import { AjustarVencimiento } from '@/components/superadmin/AjustarVencimiento'
 import { EliminarCuentaButton } from '@/components/superadmin/EliminarCuentaButton'
 import { FileText, MessageCircle, Mail, QrCode, StickyNote } from 'lucide-react'
 import { PageHeader } from '@/components/ui/page-header'
+import { PanelDs } from '@/components/layout/PanelDs'
 import { TabsNav } from '@/components/ui/tabs-nav'
 import { BotonConfirmado } from '@/components/ui/boton-confirmado'
 import { SemaforoCliente } from '@/components/admin/SemaforoCliente'
+import { IdentidadVerificadaBadge } from '@/components/admin/IdentidadVerificadaBadge'
+import { tieneCapacidad } from '@/modules/capacidades/resolver'
 import { HistorialCliente } from '@/components/admin/HistorialCliente'
 import { getHistorialCliente } from '@/modules/cliente/historial'
+import { getCobrosConTarjetaDeCliente } from '@/modules/pagos/cobros-en-linea'
+import { FacturaPrintDialog } from '@/components/facturas/FacturaPrintDialog'
 import { semaforoDeFila } from '@/modules/riesgo/clasificar'
 import { getUmbralesRetencion } from '@/modules/riesgo/umbrales'
 import type { MembershipEstado } from '@/types'
@@ -73,12 +78,10 @@ export default async function ClienteDetailPage({
   const { id } = await params
   const { vista: vistaRaw } = await searchParams
   const vista: Vista = VISTAS.includes(vistaRaw as Vista) ? (vistaRaw as Vista) : 'resumen'
-  const companyId = companyFilter(user)
+  const companyId = await requireCompanyContext(user)
 
   const fetchCliente = () =>
-    conEmpresaOTodas(
-      companyId,
-      'ficha del cliente: sin empresa activa es el superadmin',
+    conEmpresa(companyId,
       (tx) => tx.cliente.findUnique({
       where: { id },
       include: {
@@ -123,6 +126,8 @@ export default async function ClienteDetailPage({
   if (companyId && cliente.companyId !== companyId) notFound()
 
   const prefs = await getRegionalPrefs(cliente.companyId)
+  // La insignia de identidad: solo «verificada» (la proyección ya viene filtrada por el permiso de la persona) y solo si la empresa tiene la capacidad.
+  const veIdentidad = cliente.identidadEstado === 'verificada' && (await tieneCapacidad(cliente.companyId, 'VERIFICACION_IDENTIDAD'))
 
   // El semáforo se calcula en el servidor con los umbrales de ESTA empresa,
   // igual que en la tabla: dos pantallas no pueden llegar a conclusiones
@@ -140,12 +145,15 @@ export default async function ClienteDetailPage({
   // consultas y la ficha se abre casi siempre por el resumen.
   const historial =
     vista === 'historial' ? await getHistorialCliente(cliente.companyId, cliente.id) : []
+  // Recibos de sus pagos con tarjeta en la app o la web: el personal los reimprime desde aquí.
+  const recibosTarjeta =
+    vista === 'historial'
+      ? await getCobrosConTarjetaDeCliente(cliente.companyId, cliente.id).catch(() => [])
+      : []
 
   let planes: { id: string; nombre: string; precio: string }[] = []
   try {
-    const rows = await conEmpresaOTodas(
-      companyId,
-      'clientes · [id]: sin empresa activa es el superadmin, que cruza empresas a propósito',
+    const rows = await conEmpresa(companyId,
       (tx) => tx.plan.findMany({
         where: { companyId: cliente.companyId, activo: true },
         orderBy: { precio: 'asc' },
@@ -171,7 +179,7 @@ export default async function ClienteDetailPage({
       membership.lavadosRestantes + membership.lavadosBonoRestantes > 0)
 
   return (
-    <div className="space-y-6">
+    <PanelDs className="space-y-6">
       <PageHeader
         eyebrow={
           <Link href="/admin/clientes" className="hover:underline">
@@ -187,7 +195,7 @@ export default async function ClienteDetailPage({
                 href={`https://wa.me/${cliente.telefono.replace(/\D/g, '')}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-success/30 bg-success/10 px-3 text-small font-medium text-success transition hover:bg-success/15"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-success/30 bg-success-soft px-3 text-small font-medium text-success-ink transition hover:bg-success-soft"
               >
                 <MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp
               </a>
@@ -201,6 +209,7 @@ export default async function ClienteDetailPage({
               </a>
             )}
             {membership && <EstadoBadge estado={membership.estado as MembershipEstado} />}
+            {veIdentidad && <IdentidadVerificadaBadge desde={cliente.identidadVerificadaEn ? formatDate(cliente.identidadVerificadaEn, prefs) : null} />}
             {/* El semáforo va junto al estado de la membresía a propósito:
                 dicen cosas distintas y verlos juntos es lo que evita
                 confundirlos. «Activa» habla del contrato; «en riesgo», de la
@@ -235,7 +244,7 @@ export default async function ClienteDetailPage({
       />
 
       {vista === 'resumen' && (
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* QR + info */}
         <Card>
           <CardHeader>
@@ -287,11 +296,11 @@ export default async function ClienteDetailPage({
               </div>
             ) : (
               <>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Info label="Plan" value={membership.plan.nombre} />
                   <Info
                     label="Precio"
-                    value={formatMoney(Number(membership.plan.precio), prefs)}
+                    value={formatPrice(Number(membership.plan.precio), prefs)}
                   />
                   <Info
                     label="Usos restantes"
@@ -328,7 +337,7 @@ export default async function ClienteDetailPage({
                 {/* El cliente programó su cancelación desde la app: el negocio
                     tiene que verlo ANTES de renovar a mano por costumbre. */}
                 {membership.canceladaAlVencimiento && (
-                  <p className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-foreground">
+                  <p className="rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-foreground">
                     El cliente canceló esta membresía el{' '}
                     {fmtDate(membership.canceladaAlVencimiento)}: sigue activa hasta su
                     vencimiento y no debe renovarse.
@@ -337,7 +346,7 @@ export default async function ClienteDetailPage({
 
                 {/* Comprobante de pago */}
                 {membership.comprobanteUrl && (
-                  <div className="rounded-lg border border-warning/30 bg-warning/15 p-4 space-y-3">
+                  <div className="rounded-lg border border-warning/30 bg-warning-soft p-4 space-y-3">
                     <p className="text-sm font-medium text-warning flex items-center gap-2">
                       <FileText className="h-4 w-4" />
                       Comprobante enviado por el cliente
@@ -355,7 +364,7 @@ export default async function ClienteDetailPage({
 
                 {/* Motivo de rechazo */}
                 {membership.rechazadoReason && (
-                  <div className="rounded-lg border border-destructive/25 bg-destructive/10 p-3">
+                  <div className="rounded-lg border border-destructive/25 bg-danger-soft p-3">
                     <p className="text-sm font-medium text-destructive">Motivo de rechazo</p>
                     <p className="text-sm text-destructive">{membership.rechazadoReason}</p>
                   </div>
@@ -382,13 +391,15 @@ export default async function ClienteDetailPage({
                       clienteId={cliente.id}
                       clienteNombre={cliente.nombre}
                       planNombre={membership.plan.nombre}
-                      precioTexto={formatMoney(Number(membership.plan.precio), prefs)}
+                      precioTexto={formatPrice(Number(membership.plan.precio), prefs)}
                       lavadosPlan={
                         membership.plan.esIlimitado ? null : membership.plan.lavadosIncluidos
                       }
                       lavadosRegalo={membership.lavadosBonoRestantes}
                       vigenciaDias={membership.plan.vigenciaDias ?? 30}
                       vence={membership.fechaVencimiento?.toISOString() ?? null}
+                      estado={membership.estado}
+                      lavadosRestantes={membership.lavadosRestantes}
                     />
                   )}
                   {membership.estado === 'ACTIVA' && (
@@ -421,7 +432,7 @@ export default async function ClienteDetailPage({
           <CardHeader>
             <CardTitle>Vehículos</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
+          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {cliente.vehiculos.map((v) => (
               <div key={v.id} className="rounded-lg border p-3 text-sm">
                 <p className="font-medium">
@@ -451,6 +462,34 @@ export default async function ClienteDetailPage({
               formatearFecha={(d) => formatDateTime(d, prefs)}
               formatearMonto={(n) => formatMoney(n, prefs)}
             />
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Recibos de pagos con tarjeta hechos en la app o la web: cada uno se imprime o reimprime aquí. */}
+      {vista === 'historial' && recibosTarjeta.length > 0 && (
+        <Card data-testid="recibos-tarjeta">
+          <CardHeader>
+            <CardTitle>Pagos con tarjeta en línea</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-border/50">
+              {recibosTarjeta.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground">{r.detalle}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatDateTime(r.creadoAt, prefs)} · <span className="font-mono">{r.ticketNumero}</span> · {r.formaDePago}
+                      {r.autorizacion ? ` · Aut. ${r.autorizacion}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="font-semibold tabular-nums">{formatMoney(r.monto, prefs)}</span>
+                    <FacturaPrintDialog transactionId={r.id} yaImpresa={r.impresa} triggerLabel={r.impresa ? 'Reimprimir' : 'Imprimir'} />
+                  </div>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       )}
@@ -545,7 +584,7 @@ export default async function ClienteDetailPage({
           />
         </div>
       )}
-    </div>
+    </PanelDs>
   )
 }
 
@@ -557,3 +596,4 @@ function Info({ label, value }: { label: string; value: string }) {
     </div>
   )
 }
+

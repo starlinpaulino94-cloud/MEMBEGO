@@ -69,7 +69,7 @@ export function Pista({ estado }: { estado: EstadoPista }) {
           <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
             En pista ahora
           </h2>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {bahias.map((b) => (
               <div
                 key={b.id}
@@ -135,7 +135,7 @@ export function Pista({ estado }: { estado: EstadoPista }) {
         </section>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* ── Esperando: ordenado por quien lleva más ─────────────────── */}
         <section>
           <h2 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -249,7 +249,7 @@ export function Pista({ estado }: { estado: EstadoPista }) {
 /** Aviso cuando el catálogo del oficio todavía no está configurado. */
 export function PistaSinCatalogo({ faltan }: { faltan: string[] }) {
   return (
-    <div className="rounded-2xl border border-warning/30 bg-warning/10 p-5">
+    <div className="rounded-2xl border border-warning/30 bg-warning-soft p-5">
       <p className="flex items-center gap-2 font-bold text-foreground">
         <Car className="h-5 w-5" /> Falta configurar la pista
       </p>

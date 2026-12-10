@@ -131,9 +131,11 @@ export function CerrarCajaForm({
 }
 
 /** Buscador de órdenes (GET: recarga la lista server-rendered). */
-export function BuscadorOrdenes({ q }: { q: string }) {
+export function BuscadorOrdenes({ q, cajaId }: { q: string; cajaId?: string }) {
   return (
     <Form action="/empleado/caja" className="flex gap-2">
+      {/* Con más de una caja abierta, buscar no cambia la caja con la que se trabaja. */}
+      {cajaId ? <input type="hidden" name="caja" value={cajaId} /> : null}
       <div className="relative flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -152,11 +154,11 @@ export function BuscadorOrdenes({ q }: { q: string }) {
 }
 
 const ESTADO_CHIP: Record<string, string> = {
-  PENDIENTE: 'bg-warning/15 text-warning',
-  PENDIENTE_PAGO: 'bg-info/10 text-info',
-  EN_VALIDACION: 'bg-info/10 text-info',
-  SOLICITADA: 'bg-warning/15 text-warning',
-  RECHAZADA: 'bg-destructive/10 text-destructive',
+  PENDIENTE: 'bg-warning-soft text-warning-ink',
+  PENDIENTE_PAGO: 'bg-info-soft text-info-ink',
+  EN_VALIDACION: 'bg-info-soft text-info-ink',
+  SOLICITADA: 'bg-warning-soft text-warning-ink',
+  RECHAZADA: 'bg-danger-soft text-danger-ink',
   CAMBIO_PLAN: 'bg-primary/10 text-primary',
 }
 
@@ -188,7 +190,7 @@ export function OrdenCobroCard({
 
   if (state.success) {
     return (
-      <div className="rounded-2xl border border-success/25 bg-success/10 p-4 text-sm">
+      <div className="rounded-2xl border border-success/25 bg-success-soft p-4 text-sm">
         <p className="font-semibold text-success">Cobro registrado ✔</p>
         <p className="mt-1 text-foreground">
           {orden.clienteNombre} · {orden.detalle} · RD${orden.monto.toLocaleString('es-DO')}

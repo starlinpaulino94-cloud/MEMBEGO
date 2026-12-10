@@ -3,7 +3,10 @@ import { Geist, Geist_Mono, Plus_Jakarta_Sans } from 'next/font/google'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeProvider } from '@/components/ThemeProvider'
 import { RegistrarSW } from '@/components/system/RegistrarSW'
-import { SITE_NAME, SITE_DESCRIPTION, getAppUrl } from '@/lib/site'
+import { InstalarApp } from '@/components/system/InstalarApp'
+import { SCRIPT_COMPACTO } from '@/components/layout/nav-compacto'
+import { SCRIPT_INSTALACION } from '@/lib/pwa/instalacion'
+import { SITE_DESCRIPTION, SITE_NAME, landingUrl } from '@/lib/site'
 import './globals.css'
 
 const geistSans = Geist({
@@ -24,7 +27,9 @@ const jakarta = Plus_Jakarta_Sans({
 })
 
 export const metadata: Metadata = {
-  metadataBase: new URL(getAppUrl()),
+  // La base de los canónicos y de og:image es la de la LANDING: es lo que se indexa y se comparte. Con un solo dominio es
+  // el de siempre; la app (`app.membego.com`) va en `noindex` (cabecera X-Robots-Tag del proxy y robots por host).
+  metadataBase: new URL(landingUrl()),
   title: {
     default: SITE_NAME,
     template: `%s · ${SITE_NAME}`,
@@ -39,7 +44,7 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: SITE_NAME,
     description: SITE_DESCRIPTION,
-    url: getAppUrl(),
+    url: landingUrl(),
     locale: 'es_ES',
     images: [
       {
@@ -87,7 +92,7 @@ export const metadata: Metadata = {
  * puede mostrarlo en los resultados de búsqueda y el panel de conocimiento.
  */
 function StructuredData() {
-  const base = getAppUrl()
+  const base = landingUrl()
   const organization = {
     '@context': 'https://schema.org',
     '@type': 'Organization',
@@ -133,6 +138,12 @@ export default function RootLayout({
     // suppressHydrationWarning: next-themes escribe la clase del tema en <html>
     // antes de hidratar (evita el flash de tema incorrecto).
     <html lang="es" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_COMPACTO }} />
+        {/* Captura `beforeinstallprompt` ANTES de hidratar: Chrome lo dispara una
+            sola vez y puede hacerlo antes de que monte ningún componente. */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_INSTALACION }} />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${jakarta.variable} antialiased`}
       >
@@ -141,6 +152,9 @@ export default function RootLayout({
           {/* Fase 7 · el escáner de pista tiene que poder ABRIR sin red. */}
           <RegistrarSW />
           {children}
+          {/* MembeGo no está en las tiendas: la app se instala desde aquí (PWA),
+              en la landing y dentro de la app. */}
+          <InstalarApp />
           <Toaster richColors position="top-center" />
         </ThemeProvider>
       </body>

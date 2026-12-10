@@ -38,6 +38,8 @@ interface Props {
     lavadosRegalo: number
     vigenciaDias: number
     vence: string | null
+    /** Usos del plan que le quedan: con usos y vigente, no se renueva. */
+    lavadosRestantes: number
   }
 }
 
@@ -81,7 +83,11 @@ export function MembershipAdminActions({ membershipId, estado, renovacion }: Pro
       )}
 
       {(estado === 'ACTIVA' || estado === 'VENCIDA') && renovacion && (
-        <RenovarMembresiaDialog membershipId={membershipId} {...renovacion} />
+        <RenovarMembresiaDialog
+          membershipId={membershipId}
+          estado={estado}
+          {...renovacion}
+        />
       )}
 
       {estado === 'ACTIVA' && (
@@ -91,7 +97,7 @@ export function MembershipAdminActions({ membershipId, estado, renovacion }: Pro
           campos={{ membershipId }}
           size="sm"
           variant="outline"
-          className="border-warning/30 text-warning hover:bg-warning/15 hover:text-warning"
+          className="border-warning/30 text-warning hover:bg-warning-soft hover:text-warning"
           alExito={refrescar}
           confirmacion={{
             titulo: '¿Desactivar esta membresía?',
@@ -111,7 +117,7 @@ export function MembershipAdminActions({ membershipId, estado, renovacion }: Pro
           campos={{ membershipId }}
           size="sm"
           variant="outline"
-          className="border-destructive/25 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          className="border-destructive/25 text-destructive hover:bg-danger-soft hover:text-destructive"
           alExito={refrescar}
           confirmacion={{
             titulo: '¿Cancelar esta membresía?',

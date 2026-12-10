@@ -1,8 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { BarChart3 } from 'lucide-react'
-import { ADMIN_ROLES } from '@/types'
-import { requireRole } from '@/lib/auth/guards'
+import { requireSection } from '@/lib/auth/guards'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { metricasCrm } from '@/modules/crm/metricas'
@@ -36,7 +35,7 @@ function Cifra({ etiqueta, valor, nota }: { etiqueta: string; valor: string; not
 }
 
 export default async function MetricasPage() {
-  const user = await requireRole(ADMIN_ROLES)
+  const user = await requireSection('leads')
   if (!user?.metadata.companyId) redirect('/admin/dashboard')
   const m = await metricasCrm(user.metadata.companyId)
 
@@ -60,7 +59,7 @@ export default async function MetricasPage() {
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Cifra etiqueta="Prospectos" valor={String(m.prospectos.total)} nota={`${m.prospectos.nuevos7d} en 7 días · ${m.prospectos.nuevos30d} en 30`} />
         <Cifra
           etiqueta="Conversión"
@@ -79,7 +78,7 @@ export default async function MetricasPage() {
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section aria-label="Por canal" className="rounded-xl border border-border/60 bg-card p-4">
           <h2 className="text-sm font-semibold">De dónde llegan</h2>
           <ul className="mt-3 space-y-2">

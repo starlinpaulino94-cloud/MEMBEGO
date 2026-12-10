@@ -154,6 +154,51 @@ export const CAPACIDADES = [
   'EXCURSIONES',
   // CRM: gestión de leads, seguimiento y pipeline comercial.
   'CRM',
+  // ── Membego Supply (docs/membego-supply-architecture.md) ───────────────────
+  // La MISMA organización es comercio y proveedora de Membego. No se crea una
+  // segunda empresa: se le enciende una capacidad. Nacen APAGADAS — ser
+  // proveedora de la plataforma es algo que se negocia, no un estado por
+  // defecto de estar dada de alta.
+  //
+  // Son DOS y no una porque son dos permisos distintos: vender supply a
+  // Membego (firmar contratos, ver compromisos y liquidaciones) y cumplirlo en
+  // el mostrador (escanear vouchers). Una cadena puede tener la primera en la
+  // organización y la segunda solo donde de verdad hay personal escaneando.
+  'MEMBEGO_SUPPLIER',
+  'MEMBEGO_SUPPLY_FULFILLMENT',
+  // Fase 0 (Plan Maestro §8) — módulos secundarios que se ocultan para
+  // despejar el panel mientras el foco pasa a Commerce Core/Marketplace.
+  // Publicaciones y Mensajería SÍ cuelgan de una sección (ver
+  // SECCIONES_POR_CAPACIDAD); Home Builder no tiene sección propia (comparte
+  // página con "Personalización") y se revisa en el componente directamente.
+  'PUBLICACIONES',
+  'HOME_BUILDER',
+  'MENSAJERIA',
+  // Fase 1 (Plan Maestro) — Commerce Core: el catálogo unificado de ítems y
+  // variantes (`/admin/catalogo`). Encendida de serie desde la experiencia
+  // comercial (ver CAPACIDADES_COMERCIO); se apaga por override si hace falta.
+  'CATALOGO_UNIFICADO',
+  // Fase 3 — Commerce Core: pedidos Membego (`/admin/pedidos-membego`): el pedido
+  // unificado del marketplace con atribución, confirmación dual y QR. Encendida
+  // de serie (CAPACIDADES_COMERCIO); requiere el catálogo
+  // unificado (las líneas del pedido son variantes del catálogo).
+  'PEDIDOS_MEMBEGO',
+  // Fase 5 — Growth Engine: ofertas con presupuesto (`/admin/deals`, `/ofertas`): un
+  // descuento sobre una variante del catálogo, con tope de gasto, que el cliente
+  // reclama y canjea con el QR de su pedido. Encendida de serie
+  // (CAPACIDADES_COMERCIO); exige el catálogo unificado y los pedidos Membego
+  // (el reclamo ES un pedido).
+  'DEALS_MARKETPLACE',
+  // Fase 7 — POS conectado a Commerce Core: la caja (`/empleado/caja`) cobra los pedidos Membego de
+  // quien llega con su QR y vende variantes del catálogo en el mostrador. Apagada para todos de serie;
+  // exige la caja (`POS_CAJA`) y, según lo que se use, el catálogo y los pedidos.
+  'POS_MEMBEGO',
+  // Verificación de identidad (docs/identidad/AUDITORIA-VERIFICACION-IDENTIDAD.md). Nace APAGADA
+  // para todos y SIN sección de admin: el resultado de identidad es de la PERSONA y de MEMBEGO, no
+  // de la empresa. Esta capacidad SOLO decide si la empresa ve la insignia binaria «identidad
+  // verificada» en la ficha de sus clientes. Las reglas de cuándo se pide identidad son de la
+  // plataforma (Fase 5), no de la empresa. Ninguna compra, promoción ni membresía depende de ella.
+  'VERIFICACION_IDENTIDAD',
 ] as const
 export type Capacidad = (typeof CAPACIDADES)[number]
 
@@ -178,6 +223,16 @@ export const CAPACIDAD_LABELS: Record<Capacidad, string> = {
   TURNOS: 'Turnos y asistencia',
   EXCURSIONES: 'Excursiones: ventas, vendedores y comisiones',
   CRM: 'CRM: leads, seguimiento y pipeline comercial',
+  MEMBEGO_SUPPLIER: 'Membego Supply: vender inventario a Membego',
+  MEMBEGO_SUPPLY_FULFILLMENT: 'Membego Supply: escanear y entregar vouchers',
+  PUBLICACIONES: 'Publicaciones: eventos, noticias y beneficios en el perfil',
+  HOME_BUILDER: 'Editor de inicio: personalizar bloques de la página principal',
+  MENSAJERIA: 'Mensajería interna y WhatsApp avanzado',
+  CATALOGO_UNIFICADO: 'Catálogo unificado: productos, servicios y variantes',
+  PEDIDOS_MEMBEGO: 'Pedidos Membego: pedidos del marketplace con atribución, confirmación y QR',
+  DEALS_MARKETPLACE: 'Ofertas y promociones sobre el catálogo: descuentos que los clientes obtienen y canjean, con tope de presupuesto',
+  POS_MEMBEGO: 'Caja conectada al catálogo: cobrar pedidos Membego y vender productos en el mostrador',
+  VERIFICACION_IDENTIDAD: 'Verificación de identidad: ver la insignia de identidad verificada en la ficha de sus clientes',
 }
 
 /**
@@ -190,10 +245,28 @@ export const SECCIONES_POR_CAPACIDAD: Partial<Record<Capacidad, AdminSection[]>>
   SEGUIMIENTO: ['seguimiento'],
   RULETA: ['gamificacion'],
   EXCURSIONES: ['excursiones'],
-  // 'seguimiento' sigue siendo de SEGUIMIENTO (beneficios); las secciones del
-  // CRM son las que esta capacidad controla de verdad (todo /admin/crm cuelga
-  // de la sección 'leads').
-  CRM: ['leads', 'conversaciones', 'pipeline', 'configuracion'],
+  // 'seguimiento' sigue siendo de SEGUIMIENTO (beneficios). El CRM entero
+  // cuelga de 'leads' —una sola sección para todo /admin/crm—, así que apagar
+  // la capacidad apaga esa y con ella el módulo completo. Antes se listaban
+  // aquí cuatro; las otras tres no existían en ninguna guardia.
+  CRM: ['leads'],
+  // Todo el portal del proveedor (`/admin/supply/*`) cuelga de una sección.
+  // Apagar la capacidad cierra compromisos, redenciones, incidentes y
+  // liquidaciones de una vez.
+  MEMBEGO_SUPPLIER: ['supply'],
+  PUBLICACIONES: ['publicaciones'],
+  MENSAJERIA: ['comunicacion'],
+  // El inventario por variante y sucursal (Fase 2) no tiene capacidad propia:
+  // el Plan Maestro lo activa con el catálogo, para los ítems que controlan
+  // inventario (`trackInventory`).
+  CATALOGO_UNIFICADO: ['catalogo', 'inventario'],
+  // «Mi cuenta Membego» (lo que la empresa le debe a la plataforma por esos pedidos) cuelga de la misma capacidad.
+  PEDIDOS_MEMBEGO: ['pedidos-membego', 'facturacion-membego', 'resultados-membego'],
+  // Las ofertas con presupuesto (Fase 5): crear, publicar y pausar descuentos con tope de gasto.
+  DEALS_MARKETPLACE: ['deals'],
+  // HOME_BUILDER no aparece aquí: comparte la sección 'personalizacion' con
+  // las opciones de marca/engagement, que NO se ocultan. Se revisa a mano en
+  // el componente de esa página (ver admin/personalizacion/page.tsx).
 }
 
 /** Índice inverso sección → capacidad que la controla (o undefined). */
@@ -215,10 +288,13 @@ export const SECCION_LABEL: Partial<Record<AdminSection, string>> = {
   citas: 'Citas',
   seguimiento: 'Seguimiento de beneficios',
   gamificacion: 'Ruleta y gamificación',
-  leads: 'Leads',
-  conversaciones: 'Conversaciones',
-  pipeline: 'Pipeline comercial',
-  configuracion: 'Configuración CRM',
+  leads: 'Prospectos (todo el CRM)',
+  supply: 'Membego Supply (compromisos con la plataforma)',
+  publicaciones: 'Publicaciones',
+  comunicacion: 'Mensajería y WhatsApp',
+  catalogo: 'Catálogo unificado',
+  inventario: 'Inventario por sucursal',
+  deals: 'Ofertas y promociones',
 }
 
 /** Las secciones del panel que se apagan al desactivar esta capacidad. */
@@ -232,13 +308,51 @@ export function seccionesQueApaga(cap: Capacidad): string[] {
  * lo que hoy está activo en producción (fail-open del D4); lo nuevo
  * (NAVEGACION_V2, INVENTARIO, COLA, EVIDENCIA) nace apagado.
  */
+/**
+ * Fase 0 (Plan Maestro §8): RULETA se retiró del paquete base de las 5
+ * categorías — se oculta para TODA empresa, nueva o existente, porque
+ * ningún override en el código la encendía explícitamente (a diferencia de
+ * MEMBEGO_SUPPLIER, que sí se activa a mano para proveedores reales). MENSAJERIA
+ * se agregó ENCENDIDA (empresas existentes la conservan sin cambios); los
+ * puntos de alta de empresa nueva escriben `overrides: { CRM: false,
+ * MENSAJERIA: false }` para que los tenants nuevos nazcan sin ella. Ver
+ * src/modules/registro/empresaActions.ts, src/modules/solicitudes/actions.ts
+ * y src/modules/empresas/actions.ts.
+ */
+/**
+ * Commerce Core ENCENDIDO de serie (experiencia comercial, 2026-10-08): el
+ * catálogo, los pedidos Membego y las ofertas sobre el catálogo son el corazón
+ * del producto —«aquí creo lo que vendo, aquí controlo lo que tengo, aquí hago
+ * ofertas sobre eso mismo, aquí veo los pedidos»— y una empresa que entra al
+ * panel tiene que encontrarlos sin que un superadmin se los active uno por uno.
+ * Siguen siendo capacidades (se pueden apagar por override en una empresa
+ * concreta), pero dejan de nacer ocultas.
+ */
+export const CAPACIDADES_COMERCIO: readonly Capacidad[] = ['CATALOGO_UNIFICADO', 'PEDIDOS_MEMBEGO', 'DEALS_MARKETPLACE']
+
 export const CAPACIDADES_BASE: Record<CategoriaNegocio, Capacidad[]> = {
-  CAR_WASH: ['PAGO_TRANSFERENCIA', 'CITAS', 'SEGUIMIENTO', 'RULETA', 'GIFT_CARDS', 'CITA_ANTES_DEL_QR', 'POS_CAJA', 'CRM'],
-  BARBERIA: ['PAGO_TRANSFERENCIA', 'CITAS', 'SEGUIMIENTO', 'RULETA', 'GIFT_CARDS', 'POS_CAJA', 'CRM'],
-  RESTAURANTE: ['PAGO_TRANSFERENCIA', 'CITAS', 'SEGUIMIENTO', 'RULETA', 'GIFT_CARDS', 'POS_CAJA', 'CRM'],
-  GYM: ['PAGO_TRANSFERENCIA', 'CITAS', 'SEGUIMIENTO', 'RULETA', 'GIFT_CARDS', 'POS_CAJA', 'CRM'],
+  CAR_WASH: ['PAGO_TRANSFERENCIA', 'CITAS', 'SEGUIMIENTO', 'GIFT_CARDS', 'CITA_ANTES_DEL_QR', 'POS_CAJA', 'CRM', 'MENSAJERIA', ...CAPACIDADES_COMERCIO],
+  BARBERIA: ['PAGO_TRANSFERENCIA', 'CITAS', 'SEGUIMIENTO', 'GIFT_CARDS', 'POS_CAJA', 'CRM', 'MENSAJERIA', ...CAPACIDADES_COMERCIO],
+  RESTAURANTE: ['PAGO_TRANSFERENCIA', 'CITAS', 'SEGUIMIENTO', 'GIFT_CARDS', 'POS_CAJA', 'CRM', 'MENSAJERIA', ...CAPACIDADES_COMERCIO],
+  GYM: ['PAGO_TRANSFERENCIA', 'CITAS', 'SEGUIMIENTO', 'GIFT_CARDS', 'POS_CAJA', 'CRM', 'MENSAJERIA', ...CAPACIDADES_COMERCIO],
   // El módulo de Excursiones viene ENCENDIDO de serie en su categoría.
-  EXCURSIONES: ['PAGO_TRANSFERENCIA', 'SEGUIMIENTO', 'RULETA', 'GIFT_CARDS', 'POS_CAJA', 'EXCURSIONES', 'CRM'],
+  EXCURSIONES: ['PAGO_TRANSFERENCIA', 'SEGUIMIENTO', 'GIFT_CARDS', 'POS_CAJA', 'EXCURSIONES', 'CRM', 'MENSAJERIA', ...CAPACIDADES_COMERCIO],
+}
+
+/**
+ * Overrides que debe escribir toda alta de empresa NUEVA (Fase 0, Plan
+ * Maestro §8.5–§8.6): CRM y MENSAJERIA siguen en `CAPACIDADES_BASE` —las
+ * empresas existentes las conservan sin cambios—, pero un tenant que nace
+ * hoy arranca sin ellas. Se activan en cualquier momento desde el panel de
+ * capacidades.
+ *
+ * Ver src/modules/registro/empresaActions.ts (`registrarEmpresa`),
+ * src/modules/solicitudes/actions.ts (`crearEmpresaDesdeSolicitud`) y
+ * src/modules/empresas/actions.ts (`crearEmpresa`).
+ */
+export const CAPACIDADES_OVERRIDE_TENANT_NUEVO: Partial<Record<Capacidad, boolean>> = {
+  CRM: false,
+  MENSAJERIA: false,
 }
 
 // ── Configuración guardada (companies.capacidades) ───────────────────────────

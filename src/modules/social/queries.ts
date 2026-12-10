@@ -1,4 +1,6 @@
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { formatDescuento } from '@/lib/promociones'
+import { resumenDePlan } from '@/modules/planes/resumen'
 import type { Prisma } from '@prisma/client'
 import type { CompanyPublic, PromotionPublic } from '@/modules/marketplace/types'
 import { SIN_DEMO } from '@/modules/demo'
@@ -18,11 +20,14 @@ export interface EmpresaSeguida {
     name: string
     slug: string
     type: string
+    colorPrimario?: string | null
     description: string | null
     logoUrl: string | null
     bannerUrl: string | null
     ciudad: string | null
     activePromotionsCount: number
+    createdAt?: Date | string | null
+    averageRating?: number | string | Prisma.Decimal | null
   }
 }
 
@@ -31,11 +36,14 @@ const EMPRESA_EN_MI_LISTA = {
   name: true,
   slug: true,
   type: true,
+  colorPrimario: true,
   description: true,
   logoUrl: true,
   bannerUrl: true,
   ciudad: true,
   activePromotionsCount: true,
+  createdAt: true,
+  averageRating: true,
 } as const
 
 /**
@@ -204,10 +212,48 @@ const PROMO_SELECT = {
   tags: true,
   isFeatured: true,
   createdAt: true,
+  esComprable: true,
+  precio: true,
+  usosPorCompra: true,
+  beneficioVigenciaDias: true,
+  beneficioVigenciaHasta: true,
+  limitePorCliente: true,
+  maxCanjes: true,
+  canjes: true,
   company: {
-    select: { id: true, name: true, slug: true, logoUrl: true },
+    select: { id: true, name: true, slug: true, logoUrl: true, colorPrimario: true },
   },
 } as const
+
+function toPublicPromotion(
+  promotion: Prisma.PromocionGetPayload<{ select: typeof PROMO_SELECT }>
+): PromotionPublic {
+  const {
+    esComprable,
+    precio,
+    usosPorCompra,
+    beneficioVigenciaDias,
+    beneficioVigenciaHasta,
+    limitePorCliente,
+    maxCanjes,
+    canjes,
+    ...rest
+  } = promotion
+  return {
+    ...rest,
+    descuento: rest.descuento == null ? null : Number(rest.descuento),
+    venta: esComprable
+      ? {
+          precio: Number(precio ?? 0),
+          usosPorCompra,
+          agotada: maxCanjes != null && canjes >= maxCanjes,
+          beneficioVigenciaDias,
+          beneficioVigenciaHasta,
+          limitePorCliente,
+        }
+      : null,
+  }
+}
 
 /**
  * Condición de promoción vigente y visible públicamente.
@@ -375,7 +421,7 @@ export async function getPromoFeed(dbUserId: string): Promise<PromoFeed> {
     const favA = favoritasIds.has(a.company.id) ? 1 : 0
     const favB = favoritasIds.has(b.company.id) ? 1 : 0
     return favB - favA
-  }) as PromotionPublic[]
+  }).map(toPublicPromotion)
 
   // Deduplicación por prioridad de sección.
   const vistos = new Set(misEmpresas.map((p) => p.id))
@@ -384,7 +430,7 @@ export async function getPromoFeed(dbUserId: string): Promise<PromoFeed> {
     for (const p of rows) {
       if (vistos.has(p.id)) continue
       vistos.add(p.id)
-      out.push(p as PromotionPublic)
+      out.push(toPublicPromotion(p))
       if (out.length >= limit) break
     }
     return out
@@ -427,6 +473,7 @@ async function getEmpresasRecomendadas(
       name: true,
       slug: true,
       type: true,
+      colorPrimario: true,
       description: true,
       logoUrl: true,
       bannerUrl: true,
@@ -560,7 +607,7 @@ export async function buscarEnMisEmpresas(
 
   const now = new Date()
   try {
-    return (await sinEmpresa('social: buscar en las ofertas de mis empresas', async (tx) => {
+    const promotions = await sinEmpresa('social: buscar en las ofertas de mis empresas', async (tx) => {
       const [follows, dbUser] = await Promise.all([
         tx.companyFollow.findMany({ where: { userId: dbUserId }, select: { companyId: true } }),
         tx.user.findUnique({ where: { id: dbUserId }, select: { supabaseId: true } }),
@@ -614,7 +661,8 @@ export async function buscarEnMisEmpresas(
         orderBy: [{ prioridad: 'desc' }, { publicadaEn: 'desc' }],
         take: limite,
       })
-    })) as PromotionPublic[]
+    })
+    return promotions.map(toPublicPromotion)
   } catch (e) {
     console.error('[social] buscarEnMisEmpresas', e)
     return []
@@ -644,7 +692,7 @@ export async function getPromocionesDeEmpresaParaMi(
 ): Promise<PromotionPublic[]> {
   const now = new Date()
   try {
-    return (await sinEmpresa('social: ofertas de un negocio para quien las mira', async (tx) => {
+    const promotions = await sinEmpresa('social: ofertas de un negocio para quien las mira', async (tx) => {
       const ficha = supabaseId
         ? await tx.cliente.findUnique({
             where: { supabaseId_companyId: { supabaseId, companyId } },
@@ -658,13 +706,16 @@ export async function getPromocionesDeEmpresaParaMi(
           companyId,
           // Sin ficha en este negocio, solo lo público. La comprobación se
           // hace arriba contra la base, no con un dato que venga de la vista.
-          ...(ficha ? {} : { visibilidad: 'publica' }),
+          // Con ficha ve también las privadas, pero NUNCA las «solo por
+          // desbloqueo»: esas solo las ve quien las tiene habilitadas.
+          ...(ficha ? { visibilidad: { not: 'desbloqueo' } } : { visibilidad: 'publica' }),
         },
         select: PROMO_SELECT,
         orderBy: [{ prioridad: 'desc' }, { isFeatured: 'desc' }, { publicadaEn: 'desc' }],
         take: limite,
       })
-    })) as PromotionPublic[]
+    })
+    return promotions.map(toPublicPromotion)
   } catch (e) {
     console.error('[social] getPromocionesDeEmpresaParaMi', e)
     return []
@@ -769,7 +820,7 @@ export async function getAudienciaEmpresa(
 
 export interface NovedadInicio {
   id: string
-  /** 'PROMOCION' | 'EVENTO' | 'NOTICIA' | 'BENEFICIO' */
+  /** 'PROMOCION' | 'MEMBRESIA' | 'EVENTO' | 'NOTICIA' | 'BENEFICIO' */
   tipo: string
   titulo: string
   companyName: string
@@ -777,11 +828,59 @@ export interface NovedadInicio {
   /** Fecha del evento (eventos) o de publicación (resto). */
   fecha: Date
   href: string
+  /** Arte de la promoción o del plan; los posts no tienen (tesela con icono). */
+  imagenUrl: string | null
+  /** Descripción/contenido para la bajada de una línea. */
+  resumen: string | null
+  /** Solo promociones: el sello ya formateado («−35%», «2×1»…). */
+  descuento: string | null
+  /** Solo promociones: fin de vigencia para el «hasta el …». */
+  vence: Date | null
+  /** Solo membresías: precio y qué incluye, ya redactado. */
+  precio: number | null
+  /** Solo membresías: «4 lavados · 30 días» o «Ilimitado · 30 días». */
+  incluye: string | null
+  /**
+   * ¿Se publicó en los últimos 14 días?
+   *
+   * El feed enseña TODO lo que está vigente, no solo lo de esta quincena —un
+   * negocio con el mismo plan desde hace tres meses tenía la pantalla vacía—,
+   * pero «Novedades» sigue significando algo: esto es lo que deja marcar lo
+   * que de verdad es nuevo sin esconder el resto.
+   */
+  nuevo: boolean
 }
 
 /**
- * Novedades recientes de las empresas que el usuario sigue, para el feed del
- * inicio: promociones nuevas, próximos eventos y publicaciones recientes.
+ * Novedades de las empresas que el usuario sigue: promociones y membresías
+ * VIGENTES, próximos eventos y publicaciones recientes.
+ *
+ * ────────────────────────────────────────────────────────────────────────────
+ * POR QUÉ LO VIGENTE PESA MÁS QUE LO RECIENTE
+ *
+ * Antes todo entraba por «publicado en los últimos 14 días». Con eso, un
+ * negocio que lleva tres meses con la misma promoción —lo normal en una
+ * membresía de lavado— tenía la pantalla VACÍA, y el cliente concluía que no
+ * había nada que comprar. La quincena no describía el catálogo: lo escondía.
+ *
+ * Ahora entra lo que está VIGENTE, y lo reciente se MARCA (`nuevo`) en vez de
+ * ser el filtro. Así «Novedades» sigue significando algo —lo nuevo se
+ * distingue— sin que la pantalla mienta sobre lo que el negocio ofrece.
+ *
+ * Los posts NO cambian: una noticia de hace tres meses sí es vieja, y un
+ * evento pasado ya no sirve para nada. Lo que se corrigió es tratar un
+ * catálogo como si fuera un titular.
+ *
+ * ────────────────────────────────────────────────────────────────────────────
+ * YA NO HACE FALTA SEGUIR A NADIE PARA QUE HAYA NOVEDADES
+ *
+ * MembeGo es un marketplace: quien tiene cuenta ve lo que hay, siga o no a una
+ * empresa. Lo de los negocios que sigue va PRIMERO (a igualdad de novedad) y el
+ * resto de empresas publicadas completa el feed. Así un cliente recién
+ * registrado no se encuentra la pantalla vacía.
+ *
+ * Lo que NO cambia: las empresas de práctica (`SIN_DEMO`) y las promociones
+ * privadas siguen fuera. Una empresa no publicada solo entra si la sigues.
  */
 export async function getNovedadesInicio(
   dbUserId: string,
@@ -797,35 +896,102 @@ export async function getNovedadesInicio(
         })
     )
     const companyIds = follows.map((f) => f.companyId)
-    if (companyIds.length === 0) return []
+    const seguidas = new Set(companyIds)
+
+    /**
+     * Las empresas de práctica quedan fuera.
+     *
+     * Datos de demostración no se mezclan con producción: una empresa de
+     * práctica que alguien siguió probando metería ofertas que no existen en
+     * el mismo feed que las de verdad, y el cliente no tendría forma de
+     * distinguirlas.
+     *
+     * ESTO ROZA EL BORDE de la regla escrita en `SIN_DEMO`, y queda anotado a
+     * propósito. Aquella dice que la exclusión va en lo que DESCUBRE empresas
+     * —donde no las pidió quien mira— y NO en lo que la persona ya tiene,
+     * porque si no «el entrenamiento enseñaría pantallas vacías». Seguir a una
+     * empresa es pedirla, así que este feed cae justo en medio.
+     *
+     * Se resuelve hacia excluir porque el coste de equivocarse no es simétrico:
+     * una pantalla de novedades sin la empresa de práctica es un hueco durante
+     * el entrenamiento; una oferta de práctica mezclada con las reales es un
+     * cliente que va al negocio a reclamar algo que no existe.
+     */
+    const empresaReal: { company: Prisma.CompanyWhereInput } = {
+      company: {
+        ...SIN_DEMO,
+        // Las que sigo, publicadas o no; el resto, solo si están publicadas.
+        OR: [{ id: { in: companyIds } }, { isActive: true, isPublished: true }],
+      },
+    }
+    // Se piden de más para que lo seguido no quede fuera del corte por orden
+    // de fecha: el recorte real es el de abajo, ya con la prioridad aplicada.
+    const pedir = limit * 3
 
     const now = new Date()
     const hace14dias = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000)
+    const esNuevo = (d: Date | null | undefined) => d != null && d >= hace14dias
     const companySel = { select: { name: true, slug: true } } as const
 
-    const [promos, posts] = await sinEmpresa(
+    const [promos, planes, posts] = await sinEmpresa(
       'social: novedades de empresas seguidas (cruzan empresas)',
       (tx) =>
         Promise.all([
           tx.promocion.findMany({
             where: {
-              companyId: { in: companyIds },
+              ...empresaReal,
               activo: true,
-              publicadaEn: { gte: hace14dias },
+              // Las archivadas y las privadas no son novedades de nadie: las
+              // primeras el negocio las retiró, y las segundas solo las ven
+              // sus propios miembros desde otra pantalla.
+              archivada: false,
+              visibilidad: 'publica',
+              // Una promoción programada a futuro todavía no es novedad: el
+              // listado público ya la esconde hasta su fecha. Sin esta línea
+              // salía aquí, marcada como «nueva», antes de poder usarse.
+              vigenciaDesde: { lte: now },
               OR: [{ vigenciaHasta: null }, { vigenciaHasta: { gte: now } }],
             },
             select: {
               id: true,
               titulo: true,
+              descripcion: true,
+              imagenUrl: true,
+              descuento: true,
+              tipo: true,
+              vigenciaHasta: true,
               publicadaEn: true,
+              companyId: true,
               company: companySel,
             },
             orderBy: { publicadaEn: 'desc' },
-            take: limit,
+            take: pedir,
+          }),
+          // MEMBRESÍAS. No existía en el feed, y es lo que el negocio más
+          // quiere vender: un cliente que sigue al lavadero veía sus noticias
+          // y no sus planes. `activo` es el único estado que tiene un plan —no
+          // hay vigencia ni archivado— así que eso es exactamente «vigente».
+          tx.plan.findMany({
+            where: { ...empresaReal, activo: true },
+            select: {
+              id: true,
+              nombre: true,
+              descripcion: true,
+              imagenUrl: true,
+              precio: true,
+              esIlimitado: true,
+              lavadosIncluidos: true,
+              vigenciaDias: true,
+              createdAt: true,
+              companyId: true,
+              company: companySel,
+            },
+            orderBy: [{ createdAt: 'desc' }, { orden: 'asc' }],
+            take: pedir,
           }),
           tx.companyPost.findMany({
             where: {
-              companyId: { in: companyIds },
+              ...empresaReal,
               activo: true,
               OR: [
                 // Eventos futuros…
@@ -838,17 +1004,19 @@ export async function getNovedadesInicio(
               id: true,
               tipo: true,
               titulo: true,
+              contenido: true,
               fechaEvento: true,
               publicadaEn: true,
+              companyId: true,
               company: companySel,
             },
             orderBy: { publicadaEn: 'desc' },
-            take: limit,
+            take: pedir,
           }),
         ])
     )
 
-    const items: NovedadInicio[] = [
+    const items: (NovedadInicio & { seguida: boolean })[] = [
       ...promos.map((p) => ({
         id: p.id,
         tipo: 'PROMOCION',
@@ -857,6 +1025,34 @@ export async function getNovedadesInicio(
         companySlug: p.company.slug,
         fecha: p.publicadaEn,
         href: `/cliente/promociones/${p.id}`,
+        imagenUrl: p.imagenUrl,
+        resumen: p.descripcion,
+        descuento: p.descuento != null ? formatDescuento(Number(p.descuento), p.tipo) : null,
+        vence: p.vigenciaHasta,
+        precio: null,
+        incluye: null,
+        nuevo: esNuevo(p.publicadaEn),
+        seguida: seguidas.has(p.companyId),
+      })),
+      ...planes.map((p) => ({
+        id: p.id,
+        tipo: 'MEMBRESIA',
+        titulo: p.nombre,
+        companyName: p.company.name,
+        companySlug: p.company.slug,
+        fecha: p.createdAt,
+        // La ficha pública del plan, que ya existe y es la misma que se abre al
+        // compartir el enlace. Mandar a `/cliente/planes` daría una lista
+        // donde el cliente tendría que volver a buscar lo que acaba de tocar.
+        href: `/plan/${p.id}`,
+        imagenUrl: p.imagenUrl,
+        resumen: p.descripcion,
+        descuento: null,
+        vence: null,
+        precio: Number(p.precio),
+        incluye: resumenDePlan(p.esIlimitado, p.lavadosIncluidos, p.vigenciaDias),
+        nuevo: esNuevo(p.createdAt),
+        seguida: seguidas.has(p.companyId),
       })),
       ...posts.map((p) => ({
         id: p.id,
@@ -866,12 +1062,28 @@ export async function getNovedadesInicio(
         companySlug: p.company.slug,
         fecha: p.tipo === 'EVENTO' && p.fechaEvento ? p.fechaEvento : p.publicadaEn,
         href: `/cliente/empresas/${p.company.slug}`,
+        imagenUrl: null,
+        resumen: p.contenido,
+        descuento: null,
+        vence: null,
+        precio: null,
+        incluye: null,
+        nuevo: esNuevo(p.publicadaEn),
+        seguida: seguidas.has(p.companyId),
       })),
     ]
 
-    // Más recientes primero (eventos por cercanía se mezclan por fecha).
-    items.sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())
-    return items.slice(0, limit)
+    // Lo NUEVO primero y, dentro de cada grupo, lo más reciente. Sin el primer
+    // criterio, un plan de hace seis meses empujaría fuera del corte la
+    // promoción que se publicó ayer, y la pantalla dejaría de avisar de lo que
+    // sí es novedad — que es para lo que el cliente la abre.
+    items.sort((a, b) => {
+      if (a.nuevo !== b.nuevo) return a.nuevo ? -1 : 1
+      // A igualdad de novedad, primero lo de los negocios que sigo.
+      if (a.seguida !== b.seguida) return a.seguida ? -1 : 1
+      return new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
+    })
+    return items.slice(0, limit).map(({ seguida: _seguida, ...resto }) => resto)
   } catch (e) {
     console.error('[social] getNovedadesInicio', e)
     return []
@@ -896,13 +1108,14 @@ export interface OnboardingCliente {
 
 /**
  * Checklist B2C calculado desde datos reales (retomable por diseño):
- * cuenta → perfil → intereses → seguir empresas → primera membresía.
+ * cuenta → perfil → intereses → primera membresía. Seguir empresas dejó de ser
+ * un paso: es opcional y no condiciona nada de lo que el cliente ve.
  */
 export async function getOnboardingCliente(
   dbUserId: string,
   supabaseId: string
 ): Promise<OnboardingCliente> {
-  const [cliente, intereses, follows, memberships] = await sinEmpresa(
+  const [cliente, intereses, memberships] = await sinEmpresa(
     'social: onboarding cruza las empresas del cliente (cliente por supabaseId, intereses y follows por usuario)',
     (tx) =>
       Promise.all([
@@ -911,7 +1124,6 @@ export async function getOnboardingCliente(
           select: { fechaNacimiento: true, telefono: true },
         }),
         tx.userInteres.count({ where: { userId: dbUserId } }),
-        tx.companyFollow.count({ where: { userId: dbUserId } }),
         tx.membership.count({
           where: { cliente: { supabaseId } },
         }),
@@ -941,13 +1153,6 @@ export async function getOnboardingCliente(
       done: intereses > 0,
       href: '/cliente/intereses',
       cta: 'Elegir intereses',
-    },
-    {
-      key: 'seguidas',
-      label: 'Sigues al menos una empresa',
-      done: follows > 0,
-      href: '/cliente/explorar',
-      cta: 'Descubrir empresas',
     },
     {
       key: 'membresia',

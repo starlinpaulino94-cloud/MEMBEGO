@@ -1,19 +1,15 @@
 import Link from 'next/link'
+import { NOTIFICACIONES_VISIBLES } from '@/modules/notificaciones/visibles'
 import Image from 'next/image'
 import { headers } from 'next/headers'
+import { Inter } from 'next/font/google'
 import { requireRole } from '@/lib/auth/guards'
-import { AppShell } from '@/components/layout/AppShell'
-import { SentryUserSync } from '@/components/SentryUserSync'
-import { getUnreadCount } from '@/modules/notificaciones/actions'
-import {
-  getClienteCompaniesCached,
-  getMembresiaActivaPrincipalId,
-} from '@/modules/cliente/queries'
-import { getNavOcultoClienteCached } from '@/modules/cliente/navDisponible'
-import { BannerDemo } from '@/components/system/BannerDemo'
+import { sinEmpresa } from '@/lib/tenant'
+import { CustomerShell } from '@/components/layout/CustomerShell'
+import { LocationService } from '@/modules/geo/ubicaciones/service'
 import { nombreSiEsDemo } from '@/modules/demo'
-import { ExcursionCarritoWrapper } from '@/components/excursiones/ExcursionCarritoWrapper'
-import { contextoDeNavegacion } from '@/modules/navegacion/contexto'
+
+const inter = Inter({ variable: '--font-inter', subsets: ['latin'] })
 
 export default async function ClienteLayout({
   children,
@@ -29,7 +25,7 @@ export default async function ClienteLayout({
         <main className="flex flex-1 flex-col items-center justify-center px-4 py-10 sm:py-14">
           <div className="mb-8 flex flex-col items-center gap-2.5">
             <Link
-              href="/"
+              href="/login"
               className="flex items-center gap-2.5 rounded-lg text-2xl font-bold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4"
             >
               <Image src="/logo.svg" alt="" width={38} height={38} priority aria-hidden />
@@ -46,11 +42,11 @@ export default async function ClienteLayout({
         <footer className="border-t border-border bg-sidebar py-5 text-center">
           <p className="text-caption text-sidebar-foreground">
             © {new Date().getFullYear()} MembeGo ·{' '}
-            <Link href="/privacy" className="underline-offset-2 hover:underline">
+            <Link href="/privacy" prefetch={false} className="underline-offset-2 hover:underline">
               Privacidad
             </Link>{' '}
             ·{' '}
-            <Link href="/terms" className="underline-offset-2 hover:underline">
+            <Link href="/terms" prefetch={false} className="underline-offset-2 hover:underline">
               Términos
             </Link>
           </p>
@@ -60,46 +56,37 @@ export default async function ClienteLayout({
   }
 
   const user = await requireRole('CLIENTE')
-  // Rendimiento: este layout corre en CADA clic. Lo cosmético (switcher de
-  // empresas, módulos ocultos del menú) va cacheado 5 min por usuario; solo
-  // el badge de notificaciones y el QR activo se consultan en vivo.
-  const [notifCount, clienteCompanies, membresiaQrId, hiddenNav, demo, capacidades] =
-    await Promise.all([
-    getUnreadCount().catch(() => 0),
-    getClienteCompaniesCached(user.supabaseId).catch(() => []),
-    getMembresiaActivaPrincipalId(user.supabaseId, user.metadata.clienteId),
-    getNavOcultoClienteCached(user.metadata.clienteId, user.metadata.companyId),
+  const [ubicacion, demo, avisosSinLeer] = await Promise.all([
+    user.metadata.dbUserId
+      ? LocationService.primaria(user.metadata.dbUserId).catch(() => null)
+      : Promise.resolve(null),
     nombreSiEsDemo(user.metadata.companyId),
-    // El vertical decide, por ejemplo, si «Mis vehiculos» tiene sentido: solo
-    // un car wash le pide la placa a nadie.
-    contextoDeNavegacion({ role: 'CLIENTE', companyId: user.metadata.companyId }),
+    // El contador de la campana. Va aquí y no en la pantalla porque la campana
+    // está en la carcasa: sin número, un aviso es alcanzable pero no
+    // descubrible, y nadie entra a mirar una campana que nunca dice nada.
+    // `.catch(() => 0)` porque esto es decoración de cabecera: si falla, la
+    // aplicación no se cae por un badge.
+    user.metadata.dbUserId
+      ? sinEmpresa('cliente: avisos sin leer (cross-tenant)', (tx) =>
+          tx.notificacion.count({ where: { userId: user.metadata.dbUserId, leida: false, ...NOTIFICACIONES_VISIBLES } })
+        ).catch(() => 0)
+      : Promise.resolve(0),
   ])
-  const companies = clienteCompanies.map((c) => ({
-    companyId: c.companyId,
-    name: c.company.name,
-    logoUrl: c.company.logoUrl,
-    active: c.companyId === user.metadata.companyId,
-  }))
+  const zona = ubicacion?.sector?.name ?? ubicacion?.city?.name ?? null
+
   return (
-    <AppShell
-      // El menu del cliente combina lo que su empresa tiene contratado con los
-      // modulos que todavia no tienen contenido para el (`hiddenNav`).
-      ctx={{ ...capacidades, ocultas: hiddenNav }}
-      title="MembeGo"
-      userEmail={user.email}
-      notifCount={notifCount}
-      companies={companies}
-      // Dock central "Mi QR" de la barra inferior (reemplaza al FAB flotante).
-      qrHref={membresiaQrId ? `/membresia/${membresiaQrId}` : null}
-    >
-      <SentryUserSync userId={user.metadata.dbUserId} email={user.email} role={user.metadata.role} companyId={user.metadata.companyId} />
-      {/* El cliente de práctica también tiene que saberlo: si el personal usa
-          un teléfono de prueba para enseñar el recorrido, quien mire la
-          pantalla ve que nada de eso es un cobro de verdad. */}
-      {demo && <BannerDemo nombreEmpresa={demo} />}
-      <ExcursionCarritoWrapper>
+    <div className={`${inter.variable} retail min-h-screen bg-background text-foreground`}>
+      <CustomerShell
+        email={user.email}
+        dbUserId={user.metadata.dbUserId}
+        role={user.metadata.role}
+        companyId={user.metadata.companyId ?? null}
+        zonaLabel={zona}
+        demoNombre={demo ?? null}
+        avisosSinLeer={avisosSinLeer}
+      >
         {children}
-      </ExcursionCarritoWrapper>
-    </AppShell>
+      </CustomerShell>
+    </div>
   )
 }

@@ -1,11 +1,13 @@
 import Form from 'next/form'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import Link from 'next/link'
 import { Search } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { PageHeader } from '@/components/ui/page-header'
+import { PanelDs } from '@/components/layout/PanelDs'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ClientesTable, type ClienteRow } from '@/components/admin/ClientesTable'
@@ -60,7 +62,7 @@ export default async function ClientesPage({
   searchParams: Promise<Record<string, string | undefined>>
 }) {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user)
+  const companyId = await requireCompanyContext(user)
   const sp = await searchParams
 
   const busqueda = (sp.q ?? '').trim()
@@ -70,18 +72,17 @@ export default async function ClientesPage({
   // El filtro vive en `modules/admin/clientesFiltro`: la exportación usa el
   // MISMO, para que el CSV no pueda separarse nunca de lo que se ve.
   const where = whereClientes(companyId, sp)
-  const umbrales = await getUmbralesRetencion(companyId ?? '__none__').catch(() =>
-    resolverUmbrales(null)
-  )
+  const [umbrales, regional] = await Promise.all([
+    getUmbralesRetencion(companyId ?? '__none__').catch(() => resolverUmbrales(null)),
+    getRegionalPrefs(companyId),
+  ])
 
   let clientes: ClienteRow[] = []
   let categorias: { id: string; nombre: string }[] = []
   let total = 0
   let fallo = false
   try {
-    const [filas, cuenta, tipos] = await conEmpresaOTodas(
-      companyId,
-      'clientes: sin empresa activa es el superadmin, que cruza empresas a propósito',
+    const [filas, cuenta, tipos] = await conEmpresa(companyId,
       (tx) => Promise.all([
         tx.cliente.findMany({
           where,
@@ -165,7 +166,7 @@ export default async function ClientesPage({
   const hasta = Math.min(pagina * POR_PAGINA, total)
 
   return (
-    <div className="space-y-6">
+    <PanelDs className="space-y-6">
       <PageHeader
         title="Clientes"
         description={
@@ -201,8 +202,8 @@ export default async function ClientesPage({
           className="min-h-10"
           autoComplete="off"
         />
-        <Button type="submit" variant="outline" className="shrink-0">
-          <Search className="h-4 w-4" />
+        <Button type="submit" variant="outline" className="shrink-0" aria-label="Buscar">
+          <Search className="h-4 w-4" aria-hidden />
         </Button>
         {/* La exportación es un ENLACE al servidor, no un botón en la tabla: se
             lleva todo el filtro, no las 50 filas que el navegador tenga a mano. */}
@@ -213,26 +214,33 @@ export default async function ClientesPage({
         />
       </Form>
 
-      <ClientesTable data={clientes} />
-
-      {paginas > 1 && (
-        <nav className="flex items-center justify-between gap-3" aria-label="Paginación">
-          <PaginaLink
-            href={urlConFiltros('/admin/clientes', { ...sp, p: undefined }, { p: pagina - 1 > 1 ? pagina - 1 : undefined })}
-            disponible={pagina > 1}
-            texto="← Anterior"
-          />
-          <span className="text-sm text-muted-foreground">
-            Página {pagina} de {paginas}
-          </span>
-          <PaginaLink
-            href={urlConFiltros('/admin/clientes', { ...sp, p: undefined }, { p: pagina + 1 })}
-            disponible={pagina < paginas}
-            texto="Siguiente →"
-          />
-        </nav>
-      )}
-    </div>
+      <ClientesTable
+        data={clientes}
+        regional={regional}
+        hayFiltros={!fallo && (Boolean(busqueda) || hayFiltrosClientes(f))}
+        fallo={fallo}
+        // UNA sola paginación, la del servidor (en la URL): antes había otra, de cliente, dentro de ésta (fase 5 · 5.3).
+        pie={
+          paginas > 1 ? (
+            <nav className="flex items-center justify-between gap-3" aria-label="Paginación">
+              <PaginaLink
+                href={urlConFiltros('/admin/clientes', { ...sp, p: undefined }, { p: pagina - 1 > 1 ? pagina - 1 : undefined })}
+                disponible={pagina > 1}
+                texto="← Anterior"
+              />
+              <span className="text-sm text-muted-foreground">
+                Página {pagina} de {paginas}
+              </span>
+              <PaginaLink
+                href={urlConFiltros('/admin/clientes', { ...sp, p: undefined }, { p: pagina + 1 })}
+                disponible={pagina < paginas}
+                texto="Siguiente →"
+              />
+            </nav>
+          ) : undefined
+        }
+      />
+    </PanelDs>
   )
 }
 
@@ -258,3 +266,4 @@ function PaginaLink({
     </Link>
   )
 }
+

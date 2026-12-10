@@ -1,8 +1,8 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import Form from 'next/form'
 import { requireSection } from '@/lib/auth/guards'
-import { getAuditoria, ACCION_LABEL } from '@/modules/auditoria/queries'
+import { getAuditoria, opcionesDeAccion } from '@/modules/auditoria/queries'
 import { BitacoraTabla } from '@/components/auditoria/BitacoraTabla'
 import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -36,9 +36,7 @@ export default async function ActividadPage({
 
   const { accion, q, desde, hasta } = await searchParams
 
-  const empresa = await conEmpresaOTodas(
-    companyId,
-    'actividad: sin empresa activa es el superadmin',
+  const empresa = await conEmpresa(companyId,
     (tx) => tx.company
       .findUnique({ where: { id: companyId }, select: { zonaHoraria: true } })
       .catch(() => null)
@@ -75,11 +73,15 @@ export default async function ActividadPage({
         </div>
         <select
           name="accion"
+          aria-label="Acción"
           defaultValue={accion ?? ''}
           className="h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
         >
           <option value="">Todas las acciones</option>
-          {Object.entries(ACCION_LABEL).map(([valor, label]) => (
+          {/* Acciones y sub-tipos en una sola lista alfabética: «Vigencia de
+              membresía extendida» se filtra igual que «Cobro registrado», sin
+              que quien filtra tenga que saber cómo se guarda por dentro. */}
+          {opcionesDeAccion().map(({ valor, label }) => (
             <option key={valor} value={valor}>
               {label}
             </option>
@@ -130,3 +132,4 @@ export default async function ActividadPage({
     </div>
   )
 }
+

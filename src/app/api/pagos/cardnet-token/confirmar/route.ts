@@ -3,6 +3,7 @@ import { getUser } from '@/lib/auth'
 import { paymentLimiter, getClientIdentifier } from '@/lib/rate-limit'
 import { cobrarPendienteConPerfil } from '@/modules/pagos/cardnetToken'
 import { logErrorBd } from '@/lib/prisma-errors'
+import { TEXTO_VERSION_GUARDAR_WEB } from '@/modules/pagos/consentimientosCore'
 
 export const dynamic = 'force-dynamic'
 
@@ -82,9 +83,9 @@ export async function POST(req: NextRequest) {
       customerId,
     })
 
-    // Fase 2: si el cliente pidió renovación automática, se guardan las
-    // referencias del perfil recién cobrado (nunca datos de tarjeta). Es
-    // best-effort: el cobro ya aprobó y eso es lo que manda.
+    // Si el cliente consintió guardar su tarjeta, se guardan las referencias
+    // del perfil recién cobrado (nunca datos de tarjeta). Es best-effort: el
+    // cobro ya aprobó y guardar la tarjeta es una operación separada.
     if (res.estado === 'aprobado' && guardar && res.perfil) {
       const { guardarTarjeta } = await import('@/modules/pagos/cardnetTokenGuardado')
       await guardarTarjeta({
@@ -95,7 +96,12 @@ export async function POST(req: NextRequest) {
         token: res.perfil.token,
         marca: res.perfil.marca,
         ultimos4: res.perfil.ultimos4,
-        membershipId,
+        // Lo que el cliente aceptó al marcar «guardar»: el texto que la pantalla web muestra.
+        consentimiento: {
+          textoVersion: TEXTO_VERSION_GUARDAR_WEB,
+          ip: id,
+          userAgent: req.headers.get('user-agent'),
+        },
       }).catch((e) => logErrorBd('pagos:confirmar:guardarTarjeta', e, { membershipId }))
     }
 

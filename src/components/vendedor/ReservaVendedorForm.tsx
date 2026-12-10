@@ -36,7 +36,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { formatMoney } from '@/lib/format'
+import { formatMoney, formatPrice } from '@/lib/format'
 
 const init: ReservaVendedorState = {}
 
@@ -288,7 +288,7 @@ export function ReservaVendedorForm({
 
   if (excursiones.length === 0) {
     return (
-      <Alert className="border-warning/30 bg-warning/10">
+      <Alert className="border-warning/30 bg-warning-soft">
         <Info className="h-5 w-5 text-warning" />
         <AlertDescription className="text-sm font-medium">
           No hay excursiones activas en esta empresa para reservar.
@@ -318,7 +318,7 @@ export function ReservaVendedorForm({
       <input type="hidden" name="notas" value={notas} />
       <input type="hidden" name="esResidente" value={String(esResidente)} />
 
-      <div className="grid gap-6 lg:grid-cols-12 items-start w-full min-w-0 max-w-full">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start w-full min-w-0 max-w-full">
         {/* ── COLUMNA PRINCIPAL (PASOS DEL FORMULARIO) ── */}
         <div className="space-y-6 lg:col-span-8 w-full min-w-0 max-w-full">
           {state.error && (
@@ -328,7 +328,7 @@ export function ReservaVendedorForm({
           )}
 
           {state.success && (
-            <Alert className="border-success/30 bg-success/10 text-success animate-in fade-in duration-slow w-full min-w-0">
+            <Alert className="border-success/30 bg-success-soft text-success-ink animate-in fade-in duration-slow w-full min-w-0">
               <ShieldCheck className="h-5 w-5 text-success shrink-0" />
               <AlertDescription className="font-semibold">{state.success}</AlertDescription>
             </Alert>
@@ -444,7 +444,7 @@ export function ReservaVendedorForm({
                       <div className="flex items-center justify-between border-t border-border/50 pt-2 text-xs w-full min-w-0">
                         <span className="text-xs text-muted-foreground">Desde</span>
                         <span className="font-mono font-bold text-primary truncate">
-                          {formatMoney(minPrecio, { moneda: e.moneda })}
+                          {formatPrice(minPrecio, { moneda: e.moneda })}
                         </span>
                       </div>
                     </div>
@@ -496,9 +496,9 @@ export function ReservaVendedorForm({
                       <div className="min-w-0 flex-1 pr-2">
                         <p className="text-sm font-bold text-foreground truncate">{v.nombre}</p>
                         <p className="text-xs text-muted-foreground truncate">
-                          Adulto: <span className="font-semibold text-foreground">{formatMoney(v.precioAdulto, { moneda: excursion.moneda })}</span>
+                          Adulto: <span className="font-semibold text-foreground">{formatPrice(v.precioAdulto, { moneda: excursion.moneda })}</span>
                           {v.precioNino != null && (
-                            <> · Niño: <span className="font-semibold text-foreground">{formatMoney(v.precioNino, { moneda: excursion.moneda })}</span></>
+                            <> · Niño: <span className="font-semibold text-foreground">{formatPrice(v.precioNino, { moneda: excursion.moneda })}</span></>
                           )}
                         </p>
                       </div>
@@ -601,7 +601,7 @@ export function ReservaVendedorForm({
                                 <span
                                   className={`text-xs font-bold px-2 py-0.5 rounded-full shrink-0 ${
                                     esPd
-                                      ? 'bg-success/10 text-success border border-success/20'
+                                      ? 'bg-success-soft text-success-ink border border-success/20'
                                       : 'bg-primary/10 text-primary border border-primary/20'
                                     }`}
                                 >
@@ -803,8 +803,8 @@ export function ReservaVendedorForm({
                       <span className="text-sm font-bold text-foreground block truncate">Adultos</span>
                       <span className="block text-xs text-muted-foreground truncate">
                         {totales
-                          ? formatMoney(totales.precioAdulto, { moneda: excursion.moneda })
-                          : variante ? formatMoney(variante.precioAdulto, { moneda: excursion.moneda }) : ''} c/u
+                          ? formatPrice(totales.precioAdulto, { moneda: excursion.moneda })
+                          : variante ? formatPrice(variante.precioAdulto, { moneda: excursion.moneda }) : ''} c/u
                       </span>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
@@ -837,9 +837,9 @@ export function ReservaVendedorForm({
                       <span className="text-sm font-bold text-foreground block truncate">Niños</span>
                       <span className="block text-xs text-muted-foreground truncate">
                         {totales
-                          ? formatMoney(totales.precioNino ?? totales.precioAdulto, { moneda: excursion.moneda })
+                          ? formatPrice(totales.precioNino ?? totales.precioAdulto, { moneda: excursion.moneda })
                           : variante
-                          ? formatMoney(variante.precioNino ?? variante.precioAdulto, { moneda: excursion.moneda })
+                          ? formatPrice(variante.precioNino ?? variante.precioAdulto, { moneda: excursion.moneda })
                           : ''} c/u
                       </span>
                     </div>
@@ -1182,7 +1182,7 @@ export function ReservaVendedorForm({
               {variante && (
                 <>
                   <div className="flex justify-between text-muted-foreground gap-2">
-                    <span className="truncate">{adultos} Adulto(s) × {formatMoney(totales?.precioAdulto ?? variante.precioAdulto, { moneda: excursion.moneda })}</span>
+                    <span className="truncate">{adultos} Adulto(s) × {formatPrice(totales?.precioAdulto ?? variante.precioAdulto, { moneda: excursion.moneda })}</span>
                     <span className="font-semibold text-foreground shrink-0">
                       {formatMoney(adultos * (totales?.precioAdulto ?? variante.precioAdulto), { moneda: excursion.moneda })}
                     </span>
@@ -1190,7 +1190,7 @@ export function ReservaVendedorForm({
 
                   {ninos > 0 && (
                     <div className="flex justify-between text-muted-foreground gap-2">
-                      <span className="truncate">{ninos} Niño(s) × {formatMoney(totales?.precioNino ?? (variante.precioNino ?? variante.precioAdulto), { moneda: excursion.moneda })}</span>
+                      <span className="truncate">{ninos} Niño(s) × {formatPrice(totales?.precioNino ?? (variante.precioNino ?? variante.precioAdulto), { moneda: excursion.moneda })}</span>
                       <span className="font-semibold text-foreground shrink-0">
                         {formatMoney(ninos * (totales?.precioNino ?? (variante.precioNino ?? variante.precioAdulto)), { moneda: excursion.moneda })}
                       </span>

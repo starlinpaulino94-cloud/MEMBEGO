@@ -1,9 +1,9 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { ArrowLeft } from 'lucide-react'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { getTiposVehiculo, getServicios, getBahias } from '@/modules/carwash/catalogo'
 import { CatalogoPanel } from '@/components/carwash/CatalogoPanel'
 import { PageHeader } from '@/components/ui/page-header'
@@ -21,7 +21,7 @@ export const metadata = { title: 'Catálogo · Car Wash' }
  */
 export default async function CatalogoCarWashPage() {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user) ?? user.metadata.companyId ?? null
+  const companyId = await requireCompanyContext(user)
   if (!companyId) return <SinEmpresaActiva seccion="el catálogo de la pista" />
 
   // Los tres `getX` abren su PROPIA transacción con su contexto de empresa, así
@@ -32,9 +32,7 @@ export default async function CatalogoCarWashPage() {
     getTiposVehiculo(companyId),
     getServicios(companyId),
     getBahias(companyId),
-    conEmpresaOTodas(
-      companyId,
-      'app · carwash · catalogo: sin empresa activa es el superadmin',
+    conEmpresa(companyId,
       (tx) =>
         tx.sucursal.findMany({
           where: { companyId },
@@ -47,10 +45,10 @@ export default async function CatalogoCarWashPage() {
   return (
     <div className="space-y-6">
       <Link
-        href="/admin/app/carwash"
+        href="/admin/dashboard"
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft className="h-4 w-4" /> Car Wash
+        <ArrowLeft className="h-4 w-4" /> Resumen
       </Link>
 
       <PageHeader
@@ -59,7 +57,7 @@ export default async function CatalogoCarWashPage() {
       />
 
       {datos === null ? (
-        <p className="rounded-2xl border border-warning/30 bg-warning/10 p-5 text-sm text-foreground">
+        <p className="rounded-2xl border border-warning/30 bg-warning-soft p-5 text-sm text-foreground">
           No se pudo cargar el catálogo. Si acabas de instalar esta versión, corre la
           migración <b>20260762_carwash_fase1</b> en la base de datos.
         </p>
@@ -74,3 +72,4 @@ export default async function CatalogoCarWashPage() {
     </div>
   )
 }
+

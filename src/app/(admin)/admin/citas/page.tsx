@@ -1,9 +1,9 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { CalendarDays, Search, Settings2, Users, X } from 'lucide-react'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import {
   getAgenda,
   getAgendaConfig,
@@ -59,15 +59,13 @@ export default async function CitasAdminPage({
   const user = await requireRole(ADMIN_ROLES)
   const sp = await searchParams
   // Superadmin: trabaja sobre su empresa ACTIVA (igual que el resto del panel).
-  const companyId = companyFilter(user) ?? user.metadata.companyId ?? null
+  const companyId = await requireCompanyContext(user)
 
   if (!companyId) {
     return <SinEmpresaActiva seccion="tu agenda de citas" />
   }
 
-  const company = await conEmpresaOTodas(
-    companyId,
-    'citas: sin empresa activa es el superadmin, que cruza empresas a propósito',
+  const company = await conEmpresa(companyId,
     (tx) => tx.company.findUnique({
       where: { id: companyId },
       select: { zonaHoraria: true, idioma: true },
@@ -109,7 +107,7 @@ export default async function CitasAdminPage({
       </div>
 
       {!cfg?.activa && (
-        <div className="rounded-2xl border border-warning/30 bg-warning/10 p-4 text-sm text-foreground">
+        <div className="rounded-2xl border border-warning/30 bg-warning-soft p-4 text-sm text-foreground">
           Tu agenda está <b>apagada</b>: los clientes no pueden reservar. Actívala en{' '}
           <Link href="/admin/citas/configuracion" className="font-semibold underline">
             configurar agenda
@@ -225,7 +223,7 @@ export default async function CitasAdminPage({
             {[...porDia.entries()].map(([ymd, delDia]) => (
               <section key={ymd} className="space-y-3">
                 <h2 className="sticky top-0 z-10 -mx-1 bg-background/95 px-1 py-1.5 text-sm font-bold text-foreground backdrop-blur">
-                  {etiquetaDia(ymd, idioma, tz)}
+                  {etiquetaDia(ymd, tz, idioma)}
                   <span className="ml-2 font-normal text-muted-foreground">
                     · {delDia.length} cita{delDia.length !== 1 ? 's' : ''}
                   </span>
@@ -323,3 +321,4 @@ export default async function CitasAdminPage({
     </div>
   )
 }
+

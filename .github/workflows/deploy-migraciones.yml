@@ -37,7 +37,14 @@
 #   · MIGRATIONS_DATABASE_URL — la DIRECT_URL de Supabase (puerto 5432, sin
 #     pgbouncer). El pooler no sirve para migrar: `prisma migrate deploy`
 #     necesita sentencias DDL en una conexión directa.
-#   · VERCEL_DEPLOY_HOOK_URL   — el hook de despliegue del proyecto en Vercel.
+#   · VERCEL_DEPLOY_HOOK_URL   — el hook de despliegue del proyecto en Vercel
+#     (Settings → Git → Deploy Hooks, rama `main`). Desde el 29-09-2026
+#     `vercel.json` desactiva el auto-deploy de `main` desde Git
+#     (`git.deploymentEnabled.main = false`), así que **producción solo se
+#     despliega desde aquí, después de migrar**. Sin este secreto, `main`
+#     mezcla y no despliega por ningún camino: por eso el paso se pone ROJO
+#     si falta, en vez de avisar. Las ramas de PR siguen desplegando
+#     previews solas; el interruptor es solo para `main`.
 #
 # Las migraciones de `prisma/migrations_manual/` (buckets de Storage, políticas
 # RLS) NO van aquí: tocan el esquema `storage` de Supabase, que Prisma no
@@ -142,13 +149,27 @@ jobs:
         # NO lo automatiza a propósito: marcar migraciones como aplicadas sin
         # correrlas es una operación delicada que no debe pasar sola en cada push.
         run: |
+          # `cmd | tee` devuelve el estado de `tee`, que casi siempre es 0. Sin
+          # `pipefail`, un `migrate deploy` que falla —o que ni siquiera llega a
+          # la base, como el P1001 del 14-09-2026— se traga su código de salida
+          # y este paso sale VERDE sin haber migrado nada. Es exactamente el
+          # fallo que este flujo existe para evitar, colado por una tubería.
+          set -o pipefail
           if ! npx prisma migrate deploy 2>&1 | tee salida-migrate.txt; then
             {
               echo '## ❌ La migración falló'
               echo
-              echo 'Si es el PRIMER despliegue contra esta base, falta el baseline de una sola vez:'
-              echo '`npm run migraciones:baseline -- --aplicar` con la DIRECT_URL, ANTES de este flujo.'
-              echo 'Procedimiento completo en `docs/DEVOPS.md`.'
+              echo 'Las dos causas habituales, en orden de frecuencia:'
+              echo
+              echo '1. **`P1001: Can'"'"'t reach database server`** — el secreto apunta a un host'
+              echo '   que este runner no alcanza. Los runners de GitHub son solo IPv4 y'
+              echo '   `db.<ref>.supabase.co` es solo IPv6 en los proyectos nuevos. Usa el'
+              echo '   **Session pooler** (también puerto 5432, host `…pooler.supabase.com`,'
+              echo '   usuario `postgres.<ref>`). El 6543 no sirve: no admite DDL.'
+              echo '2. **`already exists` / `migration has been modified`** — `_prisma_migrations`'
+              echo '   no cuadra con el repositorio, casi siempre porque se aplicó algo a mano'
+              echo '   en el SQL Editor. Se diagnostica y se registra según'
+              echo '   `docs/DEVOPS.md` § «El registro se desactualiza solo».'
               echo
               echo '```'
               tail -40 salida-migrate.txt
@@ -237,16 +258,54 @@ jobs:
           echo "::error::$CUANTAS migración(es) sin aplicar. El SQL está en el resumen del job."
           exit 1
 
+      # ─────────────────────────────────────────────────────────────────────
+      # DESPLEGAR, y solo después de migrar.
+      #
+      # Corre en dos situaciones: (a) el secreto de la base está puesto y
+      # `migrate deploy` terminó bien; (b) el secreto NO está puesto pero este
+      # push no trae migraciones, así que no hay nada que la base necesite
+      # antes del código. En la tercera —migraciones nuevas sin poder
+      # aplicarlas— el paso anterior ya salió rojo y aquí no se llega: el
+      # código NO debe ir por delante de la base.
+      #
+      # Como `vercel.json` apaga el auto-deploy de `main`, este POST es el
+      # único camino a producción. Un hook vacío no es un aviso: es un `main`
+      # que no despliega, y eso se dice en rojo.
+      # ─────────────────────────────────────────────────────────────────────
       - name: Desplegar en Vercel
-        if: success() && steps.secreto.outputs.configurado == 'true'
+        if: success() && (steps.secreto.outputs.configurado == 'true' || steps.nuevas.outputs.cuantas == '0')
         env:
           HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
         run: |
           if [ -z "$HOOK" ]; then
-            echo "::warning::VERCEL_DEPLOY_HOOK_URL sin configurar; se omite el despliegue."
-            echo '> ⚠️ `VERCEL_DEPLOY_HOOK_URL` sin configurar: no se disparó el despliegue desde aquí.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            {
+              echo '## ⛔ Sin despliegue: falta `VERCEL_DEPLOY_HOOK_URL`'
+              echo
+              echo 'El auto-deploy de `main` desde Git está desactivado en `vercel.json`, así que'
+              echo 'producción **solo** se despliega desde este flujo, y el hook no está configurado.'
+              echo 'Este push NO ha llegado a producción.'
+              echo
+              echo '1. En Vercel: proyecto → Settings → Git → **Deploy Hooks** → crear uno para la rama `main`.'
+              echo '2. En GitHub: Settings → Secrets and variables → Actions → `VERCEL_DEPLOY_HOOK_URL` con esa URL.'
+              echo '3. Relanzar este flujo (Actions → Migrar y desplegar → Run workflow).'
+              echo
+              echo 'Detalle en `docs/DEVOPS.md` § «Configuración manual pendiente».'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo '::error::VERCEL_DEPLOY_HOOK_URL sin configurar y el auto-deploy de main está apagado: este push no se ha desplegado.'
+            exit 1
           fi
-          curl -fsS -X POST "$HOOK" > /dev/null
-          echo "Despliegue disparado."
-          echo '> Despliegue disparado en Vercel, después de las migraciones.' >> "$GITHUB_STEP_SUMMARY"
+          # El hook responde con el job encolado ({"job":{"id":…,"state":"PENDING"}}).
+          # Reintentos porque un 5xx puntual de Vercel no debe dejar `main` sin desplegar.
+          respuesta=$(curl -fsS -X POST --retry 3 --retry-delay 5 --retry-all-errors "$HOOK") || {
+            echo '::error::Vercel no aceptó el deploy hook. Relanza este flujo (Run workflow) cuando Vercel responda.'
+            echo '## ❌ Vercel no aceptó el deploy hook' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Las migraciones ya están aplicadas; solo falta el despliegue. Relanza el flujo con **Run workflow**.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          job=$(printf '%s' "$respuesta" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p' | head -1)
+          echo "Despliegue disparado en Vercel (job ${job:-sin id})."
+          {
+            echo '## 🚀 Despliegue disparado en Vercel'
+            echo
+            echo "Después de las migraciones. Job de Vercel: \`${job:-sin id}\`."
+          } >> "$GITHUB_STEP_SUMMARY"

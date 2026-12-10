@@ -1,7 +1,8 @@
 import Link from 'next/link'
-import { conEmpresaOTodas, type Tx } from '@/lib/tenant'
+import { conEmpresa, type Tx } from '@/lib/tenant'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
+import { registrarAccesoLegado } from '@/modules/navegacion/legado'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -37,6 +38,8 @@ export default async function CampanasPage({
 }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = user.metadata.companyId
+  // Fase 6 · 6.4: la ruta sigue igual; solo se cuenta quién la abre, para decidir con datos si se puede retirar.
+  registrarAccesoLegado('/admin/campanas', companyId)
   const sp = await searchParams
   const paginacion = leerPaginacion(sp)
 
@@ -69,9 +72,7 @@ export default async function CampanasPage({
       take: paginacion.tomar,
     })
   try {
-    ;[campanas, total] = await conEmpresaOTodas(
-      companyId,
-      'campanas: sin empresa activa es el superadmin, que cruza empresas a propósito',
+    ;[campanas, total] = await conEmpresa(companyId,
       (tx) => Promise.all([
         query(tx),
         tx.campana.count({ where: { companyId } }),
@@ -108,7 +109,7 @@ export default async function CampanasPage({
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {campanas.map((c) => {
             const vistas = c.promociones.reduce((s, p) => s + p.viewCount, 0)
             const compartidas = c.promociones.reduce((s, p) => s + p.shareCount, 0)
@@ -196,3 +197,4 @@ export default async function CampanasPage({
     </div>
   )
 }
+

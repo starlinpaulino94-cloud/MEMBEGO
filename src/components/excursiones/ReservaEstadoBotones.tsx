@@ -178,7 +178,7 @@ export function ReservaEstadoBotones({
             </span>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {/* Adultos */}
             <div className="flex items-center justify-between rounded-xl bg-muted/40 p-3">
               <div>
@@ -247,7 +247,7 @@ export function ReservaEstadoBotones({
           </div>
 
           {totalNuevo === 0 && (
-            <div className="flex items-center gap-2 rounded-xl bg-destructive/10 p-3 text-xs text-destructive">
+            <div className="flex items-center gap-2 rounded-xl bg-danger-soft p-3 text-xs text-danger-ink">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <div className="flex-1">
                 <p className="font-semibold">Reducir a 0 pasajeros cancelará la reserva completa.</p>

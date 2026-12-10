@@ -51,8 +51,32 @@ interface StatCardProps {
     | 'indigo'
     /** @deprecated usa `brand` */
     | 'violet'
+  /**
+   * `clasica` (por defecto) es la tarjeta de siempre. `panel` es la del sistema de diseño del panel administrativo
+   * (docs/auditoria-admin/10 §7): plana, con borde, una sola talla de cifra, y con `ventana`, `unidad`, `pie` y `sinPermiso`.
+   * Las cuatro props siguientes SOLO las lee `panel`; en `clasica` se ignoran.
+   */
+  variante?: 'clasica' | 'panel'
+  /**
+   * El periodo al que se refiere la cifra, escrito: «1–20 oct 2026», «últimos 30 días». Una cifra sin su ventana obliga a
+   * adivinar (05 · D-06: ingresos del mes calendario junto a «nuevos» de 30 días rodantes bajo un mismo rótulo).
+   */
+  ventana?: string
+  /** Unidad pegada a la cifra («%», «días»). El dinero NO va aquí: llega ya formateado en `value`. */
+  unidad?: string
+  /** Línea al pie, con tono: «▲ 18,5 % frente a 1–20 sep» (éxito), «2 por vencer» (aviso). */
+  pie?: { texto: string; tono?: 'exito' | 'aviso' | 'neutro' }
+  /**
+   * El rol no puede ver esta cifra. Se pinta «Sin permiso» en lugar de la cifra, y `value` ni siquiera se renderiza: el
+   * servidor ya debió dejar de calcularla (05 · D-01); esto solo evita un hueco mudo.
+   */
+  sinPermiso?: boolean
   className?: string
 }
+
+/** El color del texto del pie según su tono. Una función y no una tabla: es de la tarjeta, no un contrato de estado. */
+const clasePie = (tono: 'exito' | 'aviso' | 'neutro' = 'neutro') =>
+  tono === 'exito' ? 'text-success' : tono === 'aviso' ? 'text-warning' : 'text-muted-foreground'
 
 /* Colores con alpha para que funcionen igual en tema claro y oscuro. */
 const ACCENT = {
@@ -79,10 +103,56 @@ export function StatCard({
   accent,
   href,
   hrefLabel,
+  variante = 'clasica',
+  ventana,
+  unidad,
+  pie,
+  sinPermiso = false,
   className,
 }: StatCardProps) {
   const a = accent ? ACCENT[accent] : null
   const Contenedor = href ? 'a' : 'div'
+
+  if (variante === 'panel') {
+    return (
+      <Contenedor
+        data-slot="stat-card"
+        {...(href ? { href, 'aria-label': hrefLabel ? `${label}: ${hrefLabel}` : undefined } : {})}
+        className={cn(
+          'group relative block min-w-0 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5',
+          href &&
+            'cursor-pointer transition-colors duration-fast hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+          className
+        )}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-small font-medium text-muted-foreground">{label}</p>
+          {Icon && <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+        </div>
+        {sinPermiso ? (
+          <p className="mt-1.5 text-h4 font-medium text-muted-foreground">Sin permiso</p>
+        ) : (
+          <p className="mt-1 text-kpi text-foreground tabular-nums">
+            {value}
+            {unidad && <span className="ml-1 text-small font-medium text-muted-foreground">{unidad}</span>}
+          </p>
+        )}
+        {ventana && <p className="mt-0.5 text-caption text-muted-foreground">{ventana}</p>}
+        {sub && !sinPermiso && <p className="mt-0.5 text-caption text-muted-foreground">{sub}</p>}
+        {trend && !sinPermiso && (
+          <span
+            className={cn(
+              'mt-1.5 inline-flex items-center rounded-lg px-1.5 py-0.5 text-caption font-medium',
+              trend.positive !== false ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'
+            )}
+          >
+            {trend.positive !== false ? '↑' : '↓'} {Math.abs(trend.value)}%
+          </span>
+        )}
+        {pie && !sinPermiso && <p className={cn('mt-2 text-small', clasePie(pie.tono))}>{pie.texto}</p>}
+      </Contenedor>
+    )
+  }
 
   return (
     <Contenedor
@@ -93,7 +163,11 @@ export function StatCard({
           }
         : {})}
       className={cn(
-        'group relative block overflow-hidden rounded-2xl border border-border/60 bg-card p-5 shadow-card transition-all duration-base hover:shadow-card-hover hover:-translate-y-0.5',
+        // `@container`: la cifra y el icono se ajustan al ancho de la TARJETA,
+        // no al de la pantalla. Con dos columnas en un móvil (o cuatro junto a
+        // la barra lateral a 1 024 px) la tarjeta mide ~170 px y una cifra como
+        // «RD$11,313.33» a text-3xl se salía y `overflow-hidden` la cortaba.
+        '@container group relative block overflow-hidden rounded-2xl border border-border/60 bg-card p-5 shadow-card transition-all duration-base hover:shadow-card-hover hover:-translate-y-0.5',
         // El foco visible solo cuando es pulsable: un anillo en algo que no
         // hace nada al pulsarlo es una promesa falsa.
         href &&
@@ -110,7 +184,19 @@ export function StatCard({
       <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-muted-foreground">{label}</p>
-          <p className="mt-1.5 text-3xl font-bold tracking-tight text-foreground tabular-nums">
+          {/* Un escalón más grande desde 11rem de contenido (la consulta mide
+              sin el p-5: ~14,5rem de tarjeta). Una cifra larga —el dinero:
+              «RD$11,313»— va un escalón por debajo de una corta para caber junto
+              al icono. `overflow-wrap:anywhere` es la última red: partir la
+              cifra antes que esconder parte de ella. */}
+          <p
+            className={cn(
+              'mt-1.5 font-bold tracking-tight text-foreground tabular-nums [overflow-wrap:anywhere]',
+              typeof value === 'string' && value.length > 7
+                ? 'text-lg @min-[11rem]:text-2xl'
+                : 'text-2xl @min-[11rem]:text-3xl'
+            )}
+          >
             {value}
           </p>
           {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
@@ -129,7 +215,9 @@ export function StatCard({
         </div>
 
         {Icon && a && (
-          <div className={cn('shrink-0 rounded-xl p-2.5 ring-1', a.iconBg)}>
+          // Decorativo: con menos de 10rem de contenido le quitaba a la cifra
+          // casi la mitad del ancho.
+          <div className={cn('hidden shrink-0 rounded-xl p-2.5 ring-1 @min-[10rem]:block', a.iconBg)}>
             <Icon className={cn('h-5 w-5', a.iconText)} />
           </div>
         )}

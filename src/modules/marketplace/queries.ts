@@ -1,7 +1,8 @@
-import { sinEmpresa } from '@/lib/tenant'
+import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { membresiaVigente } from '@/modules/membresia/vigencia'
 import { promocionVigente, EMPRESA_EN_VITRINA } from '@/modules/promociones/vigencia'
 import { categoriasVisibles } from './types'
+import { accesoDePromocion, puedeVerSegunAcceso, type AccesoPromocion } from './acceso-promocion'
 import type {
   CompanyPublic,
   PromotionPublic,
@@ -26,6 +27,7 @@ export async function getCompaniesPublic(filters: MarketplaceFilters = {}): Prom
     featured,
     limit = 50,
     offset = 0,
+    sortBy,
   } = filters
 
   try {
@@ -60,6 +62,7 @@ export async function getCompaniesPublic(filters: MarketplaceFilters = {}): Prom
           name: true,
           slug: true,
           type: true,
+          colorPrimario: true,
           description: true,
           logoUrl: true,
           bannerUrl: true,
@@ -98,7 +101,15 @@ export async function getCompaniesPublic(filters: MarketplaceFilters = {}): Prom
         },
         orderBy: [
           { isFeatured: 'desc' },
-          { createdAt: 'desc' },
+          ...(sortBy === 'rating'
+            ? [
+                { averageRating: { sort: 'desc' as const, nulls: 'last' as const } },
+                { totalMembersCount: 'desc' as const },
+                { createdAt: 'desc' as const },
+              ]
+            : sortBy === 'name'
+              ? [{ name: 'asc' as const }]
+              : [{ createdAt: 'desc' as const }]),
         ],
         take: limit,
         skip: offset,
@@ -107,6 +118,11 @@ export async function getCompaniesPublic(filters: MarketplaceFilters = {}): Prom
 
     return companies.map((c) => ({
       ...c,
+      // Decimal fuera del borde: crudo tiene .toFixed, pero tras el viaje por
+      // unstable_cache se vuelve string y revienta en la primera pantalla que
+      // formatee. Por eso el fallo era intermitente: la carga sin caché
+      // pasaba y la cacheada no.
+      averageRating: c.averageRating != null ? Number(c.averageRating) : null,
       categories: c.categories.map((cc) => cc.category.slug),
       desdePlan: c.plans[0]
         ? { nombre: c.plans[0].nombre, precio: Number(c.plans[0].precio) }
@@ -131,6 +147,7 @@ export async function getCompanyPublic(companySlug: string): Promise<CompanyPubl
           name: true,
           slug: true,
           type: true,
+          colorPrimario: true,
           description: true,
           logoUrl: true,
           bannerUrl: true,
@@ -170,6 +187,8 @@ export async function getCompanyPublic(companySlug: string): Promise<CompanyPubl
 
     return {
       ...company,
+      // Mismo borde que en la lista: nunca un Decimal hacia la caché.
+      averageRating: company.averageRating != null ? Number(company.averageRating) : null,
       categories: company.categories.map((c) => c.category.slug),
     } as CompanyPublic
   } catch (error) {
@@ -245,12 +264,21 @@ export async function getPromotionsPublic(filters: PromotionFilters = {}): Promi
           tags: true,
           isFeatured: true,
           createdAt: true,
+          esComprable: true,
+          precio: true,
+          usosPorCompra: true,
+          beneficioVigenciaDias: true,
+          beneficioVigenciaHasta: true,
+          limitePorCliente: true,
+          maxCanjes: true,
+          canjes: true,
           company: {
             select: {
               id: true,
               name: true,
               slug: true,
               logoUrl: true,
+              colorPrimario: true,
             },
           },
         },
@@ -263,7 +291,33 @@ export async function getPromotionsPublic(filters: PromotionFilters = {}): Promi
       })
     )
 
-    return promotions as PromotionPublic[]
+    return promotions.map((promotion) => {
+      const {
+        esComprable,
+        precio,
+        usosPorCompra,
+        beneficioVigenciaDias,
+        beneficioVigenciaHasta,
+        limitePorCliente,
+        maxCanjes,
+        canjes,
+        ...rest
+      } = promotion
+      return {
+        ...rest,
+        descuento: rest.descuento == null ? null : Number(rest.descuento),
+        venta: esComprable
+          ? {
+              precio: Number(precio ?? 0),
+              usosPorCompra,
+              agotada: maxCanjes != null && canjes >= maxCanjes,
+              beneficioVigenciaDias,
+              beneficioVigenciaHasta,
+              limitePorCliente,
+            }
+          : null,
+      }
+    })
   } catch (error) {
     console.error('[getPromotionsPublic] Error:', error)
     return []
@@ -323,7 +377,7 @@ export async function getClientePromociones(
             isFeatured: true,
             createdAt: true,
             company: {
-              select: { id: true, name: true, slug: true, logoUrl: true },
+              select: { id: true, name: true, slug: true, logoUrl: true, colorPrimario: true },
             },
           },
           orderBy: [{ isFeatured: 'desc' }, { publicadaEn: 'desc' }],
@@ -369,12 +423,24 @@ export async function getFeaturedPromotions(limit: number = 6): Promise<Promotio
           tags: true,
           isFeatured: true,
           createdAt: true,
+          // Venta directa: sin estos campos ninguna destacada podía ser
+          // «relámpago» en el Inicio — `venta` llegaba siempre undefined y el
+          // filtro no encontraba nada (bug latente desde la tira anterior).
+          esComprable: true,
+          precio: true,
+          usosPorCompra: true,
+          beneficioVigenciaDias: true,
+          beneficioVigenciaHasta: true,
+          limitePorCliente: true,
+          maxCanjes: true,
+          canjes: true,
           company: {
             select: {
               id: true,
               name: true,
               slug: true,
               logoUrl: true,
+              colorPrimario: true,
             },
           },
         },
@@ -386,7 +452,23 @@ export async function getFeaturedPromotions(limit: number = 6): Promise<Promotio
       })
     )
 
-    return promotions as PromotionPublic[]
+    return promotions.map((p) => {
+      const { esComprable, precio, usosPorCompra, beneficioVigenciaDias,
+        beneficioVigenciaHasta, limitePorCliente, maxCanjes, canjes, ...resto } = p
+      return {
+        ...resto,
+        venta: esComprable
+          ? {
+              precio: Number(precio ?? 0),
+              usosPorCompra,
+              agotada: maxCanjes != null && canjes >= maxCanjes,
+              beneficioVigenciaDias,
+              beneficioVigenciaHasta,
+              limitePorCliente,
+            }
+          : null,
+      }
+    }) as PromotionPublic[]
   } catch (error) {
     console.error('[getFeaturedPromotions] Error:', error)
     return []
@@ -401,9 +483,22 @@ export async function getFeaturedPromotions(limit: number = 6): Promise<Promotio
  * para siempre. Preguntar por ambas en una sola consulta evita además tener
  * que adivinar cuál es cuál.
  */
-export async function getPromotionDetail(
+/** Lo que se cachea del detalle: los datos (iguales para todos) y qué permiso
+ *  hace falta para verlos. NUNCA la respuesta a «¿este visitante puede?». */
+export interface PromotionDetailBase {
+  promotion: PromotionPublic
+  acceso: AccesoPromocion
+}
+
+/**
+ * Datos del detalle SIN decidir quién puede verlos: idénticos para cualquier
+ * visitante, así que esta es la mitad que se puede cachear. Quien la use tiene
+ * que pasar después por `puedeVerPromocion` (o usar `getPromotionDetail`, que
+ * hace las dos cosas).
+ */
+export async function getPromotionDetailBase(
   claveOId: string
-): Promise<PromotionPublic | null> {
+): Promise<PromotionDetailBase | null> {
   if (!claveOId) return null
 
   const now = new Date()
@@ -418,6 +513,9 @@ export async function getPromotionDetail(
           slug: true,
           descripcion: true,
           imagenUrl: true,
+          // El perfil de la promoción enseña su galería completa: el arte
+          // adicional que la empresa subió, no solo la portada.
+          imagenes: true,
           tipo: true,
           descuento: true,
           codigo: true,
@@ -434,6 +532,7 @@ export async function getPromotionDetail(
               name: true,
               slug: true,
               logoUrl: true,
+              colorPrimario: true,
               isPublished: true,
               isActive: true,
               // ¿Este negocio vende membresías? El detalle de una promoción
@@ -462,17 +561,9 @@ export async function getPromotionDetail(
       if (!promotion.company.isPublished || !promotion.company.isActive) return null
       if (promotion.vigenciaHasta && promotion.vigenciaHasta < now) return null
 
-      // F4.2: las privadas solo las ve un miembro de esa empresa.
-      if (promotion.visibilidad === 'privada') {
-        const { getUser } = await import('@/lib/auth')
-        const user = await getUser()
-        if (!user) return null
-        const esMiembro = await tx.cliente.findFirst({
-          where: { supabaseId: user.supabaseId, companyId: promotion.company.id },
-          select: { id: true },
-        })
-        if (!esMiembro) return null
-      }
+      // El permiso por visitante (privadas, «solo por desbloqueo») NO se decide
+      // aquí: esta función se cachea para todos. Ver `puedeVerPromocion`.
+      const acceso = accesoDePromocion(promotion.visibilidad)
 
       const {
         activo: _activo, archivada: _arch, visibilidad: _vis,
@@ -493,12 +584,75 @@ export async function getPromotionDetail(
             limitePorCliente: limitePorCliente ?? null,
           }
         : null
-      return { ...rest, company, venta } as PromotionPublic
+      return { promotion: { ...rest, company, venta } as PromotionPublic, acceso }
     })
   } catch (error) {
     console.error('[getPromotionDetail] Error:', error)
     return null
   }
+}
+
+/**
+ * ¿Puede ESTA persona ver la promoción? Se pregunta en cada visita, fuera de
+ * toda caché.
+ *  · privada (F4.2): solo un miembro de esa empresa.
+ *  · solo por desbloqueo: la página solo existe para quien la tiene habilitada;
+ *    para el resto es como si no existiera.
+ * Ante un fallo de base de datos se niega: enseñar de más es peor que un 404.
+ */
+export async function puedeVerPromocion(
+  base: { acceso: AccesoPromocion; promotion: { id: string; company: { id: string } } },
+  supabaseId: string | null
+): Promise<boolean> {
+  if (base.acceso === 'publica') return true
+  if (!supabaseId) return false
+  const { id: promocionId, company } = base.promotion
+  try {
+    return await conEmpresa(company.id, async (tx) => {
+      const ficha = await tx.cliente.findFirst({
+        where: { supabaseId, companyId: company.id },
+        select: { id: true },
+      })
+      let tieneDesbloqueo = false
+      if (ficha && base.acceso === 'desbloqueo') {
+        const { desbloqueoHabilitado } = await import('@/modules/desbloqueos/acceso')
+        tieneDesbloqueo = (await desbloqueoHabilitado(tx, promocionId, ficha.id)) !== null
+      }
+      return puedeVerSegunAcceso(base.acceso, { esMiembro: ficha !== null, tieneDesbloqueo })
+    })
+  } catch (error) {
+    console.error('[puedeVerPromocion] Error:', error)
+    return false
+  }
+}
+
+/** Sesión del navegador (cookies), o null. Solo se consulta para promociones
+ *  restringidas: las públicas no leen cookies y siguen siendo cacheables. */
+export async function supabaseIdDeLaSesion(): Promise<string | null> {
+  try {
+    const { getUser } = await import('@/lib/auth')
+    return (await getUser())?.supabaseId ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Detalle completo para un visitante: datos + permiso. `visitante` es quien
+ * mira cuando el llamador ya lo sabe (la API móvil se autentica con Bearer, no
+ * con cookies); si no se pasa, se usa la sesión del navegador.
+ */
+export async function getPromotionDetail(
+  claveOId: string,
+  visitante?: { supabaseId: string | null }
+): Promise<PromotionPublic | null> {
+  const base = await getPromotionDetailBase(claveOId)
+  if (!base) return null
+  if (base.acceso !== 'publica') {
+    const supabaseId = visitante ? visitante.supabaseId : await supabaseIdDeLaSesion()
+    if (!(await puedeVerPromocion(base, supabaseId))) return null
+  }
+  return base.promotion
 }
 
 /** Fase E8 · Datos mínimos para la vista previa al compartir (Open Graph).
@@ -582,6 +736,8 @@ export interface PlanLanding {
   vigenciaDias: number
   condiciones: string | null
   color: string | null
+  /** Imagen que subió el negocio; null = la landing va como hasta ahora. */
+  imagenUrl: string | null
   company: { id: string; name: string; slug: string; logoUrl: string | null }
 }
 
@@ -594,7 +750,7 @@ export async function getPlanPublic(planId: string): Promise<PlanLanding | null>
         select: {
           id: true, nombre: true, descripcion: true, precio: true, esIlimitado: true,
           lavadosIncluidos: true, beneficios: true, vigenciaDias: true, condiciones: true,
-          color: true, activo: true,
+          color: true, imagenUrl: true, activo: true,
           company: {
             select: { id: true, name: true, slug: true, logoUrl: true, isPublished: true, isActive: true },
           },
@@ -609,6 +765,7 @@ export async function getPlanPublic(planId: string): Promise<PlanLanding | null>
       precio: Number(plan.precio), esIlimitado: plan.esIlimitado,
       lavadosIncluidos: plan.lavadosIncluidos, beneficios: plan.beneficios,
       vigenciaDias: plan.vigenciaDias, condiciones: plan.condiciones, color: plan.color,
+      imagenUrl: plan.imagenUrl,
       company,
     }
   } catch (e) {
@@ -809,6 +966,9 @@ export interface PlanPublic {
   descripcion: string | null
   beneficios: string[]
   vigenciaDias: number
+  /** Imagen que subió el negocio. Null = quien pinte decide su respaldo. */
+  imagenUrl: string | null
+  color?: string | null
 }
 
 /** Un plan con el negocio que lo ofrece, para el catálogo global. */
@@ -818,6 +978,7 @@ export interface PlanConEmpresa extends PlanPublic {
     name: string
     slug: string
     logoUrl: string | null
+    colorPrimario: string | null
     ciudad: string | null
     /**
      * Moneda e idioma de SU negocio. En un catálogo que mezcla empresas, un
@@ -826,6 +987,8 @@ export interface PlanConEmpresa extends PlanPublic {
      */
     moneda: string | null
     idioma: string | null
+    /** Ya normalizada a number (Decimal en el borde). Null = sin reseñas. */
+    averageRating: number | null
   }
 }
 
@@ -879,10 +1042,11 @@ export async function getPlanesPublic(
         select: {
           id: true, nombre: true, precio: true, esIlimitado: true,
           lavadosIncluidos: true, descripcion: true, beneficios: true, vigenciaDias: true,
+          imagenUrl: true, color: true,
           company: {
             select: {
-              id: true, name: true, slug: true, logoUrl: true, ciudad: true,
-              moneda: true, idioma: true,
+              id: true, name: true, slug: true, logoUrl: true, colorPrimario: true, ciudad: true,
+              moneda: true, idioma: true, averageRating: true,
             },
           },
         },
@@ -897,7 +1061,10 @@ export async function getPlanesPublic(
       descripcion: p.descripcion,
       beneficios: p.beneficios,
       vigenciaDias: p.vigenciaDias,
-      company: p.company,
+      imagenUrl: p.imagenUrl,
+      color: p.color,
+      // Number() en el borde: Decimal serializado tras unstable_cache es string.
+      company: { ...p.company, averageRating: p.company.averageRating != null ? Number(p.company.averageRating) : null },
     }))
   } catch (error) {
     console.error('[getPlanesPublic] Error:', error)
@@ -915,6 +1082,7 @@ export async function getCompanyPlanesPublic(companyId: string): Promise<PlanPub
         select: {
           id: true, nombre: true, precio: true, esIlimitado: true,
           lavadosIncluidos: true, descripcion: true, beneficios: true, vigenciaDias: true,
+          imagenUrl: true,
         },
       })
     )
@@ -927,6 +1095,7 @@ export async function getCompanyPlanesPublic(companyId: string): Promise<PlanPub
       descripcion: p.descripcion,
       beneficios: p.beneficios,
       vigenciaDias: p.vigenciaDias,
+      imagenUrl: p.imagenUrl,
     }))
   } catch (error) {
     console.error('[getCompanyPlanesPublic] Error:', error)
@@ -1058,5 +1227,75 @@ export async function getCompanyPostsPublic(
   } catch (error) {
     console.error('[getCompanyPostsPublic] Error:', error)
     return empty
+  }
+}
+
+// ── Reseñas públicas de una empresa ─────────────────────────────────────────
+
+export interface ResenasEmpresa {
+  /** Promedio real (1–5) sobre las valoraciones visibles, o null sin datos. */
+  promedio: number | null
+  total: number
+  /** Las últimas con comentario: lo que un cliente escribió, con su nombre de
+   *  pila. Sin comentario no se lista — una fila de solo estrellas no cuenta
+   *  nada que el promedio no diga ya. */
+  comentarios: { id: string; rating: number; comentario: string; autor: string; fecha: Date }[]
+}
+
+/**
+ * El perfil de una promoción o membresía enseña las reseñas de los clientes
+ * del negocio. Son las de `CompanyRating` —valoración por cliente, única por
+ * empresa— porque eso es lo que hoy existe: reseñas POR PLAN no hay todavía,
+ * y etiquetarlas como si lo fueran sería inventar. La sección se titula con
+ * el nombre de la empresa por esa razón.
+ */
+export async function getResenasEmpresa(companyId: string): Promise<ResenasEmpresa> {
+  try {
+    return await sinEmpresa('marketplace: reseñas públicas de la empresa', async (tx) => {
+      const [agregado, filas] = await Promise.all([
+        tx.companyRating.aggregate({
+          where: { companyId, visible: true },
+          _avg: { rating: true },
+          _count: { _all: true },
+        }),
+        tx.companyRating.findMany({
+          where: { companyId, visible: true, comment: { not: null } },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: {
+            id: true,
+            rating: true,
+            comment: true,
+            createdAt: true,
+            cliente: { select: { nombre: true } },
+          },
+        }),
+      ])
+      return {
+        promedio: agregado._avg.rating != null ? Number(agregado._avg.rating) : null,
+        total: agregado._count._all,
+        comentarios: filas.flatMap((f) =>
+          f.comment
+            ? [{
+                id: f.id,
+                rating: f.rating,
+                comentario: f.comment,
+                // Nombre de pila + inicial: identifica sin exponer el nombre
+                // completo de un cliente en una pantalla pública.
+                autor: (() => {
+                  const partes = f.cliente.nombre.trim().split(/\s+/)
+                  const pila = partes[0] ?? 'Cliente'
+                  const inicial = partes[1]?.[0]
+                  return inicial ? `${pila} ${inicial}.` : pila
+                })(),
+                fecha: f.createdAt,
+              }]
+            : []
+        ),
+      }
+    })
+  } catch (error) {
+    console.error('[getResenasEmpresa] Error:', error)
+    return { promedio: null, total: 0, comentarios: [] }
   }
 }

@@ -92,7 +92,7 @@ function TarjetaEmpresa({ e }: { e: OperacionEmpresa }) {
             {e.esDemo && (
               <Badge
                 variant="outline"
-                className="border-warning/40 bg-warning/10 text-caption text-warning"
+                className="border-warning/40 bg-warning-soft text-caption text-warning-ink"
               >
                 Práctica
               </Badge>
@@ -157,7 +157,7 @@ function TarjetaEmpresa({ e }: { e: OperacionEmpresa }) {
                 variant="outline"
                 className={
                   e.whatsapp.activo
-                    ? 'border-success/40 bg-success/10 text-caption text-success'
+                    ? 'border-success/40 bg-success-soft text-caption text-success-ink'
                     : 'text-caption text-muted-foreground'
                 }
               >
@@ -384,7 +384,7 @@ export default async function OperacionesPage({
           )}
         </div>
       ) : (
-        <ul className="grid list-none gap-4 md:grid-cols-2">
+        <ul className="grid grid-cols-1 list-none gap-4 md:grid-cols-2">
           {d.filas.map((e) => (
             <li key={e.id}>
               <TarjetaEmpresa e={e} />

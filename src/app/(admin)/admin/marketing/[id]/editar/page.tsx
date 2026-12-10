@@ -1,8 +1,9 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireRole } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
 import { resolveCompanyId } from '@/lib/auth/company-context'
-import { getCampanaMarketing } from '@/modules/engagement/campanas'
+import { getCampanaMarketing, getDealsParaMarketing } from '@/modules/engagement/campanas'
 import { PageHeader } from '@/components/ui/page-header'
 import {
   MarketingCampaignForm,
@@ -28,6 +29,7 @@ export default async function EditarCampanaMarketingPage({
   const existing: MarketingExisting = {
     id: c.id,
     tipo: c.tipo,
+    dealId: c.dealId,
     titulo: c.titulo,
     descripcion: c.descripcion,
     bannerUrl: c.bannerUrl,
@@ -46,10 +48,20 @@ export default async function EditarCampanaMarketingPage({
     maxReclamos: c.maxReclamos,
   }
 
+  const deals = await getDealsParaMarketing(companyId)
   return (
-    <div className="space-y-6">
-      <PageHeader title="Editar campaña" description="Ajusta tu oferta y su ventana de tiempo." />
-      <MarketingCampaignForm existing={existing} companyId={companyId} />
+    <div className="mx-auto w-full max-w-5xl space-y-6">
+      <PageHeader
+        className="mb-0 sm:mb-0"
+        back={
+          <Link href="/admin/marketing" className="text-muted-foreground hover:text-foreground">
+            ‹ Campañas de Marketing
+          </Link>
+        }
+        title="Editar campaña"
+        description="Ajusta tu oferta y su ventana de tiempo."
+      />
+      <MarketingCampaignForm existing={existing} companyId={companyId} deals={deals} />
     </div>
   )
 }

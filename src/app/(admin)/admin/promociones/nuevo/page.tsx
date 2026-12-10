@@ -1,10 +1,11 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { requireRole } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
 import { resolveCompanyId } from '@/lib/auth/company-context'
 import { promocionPrefill } from '@/modules/admin/plantillas'
 import { PromocionForm } from '@/components/admin/PromocionForm'
+import { PageHeader } from '@/components/ui/page-header'
 import { LayoutTemplate } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
@@ -25,9 +26,7 @@ export default async function NuevaPromocionPage({
   const prefill = plantilla ? promocionPrefill(plantilla) : null
 
   const campanas = companyId
-    ? await conEmpresaOTodas(
-      companyId,
-      'promociones · nuevo: sin empresa activa es el superadmin, que cruza empresas a propósito',
+    ? await conEmpresa(companyId,
       (tx) => tx.campana.findMany({
           where: { companyId, activo: true },
           select: { id: true, nombre: true },
@@ -38,15 +37,19 @@ export default async function NuevaPromocionPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Nueva promoción</h1>
-        <p className="text-muted-foreground">
-          Se notificará automáticamente a tus seguidores al publicarla.
-        </p>
-      </div>
+      <PageHeader
+        className="mb-0 sm:mb-0"
+        back={
+          <Link href="/admin/promociones" className="text-muted-foreground hover:text-foreground">
+            ‹ Promociones
+          </Link>
+        }
+        title="Nueva promoción"
+        description="Se notificará automáticamente a tus seguidores al publicarla."
+      />
 
       {prefill && (
-        <div className="flex max-w-2xl items-start gap-3 rounded-xl border border-info/30 bg-info/10 p-4 text-sm">
+        <div className="flex max-w-2xl items-start gap-3 rounded-xl border border-info/30 bg-info-soft p-4 text-sm">
           <LayoutTemplate className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
           <div>
             <p className="font-medium text-info">
@@ -67,3 +70,4 @@ export default async function NuevaPromocionPage({
     </div>
   )
 }
+

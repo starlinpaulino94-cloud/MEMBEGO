@@ -5,8 +5,9 @@
  * imprimible y reimprimible. A diferencia del cierre de caja (atado a la
  * sesión), este suma TODOS los cobros que aplicó el empleado ese día —incluidas
  * las transferencias/pagos confirmados desde el panel, que no pasan por caja—.
- * Vista previa idéntica a la impresión: `.reporte-dia-print` se aísla al
- * imprimir. Pensado para térmica 80 mm.
+ * Vista previa idéntica a la impresión: en pantalla el contenido ocupa los 72 mm
+ * útiles de un rollo de 80 mm, y por `AreaDeImpresion` sale exactamente así,
+ * en una sola página y fuera del diálogo.
  */
 
 import { useState } from 'react'
@@ -20,11 +21,10 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { ANCHO_IMPRIMIBLE_MM, AreaDeImpresion } from '@/components/impresion/AreaDeImpresion'
 import { obtenerReporteDia } from '@/modules/caja/actions'
 import type { ReporteEmpleadoDia } from '@/modules/caja/queries'
-
-const fmtRD = (n: number) =>
-  `RD$${n.toLocaleString('es-DO', { minimumFractionDigits: 2 })}`
+import { formatRD } from '@/lib/format'
 
 function fmtFecha(fecha: string, tz: string) {
   // `fecha` es YYYY-MM-DD; se ancla a mediodía para evitar corrimiento de día.
@@ -32,6 +32,10 @@ function fmtFecha(fecha: string, tz: string) {
     timeZone: tz,
     dateStyle: 'full',
   }).format(new Date(`${fecha}T12:00:00Z`))
+}
+
+function fmtHora(iso: string, tz: string) {
+  return new Intl.DateTimeFormat('es-DO', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
 }
 
 function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
@@ -51,11 +55,14 @@ function Sep({ char = '-' }: { char?: string }) {
   )
 }
 
-function ReportePreview({ r }: { r: ReporteEmpleadoDia }) {
+/** `papel`: en pantalla, el rollo de 80 mm con sus márgenes; al imprimir, solo los 72 mm útiles (el área pone el ancho). */
+function ReportePreview({ r, papel = true }: { r: ReporteEmpleadoDia; papel?: boolean }) {
   return (
     <div
-      className="mx-auto bg-white font-mono text-black shadow"
-      style={{ width: '80mm', fontSize: '12px', lineHeight: 1.5, padding: '3mm 4mm' }}
+      className={papel ? 'mx-auto bg-white font-mono text-black shadow' : 'font-mono text-black'}
+      style={papel
+        ? { width: '80mm', fontSize: '12px', lineHeight: 1.5, padding: `3mm ${(80 - ANCHO_IMPRIMIBLE_MM[80]) / 2}mm` }
+        : { fontSize: '12px', lineHeight: 1.5, padding: '3mm 0' }}
     >
       {r.empresa.logoUrl && (
         <div className="mb-1 text-center">
@@ -75,30 +82,49 @@ function ReportePreview({ r }: { r: ReporteEmpleadoDia }) {
       <Sep />
 
       {r.estado === 'VACIO' ? (
-        <div className="py-2 text-center">Sin cobros registrados este día.</div>
+        <div className="py-2 text-center">Sin cobros de este empleado este día.</div>
       ) : (
         <>
           <div className="font-bold">COBROS POR MÉTODO</div>
-          <Row label="Efectivo" value={fmtRD(r.porMetodo.efectivo)} />
-          <Row label="Transferencia" value={fmtRD(r.porMetodo.transferencia)} />
-          <Row label="Otro" value={fmtRD(r.porMetodo.otro)} />
-          <Row label={`TOTAL (${r.cobros} cobros)`} value={fmtRD(r.total)} bold />
+          <Row label="Efectivo" value={formatRD(r.porMetodo.efectivo)} />
+          <Row label="Transferencia" value={formatRD(r.porMetodo.transferencia)} />
+          <Row label="Otro" value={formatRD(r.porMetodo.otro)} />
+          <Row label={`TOTAL (${r.cobros} cobros)`} value={formatRD(r.total)} bold />
           <Sep />
 
           <div className="font-bold">POR ORIGEN</div>
-          <Row label={`En caja (${r.porOrigen.caja})`} value={fmtRD(r.porOrigen.cajaTotal)} />
-          <Row label={`Panel/transf. (${r.porOrigen.panel})`} value={fmtRD(r.porOrigen.panelTotal)} />
+          <Row label={`En caja (${r.porOrigen.caja})`} value={formatRD(r.porOrigen.cajaTotal)} />
+          <Row label={`Panel/transf. (${r.porOrigen.panel})`} value={formatRD(r.porOrigen.panelTotal)} />
           <Sep />
 
           {r.porTipo.length > 0 && (
             <>
               <div className="font-bold">POR TIPO DE OPERACIÓN</div>
               {r.porTipo.map((t) => (
-                <Row key={t.tipo} label={`${t.label} (${t.cantidad})`} value={fmtRD(t.total)} />
+                <Row key={t.tipo} label={`${t.label} (${t.cantidad})`} value={formatRD(t.total)} />
               ))}
               <Sep />
             </>
           )}
+        </>
+      )}
+
+      {r.enLinea.cantidad > 0 && (
+        <>
+          <div className="font-bold">COBROS EN LÍNEA (TARJETA)</div>
+          <div className="text-[0.85em]">Pagados en la app o la web. NO pasan por la gaveta: no suman al efectivo.</div>
+          {r.enLinea.detalleOculto
+            ? r.enLinea.porCanal.map((c) => (
+                <Row key={c.etiqueta} label={`${c.etiqueta} (${c.cantidad})`} value={formatRD(c.total)} />
+              ))
+            : r.enLinea.items.map((i) => (
+                <div key={i.ticketNumero} className="mt-1">
+                  <Row label={`${i.ticketNumero} · ${fmtHora(i.hora, r.timeZone)}`} value={formatRD(i.monto)} />
+                  <div className="text-[0.85em]">{i.cliente} · {i.detalle} · {i.canal}</div>
+                </div>
+              ))}
+          <Row label={`TOTAL EN LÍNEA (${r.enLinea.cantidad})`} value={formatRD(r.enLinea.total)} bold />
+          <Sep />
         </>
       )}
 
@@ -117,6 +143,7 @@ export function ReporteDiaDialog({
   const [open, setOpen] = useState(false)
   const [reporte, setReporte] = useState<ReporteEmpleadoDia | null>(null)
   const [cargando, setCargando] = useState(false)
+  const [solicitud, setSolicitud] = useState(0)
 
   function abrir(siguiente: boolean) {
     setOpen(siguiente)
@@ -153,25 +180,18 @@ export function ReporteDiaDialog({
         </div>
 
         <Button
-          onClick={() => window.print()}
+          onClick={() => setSolicitud((s) => s + 1)}
           disabled={!reporte}
           className="w-full gap-2 py-5 font-semibold"
         >
           <Printer className="h-4 w-4" /> Imprimir
         </Button>
 
+        {/* Lo que sale en el papel: fuera del diálogo (un `fixed` se repite en cada página) y en una sola hoja. */}
         {reporte && (
-          <div className="reporte-dia-print hidden" aria-hidden>
-            <style>{`
-              @media print {
-                @page { margin: 0; }
-                body * { visibility: hidden !important; }
-                .reporte-dia-print, .reporte-dia-print * { visibility: visible !important; }
-                .reporte-dia-print { display: block !important; position: absolute; left: 0; top: 0; width: 100%; }
-              }
-            `}</style>
-            <ReportePreview r={reporte} />
-          </div>
+          <AreaDeImpresion papel={80} solicitud={solicitud}>
+            <ReportePreview r={reporte} papel={false} />
+          </AreaDeImpresion>
         )}
       </DialogContent>
     </Dialog>

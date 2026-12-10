@@ -22,13 +22,14 @@ import { campanaEstadoUi } from '@/lib/estados'
 import { formatDate } from '@/lib/format'
 import { ADMIN_ROLES } from '@/types'
 import { getCampanaDashboard } from '@/modules/invitaciones/queries'
-import { absoluteUrl } from '@/lib/site'
+import { landingUrlFor } from '@/lib/site'
 import { PageHeader } from '@/components/ui/page-header'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CampanaEstadoButton } from '@/components/invitaciones/CampanaEstadoButton'
 import { CampanaEliminarButton } from '@/components/invitaciones/CampanaEliminarButton'
+import { Tabla } from '@/components/ui/tabla'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Detalle de campaña' }
@@ -67,7 +68,7 @@ export default async function CampanaDetallePage({
 
   const { campana, embudoStats, participantes, metasAlcanzadas, premiosReclamados, topCompartidores } = data
   const badge = campanaEstadoUi(campana.estado)
-  const url = absoluteUrl(`/invita/${campana.slug}`)
+  const url = landingUrlFor(`/invita/${campana.slug}`)
 
   return (
     <div className="space-y-6">
@@ -103,7 +104,7 @@ export default async function CampanaDetallePage({
         <code className="rounded bg-muted px-2 py-0.5 text-xs">{url}</code>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={Users} label="Participantes" value={participantes} />
         <StatCard icon={Target} label="Metas alcanzadas" value={metasAlcanzadas} />
         <StatCard icon={Trophy} label="Premios reclamados" value={premiosReclamados} />
@@ -165,28 +166,19 @@ export default async function CampanaDetallePage({
             <CardTitle className="text-base">Top compartidores</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-muted-foreground">
-                    <th className="pb-2 font-medium">#</th>
-                    <th className="pb-2 font-medium">Cliente</th>
-                    <th className="pb-2 text-right font-medium">Compartidas</th>
-                    <th className="pb-2 text-right font-medium">Registros</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {topCompartidores.map((t, i) => (
-                    <tr key={i} className="border-b last:border-0">
-                      <td className="py-2 text-muted-foreground">{i + 1}</td>
-                      <td className="py-2 font-medium text-foreground">{t.nombre}</td>
-                      <td className="py-2 text-right tabular-nums">{t.compartidas}</td>
-                      <td className="py-2 text-right tabular-nums">{t.registros}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Tabla
+              caption="Quienes más comparten"
+              claveDe={(t) => String(t.puesto)}
+              filas={topCompartidores.map((t, i) => ({ ...t, puesto: i + 1 }))}
+              columnaIdentificadora="cliente"
+              className="border-0 shadow-none"
+              columnas={[
+                { clave: 'puesto', encabezado: '#', celda: (t) => <span className="text-muted-foreground">{t.puesto}</span> },
+                { clave: 'cliente', encabezado: 'Cliente', valor: (t) => t.nombre },
+                { clave: 'compartidas', encabezado: 'Compartidas', tipo: 'numero', valor: (t) => t.compartidas },
+                { clave: 'registros', encabezado: 'Registros', tipo: 'numero', valor: (t) => t.registros },
+              ]}
+            />
           </CardContent>
         </Card>
       )}

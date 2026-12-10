@@ -75,7 +75,7 @@ export function FichaCliente({
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_1fr]">
         <div className="space-y-6">
           {ficha.esLocal && <Datos ficha={ficha} />}
           <Vehiculos ficha={ficha} tipos={tipos} />
@@ -335,6 +335,7 @@ function Vincular({ ficha }: { ficha: FichaMostrador }) {
               size="sm"
               disabled={buscando}
               onClick={buscar}
+              aria-label="Buscar"
               className="min-h-11 shrink-0"
             >
               {buscando ? (

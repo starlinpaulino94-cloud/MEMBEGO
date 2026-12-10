@@ -1,5 +1,9 @@
 'use server'
 
+import { rutaDeExcursiones } from '@/modules/comercio/rutas'
+import { terminosBusqueda } from '@/modules/busqueda/sinonimos'
+import { filtrosPromociones, filtrosEmpresas, textoExcursiones } from '@/modules/busqueda/filtros'
+
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
@@ -13,8 +17,10 @@ import {
   type ChildActividadParaCombo,
 } from '@/modules/excursiones/catalogo/public-queries'
 import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
+import { emitirEventoEstrategia } from '@/modules/estrategias/eventos'
 import { cookies } from 'next/headers'
 import { VENDEDOR_COOKIE } from '@/modules/excursiones/atribucion/registrar'
+import type { SessionUser } from '@/types'
 
 export interface ClienteActionState {
   error?: string
@@ -114,12 +120,12 @@ export async function afiliarmeAEmpresa(
   const enlaceSlug = String(formData.get('enlaceSlug') ?? '').trim() || null
   if (companySlug) {
     if (enlaceSlug) {
-      destino = `/empresas/${companySlug}/excursiones?e=${encodeURIComponent(enlaceSlug)}`
+      destino = `${rutaDeExcursiones('app', companySlug)}?e=${encodeURIComponent(enlaceSlug)}`
     } else {
       const cid = await companyIdPorSlug(companySlug)
       if (cid) {
         const exc = await excursionesPublicas(cid)
-        if (exc.length > 0) destino = `/empresas/${companySlug}/excursiones`
+        if (exc.length > 0) destino = rutaDeExcursiones('app', companySlug)
       }
     }
   }
@@ -202,12 +208,36 @@ export async function actualizarPerfil(
     const companyId = user.metadata.companyId
     if (!companyId) return { error: 'Empresa requerida.' }
     const clienteId = user.metadata.clienteId
-    await conEmpresa(companyId, (tx) =>
+    const actualizado = await conEmpresa(companyId, (tx) =>
       tx.cliente.update({
         where: { id: clienteId },
         data: { nombre, telefono: telefono || null },
+        select: { id: true, nombre: true, email: true, telefono: true },
       })
     )
+
+    /**
+     * AVISA de que la ficha cambió (B-4 · `customer.updated`).
+     *
+     * El cliente edita SU perfil, pero para una proyección da igual quién lo
+     * cambió: el hecho es el mismo que cuando lo edita una integración por la
+     * API (`editarCliente`), y tiene que emitir el mismo evento o la copia de un
+     * satélite quedaría al día tras una edición y desfasada tras la otra —el peor
+     * de los mundos, porque parece que funciona—. Nunca bloquea el guardado.
+     */
+    await emitirEventoEstrategia({
+      companyId,
+      type: 'cliente.actualizado',
+      subjectId: actualizado.id,
+      payload: {
+        cliente: {
+          id: actualizado.id,
+          nombre: actualizado.nombre,
+          email: actualizado.email,
+          telefono: actualizado.telefono,
+        },
+      },
+    })
 
     revalidatePath('/cliente/perfil')
     revalidatePath('/cliente/dashboard')
@@ -231,9 +261,14 @@ export interface EmpresaResumen {
   slug: string
   name: string
   logoUrl: string | null
+  colorPrimario?: string | null
 }
 
 export interface BuscadorUnificadoResult {
+  /** Productos y servicios del catálogo unificado (proyección pública: sin stock exacto ni costos). */
+  productos?: import('@/modules/catalog/publico-nucleo').ItemPublicoResumen[]
+  /** Ofertas sobre el catálogo (antes/ahora) que se pueden obtener ahora. */
+  ofertas?: import('@/modules/deals/publico-nucleo').OfertaPublica[]
   promociones: Array<{
     id: string
     titulo: string
@@ -290,33 +325,39 @@ export interface BuscadorUnificadoResult {
  * Prioriza promociones en los resultados.
  */
 export async function buscarUnificado(
-  query: string
+  query: string,
+  validatedUser?: SessionUser,
 ): Promise<BuscadorUnificadoResult | { error: string }> {
   if (!query.trim()) {
     return { promociones: [], excursiones: [] }
   }
 
   try {
-    const user = await getUser()
+    const user = validatedUser ?? await getUser()
     if (!user || user.metadata.role !== 'CLIENTE') {
       return { promociones: [], excursiones: [] }
     }
 
     const supabaseId = user.supabaseId
     const q = query.trim()
+    const terminos = await terminosBusqueda(q, user.metadata.companyId)
+    const filtroPromos = filtrosPromociones(terminos, new Date())
+
+    // Catálogo y ofertas sobre el catálogo (Commerce Core): la misma proyección pública que ve
+    // cualquiera en /catalogo y /ofertas, acotada por el texto buscado. Best-effort: si falla,
+    // el buscador sigue respondiendo con el resto.
+    const [{ catalogoPublicoGlobal }, { ofertasPublicas }] = await Promise.all([import('@/modules/catalog/publico'), import('@/modules/deals/publico')])
+    const [catalogoRes, ofertasRes] = await Promise.all([
+      catalogoPublicoGlobal({ q, limite: 12 }).catch(() => ({ items: [], hayMas: false })),
+      ofertasPublicas({ q, limite: 12 }).catch(() => []),
+    ])
 
     // Buscar en promociones (públicas + privadas de las empresas del usuario) y empresas
     const [promocionesPublicas, promocionesMias, rawEmpresas] = await Promise.all([
       sinEmpresa('buscador: promociones públicas', (tx) =>
         tx.promocion.findMany({
           where: {
-            visibilidad: 'publica',
-            activo: true,
-            OR: [
-              { titulo: { contains: q, mode: 'insensitive' } },
-              { descripcion: { contains: q, mode: 'insensitive' } },
-              { tags: { hasSome: [q] } },
-            ],
+            ...filtroPromos,
           },
           select: {
             id: true,
@@ -335,7 +376,7 @@ export async function buscarUnificado(
             shareCount: true,
             createdAt: true,
             tags: true,
-            company: { select: { id: true, slug: true, name: true, logoUrl: true, moneda: true } },
+            company: { select: { id: true, slug: true, name: true, logoUrl: true, colorPrimario: true, moneda: true } },
           },
           take: 12,
         }),
@@ -343,18 +384,13 @@ export async function buscarUnificado(
       sinEmpresa('buscador: promociones en mis empresas', (tx) =>
         tx.promocion.findMany({
           where: {
-            visibilidad: 'publica',
-            activo: true,
+            ...filtroPromos,
             company: {
+              isActive: true, isPublished: true, esDemo: false,
               clientes: {
                 some: { supabaseId },
               },
             },
-            OR: [
-              { titulo: { contains: q, mode: 'insensitive' } },
-              { descripcion: { contains: q, mode: 'insensitive' } },
-              { tags: { hasSome: [q] } },
-            ],
           },
           select: {
             id: true,
@@ -373,7 +409,7 @@ export async function buscarUnificado(
             shareCount: true,
             createdAt: true,
             tags: true,
-            company: { select: { id: true, slug: true, name: true, logoUrl: true, moneda: true } },
+            company: { select: { id: true, slug: true, name: true, logoUrl: true, colorPrimario: true, moneda: true } },
           },
           take: 12,
         }),
@@ -381,23 +417,14 @@ export async function buscarUnificado(
       sinEmpresa('buscador: empresas', (tx) =>
         tx.company.findMany({
           where: {
-            isActive: true,
-            isPublished: true,
-            esDemo: false,
-            OR: [
-              { name: { contains: q, mode: 'insensitive' } },
-              { description: { contains: q, mode: 'insensitive' } },
-              { type: { contains: q, mode: 'insensitive' } },
-              { ciudad: { contains: q, mode: 'insensitive' } },
-              { provincia: { contains: q, mode: 'insensitive' } },
-              { slug: { contains: q, mode: 'insensitive' } },
-            ],
+            ...filtrosEmpresas(terminos),
           },
           select: {
             id: true,
             name: true,
             slug: true,
             type: true,
+            colorPrimario: true,
             description: true,
             logoUrl: true,
             bannerUrl: true,
@@ -425,6 +452,7 @@ export async function buscarUnificado(
       name: c.name,
       slug: c.slug,
       type: c.type,
+      colorPrimario: c.colorPrimario,
       logoUrl: c.logoUrl,
       bannerUrl: c.bannerUrl,
       ciudad: c.ciudad,
@@ -445,7 +473,7 @@ export async function buscarUnificado(
     // Obtener empresas donde el usuario es cliente
     const clienteIds = await sinEmpresa('buscador: mis fichas', (tx) =>
       tx.cliente.findMany({
-        where: { supabaseId },
+        where: { supabaseId, company: { isActive: true, isPublished: true, esDemo: false } },
         select: { companyId: true },
       })
     )
@@ -477,12 +505,7 @@ export async function buscarUnificado(
           where: {
             estado: 'ACTIVA',
             companyId: { in: empresasVisiblesIds },
-            OR: [
-              { nombre: { contains: q, mode: 'insensitive' } },
-              { descripcion: { contains: q, mode: 'insensitive' } },
-              { categoria: { contains: q, mode: 'insensitive' } },
-              { ubicacion: { contains: q, mode: 'insensitive' } },
-            ],
+            OR: textoExcursiones(terminos),
           },
           select: {
             id: true,
@@ -543,12 +566,7 @@ export async function buscarUnificado(
               where: {
                 companyId: { in: companyIds },
                 estado: 'ACTIVA',
-                OR: [
-                  { nombre: { contains: q, mode: 'insensitive' } },
-                  { descripcion: { contains: q, mode: 'insensitive' } },
-                  { categoria: { contains: q, mode: 'insensitive' } },
-                  { ubicacion: { contains: q, mode: 'insensitive' } },
-                ],
+                OR: textoExcursiones(terminos),
               },
               select: {
                 id: true,
@@ -715,6 +733,8 @@ export async function buscarUnificado(
       })),
       excursiones: excursionesConInfo,
       empresas: empresasMapped,
+      productos: catalogoRes.items,
+      ofertas: ofertasRes,
     }
   } catch (e) {
     console.error('[buscador] buscarUnificado error:', e)

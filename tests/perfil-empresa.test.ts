@@ -67,11 +67,18 @@ test('el perfil siempre ofrece por dónde entrar', () => {
   const src = leer(PERFIL)
   assert.match(src, /ctaSlot=\{/, 'Sin botón, el perfil es una vitrina sin puerta.')
   const cta = leer('src/components/cliente/CtaEmpresa.tsx')
-  assert.match(cta, /Unirme a \$\{companyName\}/, 'Quien no es cliente tiene que poder entrar.')
+  // Desde «novedades abiertas» hay UN solo botón, «Ver planes de X», para todos:
+  // ya no hace falta «unirse» antes de mirar los planes. Lo que cambia es la
+  // nota de abajo, que le dice a cada quien qué va a pasar al pulsarlo.
   assert.match(
     cta,
-    /Ver planes de \$\{companyName\}/,
+    /Ver planes de \{companyName\}/,
     'Quien ya es cliente tiene que poder llegar a los planes de ESE negocio.'
+  )
+  assert.match(
+    cta,
+    /te unimos a este negocio al instante/,
+    'Quien no es cliente tiene que poder entrar, y saber que no se registra de nuevo.'
   )
   assert.match(
     cta,
@@ -93,8 +100,8 @@ test('las ofertas privadas del negocio llegan a sus clientes', () => {
   const fn = q.slice(q.indexOf('export async function getPromocionesDeEmpresaParaMi'))
   assert.match(
     fn.slice(0, 1500),
-    /ficha \? \{\} : \{ visibilidad: 'publica' \}/,
-    'Sin ficha en ese negocio, solo lo público.'
+    /ficha \? \{ visibilidad: \{ not: 'desbloqueo' \} \} : \{ visibilidad: 'publica' \}/,
+    'Sin ficha en ese negocio, solo lo público; con ficha, también las privadas pero nunca las «solo por desbloqueo».'
   )
   assert.match(
     fn.slice(0, 1500),

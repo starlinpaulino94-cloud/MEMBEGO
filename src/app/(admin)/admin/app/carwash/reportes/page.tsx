@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import Form from 'next/form'
 import { requireRole } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
@@ -61,9 +61,7 @@ export default async function ReportesOperativosPage({
     return <p className="text-muted-foreground">Tu cuenta no está vinculada a una empresa.</p>
   }
 
-  const empresa = await conEmpresaOTodas(
-    companyId,
-    'app · carwash · reportes: sin empresa activa es el superadmin',
+  const empresa = await conEmpresa(companyId,
     (tx) => tx.company
       .findUnique({ where: { id: companyId }, select: { zonaHoraria: true } })
       .catch(() => null)
@@ -79,10 +77,10 @@ export default async function ReportesOperativosPage({
 
   const volver = (
     <Link
-      href="/admin/app/carwash"
+      href="/admin/dashboard"
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
     >
-      <ArrowLeft className="h-4 w-4" /> Car Wash
+      <ArrowLeft className="h-4 w-4" /> Resumen
     </Link>
   )
 
@@ -155,7 +153,7 @@ export default async function ReportesOperativosPage({
       </Form>
 
       {reporte.recortado && (
-        <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
+        <p className="rounded-xl border border-warning/40 bg-warning-soft p-3 text-xs text-warning-ink">
           El rango pedido era muy amplio; se muestran los primeros 92 días.
         </p>
       )}
@@ -219,7 +217,7 @@ export default async function ReportesOperativosPage({
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="rounded-2xl border border-border/70 bg-card p-4">
           <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-muted-foreground">
             Servicios más pedidos
@@ -265,3 +263,4 @@ export default async function ReportesOperativosPage({
     </ReporteImprimible>
   )
 }
+

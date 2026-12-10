@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { requireRole } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
 import { tieneCapacidad } from '@/modules/capacidades/resolver'
@@ -38,10 +38,10 @@ export default async function ColaPage() {
 
   const volver = (
     <Link
-      href="/admin/app/carwash"
+      href="/admin/dashboard"
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
     >
-      <ArrowLeft className="h-4 w-4" /> Car Wash
+      <ArrowLeft className="h-4 w-4" /> Resumen
     </Link>
   )
 
@@ -58,9 +58,7 @@ export default async function ColaPage() {
     )
   }
 
-  const empresa = await conEmpresaOTodas(
-    companyId,
-    'app · carwash · cola: sin empresa activa es el superadmin',
+  const empresa = await conEmpresa(companyId,
     (tx) => tx.company
       .findUnique({ where: { id: companyId }, select: { zonaHoraria: true } })
       .catch(() => null)
@@ -98,9 +96,7 @@ export default async function ColaPage() {
   // Apagada, la tarjeta se ve exactamente como antes.
   const conComisiones = await tieneCapacidad(companyId, 'COMISIONES')
   const lavadores: LavadorOpcion[] = conComisiones
-    ? await conEmpresaOTodas(
-      companyId,
-      'app · carwash · cola: sin empresa activa es el superadmin',
+    ? await conEmpresa(companyId,
       (tx) => tx.user
           .findMany({
             // Solo el personal: los CLIENTE de la empresa no lavan carros.
@@ -123,7 +119,7 @@ export default async function ColaPage() {
 
       <ColaRegistrarForm />
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {columnas.map((col) => (
           <section key={col.estado} className="rounded-2xl border border-border/70 bg-card p-4">
             <h2 className="mb-3 flex items-center justify-between text-sm font-bold uppercase tracking-wide text-muted-foreground">
@@ -165,7 +161,7 @@ export default async function ColaPage() {
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold uppercase ${
                     e.estado === 'ENTREGADO'
-                      ? 'bg-success/15 text-success'
+                      ? 'bg-success-soft text-success-ink'
                       : 'bg-muted text-muted-foreground'
                   }`}
                 >
@@ -243,3 +239,4 @@ function TarjetaCola({
     </li>
   )
 }
+

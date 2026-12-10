@@ -6,6 +6,7 @@ import {
   montoEnteroMenor,
   interpretarCompraToken,
   exigeActivacionPrimero,
+  MENSAJE_ACTIVACION_PENDIENTE,
   desenvolverRespuesta,
   sinSensibles,
   extraerPerfiles as extraerPerfilesSync,
@@ -14,6 +15,15 @@ import {
   clasificarFalloProveedor,
   mismoPerfilCardnet,
 } from '../src/lib/payments/cardnet-tokens-core'
+import {
+  cardnetConfirmInputSchema,
+  cardnetSessionInputSchema,
+  matchingPurchases,
+  perfilesBase,
+  purchaseDecision,
+  seleccionarPerfilNuevo,
+  validarCaptureUrl,
+} from '../src/modules/pagos/cardnetClientCore'
 
 /**
  * Pruebas de la tokenización HOSPEDADA. Fijan lo verificable sin llamar a
@@ -141,6 +151,45 @@ test('sinSensibles enmascara tokens y datos de tarjeta', () => {
   assert.equal(anidado.ok, 'visible')
 })
 
+/**
+ * EL TOKEN DENTRO DE UNA LISTA TAMBIÉN SE ENMASCARA.
+ *
+ * La respuesta real del `GET /Customer` trae los tokens de las tarjetas en
+ * `PaymentProfiles: [...]`, y el filtro saltaba las listas enteras. El
+ * `?expediente=` de producción devolvió un `CT__…` completo, y ese texto se
+ * pegó en un chat (06-10-2026). Esta prueba usa la FORMA real de la respuesta
+ * para que el caso no vuelva a pasar por un cambio de estructura.
+ */
+test('sinSensibles enmascara los tokens que vienen dentro de listas (PaymentProfiles)', () => {
+  const limpio = sinSensibles({
+    Response: {
+      CustomerId: 10204245,
+      Email: 'cliente@x.com',
+      PaymentProfiles: [
+        {
+          PaymentProfileId: 10784656,
+          Brand: 'VISA',
+          Token: 'CT__xKtGoslc346q7RUCF_8KwvCzN7zX3ev09ZigS9sl4XCn',
+          Last4: '4336',
+          Enabled: false,
+        },
+      ],
+      Tags: ['uno', 'dos'],
+    },
+    Errors: [],
+  })
+  const resp = limpio.Response as Record<string, unknown>
+  const perfiles = resp.PaymentProfiles as Record<string, unknown>[]
+  assert.equal(perfiles.length, 1)
+  assert.ok(!String(perfiles[0].Token).includes('xKtG'), 'el token de la lista salió en claro')
+  assert.equal(perfiles[0].Token, '***4XCn')
+  // Lo que no es sensible sigue intacto, también dentro de listas.
+  assert.equal(perfiles[0].Last4, '4336')
+  assert.equal(perfiles[0].Enabled, false)
+  assert.deepEqual(resp.Tags, ['uno', 'dos'])
+  assert.deepEqual(limpio.Errors, [])
+})
+
 test('extraerPerfiles saca token y referencias de PaymentProfiles (camino confirmado por CardNET)', async () => {
   const { extraerPerfiles } = await import('../src/lib/payments/cardnet-tokens-core')
   const perfiles = extraerPerfiles({
@@ -159,6 +208,7 @@ test('extraerPerfiles saca token y referencias de PaymentProfiles (camino confir
           Token: 'CT__nuevoToken_bbbbbbbbbbbbbbbb',
           Brand: 'MASTERCARD',
           LastFour: '4444',
+          Expiration: '203012',
         },
       ],
     },
@@ -171,6 +221,8 @@ test('extraerPerfiles saca token y referencias de PaymentProfiles (camino confir
   assert.equal(ultimo.token, 'CT__nuevoToken_bbbbbbbbbbbbbbbb')
   assert.equal(ultimo.marca, 'MASTERCARD')
   assert.equal(ultimo.ultimos4, '4444')
+  assert.equal(ultimo.vencMes, 12)
+  assert.equal(ultimo.vencAnio, 2030)
 })
 
 test('extraerPerfiles con respuesta sin perfiles o malformada devuelve []', async () => {
@@ -230,6 +282,63 @@ test('sin estado de transacción se cae a los indicios de siempre', async () => 
   assert.equal(interpretarCompraToken({ Approved: true, AuthorizationCode: 'A1' }).aprobada, true)
   assert.equal(interpretarCompraToken({ ResponseCode: '00', RRN: '1' }).aprobada, true)
   assert.equal(interpretarCompraToken({ ResponseCode: '51' }).aprobada, false)
+})
+
+test('el contrato de captura acepta un objetivo y mantiene separado el consentimiento de guardar tarjeta', () => {
+  assert.equal(cardnetSessionInputSchema.safeParse({ membershipId: 'mem_1' }).success, true)
+  assert.equal(cardnetSessionInputSchema.safeParse({ compraId: 'buy_1' }).success, true)
+  assert.equal(cardnetSessionInputSchema.safeParse({ membershipId: 'mem_1', compraId: 'buy_1' }).success, false)
+  assert.equal(cardnetSessionInputSchema.safeParse({}).success, false)
+  assert.equal(cardnetSessionInputSchema.safeParse({ compraId: 'buy_1', guardarTarjeta: true }).success, true)
+  assert.equal(cardnetSessionInputSchema.safeParse({ compraId: 'buy_1', guardarParaRenovacion: true }).success, false)
+  assert.equal(cardnetSessionInputSchema.safeParse({ membershipId: 'mem_1', conteoAntes: 0 }).success, false)
+  assert.equal(cardnetConfirmInputSchema.safeParse({ sessionId: 's'.repeat(40), captureNonce: 'n'.repeat(40), token: 't'.repeat(24) }).success, true)
+})
+
+test('la selección de perfil requiere exactamente un perfil nuevo respecto a la consulta inicial', () => {
+  const profiles = [
+    { paymentProfileId: 'old', token: 'tok_old', marca: null, ultimos4: null, habilitado: true },
+    { paymentProfileId: 'new', token: 'tok_new', marca: null, ultimos4: null, habilitado: true },
+  ]
+  const baseline = perfilesBase([profiles[0]!])
+  const result = seleccionarPerfilNuevo(profiles, baseline)
+  assert.equal(result.kind, 'selected')
+  if (result.kind === 'selected') assert.equal(result.perfil.paymentProfileId, 'new')
+  assert.equal(seleccionarPerfilNuevo([profiles[0]!], baseline).kind, 'missing')
+  assert.equal(seleccionarPerfilNuevo(profiles, []).kind, 'ambiguous')
+})
+
+test('la ventana de captura solo acepta HTTPS en el origen y la ruta configurados', () => {
+  const trusted = 'https://lab.cardnet.com.do/servicios/tokens/v1/Capture/'
+  assert.equal(validarCaptureUrl(trusted, trusted), true)
+  assert.equal(validarCaptureUrl(`${trusted}?session=opaque`, trusted), true)
+  assert.equal(validarCaptureUrl('http://lab.cardnet.com.do/servicios/tokens/v1/Capture/', trusted), false)
+  assert.equal(validarCaptureUrl('https://lab.cardnet.com.do.attacker.test/servicios/tokens/v1/Capture/', trusted), false)
+  assert.equal(validarCaptureUrl('https://lab.cardnet.com.do/servicios/tokens/v1/Other/', trusted), false)
+})
+
+test('compra ambigua queda pendiente y el estado explícito de CardNET controla el resultado', () => {
+  assert.equal(purchaseDecision(0, {}).kind, 'ambiguous')
+  assert.equal(purchaseDecision(200, { Response: { Transaction: { TransactionStatusId: 2 } }, Errors: [] }).kind, 'pending')
+  assert.equal(purchaseDecision(200, { Response: { Transaction: { TransactionStatusId: 1, AuthorizationCode: 'A1' } }, Errors: [] }).kind, 'approved')
+  assert.equal(purchaseDecision(200, { Response: { Transaction: { TransactionStatusId: 4 } }, Errors: [] }).kind, 'declined')
+  assert.equal(purchaseDecision(200, { Response: { Transaction: { TransactionStatusId: 4 } }, Errors: [{ ErrorCode: 'X' }] }).kind, 'pending')
+})
+
+test('la reconciliación exige OrderNumber, UniqueID, CustomerId y fecha dentro del rango', () => {
+  const from = new Date('2026-10-01T00:00:00.000Z')
+  const to = new Date('2026-10-02T00:00:00.000Z')
+  const expected = { customerId: 'customer', orderNumber: '123456789012', uniqueId: '123456789012', from, to }
+  const exact = {
+    CustomerId: 'customer',
+    OrderNumber: '123456789012',
+    UniqueID: '123456789012',
+    Created: '2026-10-01T12:00:00.000Z',
+  }
+  assert.equal(matchingPurchases([exact], expected).length, 1)
+  assert.equal(matchingPurchases([{ ...exact, CustomerId: 'other' }], expected).length, 0)
+  assert.equal(matchingPurchases([{ ...exact, UniqueID: 'different' }], expected).length, 0)
+  assert.equal(matchingPurchases([{ ...exact, Created: '2026-10-03T00:00:00.000Z' }], expected).length, 0)
 })
 
 test('los códigos de rechazo del §9.2 se traducen a algo accionable', () => {
@@ -629,6 +738,87 @@ test('un rechazo del banco NO se confunde con falta de activación', () => {
   const r = interpretarCompraToken({ ResponseCode: '51' })
   assert.equal(r.aprobada, false)
   assert.equal(r.requiereActivacion, false)
+})
+
+/**
+ * EL CALLEJÓN SIN SALIDA DEL 22-09-2026, con captura de producción delante.
+ *
+ * La tarjeta se registraba, el Purchase respondía PR001 —«el medio de pago
+ * existe pero no está habilitado»— y el cliente veía una tarjeta ROJA de
+ * «PAGO RECHAZADO» que a la vez le explicaba cómo activar su tarjeta, le
+ * aseguraba que «no se aplicó ningún cargo», y no traía ningún campo donde
+ * escribir el código.
+ *
+ * La causa era que la misma pregunta se contestaba en dos sitios que no se
+ * hablaban: `mensajeDeError` sabía que PR001 es falta de activación y
+ * `exigeActivacionPrimero` —que mira CS012— decía que no. Uno elegía el
+ * TEXTO, el otro elegía la PANTALLA.
+ */
+test('PR001 manda a la pantalla de activación, no a la de rechazo', () => {
+  // Respuesta REAL capturada en producción de pruebas (05/08/2026).
+  const r = interpretarCompraToken({
+    Response: { TrxToken: '***', Amount: null },
+    Errors: [{ ErrorCode: 'PR001', Message: 'El token no está activo.' }],
+  })
+  assert.equal(r.aprobada, false)
+  assert.equal(
+    r.requiereActivacion,
+    true,
+    'PR001 es una tarjeta esperando su código, no un rechazo del banco'
+  )
+})
+
+/**
+ * LA INVARIANTE, vigilada sobre la CAUSA y no sobre un caso.
+ *
+ * Fijar «PR001 → true» arreglaría el fallo de hoy y no el de mañana: cualquier
+ * código nuevo que `mensajeDeError` traduzca al texto de activación volvería a
+ * partir el flujo igual, y ninguna prueba se enteraría. Lo que no puede pasar
+ * nunca es que el cliente LEA cómo activar su tarjeta en una pantalla que no
+ * se lo deja hacer.
+ */
+test('el texto de activación nunca sale sin mandar a la pantalla de activación', () => {
+  const respuestas: Record<string, unknown>[] = [
+    { Errors: [{ ErrorCode: 'PR001', Message: 'El token no está activo.' }] },
+    { Errors: [{ ErrorCode: 'CS012', Message: 'PROFILE_MUST_BE_ACTIVATED_FIRST' }] },
+    { Errors: [{ ErrorCode: '', Message: 'Token no activo' }] },
+    { Errors: [{ ErrorCode: 'XX999', Message: 'El token no está activo.' }] },
+  ]
+  for (const resp of respuestas) {
+    const r = interpretarCompraToken(resp)
+    if (r.motivo === MENSAJE_ACTIVACION_PENDIENTE) {
+      assert.equal(
+        r.requiereActivacion,
+        true,
+        `se lee el texto de activación con requiereActivacion=false: ${JSON.stringify(resp)}`
+      )
+    }
+  }
+})
+
+/**
+ * LAS DOS NEGATIVAS DEL TEXTO.
+ *
+ * Son el arreglo entero: el mensaje anterior ya decía DÓNDE está el código y
+ * la gente igual se quedaba esperando un SMS, porque acababa de pasar el 3DS
+ * de su banco y lo natural era esperar otro mensaje. Se comprueba la
+ * intención, no la redacción — cualquiera puede reescribir la frase, nadie
+ * puede quitar el hecho.
+ */
+test('el texto de activación avisa de que no llega nada y de que tarda', () => {
+  assert.match(
+    MENSAJE_ACTIVACION_PENDIENTE,
+    /no llega por (mensaje|sms)|no te va a llegar|no recibir/i,
+    'falta decir que el código NO llega por mensaje: es lo que hace que nadie vaya a buscarlo'
+  )
+  assert.match(
+    MENSAJE_ACTIVACION_PENDIENTE,
+    /tardar|horas|más tarde/i,
+    'falta decir que puede tardar: quien mira a los 30 segundos cree que el pago se rompió'
+  )
+  // Y lo que ya protegía la prueba de arriba, sobre el texto nuevo.
+  assert.match(MENSAJE_ACTIVACION_PENDIENTE, /RD\$1\.00/)
+  assert.doesNotMatch(MENSAJE_ACTIVACION_PENDIENTE, /cardnet/i)
 })
 
 

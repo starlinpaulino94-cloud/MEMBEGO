@@ -1,5 +1,6 @@
 import {
   Activity,
+  BadgePercent,
   BarChart3,
   Banknote,
   Bell,
@@ -20,25 +21,35 @@ import {
   History,
   Inbox,
   Landmark,
+  MapPinCheck,
   LayoutDashboard,
   LifeBuoy,
+  Link2,
   Megaphone,
   MessageCircle,
   Newspaper,
   Package,
+  PackageSearch,
+  ShoppingBag,
+  Warehouse,
   Palette,
   Plug,
   QrCode,
+  Receipt,
   ReceiptText,
   Rocket,
   ScanLine,
   Scale,
-  Settings,
+  ListChecks,
+  ShieldAlert,
+  ShieldCheck,
   Share2,
   SlidersHorizontal,
+  TextSearch,
   Store,
   Tag,
   Ticket,
+  TicketPercent,
   TrendingUp,
   TriangleAlert,
   Trophy,
@@ -48,11 +59,13 @@ import {
   Wallet,
   WalletCards,
   Zap,
+  GraduationCap,
   type LucideIcon,
 } from 'lucide-react'
-import { FULL_ADMIN_ROLES, type AppRole } from '@/types'
+import { ADMIN_ROLES, FULL_ADMIN_ROLES, type AppRole } from '@/types'
 import {
   adminSectionForPath,
+  funcionPermitida,
   seccionPermitida,
   type PermisosUsuario,
 } from '@/lib/auth/permissions'
@@ -110,7 +123,19 @@ import {
  * importa el catálogo entero para no meterlo en el paquete del navegador; la
  * prueba de sincronía se encarga de que no se separen.
  */
-export type CapacidadNav = 'CITAS' | 'SEGUIMIENTO' | 'RULETA' | 'EXCURSIONES' | 'POS_CAJA'
+export type CapacidadNav =
+  | 'CITAS'
+  | 'SEGUIMIENTO'
+  | 'RULETA'
+  | 'EXCURSIONES'
+  | 'CRM'
+  | 'PUBLICACIONES'
+  | 'MENSAJERIA'
+  | 'CATALOGO_UNIFICADO'
+  | 'PEDIDOS_MEMBEGO'
+  | 'DEALS_MARKETPLACE'
+  | 'POS_CAJA'
+  | 'MEMBEGO_SUPPLIER'
 
 /** Verticales de negocio (espejo de `CATEGORIAS`, por el mismo motivo). */
 export type TipoEmpresaNav = 'CAR_WASH' | 'BARBERIA' | 'RESTAURANTE' | 'GYM' | 'EXCURSIONES'
@@ -139,8 +164,41 @@ export const CLAVES_BADGE = [
   'platformIncidents',
   'solicitudes',
   'colaAtascada',
+  // Los del hub (contrato Stitch): conteos baratos, cacheados 60 s. Los caros
+  // —clientes en riesgo— siguen fuera a propósito: ver la nota de coste en
+  // modules/navegacion/badges.ts.
+  'planesActivos',
+  'canjesHoy',
 ] as const
 export type ClaveBadge = (typeof CLAVES_BADGE)[number]
+
+/**
+ * UNA PESTAÑA DE MÓDULO (auditoría admin · fase 6, 03 · C.2).
+ *
+ * El módulo es la entrada del menú; cada pestaña es una RUTA REAL con su propia sección de permisos. Fusionar «Pagos»,
+ * «Registros», «Comprobantes» y «Conciliación» en una entrada no mueve ninguna ruta ni cambia ninguna sección: solo cambia
+ * dónde se ofrece cada una. Por eso la pestaña declara lo mismo que declaraba su entrada de menú (capacidad, vertical,
+ * palabras clave) y la sección sale de su ruta, como siempre (`adminSectionForPath`).
+ */
+export interface NavPestana {
+  /** La ruta de la pestaña: la que se abre al pulsarla. La sección de permisos se deriva de ella. */
+  href: string
+  label: string
+  description?: string
+  /** Capacidad contratada que enciende ESTA pestaña. Ausente = siempre encendida. */
+  capacidad?: CapacidadNav
+  /** Verticales donde tiene sentido. Ausente = todas. */
+  tiposEmpresa?: readonly TipoEmpresaNav[]
+  /**
+   * Función fina que la pantalla exige además de la sección (`reportes › ver_financieros`). La pestaña no se ofrece a quien no
+   * la tiene: una pestaña que solo lleva a «no autorizado» no es un permiso, es un tropiezo.
+   */
+  funcion?: string
+  /** Palabras clave del buscador: lo que la gente escribe para llegar a esta pestaña. */
+  keywords?: readonly string[]
+  /** Rutas que también pertenecen a esta pestaña (históricas o hijas que no cuelgan de `href`). */
+  prefijos?: readonly string[]
+}
 
 export interface NavLink {
   href: string
@@ -159,6 +217,8 @@ export interface NavLink {
   tiposEmpresa?: readonly TipoEmpresaNav[]
   /** Contador real que se pinta al lado. Sin dato, no se pinta nada. */
   badge?: ClaveBadge
+  /** Tono del contador: ausente = informa (gris); peligro = avisa (rojo). */
+  badgeTono?: 'peligro'
   /** Etiqueta corta y estática: "Nuevo", "Beta". */
   etiqueta?: string
   /** Aterrizaje del espacio: a dónde va el riel al pulsar su icono. */
@@ -172,6 +232,18 @@ export interface NavLink {
    * antiguo compartido por WhatsApp sigue resolviendo su espacio y sus migas.
    */
   prefijos?: readonly string[]
+  /**
+   * Las pestañas del módulo, en el orden en que se ofrecen; la primera es la entrada misma (su `href` es el de la primera).
+   *
+   * Una entrada con pestañas se muestra si le queda AL MENOS UNA visible y aterriza en la primera visible (03 · C.3): es la misma
+   * regla que ya aplica `visibleGroups` a los grupos. Cada pestaña se filtra por su sección, su capacidad y su función.
+   */
+  pestanas?: readonly NavPestana[]
+  /**
+   * La pantalla ya pinta sus propias pestañas (Prospectos, Parques y Tours, el selector de tipo de Beneficios): no se dibuja la
+   * barra del módulo encima. Las pestañas siguen sirviendo para decidir qué se ofrece y a dónde aterriza.
+   */
+  sinBarra?: boolean
 }
 
 export interface NavGroup {
@@ -242,6 +314,12 @@ export interface ContextoNav {
   permisos?: PermisosUsuario | null
   /** Rutas ya descartadas por quien construyó el contexto. */
   ocultas?: readonly string[]
+  /**
+   * Supplier Lite: la empresa es proveedora de Membego y NO tiene comercio
+   * (ni catálogo, ni pedidos, ni ofertas). Su menú es el del proveedor y nada
+   * más: no se le ofrece el Business OS que no contrató (§6).
+   */
+  soloProveedor?: boolean
 }
 
 // ── Grupos del panel de empresa ─────────────────────────────────────────────
@@ -345,8 +423,37 @@ const G_OFERTA: NavGroup = {
   label: 'Oferta comercial',
   items: [
     {
+      // Commerce Core · catálogo unificado (Fase 1). Detrás de su capacidad,
+      // encendida de serie desde la experiencia comercial.
+      href: '/admin/catalogo',
+      label: 'Catálogo',
+      icon: Package,
+      description: 'Productos y servicios con sus variantes y precios.',
+      keywords: ['catalogo', 'productos', 'servicios', 'variantes', 'precios', 'sku', 'inventario'],
+      capacidad: 'CATALOGO_UNIFICADO',
+    },
+    {
+      // Commerce Core · inventario (Fase 2). Misma capacidad que el catálogo.
+      href: '/admin/inventario',
+      label: 'Inventario',
+      icon: Warehouse,
+      description: 'Existencias por producto y sucursal, movimientos y stock bajo.',
+      keywords: ['inventario', 'stock', 'existencias', 'almacen', 'bodega', 'sucursal', 'transferencia', 'ajuste', 'conteo'],
+      capacidad: 'CATALOGO_UNIFICADO',
+    },
+    {
+      // Growth Engine · ofertas sobre el catálogo (Fase 5). Detrás de su capacidad, encendida de serie.
+      href: '/admin/deals',
+      label: 'Ofertas y Promociones',
+      icon: BadgePercent,
+      description: 'Descuentos sobre tus productos y servicios que los clientes obtienen en el marketplace y canjean con QR, con tope de presupuesto.',
+      keywords: ['ofertas', 'deals', 'descuento', 'presupuesto', 'cupon', 'canje', 'marketplace', 'cpa', 'promocion', 'promociones', 'rebaja', 'oferta'],
+      capacidad: 'DEALS_MARKETPLACE',
+    },
+    {
       href: '/admin/planes',
       label: 'Planes',
+      badge: 'planesActivos',
       icon: Package,
       description: 'Productos de membresía que vende la empresa.',
       principal: true,
@@ -354,10 +461,10 @@ const G_OFERTA: NavGroup = {
     },
     {
       href: '/admin/ofertas',
-      label: 'Ofertas',
+      label: 'Beneficios y regalos',
       icon: Tag,
-      description: 'Promociones y beneficios publicados.',
-      keywords: ['ofertas', 'promociones', 'descuentos', 'banners'],
+      description: 'Promociones públicas, banners relámpago y regalos VIP (beneficios sin producto del catálogo).',
+      keywords: ['ofertas', 'promociones', 'descuentos', 'banners', 'beneficios', 'regalos', 'vip'],
     },
     {
       href: '/admin/invitaciones',
@@ -416,6 +523,7 @@ const G_MKT_CONTENIDO: NavGroup = {
       icon: Newspaper,
       description: 'Contenido programado o publicado.',
       keywords: ['publicaciones', 'posts', 'muro', 'novedades'],
+      capacidad: 'PUBLICACIONES',
     },
     {
       // Ruta real que no está en el diseño de espacios: se conserva tal cual.
@@ -425,6 +533,7 @@ const G_MKT_CONTENIDO: NavGroup = {
       icon: Contact,
       description: 'Quién preguntó y todavía no compra.',
       keywords: ['crm', 'prospectos', 'leads', 'oportunidades'],
+      capacidad: 'CRM',
     },
   ],
 }
@@ -455,8 +564,19 @@ const G_ATENCION: NavGroup = {
   label: 'Atención diaria',
   items: [
     {
+      // Commerce Core · pedidos Membego (Fase 3). Detrás de su capacidad,
+      // encendida de serie desde la experiencia comercial.
+      href: '/admin/pedidos-membego',
+      label: 'Pedidos Membego',
+      icon: ShoppingBag,
+      description: 'Pedidos del marketplace: acéptalos, ajusta el monto y ciérralos con el QR del cliente.',
+      keywords: ['pedidos', 'ordenes', 'marketplace', 'membego', 'qr', 'reembolso', 'cancelar'],
+      capacidad: 'PEDIDOS_MEMBEGO',
+    },
+    {
       href: '/admin/scanner',
       label: 'Escanear QR',
+      badge: 'canjesHoy',
       icon: ScanLine,
       description: 'Validación de beneficios y membresías.',
       principal: true,
@@ -468,6 +588,24 @@ const G_ATENCION: NavGroup = {
       icon: Wallet,
       description: 'Cobros y pagos registrados.',
       keywords: ['pagos', 'cobros', 'transferencias'],
+    },
+    {
+      // Commerce Core · Mi cuenta Membego (Fase 4): lo que la empresa le debe a la plataforma.
+      href: '/admin/facturacion-membego',
+      label: 'Mi cuenta Membego',
+      icon: Landmark,
+      description: 'Lo que debes a Membego por los pedidos del marketplace: saldo, comisiones y estados de cuenta.',
+      keywords: ['cuenta', 'membego', 'comisiones', 'saldo', 'estado de cuenta', 'facturacion', 'cpa', 'limite', 'credito'],
+      capacidad: 'PEDIDOS_MEMBEGO',
+    },
+    {
+      // Analítica (Fase 6): lo que Membego le produjo a la empresa y lo que le costó. Misma capacidad que los pedidos.
+      href: '/admin/resultados-membego',
+      label: 'Resultados Membego',
+      icon: TrendingUp,
+      description: 'Cuántos clientes, pedidos y ventas te produjo Membego, qué te costó y cómo rinde cada oferta.',
+      keywords: ['resultados', 'membego', 'roi', 'retorno', 'ventas', 'gmv', 'clientes nuevos', 'atribucion', 'comisiones', 'ofertas'],
+      capacidad: 'PEDIDOS_MEMBEGO',
     },
     {
       href: '/admin/facturas',
@@ -496,6 +634,13 @@ const G_ORGANIZACION: NavGroup = {
       icon: Building2,
       description: 'Sedes y puntos de operación.',
       keywords: ['sucursales', 'locales', 'tiendas', 'branches'],
+    },
+    {
+      href: '/admin/tutoriales',
+      label: 'Tutoriales',
+      icon: GraduationCap,
+      description: 'Cómo se hace cada cosa en el panel, en videos cortos.',
+      keywords: ['tutoriales', 'ayuda', 'videos', 'como se hace', 'aprender', 'guia'],
     },
   ],
 }
@@ -578,6 +723,13 @@ const G_ADM_EMPRESA: NavGroup = {
       keywords: ['personalizacion', 'marca', 'colores', 'logo', 'tema'],
     },
     {
+      href: '/admin/sinonimos',
+      label: 'Sinónimos de búsqueda',
+      icon: TextSearch,
+      description: 'Cómo te encuentran tus clientes al buscar.',
+      keywords: ['sinonimos', 'busqueda', 'buscador', 'equivalencias', 'terminos'],
+    },
+    {
       href: '/admin/empleados',
       label: 'Empleados',
       icon: UserCog,
@@ -599,6 +751,18 @@ const G_ADM_CONEXIONES: NavGroup = {
   label: 'Conexiones',
   items: [
     {
+      // Supply: el escáner y las entregas de los beneficios que los clientes
+      // compraron a Membego. NO va junto a las promociones de la empresa: esto
+      // no es lo que ella vende, es lo que Membego le compró y está obligada a
+      // entregar.
+      href: '/admin/supply',
+      label: 'Entregas Membego',
+      icon: ScanLine,
+      description: 'Escanea el QR del cliente, confirma la entrega y revisa las entregas del día.',
+      capacidad: 'MEMBEGO_SUPPLIER',
+      keywords: ['supply', 'membego', 'entregas', 'escaner', 'qr', 'beneficios', 'redenciones'],
+    },
+    {
       href: '/admin/integraciones',
       label: 'Integraciones',
       icon: Plug,
@@ -606,6 +770,96 @@ const G_ADM_CONEXIONES: NavGroup = {
       keywords: ['integraciones', 'conectar', 'api', 'webhooks', 'connect', 'apps'],
     },
   ],
+}
+
+/**
+ * SUPPLIER & FULFILLMENT COMMERCE · el portal del proveedor (Supplier Lite).
+ * Todo cuelga de la sección `supply` y de la capacidad MEMBEGO_SUPPLIER; las
+ * funciones finas (escanear, ventas adicionales, liquidaciones, personal,
+ * configuración, solicitud) las decide `requireSection` en cada action.
+ * `/admin/supply` (la portada) ya está en Conexiones; aquí van sus pantallas.
+ */
+const ENLACES_PORTAL_PROVEEDOR: readonly NavLink[] = [
+    {
+      href: '/admin/supply/inventario',
+      label: 'Productos de Membego',
+      icon: Warehouse,
+      description: 'Lo que Membego te compró: unidades, derechos, capacidad y vencimientos por contrato.',
+      capacidad: 'MEMBEGO_SUPPLIER',
+      keywords: ['inventario', 'productos', 'servicios', 'derechos', 'unidades', 'contrato', 'proveedor', 'supply'],
+    },
+    {
+      href: '/admin/supply/escaner',
+      label: 'Escanear QR',
+      icon: ScanLine,
+      description: 'Lee el QR del cliente, entrega el beneficio de Membego y registra las compras adicionales.',
+      capacidad: 'MEMBEGO_SUPPLIER',
+      keywords: ['escanear', 'qr', 'entregar', 'canje', 'proveedor', 'supply'],
+    },
+    {
+      href: '/admin/supply/canjes',
+      label: 'Canjes',
+      icon: ListChecks,
+      description: 'Las entregas hechas: quién, qué, dónde y cuándo.',
+      capacidad: 'MEMBEGO_SUPPLIER',
+      keywords: ['canjes', 'entregas', 'redenciones', 'proveedor', 'supply'],
+    },
+    {
+      href: '/admin/supply/ventas-adicionales',
+      label: 'Ventas adicionales',
+      icon: Receipt,
+      description: 'Lo que los clientes de Membego te compraron además de lo incluido, y la comisión solo sobre eso.',
+      capacidad: 'MEMBEGO_SUPPLIER',
+      keywords: ['ventas', 'adicionales', 'extras', 'visitas', 'comision', 'proveedor', 'supply'],
+    },
+    {
+      href: '/admin/supply/incidencias',
+      label: 'Incidencias',
+      icon: TriangleAlert,
+      description: 'Lo que salió mal al entregar: QR inválido, producto agotado, cliente equivocado.',
+      capacidad: 'MEMBEGO_SUPPLIER',
+      keywords: ['incidencias', 'problemas', 'proveedor', 'supply'],
+    },
+    {
+      href: '/admin/supply/liquidaciones',
+      label: 'Liquidaciones',
+      icon: Landmark,
+      description: 'Lo que Membego te debe y te pagó por lo entregado.',
+      capacidad: 'MEMBEGO_SUPPLIER',
+      keywords: ['liquidaciones', 'pagos', 'finanzas', 'proveedor', 'supply'],
+    },
+    {
+      href: '/admin/supply/personal',
+      label: 'Personal',
+      icon: Users,
+      description: 'Quién escanea, quién ve las cuentas y quién solo mira.',
+      capacidad: 'MEMBEGO_SUPPLIER',
+      keywords: ['personal', 'equipo', 'operador', 'invitar', 'proveedor', 'supply'],
+    },
+    {
+      href: '/admin/supply/configuracion',
+      label: 'Configuración',
+      icon: SlidersHorizontal,
+      description: 'Contrato, prueba del escáner y lista de preparación de tu portal.',
+      capacidad: 'MEMBEGO_SUPPLIER',
+      keywords: ['configuracion', 'contrato', 'prueba', 'activacion', 'proveedor', 'supply'],
+    },
+    {
+      href: '/admin/supply/solicitud-merchant',
+      label: 'Ser empresa Membego',
+      icon: Store,
+      description: 'Pide operar también como empresa Membego: catálogo, pedidos y ofertas en la misma organización.',
+      capacidad: 'MEMBEGO_SUPPLIER',
+      keywords: ['merchant', 'empresa', 'solicitud', 'convertirme', 'vitrina', 'proveedor', 'supply'],
+    },
+]
+
+function delPortal(...hrefs: readonly string[]): NavLink[] {
+  return hrefs.map((href) => {
+    const enlace = ENLACES_PORTAL_PROVEEDOR.find((i) => i.href === href)
+    if (!enlace) throw new Error(`Navegación: no existe la pantalla del portal ${href}.`)
+    return enlace
+  })
 }
 
 const G_SOPORTE: NavGroup = {
@@ -627,6 +881,7 @@ const G_SOPORTE: NavGroup = {
       icon: MessageCircle,
       description: 'Canales de contacto y conversaciones de soporte.',
       keywords: ['comunicacion', 'mensajes', 'chat', 'conversaciones'],
+      capacidad: 'MENSAJERIA',
     },
   ],
 }
@@ -652,97 +907,442 @@ const GRUPOS_ADMIN: NavGroup[] = [
 
 // ── Espacios del panel de empresa ───────────────────────────────────────────
 
+// ── El hub administrativo (contrato Stitch) ─────────────────────────────────
+//
+// Los diseños definen UNA columna con ocho grupos rotulados, no un riel de dos
+// niveles. La agrupación no se inventó aquí: sale del `code.html` del resumen
+// administrativo, y coincide casi literalmente con la que el encargo proponía.
+//
+// ────────────────────────────────────────────────────────────────────────────
+// POR QUÉ LOS GRUPOS SON EL CONTRATO Y LA LISTA DE ENLACES NO
+//
+// La barra lateral del diseño enseña los módulos de LA EMPRESA que sirvió de
+// ejemplo: unos veinte. MEMBEGO tiene treinta y siete. Adoptar esa lista al pie
+// de la letra escondería diecisiete módulos que funcionan —prospectos,
+// automatizaciones, conciliación, tickets…— y eso es perder funciones sin
+// decirlo, que es justo lo que el encargo prohíbe.
+//
+// Así que se adopta la ESTRUCTURA —los ocho grupos, en su orden— y cada módulo
+// existente entra en el grupo que le corresponde. Al revés también: lo que el
+// diseño nombra y aquí no existe (Navegación, Cerca de ti, Mi QR de empresa,
+// Servicios, Ingresos, Rendimiento) NO se pinta como enlace muerto; queda
+// anotado en `docs/transformacion-membego/04-fidelidad-stitch.md`.
+//
+// `deAdmin` falla ruidosamente si una ruta desaparece del catálogo, y
+// `tests/navegacion-espacios.test.ts` comprueba que ningún módulo se quede sin
+// grupo. Un enlace que se pierde en una reagrupación no vuelve a aparecer solo.
+
+const CATALOGO_ADMIN: readonly NavGroup[] = [
+  G_INICIO, G_CLI_GESTION, G_CLI_RELACION, G_EXCURSIONES, G_OFERTA,
+  G_FIDELIZACION, G_MKT_CONTENIDO, G_MKT_AUTO, G_ATENCION, G_ORGANIZACION,
+  G_ANA_RESULTADOS, G_ANA_CONOCIMIENTO, G_ADM_EMPRESA, G_ADM_CONEXIONES,
+  G_SOPORTE,
+]
+
+/** Todos los enlaces de administración, sin duplicados, en su orden de origen. */
+export const ENLACES_ADMIN: readonly NavLink[] = CATALOGO_ADMIN.flatMap((g) => g.items)
+
+/** Toma enlaces por ruta conservando sus permisos, capacidades y palabras clave. */
+function deAdmin(...hrefs: readonly string[]): NavLink[] {
+  return hrefs.map((href) => {
+    const enlace = ENLACES_ADMIN.find((i) => i.href === href)
+    if (!enlace) {
+      throw new Error(`Navegación: no existe el módulo ${href}. Si se retiró, sácalo del hub.`)
+    }
+    return enlace
+  })
+}
+
+// ── El hub administrativo: módulos con pestañas (auditoría admin · fase 6) ───
+//
+// DE CUARENTA Y CINCO DESTINOS A UN MENÚ QUE SE LEE (03 · C.2).
+//
+// El panel de empresa llegó a 45 destinos siempre visibles: la auditoría contó 37 y después nacieron el catálogo, el inventario,
+// los pedidos, las ofertas con presupuesto, «Mi cuenta Membego», «Resultados» y las entregas del proveedor. Pintados a la vez
+// son un inventario, no un menú: nada dice dónde mirar, y cuatro entradas seguidas (Pagos, Comprobantes, Registros,
+// Conciliación) son UNA tarea.
+//
+// LO QUE CAMBIA Y LO QUE NO. Cambia dónde se OFRECE cada pantalla: pares como Pagos/Registros/Comprobantes/Conciliación pasan a
+// ser pestañas de un solo módulo. NO cambia ninguna ruta, ninguna sección de permisos, ninguna capacidad ni ninguna pantalla:
+// cada pestaña es la misma ruta de siempre, con la misma guardia. Solo se fusionan puertas de entrada, no modelos de datos.
+//
+// CÓMO SE DECLARA. El catálogo de destinos (`ENLACES_ADMIN`, arriba) sigue siendo la fuente de la etiqueta, la capacidad y las
+// palabras clave de cada RUTA; aquí solo se dice qué rutas son pestañas de qué módulo. `modulo()` falla si una pestaña no existe
+// en el catálogo ni trae etiqueta, y una prueba comprueba que ningún destino del catálogo se queda sin entrada ni pestaña.
+//
+// POR QUÉ NO SE SIGUE EL «21» AL PIE DE LA LETRA. El diseño aprobado (03 · C.2, prototipos de la fase 3) tenía 21 entradas
+// para el menú de entonces. Las ofertas de Membego no existían: Catálogo (con Inventario) y Pedidos Membego (con Mi cuenta y
+// Resultados) entran como dos módulos nuevos y las entregas del proveedor siguen siendo una entrada que solo ven las empresas
+// proveedoras. Una empresa con todo encendido ve 24 entradas; la que no vende en Membego, 21–22.
+
+type DeclaracionPestana =
+  | string
+  | {
+      href: string
+      label?: string
+      description?: string
+      capacidad?: CapacidadNav
+      funcion?: string
+      keywords?: readonly string[]
+      prefijos?: readonly string[]
+    }
+
+/** La pestaña a partir del catálogo de destinos: lo que no se declara aquí se hereda de la entrada de menú que era. */
+function comoPestana(decl: DeclaracionPestana, capacidadDelModulo?: CapacidadNav): NavPestana {
+  const d = typeof decl === 'string' ? { href: decl } : decl
+  const base = ENLACES_ADMIN.find((i) => i.href === d.href)
+  const label = d.label ?? base?.label
+  if (!label) {
+    throw new Error(`Navegación: la pestaña ${d.href} no está en el catálogo y no declara etiqueta.`)
+  }
+  return {
+    href: d.href,
+    label,
+    description: d.description ?? base?.description,
+    capacidad: d.capacidad ?? base?.capacidad ?? capacidadDelModulo,
+    tiposEmpresa: base?.tiposEmpresa,
+    funcion: d.funcion,
+    // Si la pestaña cambia el nombre que tenía como entrada de menú («Métodos de pago» → «Cobros»), el nombre de antes sigue
+    // siendo una palabra clave: quien lo escribía para llegar sigue llegando.
+    keywords: [
+      ...(base?.keywords ?? []),
+      ...(base && d.label && d.label !== base.label ? [base.label.toLowerCase()] : []),
+      ...(d.keywords ?? []),
+    ],
+    prefijos: d.prefijos,
+  }
+}
+
+/**
+ * UNA ENTRADA DEL MENÚ CON PESTAÑAS. Su `href` es el de la primera pestaña (a donde aterriza quien lo ve todo). Quien escribía
+ * «conciliación» para llegar a Conciliación sigue llegando, y ahora el buscador le ofrece «Pagos › Conciliación» directamente.
+ */
+function modulo(def: {
+  label: string
+  icon: LucideIcon
+  description: string
+  pestanas: readonly DeclaracionPestana[]
+  /** Capacidad que enciende todas las pestañas que no declaren la suya. */
+  capacidad?: CapacidadNav
+  sinBarra?: boolean
+  principal?: boolean
+  badge?: ClaveBadge
+  keywords?: readonly string[]
+}): NavLink {
+  const pestanas = def.pestanas.map((d) => comoPestana(d, def.capacidad))
+  const primera = pestanas[0]
+  if (!primera) throw new Error(`Navegación: el módulo ${def.label} no tiene pestañas.`)
+  // Solo las de la PRIMERA pestaña, que es la entrada misma. Las demás se buscan por su propio destino (`destinosDe`: «Pagos ›
+  // Conciliación»): si la entrada heredara sus palabras, empataría con ellas y el buscador llevaría a la entrada y no a la pantalla.
+  const palabras = [...(def.keywords ?? []), primera.label.toLowerCase(), ...(primera.keywords ?? [])]
+  return {
+    href: primera.href,
+    label: def.label,
+    icon: def.icon,
+    description: def.description,
+    principal: def.principal,
+    badge: def.badge,
+    sinBarra: def.sinBarra,
+    pestanas,
+    keywords: [...new Set(palabras)],
+  }
+}
+
+const HUB_PRINCIPAL: NavGroup = {
+  id: 'principal',
+  label: 'Principal',
+  items: deAdmin('/admin/dashboard'),
+}
+
+const HUB_EXPERIENCIA: NavGroup = {
+  id: 'experiencia-cliente',
+  label: 'App del cliente',
+  items: [
+    modulo({
+      label: 'Editor de inicio',
+      icon: Palette,
+      description: 'Cómo se ve tu empresa en la app de tus clientes y cómo te encuentran al buscar.',
+      pestanas: [{ href: '/admin/personalizacion', label: 'Inicio' }, { href: '/admin/personalizacion/carrusel', label: 'Carrusel' }, '/admin/sinonimos'],
+      keywords: ['editor', 'inicio', 'home', 'app'],
+    }),
+  ],
+}
+
+/**
+ * COMERCIO (experiencia comercial, 2026-10-08). Lo que una empresa VENDE y OPERA en Membego, en el orden en que se usa: qué vendo
+ * (Catálogo, con su inventario) → qué me piden (Pedidos, con lo que debo a Membego y lo que me produjo) → qué incentivo aplico
+ * (Beneficios y regalos) → membresías → excursiones.
+ */
+const HUB_COMERCIO: NavGroup = {
+  id: 'comercio',
+  label: 'Comercio',
+  items: [
+    modulo({
+      label: 'Catálogo',
+      icon: Package,
+      description: 'Productos y servicios con sus variantes, precios y existencias.',
+      pestanas: [{ href: '/admin/catalogo', label: 'Productos y servicios' }, '/admin/inventario'],
+    }),
+    modulo({
+      label: 'Pedidos Membego',
+      icon: ShoppingBag,
+      description: 'Pedidos del marketplace, lo que debes a Membego y lo que Membego te produjo.',
+      pestanas: [
+        { href: '/admin/pedidos-membego', label: 'Pedidos' },
+        { href: '/admin/facturacion-membego', label: 'Mi cuenta' },
+        { href: '/admin/resultados-membego', label: 'Resultados' },
+      ],
+    }),
+    modulo({
+      label: 'Beneficios y regalos',
+      icon: Tag,
+      description: 'Promociones públicas, ofertas relámpago, regalos VIP y ofertas sobre tu catálogo.',
+      // La pantalla ya trae su selector de tipo (fase 5 · 5.4): la barra del módulo duplicaría las pestañas.
+      sinBarra: true,
+      pestanas: [
+        '/admin/ofertas',
+        { href: '/admin/promociones', label: 'Promociones públicas' },
+        { href: '/admin/marketing', label: 'Ofertas relámpago' },
+        { href: '/admin/deals', label: 'Ofertas sobre productos' },
+      ],
+    }),
+    modulo({
+      label: 'Planes',
+      icon: Package,
+      description: 'Productos de membresía que vende la empresa.',
+      badge: 'planesActivos',
+      pestanas: ['/admin/planes', { href: '/admin/planes/plantillas', label: 'Plantillas' }],
+    }),
+    ...deAdmin('/admin/excursiones'),
+  ],
+}
+
+const HUB_OPERACIONES: NavGroup = {
+  id: 'operaciones',
+  label: 'Operaciones',
+  items: [
+    // Una sola pantalla, compartida con el mostrador: sin pestañas. «Escanear QR» sigue siendo una palabra clave.
+    {
+      ...deAdmin('/admin/scanner')[0]!,
+      label: 'Canjes y QR',
+      keywords: [...(deAdmin('/admin/scanner')[0]!.keywords ?? []), 'escanear qr'],
+    },
+    modulo({
+      label: 'Citas',
+      icon: CalendarDays,
+      description: 'La agenda de la empresa y su configuración.',
+      capacidad: 'CITAS',
+      pestanas: [{ href: '/admin/citas', label: 'Agenda' }, { href: '/admin/citas/configuracion', label: 'Configuración' }],
+    }),
+    modulo({
+      label: 'Pagos',
+      icon: Wallet,
+      description: 'Validar cobros, ver los movimientos y los comprobantes, y cuadrar la caja.',
+      pestanas: [
+        { href: '/admin/pagos', label: 'Por validar' },
+        { href: '/admin/registros', label: 'Movimientos' },
+        { href: '/admin/facturas', label: 'Comprobantes' },
+        '/admin/conciliacion',
+      ],
+    }),
+    {
+      // Caja vive en el mostrador (`/empleado/caja`, solo roles de mostrador): D-09, adoptada. Se ofrece solo a quien puede
+      // abrirla; a Marketing y Supervisión, que rebotarían, no se les enseña.
+      href: '/empleado/caja',
+      label: 'Caja',
+      icon: Banknote,
+      description: 'Cobrar en el mostrador. Se abre en la pantalla de mostrador.',
+      capacidad: 'POS_CAJA',
+      roles: ['SUPERADMIN', 'ADMINISTRADOR', 'ADMIN_EMPRESA', 'GERENTE', 'CAJERO'],
+      keywords: ['caja', 'cobrar', 'pos', 'punto de venta', 'turno'],
+    },
+  ],
+}
+
+const HUB_CLIENTES: NavGroup = {
+  id: 'clientes',
+  label: 'Clientes',
+  items: [
+    modulo({
+      label: 'Clientes',
+      icon: Users,
+      description: 'El directorio, sus membresías, quién está por irse y los grupos de clientes.',
+      principal: true,
+      pestanas: [
+        { href: '/admin/clientes', label: 'Directorio' },
+        '/admin/membresias',
+        '/admin/riesgo',
+        '/admin/audiencia/segmentos',
+      ],
+    }),
+    // El CRM trae sus propias pestañas (`crm/layout.tsx`): no se les pone una barra encima.
+    ...deAdmin('/admin/crm'),
+    modulo({
+      label: 'Soporte',
+      icon: LifeBuoy,
+      description: 'Casos de soporte y canales de contacto de la empresa.',
+      badge: 'companyOpenTickets',
+      pestanas: ['/admin/tickets', '/admin/comunicacion'],
+    }),
+  ],
+}
+
+const HUB_MARKETING: NavGroup = {
+  id: 'marketing',
+  label: 'Marketing',
+  items: [
+    modulo({
+      label: 'Comunicaciones',
+      icon: Megaphone,
+      description: 'Avisos y campañas a tus clientes, y las reglas que los envían solos.',
+      pestanas: [
+        '/admin/notificaciones',
+        '/admin/automatizaciones',
+        {
+          href: '/admin/audiencia/campanas',
+          label: 'Campañas segmentadas',
+          description: 'Campañas dirigidas a grupos de clientes.',
+          keywords: ['campanas', 'dirigidas', 'segmentadas', 'audiencia'],
+        },
+        '/admin/campanas',
+      ],
+    }),
+    ...deAdmin('/admin/publicaciones'),
+    modulo({
+      label: 'Fidelización',
+      icon: HeartHandshake,
+      description: 'Programas para que tus clientes vuelvan y traigan a otros.',
+      pestanas: [
+        { href: '/admin/invitaciones', label: 'Invita y Gana', prefijos: ['/admin/referidos'] },
+        { href: '/admin/gamificacion', label: 'Ruleta' },
+        { href: '/admin/regalos', label: 'Regalos' },
+        { href: '/admin/crecimiento', label: 'Recompensas' },
+        '/admin/seguimiento',
+      ],
+    }),
+  ],
+}
+
+const HUB_ANALITICA: NavGroup = {
+  id: 'analitica',
+  label: 'Analítica',
+  items: [
+    modulo({
+      label: 'Reportes',
+      icon: BarChart3,
+      description: 'Resultados, finanzas, membresías, operación, retención, audiencia y origen de los clientes.',
+      principal: true,
+      pestanas: [
+        { href: '/admin/reportes', label: 'Resumen' },
+        {
+          href: '/admin/reportes/finanzas',
+          label: 'Finanzas',
+          description: 'Ingresos, cobros y comisiones.',
+          // La pantalla entera exige `reportes › ver_financieros`: sin ella, la pestaña solo llevaría a «no autorizado».
+          funcion: 'ver_financieros',
+          keywords: ['finanzas', 'ingresos', 'dinero', 'ventas', 'cobros'],
+        },
+        { href: '/admin/reportes/membresias', label: 'Membresías', keywords: ['membresias', 'altas', 'bajas'] },
+        { href: '/admin/reportes/operacion', label: 'Operación', keywords: ['operacion', 'visitas', 'canjes'] },
+        '/admin/retencion',
+        '/admin/audiencia',
+        '/admin/adquisicion',
+      ],
+    }),
+    ...deAdmin('/admin/actividad'),
+  ],
+}
+
+const HUB_AJUSTES: NavGroup = {
+  id: 'ajustes',
+  label: 'Ajustes',
+  // `/admin/supply` va aquí, junto a integraciones, y no en Comercio ni en Operaciones: no es lo que la empresa vende, es su
+  // relación contractual con la plataforma. Detrás de la capacidad MEMBEGO_SUPPLIER, así que solo aparece en las empresas que de
+  // verdad le venden supply a Membego.
+  items: [
+    modulo({
+      label: 'Empresa',
+      icon: Store,
+      description: 'El perfil público del negocio y sus formas de cobro.',
+      principal: true,
+      pestanas: ['/admin/perfil', { href: '/admin/metodos-pago', label: 'Cobros' }],
+    }),
+    ...deAdmin('/admin/sucursales'),
+    modulo({
+      label: 'Equipo',
+      icon: UserCog,
+      description: 'Las personas de tu equipo, sus roles y lo que puede abrir cada una.',
+      pestanas: [
+        { href: '/admin/empleados', label: 'Personas' },
+        {
+          href: '/admin/empleados/accesos',
+          label: 'Accesos',
+          description: 'Qué puede abrir cada persona del equipo.',
+          keywords: ['accesos', 'permisos', 'roles'],
+        },
+      ],
+    }),
+    ...deAdmin('/admin/integraciones', '/admin/supply'),
+    // Tutoriales cierra el menú, a petición del dueño del producto: es ayuda y va al final, entre lo último. Lo ve
+    // cualquier rol, así que para Marketing o Supervisión «Ajustes» se pinta con esta sola entrada.
+    ...deAdmin('/admin/tutoriales'),
+  ],
+}
+
+export const GRUPOS_HUB_ADMIN: readonly NavGroup[] = [
+  HUB_PRINCIPAL, HUB_EXPERIENCIA, HUB_COMERCIO, HUB_OPERACIONES,
+  HUB_CLIENTES, HUB_MARKETING, HUB_ANALITICA, HUB_AJUSTES,
+]
+
 const ESPACIOS_ADMIN: Workspace[] = [
   {
-    id: 'inicio',
-    label: 'Inicio',
-    short: 'Inicio',
-    icon: LayoutDashboard,
-    description: 'Panel principal de la empresa.',
+    id: 'empresa',
+    label: 'Empresa',
+    short: 'Empresa',
+    icon: Building2,
+    description: 'Todo lo que esta empresa opera y publica.',
     scope: 'COMPANY',
-    groups: [G_INICIO],
-  },
-  {
-    id: 'clientes',
-    label: 'Clientes',
-    short: 'Clientes',
-    icon: Users,
-    description: 'Directorio, relación y actividad.',
-    scope: 'COMPANY',
-    groups: [G_CLI_GESTION, G_CLI_RELACION],
-  },
-  {
-    // Un espacio entero para el vertical de excursiones: cuando la capacidad
-    // está apagada desaparece del riel sin dejar hueco ni grupo vacío.
-    id: 'tours',
-    label: 'Parques y Tours',
-    short: 'Tours',
-    icon: Compass,
-    description: 'Ventas, vendedores y comisiones de excursiones.',
-    scope: 'COMPANY',
-    capacidad: 'EXCURSIONES',
-    groups: [G_EXCURSIONES],
-  },
-  {
-    id: 'beneficios',
-    label: 'Beneficios',
-    short: 'Beneficios',
-    icon: Gift,
-    description: 'Oferta comercial y fidelización.',
-    scope: 'COMPANY',
-    groups: [G_OFERTA, G_FIDELIZACION],
-  },
-  {
-    id: 'marketing',
-    label: 'Marketing',
-    short: 'Marketing',
-    icon: Megaphone,
-    description: 'Contenido y comunicación automática.',
-    scope: 'COMPANY',
-    groups: [G_MKT_CONTENIDO, G_MKT_AUTO],
-  },
-  {
-    id: 'operacion',
-    label: 'Operación',
-    short: 'Operación',
-    icon: ClipboardList,
-    description: 'Atención diaria y organización.',
-    scope: 'COMPANY',
-    groups: [G_ATENCION, G_ORGANIZACION],
-  },
-  {
-    id: 'analitica',
-    label: 'Analítica',
-    short: 'Análisis',
-    icon: BarChart3,
-    description: 'Resultados y conocimiento del cliente.',
-    scope: 'COMPANY',
-    groups: [G_ANA_RESULTADOS, G_ANA_CONOCIMIENTO],
-  },
-  {
-    // ANCLADO al pie: se entra poco y desde cualquier sitio. Si flotara según
-    // cuántos espacios tenga el rol delante, habría que buscarlo cada vez.
-    id: 'administracion',
-    label: 'Administración',
-    short: 'Ajustes',
-    icon: Settings,
-    description: 'Empresa, equipo y conexiones.',
-    scope: 'COMPANY',
-    anclado: true,
-    groups: [G_ADM_EMPRESA, G_ADM_CONEXIONES],
-  },
-  {
-    // ANCLADO al pie, junto a Administración.
-    id: 'soporte',
-    label: 'Soporte',
-    short: 'Soporte',
-    icon: LifeBuoy,
-    description: 'Casos y conversaciones de soporte.',
-    scope: 'COMPANY',
-    anclado: true,
-    groups: [G_SOPORTE],
+    groups: [...GRUPOS_HUB_ADMIN],
   },
 ]
+
+/**
+ * EL ESPACIO DEL PROVEEDOR (Supplier Lite, §6). Para una empresa SOLO
+ * proveedora es el único espacio; para una que además vende en Membego se
+ * suma a «Empresa». Sus módulos son los del portal `/admin/supply/*` y nada
+ * del Business OS comercial.
+ */
+const ESPACIO_PROVEEDOR: Workspace = {
+  id: 'proveedor',
+  label: 'Proveedor Membego',
+  short: 'Proveedor',
+  icon: Store,
+  description: 'Lo que Membego te compró y tú entregas: canjes, extras, liquidaciones y tu equipo.',
+  scope: 'COMPANY',
+  capacidad: 'MEMBEGO_SUPPLIER',
+  groups: [
+    {
+      id: 'proveedor-inicio',
+      label: 'Inicio',
+      items: [{ ...deAdmin('/admin/supply')[0]!, label: 'Inicio', principal: true }],
+    },
+    {
+      id: 'proveedor-operacion',
+      label: 'Operación',
+      items: delPortal('/admin/supply/inventario', '/admin/supply/escaner', '/admin/supply/canjes', '/admin/supply/ventas-adicionales', '/admin/supply/incidencias'),
+    },
+    {
+      id: 'proveedor-cuentas',
+      label: 'Cuentas',
+      items: delPortal('/admin/supply/liquidaciones'),
+    },
+    {
+      id: 'proveedor-organizacion',
+      label: 'Organización',
+      items: delPortal('/admin/supply/personal', '/admin/supply/configuracion', '/admin/supply/solicitud-merchant'),
+    },
+  ],
+}
 
 // ── Espacios del cliente ────────────────────────────────────────────────────
 
@@ -771,6 +1371,15 @@ const G_CLI_DESCUBRIR: NavGroup = {
   id: 'descubrir',
   label: 'Descubrir',
   items: [
+    {
+      // Experiencia comercial (2026-10-08): la puerta al marketplace dentro de la
+      // app — negocios, productos, servicios y ofertas con una sola taxonomía.
+      href: '/cliente/explorar',
+      label: 'Explorar',
+      icon: PackageSearch,
+      description: 'Negocios, productos, servicios y ofertas.',
+      keywords: ['explorar', 'marketplace', 'productos', 'servicios', 'negocios', 'empresas', 'catalogo', 'buscar'],
+    },
     {
       href: '/cliente/promociones',
       label: 'Ofertas',
@@ -807,6 +1416,69 @@ const G_CLI_MIO: NavGroup = {
   id: 'mi-membego',
   label: 'Mi Membego',
   items: [
+    {
+      // Commerce Core · pedidos Membego (Fase 3): lo que la persona pidió a una
+      // empresa. Se oculta mientras ni la empresa recibe pedidos ni la persona
+      // tiene alguno (`navDisponible`); la ruta sigue abierta por URL.
+      href: '/cliente/pedidos',
+      label: 'Mis pedidos',
+      icon: ShoppingBag,
+      description: 'Lo que pediste a las empresas, el monto acordado y el QR para recogerlo.',
+      keywords: ['pedidos', 'ordenes', 'compras', 'qr', 'recoger', 'membego'],
+    },
+    {
+      // Supply: compras hechas a MEMBEGO (no a una empresa) y los
+      // beneficios que nacen de ellas. Va en Mi Membego porque ya es suyo.
+      //
+      // NO hay una entrada aparte «Beneficios Membego» → /cliente/beneficios:
+      // esa ruta se retiró con Supply V1 y ahora redirige aquí mismo. Dos
+      // entradas de menú al mismo destino es la misma confusión entre capas
+      // que ese nombre separado existía para evitar, solo que al revés.
+      href: '/cliente/compras',
+      label: 'Compras Membego',
+      icon: Tag,
+      description: 'Ofertas Membego que compraste y tus beneficios.',
+      keywords: ['compras', 'membego', 'ofertas', 'beneficios', 'supply'],
+    },
+    {
+      // SUPPLIER & FULFILLMENT COMMERCE · cada vez que usó un beneficio en un
+      // negocio: lo incluido, lo que compró además y su confirmación (§33).
+      href: '/cliente/visitas',
+      label: 'Mis visitas',
+      icon: MapPinCheck,
+      description: 'Dónde usaste un beneficio de Membego y qué compraste además.',
+      keywords: ['visitas', 'membego', 'consumo', 'confirmar', 'compras adicionales'],
+    },
+    {
+      // Supply · Slice 6: bonos y descuentos que Membego le asignó a esta
+      // persona y que rebajan lo que paga al comprar una oferta. No son
+      // unidades ya pagadas (eso es «Beneficios Membego») ni promociones que
+      // ella compró (eso es «Mis beneficios»): es dinero a su favor.
+      href: '/cliente/bonos',
+      label: 'Bonos y descuentos',
+      icon: BadgePercent,
+      description: 'Bonos que Membego te asignó para pagar menos.',
+      keywords: ['bonos', 'descuentos', 'beneficio', 'bono', 'subsidio', 'supply'],
+    },
+    {
+      // Supply · Slice 7: los códigos de las campañas. Van aparte de los
+      // bonos porque se usan distinto: un cupón se teclea en el checkout.
+      href: '/cliente/cupones',
+      label: 'Mis cupones',
+      icon: TicketPercent,
+      description: 'Códigos de las campañas de Membego.',
+      keywords: ['cupones', 'cupon', 'codigo', 'promocion', 'campana', 'supply'],
+    },
+    {
+      // Supply · Slice 8: membresía, puntos, recompensas e invitaciones en
+      // una entrada. Se llama «fidelización» y no «membresías» porque V1 ya
+      // tiene su propia entrada con ese nombre.
+      href: '/cliente/fidelizacion',
+      label: 'Mi fidelización',
+      icon: Gift,
+      description: 'Tu membresía, tus puntos y tus recompensas.',
+      keywords: ['fidelizacion', 'membresia', 'puntos', 'recompensas', 'invitar', 'referidos', 'supply'],
+    },
     {
       href: '/cliente/mis-promociones',
       label: 'Mis beneficios',
@@ -1007,6 +1679,13 @@ const G_SA_NEGOCIO: NavGroup = {
       keywords: ['usuarios', 'cuentas', 'personas'],
     },
     {
+      href: '/superadmin/identidad',
+      label: 'Identidad',
+      icon: ShieldCheck,
+      description: 'Verificación de identidad: casos, incidencias y estado.',
+      keywords: ['identidad', 'verificacion', 'cedula', 'kyc', 'selfie', 'incidencias'],
+    },
+    {
       href: '/superadmin/planes',
       label: 'Planes',
       icon: Package,
@@ -1065,12 +1744,61 @@ const G_SA_OPERACION: NavGroup = {
       keywords: ['capacidades', 'modulos', 'verticales', 'interruptores'],
     },
     {
+      href: '/superadmin/busqueda',
+      label: 'Búsqueda',
+      icon: TextSearch,
+      description: 'Sinónimos globales del buscador.',
+      keywords: ['busqueda', 'sinonimos', 'buscador', 'equivalencias'],
+    },
+    {
       href: '/superadmin/integraciones',
       label: 'Integraciones',
       icon: Plug,
       description: 'Sistemas satélite conectados a Membego.',
       badge: 'colaAtascada',
       keywords: ['integraciones', 'satelites', 'cola', 'webhooks', 'salud'],
+    },
+    {
+      href: '/superadmin/supply',
+      label: 'Supply',
+      icon: PackageSearch,
+      description: 'Procurement, pool, ofertas, beneficios, campañas, fidelización y finanzas de proveedores.',
+      keywords: ['supply', 'procurement', 'proveedores', 'compras', 'recepciones', 'lotes', 'ofertas', 'beneficios'],
+    },
+    {
+      href: '/superadmin/puente-supply',
+      label: 'Puente Supply → Catálogo',
+      icon: Link2,
+      description: 'Las ofertas de Supply en el catálogo y el descubrimiento: empresa de la casa y sincronización.',
+      keywords: ['puente', 'bridge', 'supply', 'catalogo', 'ofertas', 'marketplace', 'sincronizar', 'casa'],
+    },
+    {
+      href: '/superadmin/facturacion',
+      label: 'Cobros a empresas',
+      icon: Landmark,
+      description: 'Merchant Billing: lo que cada empresa debe a Membego — cuentas, comisiones, pagos, ajustes, límites y antigüedad.',
+      keywords: ['facturacion', 'cobros', 'comisiones', 'cpa', 'cuentas', 'pagos', 'ajustes', 'credito', 'mora', 'aging', 'estado de cuenta'],
+    },
+    {
+      href: '/superadmin/analitica',
+      label: 'Analítica de Membego',
+      icon: TrendingUp,
+      description: 'GMV, take rate, ventas por empresa y canal, ofertas y salud de los cobros. Supply Economics aparte.',
+      keywords: ['analitica', 'gmv', 'take rate', 'toma', 'ventas', 'empresas', 'canales', 'atribucion', 'ofertas', 'ticket', 'salud'],
+    },
+    {
+      href: '/superadmin/conciliacion',
+      label: 'Conciliación',
+      icon: ListChecks,
+      description: 'Si los pedidos, pagos, comisiones, libros, ofertas e inventario cuadran entre sí. Solo lectura.',
+      keywords: ['conciliacion', 'cuadre', 'auditoria', 'comisiones', 'libro', 'inventario', 'pagos', 'ofertas', 'integridad', 'anomalias'],
+    },
+    {
+      href: '/superadmin/riesgo',
+      label: 'Señales de riesgo',
+      icon: ShieldAlert,
+      description: 'A qué empresas y clientes conviene llamar primero: cancelaciones, reembolsos, pedidos sin atender, crédito y cupones vencidos.',
+      keywords: ['riesgo', 'fraude', 'senales', 'alertas', 'cancelaciones', 'reembolsos', 'credito', 'mora', 'cupones', 'abuso'],
     },
     {
       href: '/superadmin/connect',
@@ -1218,6 +1946,7 @@ const RANGOS: Record<AppRole, number> = {
   SUPERVISOR: 60,
   MARKETING: 55,
   CAJERO: 50,
+  BODEGA: 45,
   RECEPCION: 40,
   EMPLEADO: 30,
   VENDEDOR: 20,
@@ -1251,15 +1980,19 @@ function seccionVisible(href: string, ctx: ContextoNav): boolean {
     /**
      * UNA RUTA `/admin/*` QUE NO MAPEA A NINGUNA SECCIÓN.
      *
-     * Hoy son dos, `/admin/crm` y `/admin/facturas`: están en el menú y su
-     * primer segmento no figura en `ADMIN_SECTIONS`. Se comportan como antes
-     * de esta fase — los roles con panel completo las ven, los acotados no —
-     * y esa asimetría se conserva A PROPÓSITO. Cambiarla movería quién puede
-     * abrir dos módulos reales, que es una decisión de autorización y no de
-     * navegación; se toma en el módulo de permisos, con sus pruebas, no aquí.
+     * Hoy NINGUNA ruta del menú cae aquí, y una prueba lo mantiene así
+     * («toda ruta /admin del menú resuelve a una sección conocida», en
+     * tests/permisos-empleado.test.ts). Las tres que caían —`/admin/facturas`,
+     * `/admin/sinonimos` y `/admin/crm`— ya son secciones o resuelven a una.
      *
-     * Lo que sí hace falta decir es que un ajuste por empleado NO puede
-     * regular estos dos: sin sección, no hay nada que conceder ni negar.
+     * La rama se queda igualmente: es el fail-closed para una ruta de /admin
+     * que llegue por URL sin pasar por el menú. Si vuelve a aparecer una en el
+     * menú, salta la prueba antes que esto.
+     *
+     * `/admin/facturas` estaba en este mismo caso y ya salió: hoy es la
+     * sección `facturas`. Lo que sí hace falta decir es que un ajuste por
+     * empleado NO puede regular lo que quede aquí: sin sección, no hay nada
+     * que conceder ni negar.
      */
     return FULL_ADMIN_ROLES.includes(ctx.role)
   }
@@ -1288,8 +2021,51 @@ function tipoVisible(
   return tipos.includes(ctx.tipoEmpresa)
 }
 
-/** ¿Se le ofrece este módulo a esta persona? */
+/** ¿Se le ofrece esta pestaña a esta persona? Su sección, su capacidad, su vertical y, si la pantalla la pide, su función. */
+function pestanaVisible(p: NavPestana, ctx: ContextoNav): boolean {
+  if (ctx.ocultas?.includes(p.href)) return false
+  if (!capacidadVisible(p.capacidad, ctx)) return false
+  if (!tipoVisible(p.tiposEmpresa, ctx)) return false
+  if (!seccionVisible(p.href, ctx)) return false
+  if (p.funcion) {
+    const seccion = adminSectionForPath(p.href)
+    if (seccion && !funcionPermitida(ctx.role, seccion, p.funcion, ctx.permisos)) return false
+  }
+  return true
+}
+
+/**
+ * LA ENTRADA TAL COMO LA VE ESTA PERSONA, o null si no ve ninguna parte de ella.
+ *
+ * Sin pestañas es lo de siempre (`canSeeItem`). Con pestañas, la entrada se queda con las que SÍ ve y aterriza en la primera
+ * (03 · C.3): su `href` pasa a ser el de esa pestaña, y los de todas las demás se suman a sus prefijos para que migas y
+ * resaltado sigan resolviendo la ruta. Es la misma regla con la que `visibleGroups` ya trataba a los grupos: lo que queda
+ * vacío no se pinta. La visibilidad es cosmética; la barrera de cada ruta sigue siendo su guardia de servidor.
+ */
+function entradaVisible(item: NavLink, ctx: ContextoNav): NavLink | null {
+  if (!item.pestanas) return canSeeItem(item, ctx) ? item : null
+  if (item.roles && !item.roles.includes(ctx.role)) return null
+  if (item.rangoMinimo !== undefined && rankOf(ctx.role) < item.rangoMinimo) return null
+  if (!capacidadVisible(item.capacidad, ctx)) return null
+  if (!tipoVisible(item.tiposEmpresa, ctx)) return null
+  const visibles = item.pestanas.filter((p) => pestanaVisible(p, ctx))
+  const primera = visibles[0]
+  if (!primera) return null
+  return {
+    ...item,
+    href: primera.href,
+    pestanas: visibles,
+    prefijos: [
+      ...(item.prefijos ?? []),
+      item.href,
+      ...visibles.flatMap((p) => [p.href, ...(p.prefijos ?? [])]),
+    ],
+  }
+}
+
+/** ¿Se le ofrece este módulo a esta persona? Con pestañas, basta con que vea una. */
 export function canSeeItem(item: NavLink, ctx: ContextoNav): boolean {
+  if (item.pestanas) return entradaVisible(item, ctx) !== null
   if (item.roles && !item.roles.includes(ctx.role)) return false
   if (item.rangoMinimo !== undefined && rankOf(ctx.role) < item.rangoMinimo) return false
   if (ctx.ocultas?.includes(item.href)) return false
@@ -1298,10 +2074,10 @@ export function canSeeItem(item: NavLink, ctx: ContextoNav): boolean {
   return seccionVisible(item.href, ctx)
 }
 
-/** Los grupos del espacio que quedan con al menos un módulo visible. */
+/** Los grupos del espacio que quedan con al menos un módulo visible, con cada módulo ya resuelto para esta persona. */
 export function visibleGroups(workspace: Workspace, ctx: ContextoNav): NavGroup[] {
   return workspace.groups
-    .map((g) => ({ ...g, items: g.items.filter((it) => canSeeItem(it, ctx)) }))
+    .map((g) => ({ ...g, items: g.items.flatMap((it) => entradaVisible(it, ctx) ?? []) }))
     .filter((g) => g.items.length > 0)
 }
 
@@ -1342,9 +2118,48 @@ export function ofreceSalidaAPlataforma(ctx: ContextoNav): boolean {
 
 /** Los espacios que esta persona ve, con sus grupos ya filtrados. */
 export function visibleWorkspaces(ctx: ContextoNav): EspacioVisible[] {
-  return workspacesForRole(ctx.role)
+  return espaciosDe(ctx)
     .filter((w) => canSeeWorkspace(w, ctx))
     .map((w) => ({ ...w, groups: visibleGroups(w, ctx) }))
+}
+
+/**
+ * Los espacios de los que parte el menú de esta persona.
+ *
+ * `workspacesForRole` reparte por rol, y a un rol de mostrador le da el
+ * mostrador: los espacios del panel NO ESTÁN EN SU ÁRBOL. Por eso conceder
+ * Clientes a un empleado no le enseñaba nada — no es que el módulo se
+ * filtrara, es que no había dónde filtrarlo.
+ *
+ * Con alguna sección concedida se le suman los espacios del panel, y de ahí
+ * en adelante manda el filtro de siempre: `visibleGroups` deja solo los
+ * módulos permitidos y un espacio sin ninguno no se pinta. Un empleado con
+ * Clientes concedido ve Clientes, y nada más.
+ *
+ * NO HACE FALTA AFLOJAR NADA MÁS, y se comprobó: probé además a saltarme el
+ * rol y el rango del item y del espacio para quien tuviera concesiones, y las
+ * pruebas seguían pasando con y sin ello — porque hoy ningún módulo ni
+ * espacio del menú declara `roles` ni `rangoMinimo`. Era código que no hacía
+ * nada, con una prueba que no podía fallar. Fuera los dos.
+ */
+function espaciosDe(ctx: ContextoNav): Workspace[] {
+  // Supplier Lite (§6): una empresa SOLO proveedora no ve el Business OS.
+  // Vale para cualquier rol del panel y para el superadmin que la opera.
+  if (ctx.soloProveedor && ctx.scope === 'COMPANY') return [ESPACIO_PROVEEDOR]
+  const base = workspacesForRole(ctx.role)
+  // El espacio del proveedor se SUMA solo cuando la capacidad se leyó y está
+  // encendida: no es un módulo que una empresa pierda si falla una consulta
+  // (el fail-open de las capacidades no aplica a lo que se añade).
+  const esProveedora = ctx.capacidades?.includes('MEMBEGO_SUPPLIER') === true
+  const conProveedor = (ws: Workspace[]) => (esProveedora && ctx.scope === 'COMPANY' && !ws.includes(ESPACIO_PROVEEDOR) ? [...ws, ESPACIO_PROVEEDOR] : ws)
+  if (ADMIN_ROLES.includes(ctx.role) || !tieneAlgunaConcesion(ctx)) return conProveedor(base)
+  const yaEstan = new Set(base.map((w) => w.id))
+  return conProveedor([...base, ...ESPACIOS_ADMIN.filter((w) => !yaEstan.has(w.id))])
+}
+
+/** ¿Tiene concedida ALGUNA sección? Abre el árbol; el contenido se filtra aparte. */
+function tieneAlgunaConcesion(ctx: ContextoNav): boolean {
+  return Object.values(ctx.permisos?.secciones ?? {}).some((v) => v === true)
 }
 
 /**
@@ -1473,6 +2288,76 @@ export function workspaceLanding(
   return groups[0]?.items[0]?.href ?? null
 }
 
+// ── Pestañas de módulo ──────────────────────────────────────────────────────
+
+/** La pestaña de un módulo a la que pertenece una ruta: la de prefijo más largo. */
+function pestanaDeRuta(item: NavLink, pathname: string): NavPestana | null {
+  let mejor: NavPestana | null = null
+  let largo = -1
+  for (const p of item.pestanas ?? []) {
+    for (const prefijo of [p.href, ...(p.prefijos ?? [])]) {
+      if (casaPrefijo(pathname, prefijo) && prefijo.length > largo) {
+        mejor = p
+        largo = prefijo.length
+      }
+    }
+  }
+  return mejor
+}
+
+/** Una pestaña ya resuelta para pintar la barra del módulo. */
+export interface PestanaPintable {
+  label: string
+  href: string
+  activa: boolean
+}
+
+export interface BarraDeModulo {
+  /** El módulo al que pertenece la ruta («Pagos»). */
+  modulo: string
+  pestanas: PestanaPintable[]
+}
+
+/**
+ * LA BARRA DE PESTAÑAS QUE LE TOCA A UNA RUTA, o null si no le toca ninguna.
+ *
+ * No hay una barra por módulo escrita en cada layout: las pestañas de un módulo viven en carpetas distintas (`/admin/pagos`,
+ * `/admin/registros`, `/admin/conciliacion`…), así que ningún layout las envolvería a todas. La carcasa pregunta aquí por la
+ * ruta actual y pinta lo que le digan; quien añade una pestaña la declara en el módulo y aparece en todas sus pantallas.
+ *
+ * Solo se pinta con DOS o más pestañas visibles (una sola no es una barra), y no si la pantalla trae las suyas (`sinBarra`).
+ * Las pestañas ya llegan filtradas por sección, capacidad y función: lo que no se puede abrir no se ofrece.
+ */
+export function pestanasDeModulo(pathname: string, ctx: ContextoNav): BarraDeModulo | null {
+  const m = mejorCoincidencia(pathname, ctx)
+  const item = m?.item
+  if (!item || !item.pestanas || item.sinBarra || item.pestanas.length < 2) return null
+  const actual = pestanaDeRuta(item, pathname)
+  if (!actual) return null
+  return {
+    modulo: item.label,
+    pestanas: item.pestanas.map((p) => ({ label: p.label, href: p.href, activa: p === actual })),
+  }
+}
+
+/**
+ * Los destinos que ofrece una entrada: ella misma y cada una de sus otras pestañas como un destino propio («Pagos › Conciliación»).
+ * Es lo que permite que el buscador y la paleta lleven DIRECTO a una pantalla que ya no tiene entrada de menú.
+ */
+export function destinosDe(item: NavLink): NavLink[] {
+  const otras = (item.pestanas ?? []).slice(1)
+  return [
+    item,
+    ...otras.map<NavLink>((p) => ({
+      href: p.href,
+      label: `${item.label} › ${p.label}`,
+      icon: item.icon,
+      description: p.description ?? item.description,
+      keywords: p.keywords,
+    })),
+  ]
+}
+
 // ── Migas ───────────────────────────────────────────────────────────────────
 
 /** Etiquetas de los sub-segmentos comunes para el último nivel de la miga. */
@@ -1531,6 +2416,9 @@ export function breadcrumbs(pathname: string, ctx: ContextoNav): Miga[] {
   )
   const resto = pathname.slice(prefijo?.length ?? 0).split('/').filter(Boolean)
 
+  // La PESTAÑA no es una miga: la barra del módulo ya dice cuál es la activa, y una cuarta miga («Empresa › Operaciones › Pagos ›
+  // Conciliación») no cabe junto al buscador. Las migas llegan hasta el módulo; la pestaña la marca la barra.
+
   if (resto.length === 0) {
     migas.push({ label: m.item.label })
     return migas
@@ -1555,9 +2443,18 @@ export interface ResultadoBusqueda {
 export function modulosVisibles(ctx: ContextoNav): ResultadoBusqueda[] {
   return visibleWorkspaces(ctx).flatMap((workspace) =>
     workspace.groups.flatMap((group) =>
-      group.items.map((item) => ({ item, workspace, group }))
+      group.items.flatMap(destinosDe).map((item) => ({ item, workspace, group }))
     )
   )
+}
+
+/**
+ * TODAS las rutas que el menú le ofrece a esta persona: cada entrada y cada una de sus pestañas visibles. Es lo que hay que
+ * preguntar para saber si una pantalla «está en el menú»: con módulos de pestañas, el `href` de una entrada solo dice a dónde
+ * aterriza, no todo lo que contiene.
+ */
+export function rutasOfrecidas(ctx: ContextoNav): string[] {
+  return modulosVisibles(ctx).map((r) => r.item.href)
 }
 
 /** Quita tildes y baja a minúsculas: «Analítica» encuentra «analitica». */
@@ -1619,7 +2516,16 @@ export function navForRole(role: AppRole): NavGroup[] {
   // secciones también en la lista plana: es lo que consumían la paleta de
   // comandos y el buscador antes de esta fase.
   return grupos
-    .map((g) => ({ ...g, items: g.items.filter((it) => seccionVisible(it.href, ctx)) }))
+    .map((g) => ({
+      ...g,
+      items: g.items.flatMap((it) =>
+        it.pestanas
+          ? (entradaVisible(it, ctx) ?? [])
+          : (!it.roles || it.roles.includes(role)) && seccionVisible(it.href, ctx)
+            ? [it]
+            : []
+      ),
+    }))
     .filter((g) => g.items.length > 0)
 }
 
@@ -1679,6 +2585,8 @@ export function roleLabel(role: AppRole): string {
       return 'Marketing'
     case 'SUPERVISOR':
       return 'Supervisor'
+    case 'BODEGA':
+      return 'Bodega'
     case 'VENDEDOR':
       return 'Vendedor'
     default:

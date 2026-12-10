@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import Form from 'next/form'
 import { requireRole } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
@@ -36,10 +36,10 @@ export default async function ActivosPage({
 
   const volver = (
     <Link
-      href="/admin/app/carwash"
+      href="/admin/dashboard"
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
     >
-      <ArrowLeft className="h-4 w-4" /> Car Wash
+      <ArrowLeft className="h-4 w-4" /> Resumen
     </Link>
   )
 
@@ -56,9 +56,7 @@ export default async function ActivosPage({
     )
   }
 
-  const empresa = await conEmpresaOTodas(
-    companyId,
-    'app · carwash · activos: sin empresa activa es el superadmin',
+  const empresa = await conEmpresa(companyId,
     (tx) => tx.company
       .findUnique({ where: { id: companyId }, select: { zonaHoraria: true } })
       .catch(anotarFallo('carwash:activos:company'))
@@ -91,7 +89,7 @@ export default async function ActivosPage({
       </Form>
 
       {panel === null ? (
-        <div className="flex items-start gap-2 rounded-2xl border border-warning/30 bg-warning/10 p-5 text-sm">
+        <div className="flex items-start gap-2 rounded-2xl border border-warning/30 bg-warning-soft p-5 text-sm">
           <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
           <div>
             <p className="font-bold text-foreground">Falta correr la migración</p>
@@ -113,3 +111,4 @@ export default async function ActivosPage({
     </div>
   )
 }
+

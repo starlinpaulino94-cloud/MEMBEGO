@@ -125,3 +125,43 @@ vista previa + impresión/reimpresión auditada por fila.
 `TicketPayload` ya transporta líneas y método de pago: exportar a **PDF,
 correo o WhatsApp** solo requiere renderizar `FacturaSheet`/`ReceiptDoc` en el
 canal nuevo — sin tocar datos ni flujo de cobro.
+
+## Caja conectada a Commerce Core (Fase 7)
+
+Con la capacidad `POS_MEMBEGO` (apagada de serie), la caja del turno suma dos bloques que usan el catálogo, las
+existencias y los pedidos Membego en vez de órdenes sueltas. El resto de la caja (abrir, cobrar membresías y
+promociones, movimientos, arqueo, cierre, tickets) **no cambia**: los cobros nuevos entran al mismo turno, al mismo
+arqueo y a la misma lista de «Últimos cobros» con su impresión.
+
+- **Cobrar un pedido Membego.** Quien cobra escanea (o teclea) el QR del cliente. Se ve el pedido y si el cliente
+  confirmó el monto; se elige efectivo, transferencia o tarjeta; el pago, el cierre del pedido y el cobro de la caja
+  ocurren juntos. Solo en la sucursal del pedido. Un pedido de la vitrina se cierra **solo** con su QR.
+  Si el pedido **ya tiene un pago registrado** (por ejemplo una transferencia que la empresa anotó), no se cobra
+  otra vez: la pantalla lo dice y ofrece «Entregar sin cobrar», que lo cierra con la evidencia como estaba y sin
+  tocar la caja. La caja cuenta solo en pesos; con más de una caja abierta se elige con cuál se trabaja.
+- **Venta de mostrador.** Se buscan productos y servicios del catálogo (los que se venden en caja), se arma el
+  carrito, se elige al cliente por nombre, teléfono o correo (o queda «sin registro») y se cobra. Las existencias
+  bajan; el precio sale siempre del catálogo; pulsar «Cobrar» dos veces no vende dos veces.
+- **Referencia.** La transferencia y la tarjeta (número de autorización) la exigen: es el comprobante. El efectivo
+  admite «recibido» para calcular el cambio. **Decisión (2026-10-08):** cualquier rol de escáner (cajero, recepción,
+  empleado) puede registrarlas con la referencia que teclea, y eso puede subir el pedido a pago verificado.
+- **Qué no hay (todavía):** descuentos manuales, promociones del motor, pago mixto, devolución con reverso del cobro
+  en la caja, integración con CardNET. Un reembolso desde `/admin/pedidos-membego` devuelve las existencias pero no
+  toca el cobro de la caja.
+- **Comisión.** El pedido del marketplace cobrado aquí comisiona como siempre; la venta de mostrador pura no.
+
+Detalle y decisiones: `docs/IMPLEMENTATION_STATUS.md` §3 (F7).
+
+## Cobros con tarjeta en línea (app y web): fuera de la gaveta
+
+Un pago con tarjeta hecho en la app, en la web o por renovación automática **no pasa por la gaveta**: entra a la cuenta de la
+pasarela. Deja una venta `SALE` con método `TARJETA` y el enlace al cobro (`pagoIntentoId`), sin `cajaSesionId`, así que **ningún
+arqueo lo cuenta** y el efectivo esperado no cambia (el cobro con datáfono del mostrador se sigue guardando como `OTRO`).
+
+- La caja lista «Cobros con tarjeta en línea de hoy», cada uno con su botón de imprimir, **a quien puede abrir Comprobantes** (cajero, gerente, administradores). Recepción y empleado ven solo el resumen del día (cuántos cobros, cuánto y por qué canal), sin cliente, plan ni autorización; se les concede el detalle dándoles Comprobantes en Permisos.
+- «Mi cuadre del día» y el cierre de caja imprimibles llevan un bloque aparte, informativo; no suma a los totales ni al arqueo.
+- Si hay varias cajas abiertas a la vez, cada cierre repite esos cobros: son de la empresa, no de la caja.
+- Cerrar una caja no exige ser quien la abrió; la conciliación solo lleva a esa caja, porque el cierre necesita el efectivo contado.
+
+Diseño completo, pruebas y decisiones abiertas: `docs/PAGO_TARJETA_COMPROBANTE.md`.
+

@@ -8,11 +8,14 @@ import {
   CLAVES_BADGE,
   menuEnUnaColumna,
   ofreceEntradaAEmpresa,
+  rutasOfrecidas,
   ofreceSalidaAPlataforma,
+  visibleGroups,
   visibleWorkspaces,
   workspaceLanding,
   workspaceOf,
   workspacesForRole,
+  type CapacidadNav,
   type ContextoNav,
 } from '../src/components/layout/nav-config'
 import type { AppRole } from '../src/types'
@@ -30,8 +33,8 @@ const PLATFORM: ContextoNav = { role: 'SUPERADMIN', scope: 'PLATFORM' }
 const EMPRESA_COMO_SA: ContextoNav = { role: 'SUPERADMIN', scope: 'COMPANY' }
 const ADMIN: ContextoNav = { role: 'ADMINISTRADOR', scope: 'COMPANY' }
 
-const hrefsDe = (c: ContextoNav) =>
-  visibleWorkspaces(c).flatMap((w) => w.groups.flatMap((g) => g.items.map((i) => i.href)))
+// Cada entrada y cada una de sus pestañas (fase 6): el `href` de una entrada solo dice a dónde aterriza.
+const hrefsDe = (c: ContextoNav) => rutasOfrecidas(c)
 
 test('en PLATFORM solo se ofrecen módulos globales', () => {
   const espacios = visibleWorkspaces(PLATFORM)
@@ -49,10 +52,13 @@ test('en PLATFORM solo se ofrecen módulos globales', () => {
 
 test('en COMPANY el superadmin solo ve módulos de empresa', () => {
   const espacios = visibleWorkspaces(EMPRESA_COMO_SA)
-  assert.equal(espacios.length, 9)
+  assert.deepEqual(espacios.map((w) => w.id), ['empresa'])
   const hrefs = hrefsDe(EMPRESA_COMO_SA)
+  // `/empleado/caja` es la excepción declarada: la Caja es de la empresa pero vive en la pantalla de mostrador (D-09). Ninguna
+  // otra ruta que no sea del panel de empresa cabe en este ámbito, y menos una de `/superadmin`.
   for (const h of hrefs) {
-    assert.ok(h.startsWith('/admin'), `el ámbito COMPANY ofrece una ruta global: ${h}`)
+    assert.ok(h.startsWith('/admin') || h === '/empleado/caja', `el ámbito COMPANY ofrece una ruta global: ${h}`)
+    assert.ok(!h.startsWith('/superadmin'), `el ámbito COMPANY ofrece una ruta de plataforma: ${h}`)
   }
 })
 
@@ -90,15 +96,15 @@ test('una ruta fuera de su ámbito no resuelve espacio', () => {
   assert.equal(workspaceOf('/admin/scanner', PLATFORM), null)
   assert.equal(workspaceOf('/superadmin/empresas', EMPRESA_COMO_SA), null)
   assert.equal(workspaceOf('/superadmin/dashboard', PLATFORM), 'plataforma')
-  assert.equal(workspaceOf('/admin/scanner', ADMIN), 'operacion')
+  assert.equal(workspaceOf('/admin/scanner', ADMIN), 'empresa')
 })
 
 test('los aterrizajes nunca salen de su ámbito', () => {
   const plataforma = visibleWorkspaces(PLATFORM)[0]
   assert.equal(workspaceLanding(plataforma, PLATFORM), '/superadmin/dashboard')
-  const marketing = visibleWorkspaces(ADMIN).find((w) => w.id === 'marketing')!
-  // Campañas es el principal del espacio, no Prospectos.
-  assert.equal(workspaceLanding(marketing, ADMIN), '/admin/campanas')
+  // El hub aterriza en su módulo principal: el Resumen.
+  const empresa = visibleWorkspaces(ADMIN)[0]!
+  assert.equal(workspaceLanding(empresa, ADMIN), '/admin/dashboard')
 })
 
 test('las migas de plataforma nombran el espacio único', () => {
@@ -109,22 +115,31 @@ test('las migas de plataforma nombran el espacio único', () => {
   )
 })
 
-test('Soporte y Administración están anclados al pie', () => {
-  const espacios = workspacesForRole('ADMINISTRADOR')
-  const pie = espacios.filter((w) => w.anclado).map((w) => w.id)
-  assert.deepEqual(pie, ['administracion', 'soporte'])
+test('lo que se consulta poco va al final, no flotando', () => {
+  // Antes esto era `anclado` sobre dos espacios del riel. Con el hub en una
+  // columna la intención es la misma y se cumple con el ORDEN: Ajustes cierra
+  // el menú, para que no cambie de sitio según cuántos grupos tenga delante.
+  const empresa = workspacesForRole('ADMINISTRADOR')[0]!
+  const grupos = empresa.groups.map((g) => g.id)
+  assert.equal(grupos.at(-1), 'ajustes')
+  assert.equal(grupos[0], 'principal', 'Y lo que se consulta a diario abre.')
 })
 
 test('Parques y Tours sigue gated por la capacidad EXCURSIONES', () => {
-  const con = visibleWorkspaces({ role: 'ADMINISTRADOR', scope: 'COMPANY', capacidades: ['EXCURSIONES'] })
-  const sin = visibleWorkspaces({ role: 'ADMINISTRADOR', scope: 'COMPANY', capacidades: [] })
-  assert.ok(con.some((w) => w.id === 'tours'))
-  assert.ok(!sin.some((w) => w.id === 'tours'))
+  const con = hrefsDe({ role: 'ADMINISTRADOR', scope: 'COMPANY', capacidades: ['EXCURSIONES'] })
+  const sin = hrefsDe({ role: 'ADMINISTRADOR', scope: 'COMPANY', capacidades: [] })
+  assert.ok(con.includes('/admin/excursiones'))
+  assert.ok(!sin.includes('/admin/excursiones'))
 })
 
-test('/admin/crm se conserva y resuelve dentro de Marketing', () => {
+test('/admin/crm se conserva y resuelve dentro de Clientes', () => {
+  // Cambia de grupo —el diseño pone los prospectos con los clientes, no con
+  // marketing— pero NO desaparece: eso es lo que esta guardia vigila desde que
+  // una reagrupación anterior estuvo a punto de perderlo.
   assert.ok(hrefsDe(ADMIN).includes('/admin/crm'))
-  assert.equal(workspaceOf('/admin/crm', ADMIN), 'marketing')
+  const empresa = workspacesForRole('ADMINISTRADOR')[0]!
+  const grupo = empresa.groups.find((g) => g.items.some((i) => i.href === '/admin/crm'))
+  assert.equal(grupo?.id, 'clientes')
 })
 
 test('roles acotados ven sus secciones también con ámbito', () => {
@@ -136,13 +151,18 @@ test('roles acotados ven sus secciones también con ámbito', () => {
   assert.ok(!supervisor.includes('/admin/campanas'))
 })
 
-test('las claves de contador son exactamente las cinco reales', () => {
+test('las claves de contador son exactamente las siete reales', () => {
+  // Las dos del hub (planes activos y canjes de hoy) entraron con el contrato
+  // Stitch: conteos baratos y cacheados. Las caras —clientes en riesgo— siguen
+  // fuera a propósito; ver la nota de coste en modules/navegacion/badges.ts.
   assert.deepEqual([...CLAVES_BADGE], [
     'platformOpenTickets',
     'companyOpenTickets',
     'platformIncidents',
     'solicitudes',
     'colaAtascada',
+    'planesActivos',
+    'canjesHoy',
   ])
 })
 
@@ -156,23 +176,71 @@ test('platformIncidents existe pero no condiciona la visibilidad', () => {
   assert.equal(canSeeItem(item, PLATFORM), true)
 })
 
-test('cada rol de empresa ve los nueve espacios (con Tours)', () => {
-  for (const role of ['ADMINISTRADOR', 'GERENTE', 'ADMIN_EMPRESA'] as AppRole[]) {
-    const ids = visibleWorkspaces({ role, scope: 'COMPANY', capacidades: ['CITAS', 'SEGUIMIENTO', 'RULETA', 'EXCURSIONES'] }).map(
-      (w) => w.id
-    )
-    assert.deepEqual(ids, [
-      'inicio',
+test('cada rol de empresa ve el hub con sus ocho grupos', () => {
+  // GERENTE salió de esta lista al acotarse por oficio: ya no trae la
+  // configuración de experiencia de cliente, así que su hub tiene siete
+  // grupos y no ocho. Lo que ve él y lo que ve el mostrador se fija abajo,
+  // a propósito y por separado — un menú que encoge sin que nadie lo note es
+  // como se pierde el acceso de alguien sin enterarse.
+  for (const role of ['ADMINISTRADOR', 'ADMIN_EMPRESA'] as AppRole[]) {
+    const ctx = { role, scope: 'COMPANY' as const, capacidades: ['CITAS', 'SEGUIMIENTO', 'RULETA', 'EXCURSIONES'] as CapacidadNav[] }
+    const espacios = visibleWorkspaces(ctx)
+    assert.deepEqual(espacios.map((w) => w.id), ['empresa'])
+    assert.deepEqual(visibleGroups(espacios[0]!, ctx).map((g) => g.id), [
+      'principal',
+      'experiencia-cliente',
+      'comercio',
+      'operaciones',
       'clientes',
-      'tours',
-      'beneficios',
       'marketing',
-      'operacion',
       'analitica',
-      'administracion',
-      'soporte',
+      'ajustes',
     ])
   }
+})
+
+/**
+ * EL MENÚ DE LOS ROLES ACOTADOS, ESCRITO.
+ *
+ * Un CAJERO y un GERENTE traían las 44 secciones —campañas y audiencia
+ * incluidas— porque `canAccessAdminSection` miraba `FULL_ADMIN_ROLES` antes
+ * que nada. Desde que tienen paquete por oficio, su hub encoge; y como
+ * encoger un menú es también quitarle a alguien algo que usaba, aquí queda
+ * exactamente qué le queda a cada uno.
+ */
+test('el mostrador ve cuatro grupos de trabajo más Ajustes con solo Tutoriales, y marketing no está entre ellos', () => {
+  const ctx = { role: 'CAJERO' as AppRole, scope: 'COMPANY' as const, capacidades: ['CITAS', 'SEGUIMIENTO', 'RULETA', 'EXCURSIONES'] as CapacidadNav[] }
+  const espacios = visibleWorkspaces(ctx)
+  const grupos = visibleGroups(espacios[0]!, ctx)
+  assert.deepEqual(grupos.map((g) => g.id), [
+    'principal',
+    'comercio',
+    'operaciones',
+    'clientes',
+    'ajustes',
+  ])
+  // Ajustes aparece solo por Tutoriales (ayuda, para cualquier rol): ninguna configuración de la empresa.
+  assert.deepEqual(grupos.find((g) => g.id === 'ajustes')!.items.map((i) => i.href), ['/admin/tutoriales'])
+})
+
+test('la operación ve su hub sin la configuración de experiencia', () => {
+  const ctx = { role: 'GERENTE' as AppRole, scope: 'COMPANY' as const, capacidades: ['CITAS', 'SEGUIMIENTO', 'RULETA', 'EXCURSIONES'] as CapacidadNav[] }
+  const espacios = visibleWorkspaces(ctx)
+  const grupos = visibleGroups(espacios[0]!, ctx).map((g) => g.id)
+  assert.deepEqual(grupos, [
+    'principal',
+    'comercio',
+    'operaciones',
+    'clientes',
+    // Sigue apareciendo, y no por las campañas: dentro solo le quedan
+    // invitar a su equipo y los regalos VIP, que son dos palancas de quien
+    // dirige el turno. Las campañas, la audiencia y las automatizaciones ya
+    // no están.
+    'marketing',
+    'analitica',
+    'ajustes',
+  ])
+  assert.ok(!grupos.includes('experiencia-cliente'))
 })
 
 // ── Conmutador de ámbito y menú de una columna ───────────────────────────
@@ -196,17 +264,19 @@ test('los dos sentidos del conmutador nunca se ofrecen a la vez', () => {
 test('los aterrizajes del conmutador caen en un módulo real de su ámbito', () => {
   // Un conmutador que lleva a una ruta sin menú aterriza sin contexto.
   assert.equal(workspaceOf(ATERRIZAJE_PLATAFORMA, PLATFORM), 'plataforma')
-  assert.equal(workspaceOf(ATERRIZAJE_EMPRESA, EMPRESA_COMO_SA), 'inicio')
+  assert.equal(workspaceOf(ATERRIZAJE_EMPRESA, EMPRESA_COMO_SA), 'empresa')
 })
 
-test('la plataforma se pinta en una columna; el panel de empresa, en dos niveles', () => {
-  // Un riel con un único icono no reparte nada. La plataforma y el mostrador
-  // son un solo espacio y van en una columna con sus grupos rotulados; el
-  // panel de empresa tiene nueve espacios y necesita el riel.
+test('plataforma, mostrador y empresa se pintan en una columna; el cliente no', () => {
+  // El panel de empresa tenía nueve espacios y necesitaba riel. Los diseños de
+  // Stitch lo definen como UNA columna con ocho grupos rotulados, así que el
+  // riel deja de tener a quién repartir en el ámbito de empresa.
+  //
+  // El cliente conserva sus espacios: su navegación no es este hub, son los
   assert.equal(menuEnUnaColumna(visibleWorkspaces(PLATFORM)), true)
   assert.equal(menuEnUnaColumna(visibleWorkspaces({ role: 'EMPLEADO' })), true)
-  assert.equal(menuEnUnaColumna(visibleWorkspaces(EMPRESA_COMO_SA)), false)
-  assert.equal(menuEnUnaColumna(visibleWorkspaces(ADMIN)), false)
+  assert.equal(menuEnUnaColumna(visibleWorkspaces(EMPRESA_COMO_SA)), true)
+  assert.equal(menuEnUnaColumna(visibleWorkspaces(ADMIN)), true)
   assert.equal(menuEnUnaColumna(visibleWorkspaces({ role: 'CLIENTE' })), false)
 })
 

@@ -89,8 +89,16 @@ model Promocion {
   growthLinks          GrowthLink[] @relation("GrowthLinkBeneficio")
   growthRulesBeneficio GrowthRule[] @relation("GrowthRuleBeneficio")
 
+  // Reglas de desbloqueo: esta promoción como origen y como destino.
+  reglasComoOrigen  ReglaDesbloqueo[] @relation("ReglaDesbloqueoOrigen")
+  reglasComoDestino ReglaDesbloqueo[] @relation("ReglaDesbloqueoDestino")
+
   // Engagement Engine · Fase 6B: promoción como premio de la ruleta.
   ruletaPremios RuletaPremio[]
+
+  /// Membego Supply: acuerdos en los que Membego compró unidades de esta
+  /// promoción por adelantado para regalarlas o revenderlas.
+  supplyAcuerdos SupplyAcuerdo[]
 
   // La dirección pública no se puede repetir dentro de una empresa (dos
   // empresas SÍ pueden tener «lavado-premium»). Migración 20260775.
@@ -135,6 +143,7 @@ model ProductoCompra {
   estado CompraEstado          @default(SOLICITADA)
 
   pagoIntentos PagoIntento[]
+  cardnetCaptureSessions CardnetCaptureSession[]
 
   /// Si esta compra nació de una campaña en cadena, el eslabón que la generó.
   /// Es lo que permite, al canjearla, saber qué paso desbloquear después.

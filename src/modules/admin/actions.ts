@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath, revalidateTag } from 'next/cache'
+import { revocarConsentimientos } from '@/modules/pagos/consentimientos'
 import { requireAdminUser, requireSection } from '@/lib/auth/guards'
 import { resolveCompanyId } from '@/lib/auth/company-context'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -16,6 +17,13 @@ import { nuevoTokenQr, vencimientoQr } from '@/modules/qr/token'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { validarCobroMembresia } from '@/modules/membresias/cobro'
 import { NAV_CLIENTE_TAG } from '@/modules/cliente/cacheTags'
+import { emitirCambioMembresiaAlBus, registrarEventoMembresia } from '@/modules/membresia/eventos'
+import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
+import { datosDeCambioDePlan } from '@/modules/membresia/cambio-plan-aplicar'
+import { motivoCambioDirectoBloqueado } from '@/modules/membresia/cambio-plan-pendiente'
+import { explicarNoRenovable, motivoNoRenovable } from '@/modules/membresia/renovacion'
+import { puedeOperarEnEmpresa } from '@/lib/auth/empresa-de-la-sesion'
+import { bloqueoPorIdentidadPendiente } from '@/modules/identidad/supresion'
 
 /**
  * Ensure the membership belongs to the admin's company (superadmin = any).
@@ -62,6 +70,136 @@ export interface AdminActionState {
 }
 
 /**
+ * Aplica un cambio de plan pendiente con el importe PRORRATEADO.
+ *
+ * Es la ÚNICA vía que registra un cambio: la comparten la aprobación del admin
+ * y la confirmación de un pago por transferencia, para que el mismo cambio no
+ * deje dos importes distintos según qué botón se pulse. El caller ya autorizó
+ * y ya comprobó que existe `planIdSolicitado`.
+ */
+async function aplicarCambioPlanPendiente(
+  membership: NonNullable<Awaited<ReturnType<typeof assertOwnership>>>,
+  user: NonNullable<Awaited<ReturnType<typeof requireAdminUser>>>
+): Promise<AdminActionState> {
+  const companyId = membership.cliente.companyId
+  const planIdSolicitado = membership.planIdSolicitado
+  if (!planIdSolicitado) {
+    return { error: 'Esta membresía no tiene un cambio de plan pendiente.' }
+  }
+
+  const nuevoPlan = await conEmpresa(companyId, (tx) =>
+    tx.plan.findUnique({
+      where: { id: planIdSolicitado },
+    })
+  )
+  if (!nuevoPlan) return { error: 'El plan solicitado ya no existe.' }
+
+  // El cliente pagó la DIFERENCIA prorrateada, no el plan completo: el mismo
+  // cálculo que la pantalla y los cobros, para que el asiento cuadre.
+  const pagoCambio = calcularPagoCambioPlan({
+    precioNuevo: Number(nuevoPlan.precio),
+    precioVigente: Number(membership.plan.precio),
+    fechaVencimiento: membership.fechaVencimiento,
+    vigenciaDias: membership.plan.vigenciaDias,
+  })
+
+  const now = new Date()
+  await conEmpresa(companyId, (tx) =>
+    tx.membership.update({
+      where: { id: membership.id },
+      data: datosDeCambioDePlan({ nuevoPlan, monto: pagoCambio.aPagar, ahora: now }),
+    })
+  )
+
+  await conEmpresa(companyId, async (tx) => {
+    await tx.auditLog.create({
+      data: {
+        companyId,
+        userId: user.metadata.dbUserId ?? null,
+        accion: 'PAGO_APROBADO',
+        entidadTipo: 'Membership',
+        entidadId: membership.id,
+        payload: {
+          cambioDePlan: true,
+          planAnterior: membership.planId,
+          planNuevo: nuevoPlan.id,
+          monto: pagoCambio.aPagar,
+        },
+      },
+    })
+
+    // El MISMO evento que escribe el cambio directo (`cambiarPlanDeMembresia`):
+    // este camino —el cliente lo pidió, el negocio lo aprobó— no lo escribía,
+    // así que sus cambios de plan no existían para el reporte de ciclo de
+    // vida. Dos caminos del mismo hecho no pueden dejar historias distintas.
+    await registrarEventoMembresia(tx, {
+      companyId,
+      membershipId: membership.id,
+      clienteId: membership.clienteId,
+      tipo: 'CAMBIO_PLAN',
+      origen: 'ADMIN',
+      estadoAnterior: membership.estado,
+      estadoNuevo: 'ACTIVA',
+      planAnteriorId: membership.planId,
+      planNuevoId: nuevoPlan.id,
+      precioAnterior: Number(membership.plan.precio),
+      precioNuevo: Number(nuevoPlan.precio),
+      monto: pagoCambio.aPagar,
+      actorUserId: user.metadata.dbUserId ?? null,
+      ocurridoEn: now,
+      payload: {
+        planAnteriorNombre: membership.plan.nombre,
+        planNuevoNombre: nuevoPlan.nombre,
+        solicitadoPorCliente: true,
+      },
+    })
+  })
+
+  // Venta oficial del cambio cobrado: ticket + factura imprimible.
+  const sucursalPagoId = membership.sucursalPagoId
+  const sucursalPago = sucursalPagoId
+    ? await conEmpresa(companyId, (tx) =>
+        tx.sucursal.findUnique({
+          where: { id: sucursalPagoId },
+          select: { id: true, nombre: true },
+        })
+      )
+    : null
+  await registrarVentaConfirmada({
+    companyId,
+    clienteId: membership.cliente.id,
+    clienteNombre: membership.cliente.nombre,
+    empleadoId: user.metadata.dbUserId ?? null,
+    detalle: `Cambio a ${nuevoPlan.nombre}`,
+    monto: pagoCambio.aPagar,
+    metodoCobro: membership.comprobanteUrl != null ? 'TRANSFERENCIA' : 'OTRO',
+    metodoCobroLabel:
+      membership.comprobanteUrl != null ? 'Transferencia' : 'Confirmado por el negocio',
+    sucursalId: sucursalPago?.id ?? null,
+    sucursalNombre: sucursalPago?.nombre ?? null,
+    membershipId: membership.id,
+  })
+
+  const clienteUser = await conEmpresa(companyId, (tx) =>
+    tx.user.findUnique({
+      where: { supabaseId: membership.cliente.supabaseId },
+      select: { id: true },
+    })
+  )
+  if (clienteUser) {
+    await crearNotificacion({
+      userId: clienteUser.id,
+      tipo: 'PAGO_APROBADO',
+      titulo: 'Cambio de plan aprobado',
+      mensaje: `Tu cambio al plan "${nuevoPlan.nombre}" fue aprobado y ya está activo.`,
+      href: '/mis-membresias',
+    })
+  }
+
+  return { success: true }
+}
+
+/**
  * Confirmar pago: PENDIENTE | PENDIENTE_PAGO -> ACTIVA.
  * Genera el QR del cliente si todavía no tiene uno activo.
  * Registra auditoría.
@@ -87,23 +225,33 @@ export async function confirmarPago(
     if (!membership) return { error: 'Membresía no encontrada.' }
     const companyId = membership.cliente.companyId
 
-    // Datos del cobro ANTES de activar (la activación aplica el cambio de
-    // plan y limpia planIdSolicitado): plan efectivo, descuento y método.
+    // Un cambio pendiente no se "activa" (activarMembresia rechaza ACTIVA
+    // porque el cliente conserva el acceso mientras se procesa): se aplica por
+    // la misma vía que la aprobación, con la diferencia prorrateada.
+    if (membership.estado === 'ACTIVA' && membership.planIdSolicitado != null) {
+      const res = await aplicarCambioPlanPendiente(membership, user)
+      if (res.error) return res
+      revalidatePath(`/admin/clientes/${membership.cliente.id}`)
+      revalidatePath('/admin/clientes')
+      revalidatePath('/admin/dashboard')
+      revalidatePath('/admin/pagos')
+      revalidatePath('/superadmin/membresias')
+      return res
+    }
+
+    // Datos del cobro ANTES de activar: descuento y método.
     const extras = await conEmpresa(companyId, (tx) =>
       tx.membership.findUnique({
         where: { id: membershipId },
         select: {
-          planSolicitado: { select: { nombre: true, precio: true } },
           metodoPago: { select: { tipo: true, nombre: true } },
           sucursalPago: { select: { id: true, nombre: true } },
           comprobanteNota: true,
         },
       })
     )
-    const esCambio = membership.estado === 'ACTIVA' && membership.planIdSolicitado != null
-    const planCobrado = esCambio ? extras?.planSolicitado : membership.plan
     const descuento = membership.fechaInicio == null ? Number(membership.descuentoBienvenida ?? 0) : 0
-    const monto = Math.max(0, Number(planCobrado?.precio ?? 0) - descuento)
+    const monto = Math.max(0, Number(membership.plan.precio) - descuento)
     const esTransferencia =
       extras?.metodoPago?.tipo === 'TRANSFERENCIA' ||
       (!extras?.metodoPago && membership.comprobanteUrl != null)
@@ -119,7 +267,7 @@ export async function confirmarPago(
       clienteId: membership.cliente.id,
       clienteNombre: membership.cliente.nombre,
       empleadoId: user.metadata.dbUserId ?? null,
-      detalle: `${esCambio ? 'Cambio a ' : 'Plan '}${planCobrado?.nombre ?? ''}`.trim(),
+      detalle: `Plan ${membership.plan.nombre}`.trim(),
       monto,
       metodoCobro: esTransferencia ? 'TRANSFERENCIA' : 'OTRO',
       metodoCobroLabel: esTransferencia
@@ -198,27 +346,25 @@ export async function aprobarCambioPlan(
     )
     if (!nuevoPlan) return { error: 'El plan solicitado ya no existe.' }
 
+    // El cliente pagó la DIFERENCIA prorrateada, no el plan completo: el mismo
+    // cálculo que la pantalla y los cobros, para que el asiento cuadre.
+    const pagoCambio = calcularPagoCambioPlan({
+      precioNuevo: Number(nuevoPlan.precio),
+      precioVigente: Number(membership.plan.precio),
+      fechaVencimiento: membership.fechaVencimiento,
+      vigenciaDias: membership.plan.vigenciaDias,
+    })
+
     const now = new Date()
     await conEmpresa(companyId, (tx) =>
       tx.membership.update({
         where: { id: membership.id },
-        data: {
-          planId: nuevoPlan.id,
-          planIdSolicitado: null,
-          estado: 'ACTIVA',
-          pagoConfirmado: true,
-          montoPagado: nuevoPlan.precio,
-          fechaPago: now,
-          fechaInicio: now,
-          fechaVencimiento: periodEnd(now, nuevoPlan.vigenciaDias),
-          lavadosRestantes: nuevoPlan.esIlimitado ? 0 : nuevoPlan.lavadosIncluidos,
-          rechazadoReason: null,
-        },
+        data: datosDeCambioDePlan({ nuevoPlan, monto: pagoCambio.aPagar, ahora: now }),
       })
     )
 
-    await conEmpresa(companyId, (tx) =>
-      tx.auditLog.create({
+    await conEmpresa(companyId, async (tx) => {
+      await tx.auditLog.create({
         data: {
           companyId,
           userId: user.metadata.dbUserId ?? null,
@@ -229,11 +375,37 @@ export async function aprobarCambioPlan(
             cambioDePlan: true,
             planAnterior: membership.planId,
             planNuevo: nuevoPlan.id,
-            monto: Number(nuevoPlan.precio),
+            monto: pagoCambio.aPagar,
           },
         },
       })
-    )
+
+      // El MISMO evento que escribe el cambio directo (`cambiarPlanDeMembresia`):
+      // este camino —el cliente lo pidió, el negocio lo aprobó— no lo escribía,
+      // así que sus cambios de plan no existían para el reporte de ciclo de
+      // vida. Dos caminos del mismo hecho no pueden dejar historias distintas.
+      await registrarEventoMembresia(tx, {
+        companyId,
+        membershipId: membership.id,
+        clienteId: membership.clienteId,
+        tipo: 'CAMBIO_PLAN',
+        origen: 'ADMIN',
+        estadoAnterior: membership.estado,
+        estadoNuevo: 'ACTIVA',
+        planAnteriorId: membership.planId,
+        planNuevoId: nuevoPlan.id,
+        precioAnterior: Number(membership.plan.precio),
+        precioNuevo: Number(nuevoPlan.precio),
+        monto: pagoCambio.aPagar,
+        actorUserId: user.metadata.dbUserId ?? null,
+        ocurridoEn: now,
+        payload: {
+          planAnteriorNombre: membership.plan.nombre,
+          planNuevoNombre: nuevoPlan.nombre,
+          solicitadoPorCliente: true,
+        },
+      })
+    })
 
     // Venta oficial del cambio cobrado: ticket + factura imprimible.
     const sucursalPagoId = membership.sucursalPagoId
@@ -251,7 +423,7 @@ export async function aprobarCambioPlan(
       clienteNombre: membership.cliente.nombre,
       empleadoId: user.metadata.dbUserId ?? null,
       detalle: `Cambio a ${nuevoPlan.nombre}`,
-      monto: Number(nuevoPlan.precio),
+      monto: pagoCambio.aPagar,
       metodoCobro: membership.comprobanteUrl != null ? 'TRANSFERENCIA' : 'OTRO',
       metodoCobroLabel:
         membership.comprobanteUrl != null ? 'Transferencia' : 'Confirmado por el negocio',
@@ -305,6 +477,11 @@ export async function cambiarPlanDeMembresia(
 
     const membership = await assertOwnership(membershipId, user)
     if (!membership) return { error: 'Membresía no encontrada.' }
+    // Un cambio que el cliente ya pidió solo se aplica por la aprobación
+    // (importe prorrateado). La vía directa cobra el plan completo: no puede
+    // pasar por encima o el mismo cambio tendría dos importes.
+    const bloqueo = motivoCambioDirectoBloqueado(membership.planIdSolicitado)
+    if (bloqueo) return { error: bloqueo }
     if (membership.planId === planId) {
       return { error: 'Ese ya es el plan actual de esta membresía.' }
     }
@@ -340,8 +517,14 @@ export async function cambiarPlanDeMembresia(
       })
     )
 
-    await conEmpresa(companyId, (tx) =>
-      tx.auditLog.create({
+    await conEmpresa(companyId, async (tx) => {
+      // La acción dice `PAGO_APROBADO` porque el enum `AuditAccion` no tiene un
+      // valor para el cambio de plan, y añadir uno es una migración. Se deja
+      // como está —quitarlo rompería quien ya lee esta bitácora— pero deja de
+      // ser la única fuente: el evento de abajo SÍ dice lo que pasó, y es el
+      // que leen los reportes. «Cuántos subieron de plan en agosto» no se puede
+      // responder buscando pagos aprobados y abriendo su JSON uno por uno.
+      await tx.auditLog.create({
         data: {
           companyId,
           userId: user.metadata.dbUserId ?? null,
@@ -357,7 +540,28 @@ export async function cambiarPlanDeMembresia(
           },
         },
       })
-    )
+
+      // Los DOS precios del momento. Leer el del plan anterior más tarde
+      // convertiría en bajada un cambio que fue subida en cuanto alguien
+      // ajuste una tarifa.
+      await registrarEventoMembresia(tx, {
+        companyId,
+        membershipId: membership.id,
+        clienteId: membership.clienteId,
+        tipo: 'CAMBIO_PLAN',
+        origen: 'ADMIN',
+        estadoAnterior: membership.estado,
+        estadoNuevo: 'ACTIVA',
+        planAnteriorId: membership.planId,
+        planNuevoId: nuevoPlan.id,
+        precioAnterior: Number(membership.plan.precio),
+        precioNuevo: Number(nuevoPlan.precio),
+        monto: Number(nuevoPlan.precio),
+        actorUserId: user.metadata.dbUserId ?? null,
+        ocurridoEn: now,
+        payload: { planAnteriorNombre: membership.plan.nombre, planNuevoNombre: nuevoPlan.nombre },
+      })
+    })
 
     // Venta oficial del cambio aplicado: ticket + factura imprimible.
     await registrarVentaConfirmada({
@@ -418,12 +622,32 @@ export async function rechazarCambioPlan(
     }
     const companyId = membership.cliente.companyId
 
-    await conEmpresa(companyId, (tx) =>
-      tx.membership.update({
+    await conEmpresa(companyId, async (tx) => {
+      await tx.membership.update({
         where: { id: membership.id },
         data: { planIdSolicitado: null },
       })
-    )
+
+      // Rechazar también es una decisión: sin este asiento, la solicitud
+      // desaparecía sin dejar quién la negó ni por qué (cero rastro).
+      await tx.auditLog
+        .create({
+          data: {
+            companyId,
+            userId: user.metadata.dbUserId ?? null,
+            accion: 'NOTA_INTERNA',
+            entidadTipo: 'Membership',
+            entidadId: membership.id,
+            payload: {
+              tipo: 'CAMBIO_PLAN_RECHAZADO',
+              planSolicitado: membership.planIdSolicitado,
+              motivo: motivo || null,
+              cliente: membership.cliente.nombre,
+            },
+          },
+        })
+        .catch(anotarFallo('admin:rechazar-cambio-plan:auditoria'))
+    })
 
     const clienteUser = await conEmpresa(companyId, (tx) =>
       tx.user.findUnique({
@@ -467,11 +691,7 @@ export async function crearMembresia(
       (tx) => tx.cliente.findUnique({ where: { id: clienteId } })
     )
     if (!cliente) return { error: 'Cliente no encontrado.' }
-    if (
-      user.metadata.role !== 'SUPERADMIN' &&
-      user.metadata.companyId &&
-      cliente.companyId !== user.metadata.companyId
-    ) {
+    if (!puedeOperarEnEmpresa(user, cliente.companyId)) {
       return { error: 'No autorizado.' }
     }
     const companyId = cliente.companyId
@@ -483,8 +703,8 @@ export async function crearMembresia(
       return { error: 'Plan no válido.' }
     }
 
-    await conEmpresa(companyId, (tx) =>
-      tx.membership.create({
+    await conEmpresa(companyId, async (tx) => {
+      const creada = await tx.membership.create({
         data: {
           clienteId,
           companyId,
@@ -492,8 +712,26 @@ export async function crearMembresia(
           estado: 'PENDIENTE',
           lavadosRestantes: plan.esIlimitado ? 0 : plan.lavadosIncluidos,
         },
+        select: { id: true },
       })
-    )
+
+      // El NACIMIENTO de la membresía era silencioso: la historia empezaba en
+      // la activación, y una PENDIENTE que nunca se pagó no existía para nadie.
+      // `CREADA` es la primera línea de su historia (el tipo ya existía en el
+      // enum y ningún flujo lo escribía).
+      await registrarEventoMembresia(tx, {
+        companyId,
+        membershipId: creada.id,
+        clienteId,
+        tipo: 'CREADA',
+        origen: 'ADMIN',
+        estadoNuevo: 'PENDIENTE',
+        planNuevoId: planId,
+        precioNuevo: Number(plan.precio),
+        actorUserId: user.metadata.dbUserId ?? null,
+        payload: { planNombre: plan.nombre },
+      })
+    })
 
     revalidatePath(`/admin/clientes/${clienteId}`)
     revalidatePath('/admin/clientes')
@@ -516,6 +754,11 @@ export async function cancelarMembresia(
     if (!user) return { error: 'No autorizado.' }
 
     const membershipId = String(formData.get('membershipId') ?? '')
+    // Por qué se cancela. Opcional a propósito: exigirlo convertiría una
+    // cancelación urgente en una pelea con un formulario. Cuando viene, va al
+    // evento y al reporte de motivos; cuando no, se distingue de la cadena
+    // vacía — `null` significa «no se preguntó».
+    const motivo = String(formData.get('motivo') ?? '').trim().slice(0, 300)
     const membership = await assertOwnership(membershipId, user)
     if (!membership) return { error: 'Membresía no encontrada.' }
     if (membership.estado === 'CANCELADA') {
@@ -524,9 +767,24 @@ export async function cancelarMembresia(
 
     const meta = await getRequestMeta()
     await conEmpresa(membership.cliente.companyId, async (tx) => {
-      await tx.membership.update({
+        /**
+         * CANCELAR ES «DEJA DE COBRARME». También apaga la tarjeta.
+         *
+         * Se ponía solo el estado. `autoRenovar` seguía en true y la tarjeta
+         * atada, así que bastaba con que la membresía volviera a ACTIVA —el
+         * cliente la readquiere, un administrador la reactiva— para que el
+         * cron de renovación la recogiera y cobrara sin que nadie lo pidiera.
+         * Una cancelación que no corta el cobro no es una cancelación.
+         */
+        await tx.membership.update({
         where: { id: membership.id },
-        data: { estado: 'CANCELADA' },
+        data: { estado: 'CANCELADA', autoRenovar: false, motivoCancelacion: motivo || null },
+      })
+      // Apagar la renovación es RETIRAR el consentimiento de renovar: la fila no se
+      // borra, queda con su fecha de revocación.
+      await revocarConsentimientos(tx, {
+        tipo: 'RENOVACION_AUTOMATICA',
+        membershipId: membership.id,
       })
       await tx.auditLog.create({
         data: {
@@ -539,6 +797,31 @@ export async function cancelarMembresia(
           ...meta,
         },
       })
+      // La bitácora dice QUÉ pasó; el evento lo deja en la forma que el reporte
+      // de ciclo de vida puede agregar sin leer JSON.
+      await registrarEventoMembresia(tx, {
+        companyId: membership.cliente.companyId,
+        membershipId: membership.id,
+        clienteId: membership.clienteId,
+        tipo: 'CANCELADA',
+        origen: 'ADMIN',
+        estadoAnterior: membership.estado,
+        estadoNuevo: 'CANCELADA',
+        planAnteriorId: membership.planId,
+        motivo: motivo || null,
+        actorUserId: user.metadata.dbUserId ?? null,
+      })
+    })
+
+    // Fuera de la transacción (B-4): avisa al bus para que un satélite marque la
+    // baja en su copia. Best-effort; no puede tumbar una cancelación ya escrita.
+    await emitirCambioMembresiaAlBus({
+      tipo: 'CANCELADA',
+      companyId: membership.cliente.companyId,
+      clienteId: membership.clienteId,
+      membershipId: membership.id,
+      planId: membership.planId,
+      motivo: motivo || null,
     })
 
     revalidatePath(`/admin/clientes/${membership.clienteId}`)
@@ -653,14 +936,32 @@ export async function renovarMembresia(
   const membership = await assertOwnership(membershipId, user)
   if (!membership) return { error: 'Membresía no encontrada.' }
 
-  // CANCELADA incluida: el negocio puede reactivar/renovar una membresía que
-  // canceló (p. ej. cancelación por error o cliente que regresa).
-  const ESTADOS_RENOVABLES = ['ACTIVA', 'VENCIDA', 'CANCELADA']
-  if (!ESTADOS_RENOVABLES.includes(membership.estado)) {
-    return { error: `No se puede renovar una membresía en estado ${membership.estado}.` }
-  }
-
   const now = new Date()
+
+  /**
+   * UNA MEMBRESÍA VIVA NO SE RENUEVA.
+   *
+   * La regla y su porqué están en `renovacion.ts`. Aquí es donde se hace
+   * cumplir: esta acción ESCRIBE UN COBRO, así que la barrera tiene que estar
+   * en el servidor y no solo en el botón — el diálogo ya no lo ofrece, pero
+   * una action se despacha por su id desde cualquier sitio.
+   *
+   * CANCELADA sigue admitida: el negocio puede reactivar una membresía que
+   * canceló por error o a un cliente que vuelve. Lo que no se puede es cobrarle
+   * otra vez a quien todavía tiene tiempo Y usos.
+   */
+  const bloqueo = motivoNoRenovable(
+    {
+      estado: membership.estado,
+      fechaVencimiento: membership.fechaVencimiento,
+      lavadosRestantes: membership.lavadosRestantes,
+      esIlimitado: membership.plan.esIlimitado,
+    },
+    now
+  )
+  if (bloqueo) {
+    return { error: explicarNoRenovable(bloqueo, membership.lavadosRestantes) }
+  }
 
   /**
    * EL MONTO LO DECIDE EL SERVIDOR, NO EL FORMULARIO.
@@ -678,20 +979,40 @@ export async function renovarMembresia(
   const vigenciaDias = membership.plan.vigenciaDias ?? 30
 
   /**
-   * RENOVAR NO PUEDE QUITAR LOS DÍAS QUE QUEDAN.
+   * EL PERÍODO NUEVO EMPIEZA HOY, SIN ENCADENAR.
    *
-   * El período nuevo empezaba SIEMPRE hoy. A quien renovaba con 20 días por
-   * delante se le daban 30 y se le quitaban 20 — y el único que lo iba a notar
-   * era el cliente, semanas después.
+   * Aquí hubo un encadenado —arrancar donde terminaba el período anterior—
+   * puesto para no quitarle a nadie los días que le quedaban. El problema que
+   * resolvía es real; la forma tenía un precio que no se vio: movía también
+   * `fechaInicio` a una fecha FUTURA, así que una membresía renovada hoy se
+   * leía «Inicio 26 oct · Vencimiento 26 nov» mientras el cliente la estaba
+   * usando. Reportado desde el mostrador con captura.
    *
-   * Ahora se encadena: si todavía está vigente, el período nuevo arranca donde
-   * terminaba el anterior. Si ya venció (o nunca tuvo fecha), arranca hoy.
+   * Con la guardia de arriba el encadenado deja de hacer falta: a una
+   * membresía vigente y con usos ya no se le cobra, así que no quedan días que
+   * perder. Las que sí llegan aquí o vencieron —su tiempo se acabó— o se
+   * quedaron sin usos, y entonces los días que les sobran no valen nada.
    *
-   * `fechaInicio` sí pasa a ser el arranque del período nuevo, que es lo que
-   * significa el campo; lo que no se pierde es el tiempo pagado.
+   * Es además lo que ya hacían las otras dos vías: `activacion.ts` arranca hoy
+   * y la renovación por tarjeta nunca toca `fechaInicio`.
    */
-  const sigueVigente = membership.fechaVencimiento != null && membership.fechaVencimiento > now
-  const arranque = sigueVigente ? membership.fechaVencimiento! : now
+  const arranque = now
+
+  /**
+   * POR QUÉ SE PUDO RENOVAR, para el registro.
+   *
+   * Sustituye a `encadenada`, que describía un encadenado que ya no ocurre:
+   * dejarlo habría sido guardar `false` en todas las filas para siempre.
+   * Esto sí se va a querer saber dentro de tres meses —«¿renovó porque se le
+   * acabó el tiempo o porque gastó los lavados?»— y es justo lo que la guardia
+   * acaba de comprobar.
+   */
+  const motivoRenovacion =
+    membership.estado !== 'ACTIVA'
+      ? 'reactivacion'
+      : membership.fechaVencimiento === null || membership.fechaVencimiento <= now
+        ? 'vencida'
+        : 'sin_usos'
 
   const registroId = await conEmpresa(membership.cliente.companyId, async (tx) => {
     await tx.membership.update({
@@ -790,11 +1111,11 @@ export async function renovarMembresia(
           // no contra qué conciliarlo.
           metodo,
           referencia: referencia || null,
-          // Encadenada o desde hoy: es lo que explica la fecha resultante
-          // cuando alguien la revise dentro de tres meses.
+          // El período que quedó, y por qué se pudo renovar: es lo que explica
+          // la fecha resultante cuando alguien la revise dentro de tres meses.
           desde: arranque.toISOString(),
           hasta: periodEnd(arranque, vigenciaDias).toISOString(),
-          encadenada: sigueVigente,
+          motivo: motivoRenovacion,
           plan: membership.plan.nombre,
           cliente: membership.cliente.nombre,
           // Los dos contadores, para que el comprobante pueda decir la verdad:
@@ -810,6 +1131,23 @@ export async function renovarMembresia(
         ...meta,
       },
     })
+
+    await registrarEventoMembresia(tx, {
+      companyId: membership.cliente.companyId,
+      membershipId: membership.id,
+      clienteId: membership.clienteId,
+      tipo: 'RENOVADA',
+      origen: 'ADMIN',
+      estadoAnterior: membership.estado,
+      estadoNuevo: 'ACTIVA',
+      planAnteriorId: membership.planId,
+      planNuevoId: membership.planId,
+      monto,
+      actorUserId: user.metadata.dbUserId ?? null,
+      ocurridoEn: now,
+      payload: { metodo, motivo: motivoRenovacion },
+    })
+
     return asiento.id
   })
 
@@ -907,7 +1245,7 @@ export async function crearEmpleado(
 ): Promise<AdminActionState> {
   try {
     // Gestión de equipo: solo admin pleno (no Supervisor/Marketing).
-    const user = await requireAdminUser()
+    const user = await requireAdminUser('empleados')
     if (!user) return { error: 'No autorizado.' }
 
     const companyId = user.metadata.companyId
@@ -1001,7 +1339,7 @@ export async function eliminarEmpleado(
 ): Promise<AdminActionState> {
   try {
     // Gestión de equipo: solo admin pleno.
-    const user = await requireAdminUser()
+    const user = await requireAdminUser('empleados')
     if (!user) return { error: 'No autorizado.' }
 
     const empleadoId = String(formData.get('empleadoId') ?? '')
@@ -1025,6 +1363,10 @@ export async function eliminarEmpleado(
     }
     const companyId = empleado.companyId
     if (!companyId) return { error: 'Miembro del equipo sin empresa.' }
+
+    // Los datos de verificación de identidad que el proveedor tenga de esta persona se borran ANTES de eliminarla.
+    const bloqueoIdentidad = await bloqueoPorIdentidadPendiente(empleado.id)
+    if (bloqueoIdentidad) return { error: bloqueoIdentidad }
 
     const supabase = createAdminClient()
     const { error: delError } = await supabase.auth.admin.deleteUser(
@@ -1169,7 +1511,7 @@ export async function guardarBienvenida(
   formData: FormData
 ): Promise<AdminActionState> {
   try {
-    const user = await requireAdminUser()
+    const user = await requireAdminUser('planes')
     if (!user) return { error: 'No autorizado.' }
     const companyId = await resolveCompanyId(user, formData)
     if (!companyId) return { error: 'Esta configuración es por empresa.' }

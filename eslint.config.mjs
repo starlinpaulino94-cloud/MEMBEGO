@@ -5,14 +5,23 @@ const eslintConfig = [
   ...nextCoreWebVitals,
   ...nextTypescript,
   {
+    // Mismo alcance que el preset que registra React y Hooks (excluye .cjs).
+    files: ['**/*.{js,jsx,mjs,ts,tsx,mts,cts}'],
     rules: {
-      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'react-hooks/exhaustive-deps': 'warn',
+      'react-hooks/set-state-in-effect': 'warn',
       'react/no-unescaped-entities': 'off',
+      'jsx-a11y/alt-text': 'off',
       'prefer-const': 'error',
       'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
+  },
+  {
+    // Metro requiere imágenes estáticas; no permite require de módulos de código.
+    files: ['apps/client/**/*.{ts,tsx}'],
+    rules: { '@typescript-eslint/no-require-imports': ['error', { allow: ['\\.(png|jpe?g|webp|gif|svg)$'] }] },
   },
   {
     // Los scripts de terminal imprimen por diseño: su salida ES el producto.
@@ -48,6 +57,8 @@ const eslintConfig = [
     ignores: [
       'node_modules/**',
       '.next/**',
+      '.next-qa/**',
+      '.next-f7/**',
       '.claude/**',
       'out/**',
       'build/**',
@@ -56,6 +67,13 @@ const eslintConfig = [
       'src/components/ui/**',
       'src/hooks/use-mobile.ts',
       'supabase/.temp/**',
+      // La app de Zapier es un PROYECTO APARTE: corre en la infraestructura de
+      // Zapier, no en la nuestra, y su plataforma exige CommonJS. Aplicarle las
+      // reglas de este proyecto —que prohíben `require`— la marcaría entera en
+      // rojo por cumplir el contrato de otro. Tiene su propio `package.json` y
+      // sus propias pruebas; lo que sí se vigila desde aquí es que su contrato
+      // no se separe del nuestro (`tests/connect-zapier.test.ts`).
+      'integrations/**',
     ],
   },
 ]

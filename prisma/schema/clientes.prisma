@@ -27,6 +27,14 @@ model Invitacion {
   expiraEn    DateTime
   aceptadaEn  DateTime?
   createdAt   DateTime         @default(now())
+  /// Ajustes de permisos que recibirá la cuenta al aceptar (mismo formato
+  /// que `User.permisos`). Los presets de rol del proveedor (operador,
+  /// finanzas, solo lectura) viajan aquí: el rol da el punto de partida y
+  /// esto lo acota. null = hereda su rol tal cual.
+  permisos    Json?
+  /// De dónde nace la invitación: null (equipo de una empresa, lo de siempre)
+  /// o `SUPPLIER_PORTAL` (dueño o personal de un proveedor de Membego).
+  origen      String?
 
   @@index([companyId, estado])
   @@index([email])
@@ -37,6 +45,7 @@ model Cliente {
   id         String  @id @default(cuid())
   companyId  String
   company    Company @relation(fields: [companyId], references: [id])
+  bienvenidaRegistro BienvenidaRegistro?
   /// Identidad en Supabase Auth. Para los clientes de MOSTRADOR (`esLocal`)
   /// lleva el prefijo `local:` — Supabase solo emite UUID, así que un id con
   /// ese prefijo JAMÁS puede venir de una sesión real y ese cliente no puede
@@ -68,6 +77,15 @@ model Cliente {
   /// NO es un dato de tarjeta: es una referencia opaca del proveedor.
   cardnetCustomerId  String?
   fechaNacimiento    DateTime?
+  /// PROYECCIÓN de la identidad de la persona sobre esta ficha: lo único que una
+  /// EMPRESA ve (nunca documentos, selfie ni número de cédula). La escribe SOLO
+  /// el worker de identidad, y solo si la persona consintió la divulgación
+  /// (`IDENTIDAD_DIVULGACION_EMPRESAS`); si lo retira, vuelve a null.
+  /// `identidadEstado`: 'verificada' | null. Null = «no consta», que no es lo mismo
+  /// que «rechazada»: una empresa no puede inferir un rechazo de este campo.
+  identidadEstado        String?
+  identidadNivel         String?
+  identidadVerificadaEn  DateTime?
   avatarUrl          String?
   // F5/Onboarding paso 2 (B2C): perfil ampliado del cliente.
   ciudad             String?
@@ -89,6 +107,7 @@ model Cliente {
   vehiculos           Vehiculo[]
   memberships         Membership[]
   tarjetasTokenizadas TarjetaTokenizada[]
+  consentimientosPago ConsentimientoPago[]
   qrTokens            QrToken[] // vacío hasta que tenga membresía activa
   visits              Visit[]
   referidosHechos     Referido[]          @relation("Referente")
@@ -107,6 +126,8 @@ model Cliente {
   // Growth Engine 3.0.
   growthLinks   GrowthLink[]   @relation("GrowthLinks")
   growthRewards GrowthReward[] @relation("GrowthRewards")
+
+  desbloqueos DesbloqueoCliente[]
   growthWallets GrowthWallet[] @relation("GrowthWallet")
 
   // Engagement Engine · Fase 6B (Ruleta de premios).
@@ -128,8 +149,23 @@ model Cliente {
 
   campanaInscripciones CampanaInscripcion[]
   pagoIntentos         PagoIntento[]
+  cardnetCaptureSessions CardnetCaptureSession[]
+
+  // Membego Supply: lo que Membego le compró a un tercero y le entregó a esta
+  // persona. No son beneficios de ESTA empresa: son derechos financiados por
+  // la plataforma que un proveedor está obligado a cumplir.
+  supplyDerechos    SupplyDerecho[]
+  supplyPedidos     SupplyPedido[]
+  supplyRedenciones SupplyRedencion[]    @relation("SupplyRedencionCliente")
+  supplyIncidencias SupplyIncidencia[]   @relation("SupplyIncidenciaCliente")
+  supplyVentas      SupplyVentaDirecta[] @relation("SupplyVentaCliente")
+  // Commerce Core · Fase 3: pedidos Membego. RESTRICT: con pedidos no se borra.
+  membegoOrders     MembegoOrder[]
+  dealClaims        DealClaim[]
 
   @@unique([supabaseId, companyId])
+  // Destino de la FK compuesta de `membego_orders` (Fase 3): el pedido y su cliente son de la misma empresa.
+  @@unique([id, companyId])
   // Filtros frecuentes solo por empresa (adminMetrics, reportes, /admin/clientes).
   // El unique (supabaseId, companyId) no cubre búsquedas por companyId solo.
   @@index([companyId])
@@ -137,6 +173,34 @@ model Cliente {
   @@index([companyId, canalOrigen])
   @@index([nombreBusqueda(ops: raw("gin_trgm_ops"))], map: "clientes_nombre_busqueda_trgm", type: Gin)
   @@map("clientes")
+}
+
+/// Beneficio de BIENVENIDA por registrarse: una fila por ficha de cliente
+/// (persona + empresa). El `@unique` sobre `clienteId` es el candado de «solo la
+/// primera vez»: quien reclama la fila primero entrega el beneficio, y cualquier
+/// segundo alta, reintento o carrera ve la fila y no entrega nada. `vistaEn`
+/// marca que la pantalla de celebración ya se mostró (una sola vez). La fila se
+/// crea aunque el negocio no tuviera campaña activa: así un beneficio que se
+/// cree meses después NO se le regala retroactivamente a quien ya era cliente.
+/// Ver `src/modules/bienvenida-registro/`.
+model BienvenidaRegistro {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clienteId   String    @unique
+  cliente     Cliente   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  /// Promoción entregada (null si no había beneficio que dar o fue un Benefit).
+  promocionId String?
+  /// Compra ACTIVA (con QR) creada para el beneficio; null si no hubo.
+  compraId    String?
+  /// Título del beneficio tal como se celebró (copia: la promoción puede cambiar).
+  titulo      String?
+  entregadaEn DateTime  @default(now())
+  /// null = la celebración aún no se ha mostrado.
+  vistaEn     DateTime?
+
+  @@index([companyId, entregadaEn])
+  @@map("bienvenidas_registro")
 }
 
 model Vehiculo {

@@ -73,6 +73,7 @@ export function efectoPromocion(tipo: string, descuento: number | null): EfectoP
 export const PROMO_VISIBILIDADES = [
   { value: 'publica', label: 'Pública — visible para todo MembeGo' },
   { value: 'privada', label: 'Privada — solo miembros de tu empresa' },
+  { value: 'desbloqueo', label: 'Solo por desbloqueo — la ven únicamente quienes la desbloquean' },
 ] as const
 
 export type PromoVisibilidad = (typeof PROMO_VISIBILIDADES)[number]['value']

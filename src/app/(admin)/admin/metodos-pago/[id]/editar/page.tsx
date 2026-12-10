@@ -1,9 +1,11 @@
 import { notFound } from 'next/navigation'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { MetodoPagoForm } from '@/components/admin/MetodoPagoForm'
+import Link from 'next/link'
+import { PageHeader } from '@/components/ui/page-header'
 
 export default async function EditarMetodoPagoPage({
   params,
@@ -13,10 +15,8 @@ export default async function EditarMetodoPagoPage({
   const user = await requireRole(ADMIN_ROLES)
   const { id } = await params
 
-  const companyId = companyFilter(user)
-  const method = await conEmpresaOTodas(
-    companyId,
-    'metodos-pago · [id] · editar: sin empresa activa es el superadmin, que cruza empresas a propósito',
+  const companyId = await requireCompanyContext(user)
+  const method = await conEmpresa(companyId,
     (tx) => tx.metodoPago.findUnique({ where: { id } })
   )
   if (!method) return notFound()
@@ -24,11 +24,18 @@ export default async function EditarMetodoPagoPage({
   if (companyId && method.companyId !== companyId) return notFound()
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Editar método de pago</h1>
-        <p className="text-muted-foreground">{method.nombre}</p>
-      </div>
+    <div className="mx-auto w-full max-w-[720px] space-y-6">
+      <PageHeader
+        variant="formulario"
+        className="mb-0 sm:mb-0"
+        back={
+          <Link href="/admin/metodos-pago" className="text-muted-foreground hover:text-foreground">
+            ‹ Métodos de pago
+          </Link>
+        }
+        title="Editar método de pago"
+        description={method.nombre}
+      />
       <MetodoPagoForm
         existing={{
           id: method.id,
@@ -44,3 +51,4 @@ export default async function EditarMetodoPagoPage({
     </div>
   )
 }
+

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   AlertTriangle,
@@ -10,12 +10,28 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
+  CalendarCheck,
+  Gauge,
   Gift,
+  MessageSquareWarning,
+  PackageCheck,
+  ChefHat,
+  Banknote,
+  CalendarX,
+  ShieldAlert,
+  Scale,
+  TimerOff,
+  Trash2,
+  Wallet,
+  X,
   XCircle,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import {
+  eliminarNotificacion,
+  eliminarTodasNotificaciones,
   getNotificaciones,
   marcarTodasLeidas,
   marcarLeida,
@@ -23,13 +39,36 @@ import {
 import type { Notificacion } from '@prisma/client'
 
 const TIPO_ICON: Record<string, { icon: LucideIcon; cls: string }> = {
-  PAGO_APROBADO: { icon: CheckCircle2, cls: 'bg-success/10 text-success' },
-  PAGO_RECHAZADO: { icon: XCircle, cls: 'bg-destructive/10 text-destructive' },
-  NUEVO_COMPROBANTE: { icon: FileText, cls: 'bg-info/10 text-info' },
-  MEMBRESIA_POR_VENCER: { icon: AlertTriangle, cls: 'bg-warning/15 text-warning' },
-  MEMBRESIA_ACTIVADA: { icon: BadgeCheck, cls: 'bg-success/10 text-success' },
+  PAGO_APROBADO: { icon: CheckCircle2, cls: 'bg-success-soft text-success-ink' },
+  PAGO_RECHAZADO: { icon: XCircle, cls: 'bg-danger-soft text-danger-ink' },
+  NUEVO_COMPROBANTE: { icon: FileText, cls: 'bg-info-soft text-info-ink' },
+  MEMBRESIA_POR_VENCER: { icon: AlertTriangle, cls: 'bg-warning-soft text-warning-ink' },
+  MEMBRESIA_ACTIVADA: { icon: BadgeCheck, cls: 'bg-success-soft text-success-ink' },
   PROMOCION_NUEVA: { icon: Gift, cls: 'bg-primary/10 text-primary' },
   SISTEMA: { icon: Bell, cls: 'bg-muted text-muted-foreground' },
+  // Membego Supply: lo que está a punto de perderse y lo que no cuadra.
+  SUPPLY_POR_VENCER: { icon: TimerOff, cls: 'bg-warning-soft text-warning-ink' },
+  SUPPLY_DESCUADRE: { icon: Scale, cls: 'bg-danger-soft text-danger-ink' },
+  SUPPLY_BENEFICIO_NUEVO: { icon: Gift, cls: 'bg-primary/10 text-primary' },
+  SUPPLY_BENEFICIO_POR_VENCER: { icon: TimerOff, cls: 'bg-warning-soft text-warning-ink' },
+  SUPPLY_RESERVA_CONFIRMADA: { icon: CalendarCheck, cls: 'bg-success-soft text-success-ink' },
+  SUPPLY_ENTREGA_COMPLETADA: { icon: PackageCheck, cls: 'bg-success-soft text-success-ink' },
+  SUPPLY_VOUCHER_NUEVO: { icon: Gift, cls: 'bg-info-soft text-info-ink' },
+  SUPPLY_CAPACIDAD_AL_LIMITE: { icon: Gauge, cls: 'bg-warning-soft text-warning-ink' },
+  SUPPLY_INCIDENCIA: { icon: MessageSquareWarning, cls: 'bg-danger-soft text-danger-ink' },
+  SUPPLY_LIQUIDACION: { icon: Wallet, cls: 'bg-success-soft text-success-ink' },
+  SUPPLY_PRODUCTO_LISTO: { icon: ChefHat, cls: 'bg-success-soft text-success-ink' },
+  SUPPLY_PROVEEDOR_EN_RIESGO: { icon: ShieldAlert, cls: 'bg-danger-soft text-danger-ink' },
+  SUPPLY_NO_CABE: { icon: CalendarX, cls: 'bg-warning-soft text-warning-ink' },
+  SUPPLY_CAPITAL_DORMIDO: { icon: Banknote, cls: 'bg-warning-soft text-warning-ink' },
+  SUPPLY_ACUERDO_POR_VENCER: { icon: TimerOff, cls: 'bg-warning-soft text-warning-ink' },
+  SUPPLY_DEPOSITO_POR_CERRAR: { icon: Banknote, cls: 'bg-warning-soft text-warning-ink' },
+  SUPPLY_LIQUIDACION_PENDIENTE: { icon: Wallet, cls: 'bg-info-soft text-info-ink' },
+  // Supplier & Fulfillment Commerce · visitas atribuidas a Membego.
+  VISITA_CONFIRMA_CONSUMO: { icon: Wallet, cls: 'bg-primary/10 text-primary' },
+  VISITA_COMPRA_ADICIONAL: { icon: Wallet, cls: 'bg-info-soft text-info-ink' },
+  VISITA_DISPUTA: { icon: Wallet, cls: 'bg-warning-soft text-warning-ink' },
+  SUPPLY_SOLICITUD_MERCHANT: { icon: Wallet, cls: 'bg-primary/10 text-primary' },
 }
 
 function timeAgo(date: Date) {
@@ -49,10 +88,26 @@ export function NotificationBell({ initialCount }: { initialCount: number }) {
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(initialCount)
   const [notifs, setNotifs] = useState<Notificacion[] | null>(null)
+  const [confirmando, setConfirmando] = useState(false)
   const [, startTransition] = useTransition()
   const router = useRouter()
+  const botonRef = useRef<HTMLButtonElement>(null)
+
+  // Escape cierra el panel y devuelve el foco a la campana, como cualquier menú desplegable. Solo se cerraba con un clic
+  // fuera: con el teclado no había forma de salir.
+  useEffect(() => {
+    if (!open) return
+    function alPulsar(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      botonRef.current?.focus()
+    }
+    window.addEventListener('keydown', alPulsar)
+    return () => window.removeEventListener('keydown', alPulsar)
+  }, [open])
 
   function handleOpen() {
+    setConfirmando(false)
     if (!open && notifs === null) {
       startTransition(async () => {
         const data = await getNotificaciones()
@@ -69,6 +124,27 @@ export function NotificationBell({ initialCount }: { initialCount: number }) {
       setNotifs((prev) => prev?.map((n) => ({ ...n, leida: true })) ?? null)
       setCount(0)
       // Sincroniza el resto de la app (contadores/listas) sin recargar.
+      router.refresh()
+    })
+  }
+
+  function handleDelete(notif: Notificacion) {
+    startTransition(async () => {
+      const r = await eliminarNotificacion(notif.id)
+      if (!r.ok) return
+      setNotifs((prev) => prev?.filter((n) => n.id !== notif.id) ?? null)
+      setCount(r.noLeidas)
+      router.refresh()
+    })
+  }
+
+  function handleDeleteAll() {
+    startTransition(async () => {
+      const r = await eliminarTodasNotificaciones()
+      setConfirmando(false)
+      if (!r.ok) return
+      setNotifs([])
+      setCount(0)
       router.refresh()
     })
   }
@@ -91,7 +167,9 @@ export function NotificationBell({ initialCount }: { initialCount: number }) {
   return (
     <div className="relative">
       <button
+        ref={botonRef}
         onClick={handleOpen}
+        aria-expanded={open}
         className="relative flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"
         aria-label={count > 0 ? `Notificaciones (${count} sin leer)` : 'Notificaciones'}
       >
@@ -103,7 +181,7 @@ export function NotificationBell({ initialCount }: { initialCount: number }) {
           // `aria-label` del botón — si no, el lector la anuncia dos veces.
           <span
             aria-hidden
-            className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[12px] font-bold leading-none text-white"
+            className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[12px] font-bold leading-none text-white dark:text-background"
           >
             {count > 9 ? '9+' : count}
           </span>
@@ -132,6 +210,25 @@ export function NotificationBell({ initialCount }: { initialCount: number }) {
                 </button>
               )}
             </div>
+            {notifs !== null && notifs.length > 0 && (
+              <div className="flex items-center justify-end gap-2 border-b border-border/40 px-4 py-2">
+                {confirmando ? (
+                  <>
+                    <span className="text-xs text-muted-foreground">¿Eliminar todas?</span>
+                    <Button type="button" variant="destructive" size="sm" onClick={handleDeleteAll}>
+                      Sí, eliminar
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmando(false)}>
+                      Cancelar
+                    </Button>
+                  </>
+                ) : (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmando(true)}>
+                    <Trash2 className="size-4" aria-hidden /> Eliminar todas
+                  </Button>
+                )}
+              </div>
+            )}
 
             <div className="max-h-[26rem] overflow-y-auto">
               {notifs === null ? (
@@ -143,11 +240,11 @@ export function NotificationBell({ initialCount }: { initialCount: number }) {
               ) : (
                 <ul>
                   {notifs.map((n) => (
-                    <li key={n.id}>
+                    <li key={n.id} className="relative">
                       <button
                         onClick={() => handleClick(n)}
                         className={cn(
-                          'w-full px-4 py-3 text-left transition hover:bg-muted/50',
+                          'w-full py-3 pl-4 pr-11 text-left transition hover:bg-muted/50',
                           !n.leida && 'bg-info/5'
                         )}
                       >
@@ -171,7 +268,7 @@ export function NotificationBell({ initialCount }: { initialCount: number }) {
                               <p className={cn('truncate text-sm', !n.leida ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground')}>
                                 {n.titulo}
                               </p>
-                              <span className="shrink-0 text-xs text-muted-foreground/70">
+                              <span className="shrink-0 text-xs text-muted-foreground">
                                 {timeAgo(n.createdAt)}
                               </span>
                             </div>
@@ -189,6 +286,16 @@ export function NotificationBell({ initialCount }: { initialCount: number }) {
                           )}
                         </div>
                       </button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="absolute right-1.5 top-2 size-8 text-muted-foreground hover:text-foreground"
+                        aria-label={`Eliminar notificación: ${n.titulo}`}
+                        onClick={() => handleDelete(n)}
+                      >
+                        <X className="size-4" aria-hidden />
+                      </Button>
                     </li>
                   ))}
                 </ul>

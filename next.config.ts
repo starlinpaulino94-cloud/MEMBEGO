@@ -1,7 +1,8 @@
-import { withSentryConfig } from '@sentry/nextjs'
+import { withSentryConfig } from '@sentry/nextjs/config'
 import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
+  distDir: process.env.MEMBEGO_DIST_DIR || (process.env.MEMBEGO_QA === '1' ? '.next-qa' : '.next'),
   reactStrictMode: true,
   typescript: {
     // El chequeo de tipos NO corre en el build de despliegue, y no es una
@@ -15,10 +16,16 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   experimental: {
-    // El build de producción en Vercel (2 núcleos / 8 GB) murió por OOM
-    // (SIGKILL). Esta opción hace que webpack libere memoria entre fases de
-    // compilación a costa de un build algo más lento — necesario porque la app
-    // ya tiene cientos de rutas.
+    // Sin mapas de fuente del servidor. Con Turbopack se emitían ~5,300
+    // archivos .map que nadie sube (SENTRY_UPLOAD=off en Vercel) y que costaban
+    // ~1 GB de pico de memoria y 340 MB de disco en el build. Medido el
+    // 2026-09-29 en 4 núcleos: 5.0 GB con mapas → 4.1 GB sin ellos.
+    serverSourceMaps: false,
+    // Solo aplica si alguien compila con `next build --webpack`. El build de
+    // producción pasó a Turbopack (ver package.json) porque en Vercel
+    // (2 núcleos / 8 GB) webpack moría por OOM (SIGKILL) tras 8 minutos: pico
+    // medido de 5.6 GB en 3.3 min de compilación frente a 3.7 GB en 1 min
+    // con Turbopack y un solo worker, que es lo que Vercel tiene.
     webpackMemoryOptimizations: true,
     serverActions: {
       // El formulario público de solicitudes (/solicitud-empresa) sube logo,
@@ -59,6 +66,17 @@ const nextConfig: NextConfig = {
     ],
   },
   transpilePackages: ['@membego/ui'],
+  /**
+   * Paquetes que el servidor carga en tiempo de ejecución, SIN empaquetar.
+   *
+   * `write-excel-file/node` solo se usa desde las rutas de exportación, escribe
+   * un zip con APIs de Node y no tiene nada que hacer en un bundle. Dejarlo
+   * fuera le quita trabajo a webpack — y en esta app eso no es un detalle: el
+   * build de Vercel corre en 2 núcleos / 8 GB y pica en ~6 GB (ver la nota de
+   * `typescript.ignoreBuildErrors` y `webpackMemoryOptimizations` arriba), con
+   * un OOM que mata el proceso SIN mensaje legible.
+   */
+  serverExternalPackages: ['write-excel-file'],
   redirects: async () => {
     return [
       // Alias amigable del perfil público (membego.com/empresa/slug).
@@ -66,6 +84,54 @@ const nextConfig: NextConfig = {
         source: '/empresa/:slug*',
         destination: '/empresas/:slug*',
         permanent: true,
+      },
+      // La RAÍZ de cada panel no tiene página y daba 404 a quien la escribe a
+      // mano o la guarda como favorito (auditoría admin · 1.9). Va a su inicio;
+      // el proxy sigue decidiendo después quién puede entrar y adónde rebota.
+      { source: '/admin', destination: '/admin/dashboard', permanent: false },
+      { source: '/superadmin', destination: '/superadmin/dashboard', permanent: false },
+      { source: '/empleado', destination: '/empleado/scanner', permanent: false },
+      // Supply 2.0 pasó a llamarse Supply: las URLs viejas (favoritos,
+      // notificaciones ya enviadas) siguen llegando a su pantalla.
+      {
+        source: '/superadmin/supply-v2/:path*',
+        destination: '/superadmin/supply/:path*',
+        permanent: false,
+      },
+      {
+        source: '/admin/supply-v2/:path*',
+        destination: '/admin/supply/:path*',
+        permanent: false,
+      },
+      // Supply original retirado: la billetera de beneficios del cliente ahora
+      // es «Compras Membego» (Supply vigente).
+      {
+        source: '/cliente/beneficios/:path*',
+        destination: '/cliente/compras',
+        permanent: false,
+      },
+      // Separación landing/app (F2): el carrito y el pago ya no existen en la
+      // landing, que solo informa. Viven dentro de la app. Las URL viejas
+      // (favoritos, enlaces ya enviados, un `?redirect=` en vuelo) llegan a la
+      // pantalla de siempre: sin sesión, el proxy las manda al login y, tras
+      // entrar, de vuelta aquí; con sesión de cliente, directo. Redirección
+      // temporal: la ruta de la app es la definitiva, pero no se promete a los
+      // buscadores. La consulta (`?x=`) viaja con ellas.
+      {
+        source: '/carrito',
+        destination: '/cliente/carrito',
+        permanent: false,
+      },
+      {
+        source: '/carrito/pagar/:companySlug',
+        destination: '/cliente/carrito/pagar/:companySlug',
+        permanent: false,
+      },
+      // Y el checkout de excursiones (F3): confirmar reservas también es de la app.
+      {
+        source: '/checkout',
+        destination: '/cliente/carrito/excursiones',
+        permanent: false,
       },
     ]
   },
@@ -135,6 +201,9 @@ const nextConfig: NextConfig = {
               "worker-src 'self' blob:",
               "style-src 'self' 'unsafe-inline' https://*.gtp-seglan.com",
               `img-src 'self' data: https: blob: ${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}`,
+              // Los tutoriales en video (<video src>) se sirven desde el bucket público `tutoriales` de Storage. Sin
+              // media-src la CSP cae a default-src ('self') y el navegador bloquea el video. Solo nuestro Supabase, exacto.
+              `media-src 'self' blob: ${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}`,
               "font-src 'self' data: https://*.gtp-seglan.com",
               // api.github.com se eliminó: no se usa en la app.
               // graph.facebook.com y www.facebook.com: el SDK de Meta consulta

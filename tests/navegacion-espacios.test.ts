@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   canSeeItem,
-  canSeeWorkspace,
   rankOf,
   resolverRuta,
   visibleGroups,
@@ -12,7 +11,11 @@ import {
   workspaceOf,
   workspacesForRole,
   buscarModulos,
+  pestanasDeModulo,
+  rutasOfrecidas,
   CLAVES_BADGE,
+  ENLACES_ADMIN,
+  GRUPOS_HUB_ADMIN,
   type CapacidadNav,
   type ContextoNav,
   type TipoEmpresaNav,
@@ -59,7 +62,19 @@ const ctx = (extra: Partial<ContextoNav> = {}): ContextoNav => ({ role: ADMIN, .
  * catálogo sin que nada avise. Esto es lo que avisa.
  */
 test('las capacidades del menú existen en el catálogo real', () => {
-  const delMenu: CapacidadNav[] = ['CITAS', 'SEGUIMIENTO', 'RULETA', 'EXCURSIONES', 'POS_CAJA']
+  const delMenu: CapacidadNav[] = [
+    'CITAS',
+    'SEGUIMIENTO',
+    'RULETA',
+    'EXCURSIONES',
+    'POS_CAJA',
+    'MEMBEGO_SUPPLIER',
+    'CRM',
+    'PUBLICACIONES',
+    'MENSAJERIA',
+    'CATALOGO_UNIFICADO',
+    'PEDIDOS_MEMBEGO',
+  ]
   for (const cap of delMenu) {
     assert.ok(
       (CAPACIDADES as readonly string[]).includes(cap),
@@ -100,8 +115,9 @@ test('el rango ordena de plataforma a cliente', () => {
 
 // ── Visibilidad por CAPACIDAD ───────────────────────────────────────────────
 
-const rutasDe = (c: ContextoNav) =>
-  visibleWorkspaces(c).flatMap((w) => w.groups.flatMap((g) => g.items.map((i) => i.href)))
+// TODAS las rutas que se ofrecen: cada entrada y cada una de sus pestañas visibles (fase 6). El `href` de una entrada con
+// pestañas solo dice a dónde aterriza; lo que contiene lo dice `rutasOfrecidas`.
+const rutasDe = (c: ContextoNav) => rutasOfrecidas(c)
 
 test('sin la capacidad CITAS, el módulo Citas no se ofrece', () => {
   const conTodo = ctx({ capacidades: ['CITAS', 'SEGUIMIENTO', 'RULETA', 'EXCURSIONES'] })
@@ -125,13 +141,16 @@ test('sin capacidades legibles NO se filtra nada (fail-open)', () => {
   assert.ok(rutas.includes('/admin/seguimiento'))
 })
 
-test('el espacio entero desaparece cuando su capacidad está apagada', () => {
-  const con = visibleWorkspaces(ctx({ capacidades: ['EXCURSIONES'] })).map((w) => w.id)
-  const sin = visibleWorkspaces(ctx({ capacidades: [] })).map((w) => w.id)
-  assert.ok(con.includes('tours'))
+test('el módulo desaparece del menú cuando su capacidad está apagada', () => {
+  // El hub es UNA columna, así que la capacidad ya no oculta un espacio entero
+  // del riel: oculta el módulo dentro de su grupo. La regla no cambió —lo que
+  // la empresa no tiene contratado no se ofrece—, cambió dónde se aplica.
+  const con = rutasDe(ctx({ capacidades: ['EXCURSIONES'] }))
+  const sin = rutasDe(ctx({ capacidades: [] }))
+  assert.ok(con.includes('/admin/excursiones'))
   assert.ok(
-    !sin.includes('tours'),
-    'Un icono en el riel que abre un panel vacío se lee como una aplicación rota.'
+    !sin.includes('/admin/excursiones'),
+    'Ofrecer un módulo que la empresa no tiene contratado lleva a una pantalla vacía.'
   )
 })
 
@@ -166,14 +185,19 @@ test('un rol acotado solo ve sus secciones', () => {
   assert.ok(!supervisor.includes('/admin/campanas'))
 })
 
-test('un espacio sin ni un módulo visible no se pinta', () => {
-  // A Marketing no le corresponde ninguna sección del dominio «Empresa», así
-  // que su espacio de Configuración no debe aparecer en el riel.
-  const espacios = visibleWorkspaces({ role: 'MARKETING' })
-  const empresa = workspacesForRole('MARKETING').find((w) => w.id === 'administracion')!
-  assert.equal(visibleGroups(empresa, { role: 'MARKETING' }).length, 0)
-  assert.ok(!espacios.some((w) => w.id === 'administracion'))
-  assert.equal(canSeeWorkspace(empresa, { role: 'MARKETING' }), false)
+test('un grupo sin ni un módulo visible no se pinta', () => {
+  // A Marketing no le corresponde ninguna sección del dominio «Empresa»: de
+  // Ajustes solo le queda Tutoriales (ayuda, para cualquier rol), que cierra el
+  // menú a propósito. Si un día Tutoriales se mueve, el grupo tiene que
+  // desaparecer entero: un encabezado sin nada debajo se lee como algo roto.
+  const empresa = workspacesForRole('MARKETING')[0]!
+  const grupos = visibleGroups(empresa, { role: 'MARKETING' })
+  const ajustes = grupos.find((g) => g.id === 'ajustes')
+  assert.deepEqual(ajustes?.items.map((i) => i.href), ['/admin/tutoriales'])
+  assert.ok(grupos.length > 0, 'Marketing sí ve sus propios grupos.')
+  for (const g of grupos) {
+    assert.ok(g.items.length > 0, `El grupo ${g.id} se pinta vacío.`)
+  }
 })
 
 test('los ajustes por empleado quitan el módulo del menú', () => {
@@ -214,11 +238,19 @@ test('canSeeItem no depende del orden en que se pregunte', () => {
 
 test('el espacio de una ruta se resuelve por el prefijo más largo', () => {
   const c = ctx()
-  // /admin/audiencia/segmentos casa con DOS módulos: «Audiencia» (Analítica)
-  // y «Segmentos» (Clientes). Gana el prefijo largo, y con él su espacio.
-  assert.equal(workspaceOf('/admin/audiencia', c), 'analitica')
-  assert.equal(workspaceOf('/admin/audiencia/segmentos', c), 'clientes')
-  assert.equal(resolverRuta('/admin/audiencia/segmentos', c)?.href, '/admin/audiencia/segmentos')
+  // /admin/audiencia/segmentos casa con DOS pestañas de dos módulos: «Audiencia» (Reportes) y «Segmentos» (Clientes). Lo mismo
+  // /admin/audiencia/campanas con «Audiencia» y «Campañas segmentadas» (Comunicaciones). Gana el prefijo largo.
+  //
+  // Con el hub en una sola columna todas viven en el MISMO espacio, así que lo que hay que comprobar es a qué MÓDULO resuelven
+  // —que decide qué fila se marca activa— y cuál es su pestaña activa. `resolverRuta` devuelve la entrada (su aterrizaje).
+  assert.equal(resolverRuta('/admin/audiencia', c)?.href, '/admin/reportes')
+  assert.equal(resolverRuta('/admin/audiencia/segmentos', c)?.href, '/admin/clientes')
+  assert.equal(resolverRuta('/admin/audiencia/campanas', c)?.href, '/admin/notificaciones')
+  const activa = (p: string) => pestanasDeModulo(p, c)?.pestanas.find((x) => x.activa)?.label
+  assert.equal(activa('/admin/audiencia'), 'Audiencia')
+  assert.equal(activa('/admin/audiencia/segmentos'), 'Segmentos')
+  assert.equal(activa('/admin/audiencia/campanas'), 'Campañas segmentadas')
+  assert.equal(workspaceOf('/admin/audiencia/segmentos', c), 'empresa')
 })
 
 test('un enlace profundo conserva su módulo activo', () => {
@@ -269,16 +301,19 @@ test('cada espacio visible tiene un aterrizaje que su dueño puede abrir', () =>
 
 test('el aterrizaje es el módulo marcado como principal', () => {
   const c = ctx()
-  const operaciones = visibleWorkspaces(c).find((w) => w.id === 'operacion')!
-  assert.equal(workspaceLanding(operaciones, c), '/admin/scanner')
+  const empresa = visibleWorkspaces(c)[0]!
+  assert.equal(workspaceLanding(empresa, c), '/admin/dashboard')
 })
 
 test('sin el principal, el aterrizaje cae al primer módulo que quede', () => {
-  // A un supervisor «Escanear QR» sí se le ofrece; a Marketing, el espacio de
-  // Operación no le queda con nada. Se prueba con una negación puntual.
-  const c = ctx({ permisos: { v: 1 as const, secciones: { scanner: false } } })
-  const operaciones = visibleWorkspaces(c).find((w) => w.id === 'operacion')!
-  assert.equal(workspaceLanding(operaciones, c), '/admin/pagos')
+  // Se le niega el Resumen —el módulo marcado como principal— y el aterrizaje
+  // tiene que seguir cayendo en algo real, no en una ruta prohibida.
+  const c = ctx({ permisos: { v: 1 as const, secciones: { dashboard: false } } })
+  const empresa = visibleWorkspaces(c)[0]!
+  const destino = workspaceLanding(empresa, c)
+  assert.notEqual(destino, '/admin/dashboard')
+  assert.ok(destino?.startsWith('/admin/'), `Aterrizaje inválido: ${destino}`)
+  assert.ok(rutasDe(c).includes(destino!), 'Aterriza en un módulo que sí se le ofrece.')
 })
 
 // ── Buscador ────────────────────────────────────────────────────────────────
@@ -287,8 +322,9 @@ test('el buscador entiende lo que la gente escribe, no solo la etiqueta', () => 
   const c = ctx()
   // «canjear» no aparece en ninguna etiqueta del menú.
   assert.equal(buscarModulos('canjear', c)[0]?.item.href, '/admin/scanner')
-  // Y las tildes no pueden ser un requisito para encontrar nada.
-  assert.equal(buscarModulos('analitica', c)[0]?.workspace.id, 'analitica')
+  // Y las tildes no pueden ser un requisito para encontrar nada: «origen» es
+  // la etiqueta de /admin/adquisicion, y «analitica» sin tilde su grupo.
+  assert.equal(buscarModulos('origen', c)[0]?.item.href, '/admin/adquisicion')
 })
 
 test('el buscador nunca ofrece lo que el menú esconde', () => {
@@ -384,13 +420,20 @@ test('el pie del riel vive fuera del contenedor con scroll', () => {
 })
 
 test('el modo compacto se guarda y se aplica antes de pintar', () => {
+  // La responsabilidad vive en tres sitios y la guardia los lee juntos: el
+  // módulo define la clave y el script, el layout raíz lo inyecta antes de
+  // pintar y el shell persiste el cambio.
+  const modulo = leer('src/components/layout/nav-compacto.ts')
+  assert.ok(modulo.includes('membego.nav.compacto.v1'), 'la preferencia dejó de persistirse')
   const src = leer('src/components/layout/AppShell.tsx')
-  assert.ok(src.includes('membego.nav.compacto.v1'), 'la preferencia dejó de persistirse')
   assert.ok(src.includes('localStorage.setItem'), 'no se escribe la preferencia')
+  const layout = leer('src/app/layout.tsx')
   assert.ok(
     // En el código el atributo se escribe como propiedad del DOM
     // (`dataset.navCompacto`); en el CSS, como selector (`data-nav-compacto`).
-    src.includes('dataset.navCompacto') && src.includes('dangerouslySetInnerHTML'),
+    modulo.includes('dataset.navCompacto') &&
+      layout.includes('dangerouslySetInnerHTML') &&
+      layout.includes('SCRIPT_COMPACTO'),
     'sin el script previo al pintado, quien tiene el menú plegado ve el panel ' +
       'ancho un instante y encogerse: el mismo parpadeo del tema claro/oscuro.'
   )
@@ -507,4 +550,53 @@ test('el conmutador de ámbito vive en la cabecera y lo deciden los helpers', ()
     header.includes('ATERRIZAJE_EMPRESA') && header.includes('ATERRIZAJE_PLATAFORMA'),
     'los destinos del conmutador se declaran en nav-config, no a mano en el header'
   )
+})
+
+// ── El hub administrativo (contrato Stitch) ──────────────────────────────────
+//
+// La reagrupación a los ocho grupos del diseño es donde más fácil se pierde un
+// módulo: basta olvidar una ruta al repartir treinta y siete. Estas guardias
+// vigilan las dos mitades — que no falte ninguno, y que ninguno esté dos veces.
+
+test('el hub administrativo son los ocho grupos del diseño, en su orden', () => {
+  assert.deepEqual(
+    GRUPOS_HUB_ADMIN.map((g) => g.id),
+    [
+      'principal',
+      'experiencia-cliente',
+      'comercio',
+      'operaciones',
+      'clientes',
+      'marketing',
+      'analitica',
+      'ajustes',
+    ]
+  )
+})
+
+test('ningún módulo de administración se queda fuera del hub', () => {
+  // Una ruta está «en el hub» si es una entrada o una pestaña de alguna entrada (fase 6).
+  const enHub = new Set(GRUPOS_HUB_ADMIN.flatMap((g) => g.items.flatMap((i) => [i.href, ...(i.pestanas ?? []).map((p) => p.href)])))
+  const huerfanos = ENLACES_ADMIN.map((i) => i.href).filter((h) => !enHub.has(h))
+  assert.deepEqual(
+    huerfanos,
+    [],
+    'Estos módulos existen y no aparecen en ninguna parte del menú:\n  ' + huerfanos.join('\n  ')
+  )
+})
+
+test('ningún módulo aparece en dos grupos del hub', () => {
+  const vistos = new Map<string, string[]>()
+  for (const grupo of GRUPOS_HUB_ADMIN) {
+    for (const item of grupo.items) {
+      // La entrada y sus pestañas cuentan una vez cada ruta (la primera pestaña ES la entrada).
+      for (const href of new Set([item.href, ...(item.pestanas ?? []).map((p) => p.href)])) {
+        vistos.set(href, [...(vistos.get(href) ?? []), `${grupo.id}/${item.label}`])
+      }
+    }
+  }
+  const repetidos = [...vistos.entries()]
+    .filter(([, grupos]) => grupos.length > 1)
+    .map(([href, grupos]) => `${href} → ${grupos.join(', ')}`)
+  assert.deepEqual(repetidos, [], 'Duplicados en el menú:\n  ' + repetidos.join('\n  '))
 })

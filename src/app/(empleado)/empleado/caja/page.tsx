@@ -1,4 +1,4 @@
-import { requireRole } from '@/lib/auth/guards'
+import { puedeSeccion, requireRole } from '@/lib/auth/guards'
 import { conEmpresa } from '@/lib/tenant'
 import { SCANNER_ROLES } from '@/types'
 import {
@@ -7,7 +7,10 @@ import {
   getSucursalesActivas,
   getCierresRecientes,
   getMovimientosSesion,
+  hoyLocal,
 } from '@/modules/caja/queries'
+import { getCobrosEnLineaDelDia } from '@/modules/pagos/cobros-en-linea'
+import { CobrosEnLineaDelDia } from '@/components/caja/CobrosEnLineaDelDia'
 import { CierreCajaDialog } from '@/components/caja/CierreCajaDialog'
 import { ReporteDiaDialog } from '@/components/caja/ReporteDiaDialog'
 import { MovimientosCaja } from '@/components/caja/MovimientosCaja'
@@ -19,7 +22,12 @@ import {
 } from '@/components/caja/CajaForms'
 import { FacturaPrintDialog } from '@/components/facturas/FacturaPrintDialog'
 import { ensureSucursalPrincipal } from '@/modules/empresas/sucursalPrincipal'
+import { CobrarPedidoMembego } from '@/components/pos/CobrarPedidoMembego'
+import { VentaMostrador } from '@/components/pos/VentaMostrador'
+import { posPermitido } from '@/modules/pos/capacidades'
+import Link from 'next/link'
 import { Banknote, Clock, Store, User as UserIcon } from 'lucide-react'
+import { formatRD } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,9 +39,6 @@ const fmtHora = (d: Date) =>
     hour: 'numeric',
     minute: '2-digit',
   }).format(d)
-
-const fmtRD = (n: number) =>
-  `RD$${n.toLocaleString('es-DO', { minimumFractionDigits: 2 })}`
 
 const fmtFechaCorta = (d: Date) =>
   new Intl.DateTimeFormat('es-DO', {
@@ -51,15 +56,15 @@ const fmtFechaCorta = (d: Date) =>
 export default async function CajaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>
+  searchParams: Promise<{ q?: string; caja?: string }>
 }) {
   const user = await requireRole(SCANNER_ROLES)
   const companyId = user.metadata.companyId as string | undefined
   if (!companyId) {
     return (
-      <main className="container max-w-2xl py-8">
+      <div className="container max-w-2xl py-8">
         <p className="text-muted-foreground">Tu usuario no está vinculado a una empresa.</p>
-      </main>
+      </div>
     )
   }
 
@@ -68,16 +73,16 @@ export default async function CajaPage({
   const { tieneCapacidad } = await import('@/modules/capacidades/resolver')
   if (!(await tieneCapacidad(companyId, 'POS_CAJA'))) {
     return (
-      <main className="container max-w-2xl py-8">
+      <div className="container max-w-2xl py-8">
         <p className="text-muted-foreground">
           La caja no está activada para este negocio. Si crees que es un error,
           contacta al administrador.
         </p>
-      </main>
+      </div>
     )
   }
 
-  const { q = '' } = await searchParams
+  const { q = '', caja: cajaPedida = '' } = await searchParams
   let sucursales = await getSucursalesActivas(companyId)
 
   // Self-heal para empresas creadas antes de la sucursal automática: sin
@@ -103,8 +108,8 @@ export default async function CajaPage({
                 : dif === 0
                   ? 'Cuadrada'
                   : dif > 0
-                    ? `Sobrante ${fmtRD(dif)}`
-                    : `Faltante ${fmtRD(Math.abs(dif))}`
+                    ? `Sobrante ${formatRD(dif)}`
+                    : `Faltante ${formatRD(Math.abs(dif))}`
             return (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                 <div className="min-w-0">
@@ -126,21 +131,24 @@ export default async function CajaPage({
       </section>
     )
 
-  // Sesión abierta de la empresa (la primera entre sus sucursales).
-  const sesion = await conEmpresa(companyId, (tx) =>
-    tx.cajaSesion.findFirst({
+  // Cajas abiertas de la empresa. Con más de una (varias sucursales), se trabaja con la que se elige (?caja=); sin elección,
+  // la más reciente. Venderle a alguien con la caja de OTRA sucursal bajaría las existencias de allá, así que la elegida se ve
+  // siempre y las acciones de la caja conectada trabajan con ESA.
+  const abiertas = await conEmpresa(companyId, (tx) =>
+    tx.cajaSesion.findMany({
       where: { companyId, estado: 'ABIERTA' },
       include: {
         sucursal: { select: { nombre: true } },
         abiertaPor: { select: { name: true } },
       },
-      orderBy: { abiertaAt: 'desc' },
+      orderBy: [{ abiertaAt: 'desc' }, { id: 'asc' }],
     })
   )
+  const sesion = abiertas.find((c) => c.id === cajaPedida) ?? abiertas[0] ?? null
 
   if (!sesion) {
     return (
-      <main className="container max-w-lg py-8">
+      <div className="container max-w-lg py-8">
         <header className="mb-6">
           <h1 className="text-h2 text-foreground">Caja</h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -161,19 +169,45 @@ export default async function CajaPage({
           <ReporteDiaDialog />
         </div>
         {cierresRecientes && <div className="mt-6">{cierresRecientes}</div>}
-      </main>
+      </div>
     )
   }
 
-  const [resumen, ordenes, movimientos] = await Promise.all([
+  const zonaEmpresa =
+    (await conEmpresa(companyId, (tx) => tx.company.findUnique({ where: { id: companyId }, select: { zonaHoraria: true } })))
+      ?.zonaHoraria || 'America/Santo_Domingo'
+  const [resumen, ordenes, movimientos, enLinea] = await Promise.all([
     getResumenSesion(sesion.id),
     buscarOrdenesPendientes(companyId, q),
     getMovimientosSesion(sesion.id),
+    // Fuera del arqueo: ver `CobrosEnLineaDelDia`. Si falla, la caja sigue funcionando sin esta lista.
+    // El detalle (cliente, plan, autorización) es el mismo dato que el historial de Comprobantes: solo para quien puede abrirlo.
+    puedeSeccion('facturas')
+      .then((conDetalle) => getCobrosEnLineaDelDia(companyId, hoyLocal(zonaEmpresa), zonaEmpresa, { conDetalle }))
+      .catch(() => null),
   ])
+  // Fase 7: la caja conectada al catálogo y a los pedidos (apagada de serie; las acciones lo comprueban otra vez).
+  const pos = await posPermitido(companyId)
   const esperado = Number(sesion.balanceInicial) + resumen.totalEfectivo + movimientos.neto
 
   return (
-    <main className="container max-w-3xl space-y-6 py-8">
+    <div className="container max-w-3xl space-y-6 py-8">
+      {abiertas.length > 1 && (
+        <nav aria-label="Cajas abiertas" className="flex flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-card p-3" data-testid="caja-selector">
+          <span className="text-sm font-medium text-foreground">Hay {abiertas.length} cajas abiertas. Trabajas con:</span>
+          {abiertas.map((c) => (
+            <Link
+              key={c.id}
+              href={`/empleado/caja?caja=${c.id}`}
+              aria-current={c.id === sesion.id ? 'true' : undefined}
+              className={`rounded-lg border px-3 py-1.5 text-sm ${c.id === sesion.id ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-border text-muted-foreground hover:bg-muted/40'}`}
+            >
+              {c.sucursal.nombre}
+            </Link>
+          ))}
+        </nav>
+      )}
+
       {/* Estado de la caja */}
       <header className="rounded-2xl border border-success/25 bg-success/5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -197,7 +231,7 @@ export default async function CajaPage({
           </div>
           <div className="text-right">
             <p className="text-caption text-muted-foreground">Efectivo en caja (esperado)</p>
-            <p className="text-h2 tabular-nums text-foreground">{fmtRD(esperado)}</p>
+            <p className="text-h2 tabular-nums text-foreground">{formatRD(esperado)}</p>
           </div>
         </div>
 
@@ -205,9 +239,9 @@ export default async function CajaPage({
         <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
             { label: 'Cobros', valor: String(resumen.cobros) },
-            { label: 'Efectivo', valor: fmtRD(resumen.totalEfectivo) },
-            { label: 'Transferencia', valor: fmtRD(resumen.totalTransferencia) },
-            { label: 'Total del turno', valor: fmtRD(resumen.total) },
+            { label: 'Efectivo', valor: formatRD(resumen.totalEfectivo) },
+            { label: 'Transferencia', valor: formatRD(resumen.totalTransferencia) },
+            { label: 'Total del turno', valor: formatRD(resumen.total) },
           ].map((s) => (
             <div key={s.label} className="rounded-2xl bg-card/70 p-3">
               <dt className="text-caption text-muted-foreground">{s.label}</dt>
@@ -225,8 +259,15 @@ export default async function CajaPage({
         <ReporteDiaDialog />
       </div>
 
+      {/* Pagos con tarjeta hechos en la app o la web: fuera de la gaveta, con su comprobante para el cuadre. */}
+      {enLinea && <CobrosEnLineaDelDia datos={enLinea} timeZone={zonaEmpresa} />}
+
       {/* Movimientos de efectivo intra-turno (fondo, retiros, gastos). */}
       <MovimientosCaja cajaSesionId={sesion.id} movimientos={movimientos} />
+
+      {/* Fase 7 · POS conectado: cobrar el pedido de quien llega con su QR y vender en el mostrador. */}
+      {pos.cobrarPedidos && <CobrarPedidoMembego cajaSesionId={sesion.id} />}
+      {pos.venderEnMostrador && <VentaMostrador cajaSesionId={sesion.id} />}
 
       {/* Cobrar */}
       <section className="space-y-4">
@@ -240,7 +281,7 @@ export default async function CajaPage({
           </p>
         </div>
 
-        <BuscadorOrdenes q={q} />
+        <BuscadorOrdenes q={q} cajaId={abiertas.length > 1 ? sesion.id : undefined} />
 
         {ordenes.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border/80 bg-muted/20 p-6 text-center text-sm text-muted-foreground">
@@ -273,7 +314,7 @@ export default async function CajaPage({
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   <div className="text-right">
-                    <p className="font-semibold tabular-nums text-foreground">{fmtRD(c.monto)}</p>
+                    <p className="font-semibold tabular-nums text-foreground">{formatRD(c.monto)}</p>
                     <p className="text-overline text-muted-foreground">
                       {c.metodoCobro ?? ''} · {fmtHora(c.createdAt)}
                     </p>
@@ -294,6 +335,6 @@ export default async function CajaPage({
       <CerrarCajaForm cajaSesionId={sesion.id} esperado={esperado} />
 
       {cierresRecientes}
-    </main>
+    </div>
   )
 }

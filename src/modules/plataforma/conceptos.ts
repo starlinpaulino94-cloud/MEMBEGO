@@ -4,9 +4,9 @@
  * ────────────────────────────────────────────────────────────────────────────
  * EL PROBLEMA QUE RESUELVE
  *
- * `modules/capacidades/catalogo.ts` tiene hoy DIECINUEVE valores en una sola
- * lista llamada `CAPACIDADES`, y son dos cosas distintas metidas en el mismo
- * saco:
+ * `modules/capacidades/catalogo.ts` tiene hoy más de veinte valores en
+ * una sola lista llamada `CAPACIDADES`, y son dos cosas distintas metidas en
+ * el mismo saco:
  *
  *   · `POS_CAJA`, `RULETA`, `PAGO_CARDNET`  → funciones de MembeGo que una
  *     empresa enciende o apaga. Viven en el Core para siempre.
@@ -75,6 +75,29 @@ export const FUNCIONES_EMPRESA = [
   // CRM (leads, seguimiento y pipeline comercial): misma razón que
   // EXCURSIONES — vive en el Core, se enciende por empresa.
   'CRM',
+  // Membego Supply. Son funciones de EMPRESA y no módulos de vertical, y la
+  // razón es la que hace interesante al módulo: una pizzería, un car wash, una
+  // barbería y una agencia de excursiones le venden supply a Membego
+  // EXACTAMENTE igual. Si dependieran del vertical habría que replicarlas
+  // cinco veces, que es el síntoma de un modelo mal diseñado (Fase 74).
+  'MEMBEGO_SUPPLIER',
+  'MEMBEGO_SUPPLY_FULFILLMENT',
+  // Publicaciones, editor de inicio y mensajería: misma razón que CRM — viven
+  // en el Core, se encienden por empresa, no son privativos de un vertical.
+  'PUBLICACIONES',
+  'HOME_BUILDER',
+  'MENSAJERIA',
+  // Commerce Core (Fase 1): catálogo de ítems y variantes. Vive en el Core.
+  'CATALOGO_UNIFICADO',
+  // Commerce Core (Fase 3): pedidos Membego. Vive en el Core.
+  'PEDIDOS_MEMBEGO',
+  // Growth Engine (Fase 5): ofertas con presupuesto. Vive en el Core.
+  'DEALS_MARKETPLACE',
+  // Commerce Core (Fase 7): la caja conectada al catálogo y a los pedidos. Vive en el Core.
+  'POS_MEMBEGO',
+  // Verificación de identidad (Fase 1): vive en el Core y es de la PERSONA; la empresa
+  // solo enciende que su panel muestre la insignia «identidad verificada» en la ficha de sus clientes.
+  'VERIFICACION_IDENTIDAD',
 ] as const satisfies readonly Capacidad[]
 
 export type FuncionEmpresa = (typeof FUNCIONES_EMPRESA)[number]

@@ -1,7 +1,8 @@
+import { rutaDeBuscarExcursiones, rutaDeExcursion, type Espacio } from '@/modules/comercio/rutas'
 import Link from 'next/link'
 import Image from 'next/image'
 import { ArrowRight, Clock, MapPin, Compass, Users } from 'lucide-react'
-import { formatMoney } from '@/lib/format'
+import { formatPrice } from '@/lib/format'
 
 export interface ExcursionCardData {
   id: string
@@ -39,30 +40,26 @@ export interface ExcursionCardData {
 
 interface ExcursionCardProps {
   excursion: ExcursionCardData
+  /** Dónde se pinta: de él sale la ficha a la que lleva (la de la landing o la de la app). Obligatorio. */
+  espacio: Espacio
   variant?: 'default' | 'compact'
-  hrefBase?: string
   retorno?: string
 }
 
-function detalleHref(excursion: ExcursionCardData, hrefBase?: string, retorno?: string) {
-  let base: string
-  if (hrefBase) {
-    base = `${hrefBase}/${excursion.slug}`
-  } else if (excursion.empresa?.slug) {
-    base = `/empresas/${excursion.empresa.slug}/excursiones/${excursion.slug}`
-  } else {
-    base = `/excursiones/${excursion.slug}`
-  }
+function detalleHref(excursion: ExcursionCardData, espacio: Espacio, retorno?: string) {
+  const slugEmpresa = excursion.empresa?.slug
+  // Sin la empresa no hay ficha a la que llevar (la ruta de la ficha es por empresa): se lleva a la lista del espacio.
+  const base = slugEmpresa ? rutaDeExcursion(espacio, slugEmpresa, excursion.slug) : rutaDeBuscarExcursiones(espacio)
   return retorno ? `${base}?retorno=${encodeURIComponent(retorno)}` : base
 }
 
 export function ExcursionCard({
   excursion,
+  espacio,
   variant = 'default',
-  hrefBase,
   retorno,
 }: ExcursionCardProps) {
-  const targetHref = detalleHref(excursion, hrefBase, retorno)
+  const targetHref = detalleHref(excursion, espacio, retorno)
   const isAgotada = excursion.agotadaGlobal ?? false
   const isPasada = excursion.todasFechasPasadas ?? false
   const disabled = isAgotada || isPasada
@@ -201,7 +198,7 @@ export function ExcursionCard({
             {excursion.ubicacion && (
               <span className="inline-flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden />
-                <span className="truncate max-w-[140px]">{excursion.ubicacion}</span>
+                <span className="truncate max-w-[200px]">{excursion.ubicacion}</span>
               </span>
             )}
             {excursion.duracionMin && (
@@ -217,7 +214,7 @@ export function ExcursionCard({
             <div className="mt-3">
               <span className="text-caption text-muted-foreground">Desde</span>
               <p className="text-h1 tabular-nums text-foreground">
-                {formatMoney(excursion.precioDesde, { moneda: excursion.moneda || 'DOP' })}
+                {formatPrice(excursion.precioDesde, { moneda: excursion.moneda || 'DOP' })}
               </p>
             </div>
           )}

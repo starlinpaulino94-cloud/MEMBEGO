@@ -35,6 +35,7 @@ const CARDNET_RENOVACION = readFileSync(
   join('src', 'modules', 'pagos', 'cardnetTokenGuardado.ts'),
   'utf8'
 )
+const RENOVACION_EXTENSION = readFileSync(join('src', 'modules', 'pagos', 'renovacion-extension.ts'), 'utf8')
 const PLAN_ACCIONES = readFileSync(join('src', 'modules', 'admin', 'planActions.ts'), 'utf8')
 const SUPER_MEMBRESIA_ACCIONES = readFileSync(
   join('src', 'modules', 'superadmin', 'membresiaActions.ts'),
@@ -124,11 +125,10 @@ test('y queda en el registro qué pasó con el código', () => {
 })
 
 test('la renovación automática por tarjeta también devuelve QR escaneable', () => {
-  const bloque = CARDNET_RENOVACION.slice(
-    CARDNET_RENOVACION.indexOf('export async function renovarMembresiaPorTarjeta'),
-    CARDNET_RENOVACION.indexOf('/** Membresías que toca renovar ahora')
-  )
-  assert.ok(bloque.length > 0, 'no se encontró renovarMembresiaPorTarjeta')
+  // La extensión vive en su propio módulo para que el cobro y el reintento de la entrega la compartan.
+  assert.match(CARDNET_RENOVACION, /extenderMembresiaCobrada\(/, 'renovarMembresiaPorTarjeta extiende por la función compartida')
+  const bloque = RENOVACION_EXTENSION
+  assert.ok(bloque.length > 0, 'no se encontró renovacion-extension.ts')
   assert.match(bloque, /qrToken\.findFirst/)
   assert.match(bloque, /qrToken\.create/)
   assert.match(bloque, /qrToken\.update/)
@@ -181,21 +181,45 @@ test('y la pantalla ya no manda ese campo oculto', () => {
 // ───────────────────── M60 · renovar no roba días ─────────────────────
 
 /**
+ * EL INVARIANTE SIGUE SIENDO EL MISMO; LA FORMA DE CUMPLIRLO, NO.
+ *
  * A quien renovaba con 20 días por delante se le daban 30 y se le quitaban 20.
  * El único que iba a notarlo era el cliente, semanas después.
+ *
+ * La primera respuesta fue ENCADENAR el período: arrancarlo donde terminaba el
+ * anterior. Resolvía el robo de días y traía otro problema, reportado desde el
+ * mostrador con captura: movía también `fechaInicio` a esa fecha futura, así
+ * que una membresía renovada hoy se leía «Inicio 26 oct · Vencimiento 26 nov»
+ * mientras el cliente la estaba usando.
+ *
+ * La respuesta de ahora (dueño, 26-09-2026) va un paso antes: una membresía
+ * vigente y con usos NO SE RENUEVA. Si no se puede pagar por adelantado, no
+ * hay días que encadenar ni que perder — y el período vuelve a empezar el día
+ * que se cobró. La regla vive en `renovacion.ts` y sus casos están en
+ * `tests/renovacion-membresia.test.ts`; aquí se comprueba que esta acción la
+ * hace cumplir y que ya no encadena.
  */
-test('renovar encadena el período cuando aún está vigente', () => {
-  assert.match(
-    ACCIONES,
-    /const sigueVigente = membership\.fechaVencimiento != null && membership\.fechaVencimiento > now/
-  )
-  assert.match(ACCIONES, /const arranque = sigueVigente \? membership\.fechaVencimiento! : now/)
-  assert.match(ACCIONES, /fechaVencimiento: periodEnd\(arranque, vigenciaDias\)/)
+test('renovar no le cobra a quien todavía tiene tiempo y usos', () => {
+  const bloque = ACCIONES.slice(ACCIONES.indexOf('export async function renovarMembresia'))
+  assert.match(bloque, /motivoNoRenovable\(/)
+  assert.match(bloque, /if \(bloqueo\)/, 'comprobarlo y no actuar sería peor que no comprobarlo')
 })
 
-test('pero el cobro se fecha HOY, no en el futuro', () => {
+test('y el período que resulta empieza hoy, sin encadenar', () => {
+  const bloque = ACCIONES.slice(ACCIONES.indexOf('export async function renovarMembresia'))
+  assert.match(bloque, /const arranque = now/)
+  assert.match(bloque, /fechaVencimiento: periodEnd\(arranque, vigenciaDias\)/)
+  assert.doesNotMatch(
+    bloque,
+    /arranque = sigueVigente/,
+    'el encadenado es lo que ponía `fechaInicio` en una fecha futura'
+  )
+})
+
+test('el cobro se fecha HOY', () => {
   // `fechaPago` es cuándo entró el dinero, y de ahí salen los ingresos del mes.
-  // Encadenarla al período rompería los informes de caja.
+  // Además es lo que permite reconstruir el período bueno de las filas que el
+  // encadenado dejó mal (ver `2026-09-renovaciones-encadenadas.sql`).
   assert.match(ACCIONES, /fechaPago: now/)
 })
 
@@ -415,7 +439,7 @@ test('la columna se llama «Usos», no «Lavados»', () => {
   // Esta pantalla cruza empresas que no lavan carros, y el plan ya dice
   // «usos incluidos».
   assert.ok(!/>Lavados</.test(PAGE))
-  assert.match(PAGE, />Usos</)
+  assert.match(PAGE, /encabezado: 'Usos'/)
 })
 
 test('nada de «resultado(s)»', () => {
@@ -441,6 +465,7 @@ const FILA: MembresiaFila = {
   clienteId: 'c1',
   clienteNombre: 'Ana; Pérez',
   clienteEmail: 'ana@ejemplo.do',
+  empresaId: 'emp1',
   empresaNombre: 'CARTOWN',
   empresaEsDemo: false,
   planNombre: 'Silver',

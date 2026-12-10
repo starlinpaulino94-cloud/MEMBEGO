@@ -28,6 +28,11 @@ import { anotarFallo } from '@/lib/prisma-errors'
 import { activarCompraPromocion } from '@/modules/pagos/activacionCompra'
 import { activarMembresia } from '@/modules/pagos/activacion'
 import type { PaymentProviderKind } from '@/lib/payments'
+import type { CanalDeCobro } from '@/modules/pagos/comprobante-tarjeta'
+import { asegurarVentaDelIntento } from '@/modules/pagos/venta-tarjeta'
+import { RECLAMO_PERDIDO, extenderMembresiaCobrada } from '@/modules/pagos/renovacion-extension'
+import { aplicarCambioDePlanCobrado } from '@/modules/pagos/cambio-plan-cobrado'
+import { CAMBIO_DE_PLAN_PAGADO, entregaRequierePersona } from '@/modules/observabilidad/conciliacion-entrega'
 
 export type EstadoIntento = 'CREADO' | 'REDIRIGIDO' | 'APROBADO' | 'RECHAZADO' | 'EXPIRADO' | 'ERROR'
 
@@ -38,10 +43,14 @@ export interface CrearIntentoInput {
   /** Uno de los dos, según qué se esté pagando. */
   compraId?: string | null
   membershipId?: string | null
+  /** Solo en el cobro de un cambio de plan: el plan que se paga (lo entrega `entregarProducto`). */
+  planDestinoId?: string | null
   monto: number
   moneda?: string
   ipAddress?: string | null
   userAgent?: string | null
+  /** Por dónde entra el cobro: lo dice el comprobante. */
+  canal?: CanalDeCobro | null
 }
 
 /**
@@ -63,11 +72,13 @@ export async function crearIntento(input: CrearIntentoInput) {
         proveedor: input.proveedor,
         compraId: input.compraId ?? null,
         membershipId: input.membershipId ?? null,
+        planDestinoId: input.planDestinoId ?? null,
         monto: input.monto,
         moneda: input.moneda ?? 'DOP',
         estado: 'CREADO',
         ipAddress: input.ipAddress ?? null,
         userAgent: input.userAgent ?? null,
+        canal: input.canal ?? null,
       },
     })
   )
@@ -109,9 +120,176 @@ export interface ResultadoVerificado {
   montoCobrado?: number | null
 }
 
+export type EntregaEstado = 'COMPLETADA' | 'PENDIENTE' | 'FALLIDA'
+
 export type ConfirmacionResultado =
-  | { ok: true; estado: 'APROBADO'; yaEstaba: boolean; compraId: string | null; membershipId: string | null }
+  | { ok: true; estado: 'APROBADO'; yaEstaba: boolean; entrega: EntregaEstado; compraId: string | null; membershipId: string | null }
   | { ok: false; estado: 'RECHAZADO' | 'ERROR'; motivo: string }
+
+const FULFILLMENT_CLAIM_STALE_MS = 60_000
+
+async function resultadoIntentoActual(
+  intentoId: string,
+  companyId: string,
+  fallback: { compraId: string | null; membershipId: string | null },
+  motivo: string
+): Promise<ConfirmacionResultado> {
+  const actual = await conEmpresa(companyId, (tx) =>
+    tx.pagoIntento.findUnique({
+      where: { id: intentoId },
+      select: {
+        estado: true,
+        motivoRechazo: true,
+        fulfillmentEstado: true,
+        compraId: true,
+        membershipId: true,
+      },
+    })
+  ).catch(() => null)
+
+  if (actual?.estado === 'APROBADO') {
+    // Una repetición (webhook + retorno del navegador, un reintento) encuentra el cobro ya entregado: si su venta
+    // faltó la primera vez, se escribe ahora. Idempotente por `pagoIntentoId`.
+    if (actual.fulfillmentEstado === 'COMPLETADA') await asegurarVentaDelIntento(intentoId)
+    return {
+      ok: true,
+      estado: 'APROBADO',
+      yaEstaba: true,
+      entrega: actual.fulfillmentEstado === 'COMPLETADA'
+        ? 'COMPLETADA'
+        : actual.fulfillmentEstado === 'FALLIDA'
+          ? 'FALLIDA'
+          : 'PENDIENTE',
+      compraId: actual.compraId ?? fallback.compraId,
+      membershipId: actual.membershipId ?? fallback.membershipId,
+    }
+  }
+
+  return {
+    ok: false,
+    estado: actual?.estado === 'RECHAZADO' ? 'RECHAZADO' : 'ERROR',
+    motivo: actual?.motivoRechazo ?? motivo,
+  }
+}
+
+type IntentoEntregable = {
+  id: string
+  companyId: string
+  compraId: string | null
+  membershipId: string | null
+  ipAddress: string | null
+  userAgent: string | null
+  /** Por dónde entró el cobro. Una renovación automática se entrega extendiendo, no activando. */
+  canal: string | null
+  /** Solo en el cobro de un cambio de plan: el plan pagado. Un cambio de plan se entrega aplicándolo, no activando. */
+  planDestinoId: string | null
+}
+
+/** ¿La membresía de este cobro es un cambio de plan pedido por el cliente (que la pasarela no sabe aplicar)? */
+async function esCambioDePlanPagado(intento: IntentoEntregable): Promise<boolean> {
+  if (!intento.membershipId) return false
+  const membership = await conEmpresa(intento.companyId, (tx) =>
+    tx.membership.findUnique({
+      where: { id: intento.membershipId as string },
+      select: { estado: true, planIdSolicitado: true },
+    })
+  ).catch(() => null)
+  return entregaRequierePersona({ canal: intento.canal, planDestinoId: intento.planDestinoId, membership })
+}
+
+/**
+ * Ejecuta la ENTREGA del producto (activación de compra o membresía).
+ *
+ * Separada del reclamo del cobro para poder reintentarse: `confirmarIntento`
+ * la llama tras ganar el candado de `activadoAt`, y `reintentarEntrega` la
+ * llama tras ganar el reclamo FALLIDA→PENDIENTE. Nunca recobra.
+ */
+async function entregarProducto(
+  intento: IntentoEntregable,
+  claimAt: Date
+): Promise<{ completada: boolean; error?: string }> {
+  const meta = { ipAddress: intento.ipAddress, userAgent: intento.userAgent }
+  const fulfillmentClaim = { intentoId: intento.id, claimAt }
+
+  // userId null a propósito: no lo activó ningún administrador, lo activó el
+  // cobro. La bitácora lo registra como activación automática.
+  if (intento.compraId) {
+    const res = await activarCompraPromocion(intento.compraId, null, meta, {
+      motivo: `Pago aprobado por pasarela (intento ${intento.id})`,
+      fulfillmentClaim,
+    })
+    if (!res.ok) return { completada: false, error: res.error }
+    return { completada: true }
+  }
+  if (intento.membershipId) {
+    // Una renovación automática no «activa»: la membresía ya está ACTIVA y lo que falta es extenderla. `activarMembresia`
+    // la rechazaría («ya está activa») en cada reintento y el cobro quedaría fallando para siempre.
+    if (intento.canal === 'RENOVACION_AUTOMATICA') {
+      try {
+        const ext = await extenderMembresiaCobrada({ companyId: intento.companyId, intentoId: intento.id, claimAt })
+        return ext.ok ? { completada: true } : { completada: false, error: ext.error }
+      } catch (error) {
+        if (error instanceof Error && error.message === RECLAMO_PERDIDO) {
+          return { completada: false, error: 'FULFILLMENT_CLAIM_LOST' }
+        }
+        anotarFallo('pagos:entrega:renovacion', { intentoId: intento.id })(error)
+        return { completada: false, error: 'La extensión de la renovación falló.' }
+      }
+    }
+    // Un cambio de plan pagado se entrega aplicando el plan que se pagó: la membresía ya está ACTIVA, `activarMembresia` la
+    // rechazaría. Si no se puede aplicar solo (el cliente cambió su pedido después de pagar), queda para una persona.
+    if (intento.planDestinoId) {
+      try {
+        const cambio = await aplicarCambioDePlanCobrado({ companyId: intento.companyId, intentoId: intento.id, claimAt })
+        return cambio.ok ? { completada: true } : { completada: false, error: cambio.error }
+      } catch (error) {
+        if (error instanceof Error && error.message === RECLAMO_PERDIDO) {
+          return { completada: false, error: 'FULFILLMENT_CLAIM_LOST' }
+        }
+        anotarFallo('pagos:entrega:cambio-plan', { intentoId: intento.id })(error)
+        return { completada: false, error: 'El cambio de plan no se pudo aplicar.' }
+      }
+    }
+    let res
+    try {
+      res = await activarMembresia(intento.membershipId, null, meta, fulfillmentClaim)
+    } catch (error) {
+      if (error instanceof Error && error.message === 'FULFILLMENT_CLAIM_LOST') {
+        return { completada: false, error: 'FULFILLMENT_CLAIM_LOST' }
+      }
+      throw error
+    }
+    if (!res.ok) {
+      // «Ya está activa» no es un fallo cualquiera cuando la membresía pide un cambio de plan ya pagado: hay que decir qué hacer.
+      if (await esCambioDePlanPagado(intento)) return { completada: false, error: CAMBIO_DE_PLAN_PAGADO }
+      return { completada: false, error: res.error }
+    }
+    return { completada: true }
+  }
+  return { completada: false, error: 'Intento sin producto asociado.' }
+}
+
+export async function marcarEntrega(
+  companyId: string,
+  intentoId: string,
+  completada: boolean,
+  error?: string,
+  claimAt?: Date
+): Promise<void> {
+  const data = completada
+    ? { fulfillmentEstado: 'COMPLETADA', fulfillmentAt: new Date(), fulfillmentError: null }
+    : { fulfillmentEstado: 'FALLIDA', fulfillmentError: error ?? 'La entrega falló.' }
+  await conEmpresa(companyId, async (tx) => {
+    if (claimAt) {
+      await tx.pagoIntento.updateMany({
+        where: { id: intentoId, estado: 'APROBADO', fulfillmentEstado: 'PROCESANDO', updatedAt: claimAt },
+        data,
+      })
+      return
+    }
+    await tx.pagoIntento.update({ where: { id: intentoId }, data })
+  }).catch(anotarFallo('pagos:marcarEntrega', { intentoId }))
+}
 
 /**
  * Cierra el intento con un resultado YA VERIFICADO contra la pasarela y, si fue
@@ -132,22 +310,29 @@ export async function confirmarIntento(
   if (!intento) return { ok: false, estado: 'ERROR', motivo: 'Intento de pago no encontrado.' }
 
   if (!resultado.aprobada) {
-    await conEmpresa(intento.companyId, (tx) =>
-      tx.pagoIntento
-        .update({
-          where: { id: intentoId },
-          data: {
-            estado: 'RECHAZADO',
-            motivoRechazo: resultado.motivo ?? 'La pasarela rechazó la transacción.',
-            respuesta: (resultado.crudo ?? null) as never,
-          },
-        })
+    const rechazo = await conEmpresa(intento.companyId, (tx) =>
+      tx.pagoIntento.updateMany({
+        where: { id: intentoId, activadoAt: null, estado: { in: ['CREADO', 'REDIRIGIDO'] } },
+        data: {
+          estado: 'RECHAZADO',
+          motivoRechazo: resultado.motivo ?? 'La pasarela rechazó la transacción.',
+          respuesta: (resultado.crudo ?? null) as never,
+        },
+      })
     ).catch(anotarFallo('pagos:confirmarIntento:rechazo', { intentoId }))
-    return {
-      ok: false,
-      estado: 'RECHAZADO',
-      motivo: resultado.motivo ?? 'La pasarela rechazó la transacción.',
+    if (rechazo?.count === 1) {
+      return {
+        ok: false,
+        estado: 'RECHAZADO',
+        motivo: resultado.motivo ?? 'La pasarela rechazó la transacción.',
+      }
     }
+    return resultadoIntentoActual(
+      intentoId,
+      intento.companyId,
+      intento,
+      'El intento ya no está pendiente de confirmación.'
+    )
   }
 
   // El monto se compara, no se confía. Si la pasarela reporta menos de lo que
@@ -160,26 +345,27 @@ export async function confirmarIntento(
     Math.abs(resultado.montoCobrado - esperado) > 0.01
   ) {
     const motivo = `El monto cobrado (${resultado.montoCobrado}) no coincide con el esperado (${esperado}).`
-    await conEmpresa(intento.companyId, (tx) =>
-      tx.pagoIntento
-        .update({
-          where: { id: intentoId },
-          data: { estado: 'ERROR', motivoRechazo: motivo, respuesta: (resultado.crudo ?? null) as never },
-        })
+    const discrepancia = await conEmpresa(intento.companyId, (tx) =>
+      tx.pagoIntento.updateMany({
+        where: { id: intentoId, activadoAt: null, estado: { in: ['CREADO', 'REDIRIGIDO'] } },
+        data: { estado: 'ERROR', motivoRechazo: motivo, respuesta: (resultado.crudo ?? null) as never },
+      })
     ).catch(anotarFallo('pagos:confirmarIntento:montoDistinto', { intentoId }))
-    return { ok: false, estado: 'ERROR', motivo }
+    if (discrepancia?.count === 1) return { ok: false, estado: 'ERROR', motivo }
+    return resultadoIntentoActual(intentoId, intento.companyId, intento, 'El intento ya no está pendiente de confirmación.')
   }
 
-  // ── El candado de idempotencia ──────────────────────────────────────────
-  // updateMany con `activadoAt: null` en el WHERE es una operación atómica: la
-  // base de datos decide quién llega primero. `count === 0` = ya lo activó otro
-  // (webhook, recarga de la página, doble clic) y aquí no hay nada que hacer.
+  // ── El candado del COBRO ──────────────────────────────────────────────
+  const claimAt = new Date()
   const marca = await conEmpresa(intento.companyId, (tx) =>
     tx.pagoIntento.updateMany({
-      where: { id: intentoId, activadoAt: null },
+      where: { id: intentoId, activadoAt: null, estado: { in: ['CREADO', 'REDIRIGIDO'] } },
       data: {
         estado: 'APROBADO',
+        updatedAt: claimAt,
         activadoAt: new Date(),
+        fulfillmentEstado: 'PROCESANDO',
+        fulfillmentIntentos: { increment: 1 },
         autorizacion: resultado.autorizacion,
         respuesta: (resultado.crudo ?? null) as never,
       },
@@ -187,53 +373,117 @@ export async function confirmarIntento(
   )
 
   if (marca.count === 0) {
-    return {
-      ok: true,
-      estado: 'APROBADO',
-      yaEstaba: true,
-      compraId: intento.compraId,
-      membershipId: intento.membershipId,
-    }
+    return resultadoIntentoActual(intentoId, intento.companyId, intento, 'El intento ya no está pendiente de confirmación.')
   }
 
-  const meta = { ipAddress: intento.ipAddress, userAgent: intento.userAgent }
-
-  // userId null a propósito: no lo activó ningún administrador, lo activó el
-  // cobro. La bitácora lo registra como activación automática.
-  if (intento.compraId) {
-    const res = await activarCompraPromocion(intento.compraId, null, meta, {
-      motivo: `Pago aprobado por ${intento.proveedor}`,
-    })
-    if (!res.ok) {
-      // El cobro SÍ ocurrió: no se revierte `activadoAt` (eso abriría la puerta
-      // a un doble cobro en el reintento). Se deja constancia del fallo para
-      // que un administrador complete la entrega a mano.
-      await conEmpresa(intento.companyId, (tx) =>
-        tx.pagoIntento
-          .update({
-            where: { id: intentoId },
-            data: { motivoRechazo: `Cobrado, pero la activación falló: ${res.error}` },
-          })
-      ).catch(anotarFallo('pagos:confirmarIntento:activacionCompraFallo', { intentoId }))
-    }
-  } else if (intento.membershipId) {
-    const res = await activarMembresia(intento.membershipId, null, meta)
-    if (!res.ok) {
-      await conEmpresa(intento.companyId, (tx) =>
-        tx.pagoIntento
-          .update({
-            where: { id: intentoId },
-            data: { motivoRechazo: `Cobrado, pero la activación falló: ${res.error}` },
-          })
-      ).catch(anotarFallo('pagos:confirmarIntento:activacionMembresiaFallo', { intentoId }))
-    }
+  const entrega = await entregarProducto(intento, claimAt)
+  if (entrega.error === 'FULFILLMENT_CLAIM_LOST') {
+    return resultadoIntentoActual(intentoId, intento.companyId, intento, 'La entrega ya fue reclamada por otro proceso.')
   }
+  await marcarEntrega(intento.companyId, intentoId, entrega.completada, entrega.error, claimAt)
+  // El cobro quedó entregado: ahora sí, su venta en el libro (ticket + comprobante). Nunca lanza ni detiene nada.
+  if (entrega.completada) await asegurarVentaDelIntento(intentoId)
 
   return {
     ok: true,
     estado: 'APROBADO',
     yaEstaba: false,
+    entrega: entrega.completada ? 'COMPLETADA' : 'FALLIDA',
     compraId: intento.compraId,
     membershipId: intento.membershipId,
+  }
+}
+
+const estadoEntregaActual = (estado: string): EntregaEstado =>
+  estado === 'COMPLETADA' ? 'COMPLETADA' : estado === 'FALLIDA' ? 'FALLIDA' : 'PENDIENTE'
+
+export async function reintentarEntrega(
+  intentoId: string
+): Promise<{ ok: boolean; entrega: EntregaEstado; error?: string }> {
+  const intento = await sinEmpresa(
+    'pagos: localizar intento al reintentar entrega (operación de conciliación)',
+    (tx) =>
+      tx.pagoIntento.findUnique({
+        where: { id: intentoId },
+        select: {
+          id: true,
+          companyId: true,
+          compraId: true,
+          membershipId: true,
+          ipAddress: true,
+          userAgent: true,
+          canal: true,
+          planDestinoId: true,
+          estado: true,
+          fulfillmentEstado: true,
+          updatedAt: true,
+          membership: { select: { estado: true, planIdSolicitado: true } },
+        },
+      })
+  )
+  if (!intento) return { ok: false, entrega: 'PENDIENTE', error: 'Intento no encontrado.' }
+  if (intento.estado !== 'APROBADO' || intento.fulfillmentEstado === 'COMPLETADA') {
+    if (intento.estado === 'APROBADO') await asegurarVentaDelIntento(intentoId)
+    return { ok: true, entrega: estadoEntregaActual(intento.fulfillmentEstado) }
+  }
+  // Cerrado sin entregar desde la conciliación: una persona decidió que no se entrega. Nada lo reabre solo.
+  if (intento.fulfillmentEstado === 'DESCARTADA') {
+    return { ok: false, entrega: 'PENDIENTE', error: 'Este cobro se cerró sin entregar desde la conciliación.' }
+  }
+
+  // Un cambio de plan que la pasarela no puede aplicar sola lo aplica una persona: reintentarlo toparía con lo mismo.
+  if (entregaRequierePersona({ canal: intento.canal, planDestinoId: intento.planDestinoId, membership: intento.membership })) {
+    return { ok: false, entrega: estadoEntregaActual(intento.fulfillmentEstado), error: CAMBIO_DE_PLAN_PAGADO }
+  }
+
+  const claimAt = new Date()
+  const staleBefore = new Date(claimAt.getTime() - FULFILLMENT_CLAIM_STALE_MS)
+  const mayRecoverStaleClaim =
+    intento.fulfillmentEstado === 'PENDIENTE' || intento.fulfillmentEstado === 'PROCESANDO'
+  if (mayRecoverStaleClaim && intento.updatedAt >= staleBefore) {
+    return { ok: true, entrega: 'PENDIENTE', error: 'La entrega sigue en proceso.' }
+  }
+  if (intento.fulfillmentEstado !== 'FALLIDA' && !mayRecoverStaleClaim) {
+    return { ok: true, entrega: 'PENDIENTE' }
+  }
+
+  const reclamo = await conEmpresa(intento.companyId, (tx) =>
+    tx.pagoIntento.updateMany({
+      where: {
+        id: intentoId,
+        estado: 'APROBADO',
+        fulfillmentEstado: intento.fulfillmentEstado,
+        ...(mayRecoverStaleClaim ? { updatedAt: { lt: staleBefore } } : {}),
+      },
+      data: {
+        fulfillmentEstado: 'PROCESANDO',
+        fulfillmentIntentos: { increment: 1 },
+        updatedAt: claimAt,
+      },
+    })
+  )
+  if (reclamo.count === 0) {
+    const actual = await conEmpresa(intento.companyId, (tx) =>
+      tx.pagoIntento.findUnique({
+        where: { id: intentoId },
+        select: { fulfillmentEstado: true },
+      })
+    ).catch(() => null)
+    return { ok: true, entrega: estadoEntregaActual(actual?.fulfillmentEstado ?? 'PENDIENTE') }
+  }
+
+  const entrega = await entregarProducto(intento, claimAt)
+  if (entrega.error === 'FULFILLMENT_CLAIM_LOST') {
+    const actual = await conEmpresa(intento.companyId, (tx) =>
+      tx.pagoIntento.findUnique({ where: { id: intentoId }, select: { fulfillmentEstado: true } })
+    ).catch(() => null)
+    return { ok: true, entrega: estadoEntregaActual(actual?.fulfillmentEstado ?? 'PENDIENTE') }
+  }
+  await marcarEntrega(intento.companyId, intentoId, entrega.completada, entrega.error, claimAt)
+  if (entrega.completada) await asegurarVentaDelIntento(intentoId)
+  return {
+    ok: entrega.completada,
+    entrega: entrega.completada ? 'COMPLETADA' : 'FALLIDA',
+    error: entrega.error,
   }
 }

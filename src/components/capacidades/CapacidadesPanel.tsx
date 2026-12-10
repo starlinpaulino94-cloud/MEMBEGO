@@ -36,11 +36,14 @@ const init: CapacidadesActionState = {}
 
 export function CapacidadesPanel({
   companyId,
+  empresa,
   categoria,
   activas,
   modulosCliente = {},
 }: {
   companyId: string
+  /** Para decir A QUIÉN se le guarda: el botón lleva su nombre. */
+  empresa: string
   categoria: CategoriaNegocio
   /** Estado EFECTIVO actual (base + overrides) para precargar los toggles. */
   activas: Capacidad[]
@@ -102,7 +105,7 @@ export function CapacidadesPanel({
         </span>
       </label>
 
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {CAPACIDADES.map((cap) => (
           <label
             key={cap}
@@ -124,7 +127,7 @@ export function CapacidadesPanel({
                   Controla: {seccionesQueApaga(cap).join(', ')}
                 </span>
               )}
-              <span className="block text-caption uppercase tracking-wide text-muted-foreground/70">
+              <span className="block text-caption uppercase tracking-wide text-muted-foreground">
                 {cap}
               </span>
             </span>
@@ -143,7 +146,7 @@ export function CapacidadesPanel({
             descubrimiento.
           </p>
         </div>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {MODULOS_CLIENTE.map((modulo) => (
             <label
               key={modulo}
@@ -180,7 +183,7 @@ export function CapacidadesPanel({
 
       <Button type="submit" disabled={pending} className="gap-2">
         {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-        Guardar capacidades
+        Guardar capacidades de {empresa}
       </Button>
 
       {/* Las secciones se nombran UNA A UNA, no «se apagarán algunas»: el

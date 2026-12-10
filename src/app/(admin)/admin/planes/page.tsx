@@ -1,11 +1,11 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { Check, Infinity as InfinityIcon, Plus, Pencil, Package, LayoutTemplate } from 'lucide-react'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { getRegionalPrefs } from '@/modules/empresas/regional'
-import { formatMoney } from '@/lib/format'
+import { formatPrice } from '@/lib/format'
 import { sufijoPeriodo, textoVigencia } from '@/modules/planes/periodo'
 import { plural } from '@/lib/plural'
 import { prisma } from '@/lib/prisma'
@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function PlanesPage() {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user)
+  const companyId = await requireCompanyContext(user)
   const prefs = await getRegionalPrefs(companyId)
 
   // Para compartir la sección de planes del perfil público de la empresa.
@@ -46,9 +46,7 @@ export default async function PlanesPage() {
   let bienvenida: { activa: boolean; tipo: string; valor: number | null } | null = null
   if (companyId) {
     try {
-      const company = await conEmpresaOTodas(
-        companyId,
-        'planes: sin empresa activa es el superadmin, que cruza empresas a propósito',
+      const company = await conEmpresa(companyId,
         (tx) => tx.company.findUnique({
           where: { id: companyId },
           select: { bienvenidaActiva: true, bienvenidaTipo: true, bienvenidaValor: true },
@@ -67,9 +65,7 @@ export default async function PlanesPage() {
   }
 
   try {
-    planes = await conEmpresaOTodas(
-      companyId,
-      'planes: sin empresa activa es el superadmin, que cruza empresas a propósito',
+    planes = await conEmpresa(companyId,
       (tx) => tx.plan.findMany({
         where: companyId ? { companyId } : {},
         select: {
@@ -101,7 +97,8 @@ export default async function PlanesPage() {
         title="Planes"
         description="Lo que vendes. Define precio, usos y beneficios; los clientes los compran y se convierten en membresías."
         action={
-          <div className="flex items-center gap-2">
+          // `flex-wrap`: en un móvil los tres botones no caben en una fila y «Nuevo plan» se salía de la pantalla.
+          <div className="flex flex-wrap items-center gap-2">
             {empresa && (
               <CompartirOfertaButton
                 variant="full"
@@ -147,7 +144,7 @@ export default async function PlanesPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {planes.map((plan) => (
             <Card
               key={plan.id}
@@ -169,7 +166,7 @@ export default async function PlanesPage() {
                   </CardTitle>
                   <div className="flex items-center gap-1.5">
                     {plan.esIlimitado && (
-                      <Badge className="bg-warning/15 text-warning">
+                      <Badge className="bg-warning-soft text-warning-ink">
                         <InfinityIcon className="mr-1 h-3 w-3" /> Ilimitado
                       </Badge>
                     )}
@@ -182,7 +179,7 @@ export default async function PlanesPage() {
               </CardHeader>
               <CardContent className="space-y-3">
                 <p className="text-2xl font-bold">
-                  {formatMoney(Number(plan.precio), prefs)}
+                  {formatPrice(Number(plan.precio), prefs)}
                   {/* El «/mes» estaba escrito a mano aquí también, y esta
                       pantalla la lee el dueño del negocio: un plan anual se le
                       presentaba como mensual. Misma definición que usa el panel
@@ -241,3 +238,4 @@ export default async function PlanesPage() {
     </div>
   )
 }
+

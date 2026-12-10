@@ -58,14 +58,14 @@ function fmtFecha(d: Date) {
 }
 
 const CHIP_ESTADO: Record<string, string> = {
-  ABIERTA: 'bg-destructive/10 text-destructive',
-  EN_PROCESO: 'bg-warning/15 text-warning',
-  RESUELTA: 'bg-success/15 text-success',
+  ABIERTA: 'bg-danger-soft text-danger-ink',
+  EN_PROCESO: 'bg-warning-soft text-warning-ink',
+  RESUELTA: 'bg-success-soft text-success-ink',
 }
 
 const CHIP_GRAVEDAD: Record<string, string> = {
-  ALTA: 'bg-destructive/10 text-destructive',
-  MEDIA: 'bg-warning/15 text-warning',
+  ALTA: 'bg-danger-soft text-danger-ink',
+  MEDIA: 'bg-warning-soft text-warning-ink',
   BAJA: 'bg-muted text-muted-foreground',
 }
 
@@ -99,7 +99,7 @@ export function IncidenciasPanel({
         <Kpi label="Costo asumido" valor={fmtRD(panel.kpis.costo)} pie="reposiciones y regalos" />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_1fr]">
         <Registrar entregados={entregados} />
 
         <section>
@@ -313,7 +313,7 @@ function Fila({ f }: { f: PanelIncidencias['filas'][number] }) {
       {abierto && (
         <form action={formAction} className="mt-3 space-y-2 border-t border-border/60 pt-3">
           <input type="hidden" name="id" value={f.id} />
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <select name="estado" defaultValue={f.estado} className={input}>
               {INCIDENCIA_ESTADOS.map((e) => (
                 <option key={e} value={e}>

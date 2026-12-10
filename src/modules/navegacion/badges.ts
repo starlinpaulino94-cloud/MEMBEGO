@@ -1,5 +1,6 @@
 import { unstable_cache } from 'next/cache'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { inicioDeHoy } from '@/modules/empresas/hoy'
 import { COLAS_TICKET } from '@/lib/soporte'
 import type { ClaveBadge } from '@/components/layout/nav-config'
 import type { AppRole } from '@/types'
@@ -93,6 +94,35 @@ const trabajosMuertos = unstable_cache(
 )
 
 /**
+ * Planes activos de la empresa: el «Membresías · 8» del diseño. Un count por
+ * columna indexada; con la caché de 60 s, su coste no lo paga cada menú.
+ */
+const planesActivos = unstable_cache(
+  async (companyId: string): Promise<number> =>
+    conEmpresa(companyId, (tx) => tx.plan.count({ where: { companyId, activo: true } })),
+  ['nav-badge-planes-activos'],
+  { revalidate: REVALIDAR }
+)
+
+/**
+ * Visitas registradas HOY en la empresa: el «Canjes y QR · 14» del diseño.
+ * «Hoy» es el del NEGOCIO (`inicioDeHoy`, la misma definición que el Resumen y
+ * «Visitas de hoy» del escáner). Antes se cortaba con la hora del proceso, que
+ * en Vercel es UTC: a las 8 de la noche en Santo Domingo el menú ya contaba el
+ * día siguiente y dos pantallas daban números distintos (auditoría · D-03).
+ */
+const canjesDeHoy = unstable_cache(
+  async (companyId: string): Promise<number> => {
+    const hoy = await inicioDeHoy(companyId)
+    return conEmpresa(companyId, (tx) =>
+      tx.visit.count({ where: { cliente: { companyId }, fechaVisita: { gte: hoy } } })
+    )
+  },
+  ['nav-badge-canjes-hoy'],
+  { revalidate: REVALIDAR }
+)
+
+/**
  * Los contadores que le corresponden a esta persona.
  *
  * Lo que NO se pide no se cuenta: un administrador de empresa no dispara la
@@ -115,7 +145,19 @@ export async function badgesDeNavegacion(
     // `platformIncidents` no se cuenta: no existe una fuente de verdad de
     // incidentes abiertos y un badge sin dato no se pinta. Ver ClaveBadge.
   } else if (companyId) {
-    tareas.push({ clave: 'companyOpenTickets', contar: () => ticketsDeEmpresa(companyId) })
+    tareas.push(
+      { clave: 'companyOpenTickets', contar: () => ticketsDeEmpresa(companyId) },
+      { clave: 'planesActivos', contar: () => planesActivos(companyId) },
+      { clave: 'canjesHoy', contar: () => canjesDeHoy(companyId) }
+    )
+  }
+
+  // El superadmin DENTRO de una empresa también ve el hub: sus contadores.
+  if (role === 'SUPERADMIN' && companyId) {
+    tareas.push(
+      { clave: 'planesActivos', contar: () => planesActivos(companyId) },
+      { clave: 'canjesHoy', contar: () => canjesDeHoy(companyId) }
+    )
   }
 
   const resultados = await Promise.allSettled(tareas.map((t) => t.contar()))

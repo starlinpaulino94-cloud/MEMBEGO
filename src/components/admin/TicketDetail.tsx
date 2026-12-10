@@ -67,7 +67,7 @@ export function TicketDetail({ ticket, mensajes }: Props) {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_20rem]">
       {/* Conversación */}
       <div className="space-y-4">
         <Card>
@@ -179,7 +179,7 @@ function MensajeBubble({ m }: { m: Mensaje }) {
       <div
         className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${
           m.esNotaInterna
-            ? 'border border-warning/30 bg-warning/15 text-warning'
+            ? 'border border-warning/30 bg-warning-soft text-warning-ink'
             : isCliente
               ? 'bg-muted text-foreground'
               : 'bg-primary text-primary-foreground'

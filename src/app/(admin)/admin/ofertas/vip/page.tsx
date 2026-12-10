@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Gift, Plus, Users, ArrowLeft } from 'lucide-react'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { getOfertasAdmin } from '@/modules/ofertas/queries'
 import { PERIODO_LABEL } from '@/modules/ofertas/periodo'
 import { Badge } from '@/components/ui/badge'
@@ -15,14 +15,14 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Regalos VIP' }
 
 const ESTADO_CLASE: Record<string, string> = {
-  ACTIVA: 'bg-success/15 text-success',
-  PAUSADA: 'bg-warning/15 text-warning',
+  ACTIVA: 'bg-success-soft text-success-ink',
+  PAUSADA: 'bg-warning-soft text-warning-ink',
   FINALIZADA: 'bg-muted text-muted-foreground',
 }
 
 export default async function OfertasVipPage() {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user) ?? user.metadata.companyId ?? null
+  const companyId = await requireCompanyContext(user)
 
   if (!companyId) {
     return <SinEmpresaActiva seccion="tus regalos VIP" />
@@ -93,3 +93,4 @@ export default async function OfertasVipPage() {
     </div>
   )
 }
+

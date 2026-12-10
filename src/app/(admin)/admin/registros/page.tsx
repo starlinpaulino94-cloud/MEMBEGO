@@ -1,5 +1,5 @@
 import { requireRole } from '@/lib/auth/guards'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { ADMIN_ROLES } from '@/types'
 import Form from 'next/form'
 import { PageHeader } from '@/components/ui/page-header'
@@ -21,18 +21,19 @@ import {
 import { FileText, Search } from 'lucide-react'
 import { leerPaginacion } from '@/lib/paginacion'
 import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
+import { Tabla } from '@/components/ui/tabla'
+import { EstadoChip, type TonoEstado } from '@/components/ui/estado-chip'
+import { formatRD } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata = { title: 'Registros' }
 
-const fmtRD = (n: number) => `RD$${n.toLocaleString('es-DO', { minimumFractionDigits: 2 })}`
-
-const ESTADO_CHIP: Record<string, string> = {
-  APPLIED: 'bg-success/15 text-success',
-  CANCELLED: 'bg-destructive/10 text-destructive',
-  REVERTED: 'bg-warning/15 text-warning',
-  ERROR: 'bg-destructive/10 text-destructive',
+const TONO_COMPROBANTE: Record<string, TonoEstado> = {
+  APPLIED: 'exito',
+  CANCELLED: 'peligro',
+  REVERTED: 'aviso',
+  ERROR: 'peligro',
 }
 
 /**
@@ -53,9 +54,7 @@ export default async function RegistrosPage({
   const sp = await searchParams
 
   const empresa = companyId
-    ? await conEmpresaOTodas(
-      companyId,
-      'registros: sin empresa activa es el superadmin, que cruza empresas a propósito',
+    ? await conEmpresa(companyId,
       (tx) => tx.company.findUnique({
           where: { id: companyId },
           select: { name: true, zonaHoraria: true },
@@ -95,10 +94,11 @@ export default async function RegistrosPage({
   ).toString()
 
   const kpis = [
-    { label: 'Ingresos (aplicados)', valor: fmtRD(resumen.total) },
+    { label: 'Ingresos (aplicados)', valor: formatRD(resumen.total) },
     { label: 'Operaciones con monto', valor: String(resumen.cantidad) },
-    { label: 'Efectivo', valor: fmtRD(resumen.porMetodo.efectivo) },
-    { label: 'Transferencia', valor: fmtRD(resumen.porMetodo.transferencia) },
+    { label: 'Efectivo', valor: formatRD(resumen.porMetodo.efectivo) },
+    { label: 'Transferencia', valor: formatRD(resumen.porMetodo.transferencia) },
+    { label: 'Tarjeta', valor: formatRD(resumen.porMetodo.tarjeta) },
   ]
 
   return (
@@ -109,13 +109,14 @@ export default async function RegistrosPage({
       />
 
       {/* Filtros */}
-      <Form action="/admin/registros" className="grid gap-3 rounded-2xl border border-border/70 bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Form action="/admin/registros" className="grid grid-cols-1 gap-3 rounded-2xl border border-border/70 bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="relative sm:col-span-2 lg:col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input name="q" defaultValue={sp.q ?? ''} placeholder="Nº, código TX o cliente…" className="pl-9" />
         </div>
         <select
           name="tipo"
+          aria-label="Tipo"
           defaultValue={sp.tipo ?? ''}
           className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
         >
@@ -126,6 +127,7 @@ export default async function RegistrosPage({
         </select>
         <select
           name="estado"
+          aria-label="Estado"
           defaultValue={sp.estado ?? ''}
           className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
         >
@@ -136,6 +138,7 @@ export default async function RegistrosPage({
         </select>
         <select
           name="metodo"
+          aria-label="Método de pago"
           defaultValue={sp.metodo ?? ''}
           className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
         >
@@ -163,7 +166,7 @@ export default async function RegistrosPage({
       </Form>
 
       {/* Resumen (KPIs) */}
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {kpis.map((k) => (
           <div key={k.label} className="rounded-2xl border border-border/70 bg-card p-4">
             <dt className="text-xs uppercase tracking-wide text-muted-foreground">{k.label}</dt>
@@ -195,68 +198,68 @@ export default async function RegistrosPage({
           description="Cada operación (venta, uso, promoción, beneficio o canje) queda aquí con su comprobante, para siempre."
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
-          <table className="w-full min-w-[860px] text-sm">
-            <thead>
-              <tr className="border-b border-border/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="px-4 py-3 font-semibold">Comprobante</th>
-                <th className="px-4 py-3 font-semibold">Tipo</th>
-                <th className="px-4 py-3 font-semibold">Cliente</th>
-                <th className="px-4 py-3 font-semibold">Detalle</th>
-                <th className="px-4 py-3 font-semibold">Empleado</th>
-                <th className="px-4 py-3 text-right font-semibold">Monto</th>
-                <th className="px-4 py-3 font-semibold">Estado</th>
-                <th className="px-4 py-3 font-semibold">Fecha</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/50">
-              {items.map((r) => (
-                <tr key={r.id} className="align-middle">
-                  <td className="px-4 py-3">
-                    <p className="font-mono font-semibold text-foreground">{r.ticketNumero}</p>
-                    <p className="font-mono text-xs text-muted-foreground">{r.codigo}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                      {r.tipoLabel}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-foreground">{r.cliente ?? '—'}</td>
-                  <td className="max-w-52 px-4 py-3">
-                    <p className="truncate text-foreground">{r.detalle ?? '—'}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {r.metodoCobro ? METODO_LABEL[r.metodoCobro] ?? r.metodoCobro : (r.esEntrega ? 'Sin costo' : '')}
-                      {r.sucursal ? ` · ${r.sucursal}` : ''}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 text-foreground">{r.empleado ?? '—'}</td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-foreground">
-                    {r.monto == null ? '—' : fmtRD(r.monto)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-bold uppercase ${ESTADO_CHIP[r.estado] ?? 'bg-muted text-muted-foreground'}`}
-                    >
-                      {r.estadoLabel}
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
-                    {fmtFecha(r.fecha)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1">
-                      <FacturaPrintDialog transactionId={r.id} yaImpresa={r.impresiones > 0} />
-                      {r.estado === 'APPLIED' && (
-                        <AnularTransaccionButton transactionId={r.id} referencia={r.ticketNumero} />
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla
+          caption="Comprobantes"
+          claveDe={(r) => r.id}
+          filas={items}
+          columnas={[
+            {
+              clave: 'comprobante',
+              encabezado: 'Comprobante',
+              celda: (r) => (
+                <>
+                  <span className="block font-mono font-semibold text-foreground">{r.ticketNumero}</span>
+                  <span className="block font-mono text-caption font-normal text-muted-foreground">{r.codigo}</span>
+                  <span className="block text-caption font-normal text-muted-foreground">
+                    {r.tipoLabel} · <time dateTime={new Date(r.fecha).toISOString()}>{fmtFecha(r.fecha)}</time>
+                  </span>
+                </>
+              ),
+            },
+            {
+              clave: 'cliente',
+              encabezado: 'Cliente',
+              celda: (r) => (
+                <>
+                  <span className="block whitespace-nowrap">{r.cliente ?? '—'}</span>
+                  {r.empleado ? <span className="block whitespace-nowrap text-caption text-muted-foreground">Atendió {r.empleado}</span> : null}
+                </>
+              ),
+            },
+            {
+              clave: 'detalle',
+              encabezado: 'Detalle',
+              prioridad: 3,
+              celda: (r) => (
+                <div className="max-w-40">
+                  <p className="truncate text-foreground">{r.detalle ?? '—'}</p>
+                  <p className="truncate text-caption text-muted-foreground">
+                    {r.metodoCobro ? METODO_LABEL[r.metodoCobro] ?? r.metodoCobro : (r.esEntrega ? 'Sin costo' : '')}
+                    {r.sucursal ? ` · ${r.sucursal}` : ''}
+                  </p>
+                </div>
+              ),
+            },
+            {
+              clave: 'monto',
+              encabezado: 'Monto',
+              alineacion: 'derecha',
+              celda: (r) => <span className="font-semibold text-foreground">{r.monto == null ? '—' : formatRD(r.monto)}</span>,
+            },
+            { clave: 'estado', encabezado: 'Estado', celda: (r) => <EstadoChip tono={TONO_COMPROBANTE[r.estado] ?? 'neutro'}>{r.estadoLabel}</EstadoChip> },
+            {
+              clave: 'acciones',
+              encabezado: 'Acciones',
+              soloLector: true,
+              celda: (r) => (
+                <div className="flex flex-col items-end gap-1">
+                  <FacturaPrintDialog transactionId={r.id} yaImpresa={r.impresiones > 0} />
+                  {r.estado === 'APPLIED' && <AnularTransaccionButton transactionId={r.id} referencia={r.ticketNumero} />}
+                </div>
+              ),
+            },
+          ]}
+        />
       )}
 
       {/* Paginación: los filtros activos viajan en cada enlace. Sin esto, los
@@ -283,11 +286,11 @@ export default async function RegistrosPage({
           generadoEn={fmtFecha(new Date().toISOString())}
         >
           <div className="my-2 flex flex-wrap gap-x-6 gap-y-1 text-xs">
-            <span><strong>Ingresos:</strong> {fmtRD(resumen.total)}</span>
+            <span><strong>Ingresos:</strong> {formatRD(resumen.total)}</span>
             <span><strong>Operaciones:</strong> {resumen.cantidad}</span>
-            <span><strong>Efectivo:</strong> {fmtRD(resumen.porMetodo.efectivo)}</span>
-            <span><strong>Transferencia:</strong> {fmtRD(resumen.porMetodo.transferencia)}</span>
-            <span><strong>Otro:</strong> {fmtRD(resumen.porMetodo.otro)}</span>
+            <span><strong>Efectivo:</strong> {formatRD(resumen.porMetodo.efectivo)}</span>
+            <span><strong>Transferencia:</strong> {formatRD(resumen.porMetodo.transferencia)}</span>
+            <span><strong>Otro:</strong> {formatRD(resumen.porMetodo.otro)}</span>
           </div>
           <table className="w-full border-collapse text-xs">
             <thead>
@@ -309,7 +312,7 @@ export default async function RegistrosPage({
                   <td className="py-0.5 pr-2">{r.tipoLabel}</td>
                   <td className="py-0.5 pr-2">{r.cliente ?? '—'}</td>
                   <td className="py-0.5 pr-2">{r.empleado ?? '—'}</td>
-                  <td className="py-0.5 pr-2 text-right tabular-nums">{r.monto == null ? '—' : fmtRD(r.monto)}</td>
+                  <td className="py-0.5 pr-2 text-right tabular-nums">{r.monto == null ? '—' : formatRD(r.monto)}</td>
                   <td className="py-0.5 pr-2">{r.estadoLabel}</td>
                 </tr>
               ))}
@@ -320,3 +323,4 @@ export default async function RegistrosPage({
     </div>
   )
 }
+

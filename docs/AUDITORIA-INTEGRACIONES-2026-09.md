@@ -1,455 +1,1052 @@
-# Auditoría · Integraciones y Desarrolladores — septiembre de 2026
+# Auditoría profunda del módulo de Integraciones
 
-> Investigación hecha el 11 de septiembre de 2026 sobre `main` (`86c8977d`, con
-> las PR #453 Meta y #455 CRM ya reconciliadas) y la rama `claude/meta-fase0`.
-> Cada afirmación lleva su archivo y, cuando importa, su línea. Lo que no se
-> pudo comprobar en el código no está aquí.
->
-> Objetivo: decir qué tiene MembeGo hoy para que **otras apps y herramientas se
-> le conecten por API**, qué está bien construido, dónde se rompe, y qué
-> mejoras —de estructura y de alcance— lo llevan a estar «100 % capacitado».
+> Hecha el 15 de septiembre de 2026 sobre `main` (`c94a2e0`). Cada afirmación
+> lleva su archivo y su línea: lo que no se pudo comprobar en el código no se
+> afirma. La comparación con GoHighLevel se hace contra su superficie pública
+> documentada (Marketplace, API v2, Workflows), no contra su código.
 
 ---
 
-## 0. La respuesta corta
+## 0. Resumen en una página
 
-MembeGo tiene **dos módulos distintos** que el lenguaje cotidiano mezcla bajo
-la palabra «integraciones», y la mejora más importante de esta auditoría es
-tratarlos como lo que son:
+MembeGo no tiene «un módulo de integraciones»: tiene **tres capas distintas**
+que hoy comparten apellido y están en estados de madurez muy diferentes.
 
-| | **Conectores** (Membego usa a otros) | **Plataforma** (otros usan a Membego) |
-|---|---|---|
-| Pregunta que responde | «¿Cómo conecto mi WhatsApp / mi Google Calendar / mi CardNET?» | «¿Cómo hace mi POS / mi app / Zapier para leer clientes y recibir eventos?» |
-| Quién lo usa | La dueña del negocio, desde `/admin/integraciones` | Un programador, desde `/admin/integraciones/desarrolladores` o un satélite registrado por el superadmin |
-| Código | `src/modules/connect/**` (≈ 9 100 líneas) | `src/modules/plataforma/**` (≈ 3 500) + `src/modules/integraciones/**` (≈ 1 400) + `packages/contracts` + `packages/platform-sdk` |
-| Estado | Framework maduro, 5 proveedores, Meta a falta de credenciales | API v1 completa con 24 rutas, OAuth de cliente, idempotencia, firma Ed25519, SDK |
-
-**Lo que está bien** es mucho más de lo que se recordaba: 37 archivos de
-prueba (8 560 líneas) vigilan estas dos caras, la API tiene un inventario que
-la CI compara contra las rutas reales, las credenciales van selladas con
-rotación de claves, y el aislamiento por empresa está en la base (UNIQUE) y no
-solo en el código.
-
-**Lo que falla** no son piezas sueltas: son **costuras**. Los tres canales
-de salida no hablan el mismo idioma; hay tres vocabularios de eventos sin
-puente; el framework de conectores promete «tres archivos» y hoy exige entre
-cinco y nueve; la API pública no tiene CORS ni paginación; y los paquetes
-que un tercero instalaría no se pueden instalar.
-
-Once mejoras, ordenadas por lo que desbloquean (§4), con una hoja de ruta en
-seis cortes (§5).
-
----
-
-## 1. Inventario honesto
-
-### 1.1 Conectores (`src/modules/connect`)
-
-El framework separa cinco preguntas para decidir qué ve una empresa —hay
-código, hay metadatos, el superadmin lo publicó, el despliegue lo tiene
-configurado, el plan lo permite— y las resuelve en **un solo sitio**,
-`decidirEstadoIntegracion()` (`proveedores/tipos.ts:405`). Cada módulo va en
-pareja `xNucleo.ts` (puro, sin base ni red, probado de verdad) + `x.ts`
-(`server-only`). Es el patrón dominante y es bueno.
-
-| Pieza | Dónde | Estado |
-|---|---|---|
-| Contrato de proveedor | `proveedores/tipos.ts` (`DefinicionProveedor`, 9 estados humanos, 7 clases de error con CHECK en base) | Completo |
-| Registro | `proveedores/indice.ts` — `GOOGLE_CALENDAR`, `WHATSAPP`, `CARDNET`, `FACEBOOK`, `INSTAGRAM` | Completo; invariantes en `problemasDelRegistro()` |
-| Catálogo | `catalogo.ts` (ensamblador único), `metadatos.ts` (5 implementados + 9 previstos) | Completo |
-| Alta guiada | `altaNucleo.ts` + `alta.ts` + `components/connect/AsistenteAlta.tsx` (527 líneas) | Completo para lo que existe |
-| Credenciales | `cifrado.ts` (AES-256-GCM, AAD por fila, rotación por versión) + `credenciales.ts` | Completo, falla cerrado |
-| OAuth saliente | `oauthNucleo.ts` (PKCE S256, `state` firmado de un solo uso) + `oauth.ts` | Completo; **solo Google** lo usa |
-| Meta | `meta/*` + `metaEmbedded.ts` + `metaNucleo.ts` — cliente Graph único con `appsecret_proof`, webhook firmado, cola, activos por tipo+id UNIQUE | Código completo; **cero credenciales** (Fase 0, ver `docs/connect/meta-arquitectura.md` §13) |
-| Salud y bitácora | `registro.ts:anotarSalud` (las clases transitorias no mueven el estado), `bitacoraNucleo.ts` con dos traducciones (técnica / negocio) | Completo, **pasivo** |
-| Claves de API y webhooks de empresa | `clavesApi*.ts`, `webhooks*.ts`, `entitlements.ts` | Completo, sin visibilidad de entregas |
-
-### 1.2 Plataforma (`src/modules/plataforma`, `src/modules/integraciones`, paquetes)
-
-Construida como el «Membego Platform Integration Standard v1» en ocho fases
-documentadas en `docs/platform/*.md`; `docs/PLATFORM_ARCHITECTURE_REPORT.md`
-§17 declara hechas las fases 0–7 y pendientes 7b, 8, 9 y 10.
-
-| Pieza | Dónde | Estado |
-|---|---|---|
-| API pública | `src/app/api/platform/v1/**` — 24 rutas; guardia única `plataforma/api.ts` con dos principales (`sistema` por OAuth `client_credentials`, `empresa` por clave `mbk_…`) | Completo |
-| Errores | 19 códigos estables, `X-Request-Id`, `WWW-Authenticate` (`plataforma/errores.ts`, `packages/contracts/src/errores.ts`) | Completo |
-| Idempotencia | `idempotencia*.ts` — reserva UNIQUE `(sistemaId, clave)`, huella del cuerpo, replay con el estado HTTP guardado | Completo |
-| Firma de eventos | `plataforma/firma.ts` — Ed25519 + HMAC de legado; clave pública en `/.well-known/keys` | Completo |
-| Contratos y SDK | `packages/contracts` (scopes, sobre v2, inventario, OpenAPI, manifiesto, cero dependencias) y `packages/platform-sdk` (cliente con renovación, reintentos y `Idempotency-Key` estable; `verificarWebhook`; inbox) | Completo **como código**; no publicable (§2.6) |
-| Satélites | `integraciones/{despacho,sso,panel}.ts`; modelos `SistemaConectado`, `CredencialSistema`, `EmpresaSistema`, `EventoSaliente` | Completo; alta solo por CLI (`scripts/registrar-sistema.ts`) |
-| Panel de empresa | `/admin/integraciones/desarrolladores/{claves,webhooks,registros}` + `GuiaDesarrolladores` generada desde el inventario | Completo |
-| Panel de superadmin | `/superadmin/connect` (catálogo, concesiones) y `/superadmin/integraciones` (salud de satélites + cola de trabajos) | Parcial: no crea satélites ni rota credenciales |
-
-### 1.3 Lo transversal
-
-- **Bus de eventos**: emisor único `estrategias/eventos.ts:emitirEventoEstrategia` → `DomainEvent` → cola QStash → fan-out triple (automatizaciones, satélites, webhooks de empresa). Catálogo de ≈110 tipos en `src/lib/automation/domain/events.ts`.
-- **Cola**: `src/modules/jobs/**` con 7 tipos de trabajo, deduplicación por clave, dead-letter reencolable desde el panel, degradación a ejecución en línea contable cuando no hay QStash.
-- **Aislamiento**: `conEmpresa` / `sinEmpresa(motivo)` (`src/lib/tenant.ts`) + RLS capa 2 escrita pero **apagada** (la app entra como `postgres`).
-- **Pruebas**: 37 archivos, 8 560 líneas. Muchas son «de nivel fuente» (leen el código como texto para vigilar estructura), y varias son ratchets reales: ruta de API nueva sin inventario = CI roja (`tests/connect-developer.test.ts`).
-
----
-
-## 2. Problemas encontrados
-
-Ordenados por gravedad. Cada uno con su evidencia.
-
-### 2.1 Tres canales de salida, tres idiomas — y el SDK oficial no puede verificar los webhooks de una empresa
-
-MembeGo avisa hacia fuera por tres caminos, y no se pusieron de acuerdo:
-
-| | Satélites (`integraciones/despacho.ts`) | Webhooks de empresa (`connect/webhooks.ts`) | Automatizaciones `send_webhook` |
+| Capa | Qué es | Dónde vive | Madurez |
 |---|---|---|---|
-| Cuerpo | `SobreEvento` v2: `eventId`, `eventType`, `version`, `occurredAt`, `traceId`, `data` + claves de legado | `SobreWebhook`: `id`, `event`, `companyId`, `createdAt`, `data` (`webhooks.ts:131-137`) | reutiliza el de empresa |
-| `X-Membego-Signature` | **Ed25519** sobre `timestamp.eventId.cuerpo` (`despacho.ts:110-121`) | **HMAC-SHA256 hex del cuerpo** (`webhooks.ts:212`) | idem |
-| Anti-replay | `X-Membego-Timestamp` + `X-Membego-Event-Id` **dentro de la firma** | `X-Membego-Timestamp` se manda pero **no se firma** | idem |
-| Nombre del evento | interno (`cliente.visita`) | v2 (`visit.completed`) via `tipoV2()` | v2 |
-
-Consecuencias concretas:
-
-- **La misma cabecera significa dos cosas distintas.** Un integrador que lea `docs/platform/eventos-v2.md` y verifique `X-Membego-Signature` como Ed25519 fallará contra un webhook de empresa; uno que siga `GuiaDesarrolladores.tsx:103-125` (HMAC hex) fallará contra un satélite.
-- **`verificarWebhook` del SDK no acepta un webhook de empresa.** Con `secretoCompartido` busca `X-Membego-Firma` (`packages/platform-sdk/src/webhooks.ts:84,114`), que la empresa no recibe; y aunque pasara, `interpretar()` exige `eventId` (`:134`) y el cuerpo de empresa trae `id`. Resultado: `SIN_FIRMA` o `CUERPO_INVALIDO`, siempre. La guía del panel, consciente o no, enseña a verificar a mano.
-- **Sin anti-replay para empresas**: la firma es solo del cuerpo, así que un aviso capturado se puede reenviar indefinidamente (el sobre v2 nació precisamente para cerrar eso: `packages/contracts/src/eventos.ts:75-84`).
-
-### 2.2 Tres vocabularios de eventos sin puente; eventos que se emiten y nunca salen
-
-| Lista | Dónde | Tamaño |
-|---|---|---|
-| Catálogo del motor `AUTOMATION_EVENTS` | `src/lib/automation/domain/events.ts` | ≈ 110 |
-| Lista blanca hacia satélites `EVENTOS_REENVIADOS` | `src/modules/integraciones/nucleo.ts:10-18` | 7 |
-| Mapa de nombres v2 `TIPO_V2` | `packages/contracts/src/eventos.ts:46-57` | 10 |
-
-Nada ata una lista a otra, y se nota:
-
-- `reserva.pagada` **se emite** (`src/modules/excursiones/reservas/actions.ts:767`), está en `TIPO_V2`, pero **no está en `AUTOMATION_EVENTS`** (ninguna automatización puede escucharlo) **ni en `EVENTOS_REENVIADOS`** (ningún satélite lo recibe). `reserva.creada` y `venta.generada` están en el mapa v2 y nadie los emite.
-- `mensaje.recibido` y `prospecto.creado` (Meta · Fases 6-7) disparan automatizaciones pero **no salen** por webhook ni a satélites: un CRM externo no puede enterarse de que llegó un WhatsApp.
-- **12 emisores usan literales de cadena** en vez de la constante (`registro/actions.ts:355,541`, `pagos/activacion.ts:159-173`, `visitas/canje.ts:483-490`, `referidos/actions.ts:110`, `cliente/afiliacion.ts:159`, `lib/referidos-attribution.ts:268`, `pagos/activacionCompra.ts:175`). Un error de tecleo no lo detecta nadie hasta que una automatización deja de disparar.
-
-### 2.3 El framework de conectores promete «tres archivos» y exige entre cinco y nueve
-
-La promesa está escrita en `proveedores/indice.ts:13-15`: *«un archivo en esta carpeta, su metadata en `metadatos.ts` y una línea aquí. No toca la interfaz, no toca las rutas, no toca la base»*. Hoy se rompe por seis sitios donde el framework pregunta por el slug:
-
-| Dónde | Qué hace | Quién lo sufre |
-|---|---|---|
-| `proveedores/indice.ts:62` | `if (slug === 'google-calendar') return oauthGoogleCalendar()` | Cualquier OAuth nuevo |
-| `alta.ts:175`, `:225`, `:318` | Opciones del paso, validación y configuración visible, solo de Google | Cualquier alta con elección o validación |
-| `registro.ts:227`, `:235` | Desconexión remota de WhatsApp y de Facebook | Cualquier proveedor que deba avisar al desconectar |
-| `components/connect/AsistenteAlta.tsx:440-459` | Lista blanca literal de cuatro componentes de alta | Cualquier paso `COMPONENTE` nuevo |
-| Siembra | Solo por SQL a mano en tres migraciones; `prisma/seed.ts` no toca `conectores` | Un entorno nuevo nace con catálogo vacío |
-
-Y la siembra ya divergió del código: en base, `facebook` e `instagram` se
-llaman «Facebook» / «Instagram», categoría **MARKETING**, `authTipo`
-**NINGUNA**, estado **DRAFT** (`prisma/migrations/20260903_connect_framework/migration.sql:68-69`);
-en código son «Facebook e Instagram», **COMUNICACION**, OAuth por popup, y
-declarados implementados (`metadatos.ts:66-81`). El `ON CONFLICT DO NOTHING`
-impide que una migración posterior lo corrija.
-
-### 2.4 La API pública no es consumible desde un navegador ni escala en listas
-
-Verificado sobre `src/app/api/platform/**`:
-
-- **CORS: cero.** Ninguna cabecera `Access-Control-*`, ningún manejador `OPTIONS`. Una app web de terceros no puede llamar a la API. No hay `middleware.ts`; `src/proxy.ts` solo protege rutas de sesión.
-- **Paginación: ninguna.** Solo `appointments/route.ts:71` tiene un `take` fijo. Las demás listas devuelven `{ recurso: [...] }` sin cursor, sin `hasMore`, sin límite en el contrato. No se puede añadir después sin romper clientes.
-- **Límite de peticiones sin señal.** `plataforma/api.ts:56` limita a 600/min (Upstash Redis con respaldo local, `src/lib/rate-limit.ts`), pero no emite `X-RateLimit-*` ni `Retry-After` en 429. El único `Retry-After` del repo está en `src/proxy.ts`.
-- **OpenAPI sin esquemas de respuesta.** `packages/contracts/src/openapi.ts:155` declara solo `Error`. Está documentado como decisión, pero significa que un generador de cliente produce `any` para todo.
-
-### 2.5 Nadie ve una entrega de webhook, y los reintentos son diarios
-
-- La empresa puede crear, pausar y apagar suscripciones (`connect/adminActions.ts`) pero **no ver sus entregas**, **no probar** la URL, **no reenviar** un evento. `EntregaWebhook` existe con estado, intentos, `estadoHttp` y `ultimoError` (`prisma/schema/connect.prisma`) y ninguna pantalla de empresa la lee. El superadmin sí tiene sonda y reenvío para satélites.
-- `repartirEventoAWebhooks` hace **un** intento inmediato; todo reintento depende del cron `/api/cron/integraciones`, que en `vercel.json` corre **`0 13 * * *`, una vez al día**. `docs/INTEGRACIONES.md` dice «horario». Con `MAX_INTENTOS = 8`, una URL caída diez minutos recibe su segundo intento al día siguiente y tarda **ocho días** en agotar reintentos.
-- Sin retención: no hay ningún `deleteMany` sobre `RegistroConector`, `EntregaWebhook` ni `EventoMeta`. Crecen sin límite.
-
-### 2.6 Los paquetes que un tercero instalaría no se pueden instalar
-
-`packages/contracts/package.json` y `packages/platform-sdk/package.json`
-declaran `publishConfig` hacia GitHub Packages, pero no tienen `scripts`, ni
-`build`, y sus `exports` apuntan a `./src/*.ts` (TypeScript crudo). No hay
-workspaces en el `package.json` raíz —se consumen por `paths` de
-`tsconfig.json`— ni workflow de publicación (`.github/workflows/` tiene
-`ci.yml`, `deploy-migraciones.yml`, `e2e.yml`, `respaldo-verificacion.yml`).
-`docs/platform/sdk.md` y los README no dicen cómo instalarlos porque no se
-puede.
-
-### 2.7 No existe la figura «app de terceros»
-
-Hoy hay dos maneras de usar la API: ser un **satélite** (lo registra el
-superadmin por CLI, con manifiesto) o ser **la propia empresa** (clave
-`mbk_…`). No hay modelo `Aplicacion`/`OAuthClient`/`Consentimiento`, no hay
-OAuth `authorization_code` **entrante** (`EstadoOAuth` es el saliente hacia
-Google), no hay pantalla donde un desarrollador registre una app ni donde una
-empresa la autorice. `src/modules/apps/` existe pero es dashboard y reportes.
-Y en el catálogo de conectores, `zapier` y `make` aparecen como «previstos»
-(`metadatos.ts:147-157`) cuando conceptualmente son **consumidores de la
-Plataforma**, no proveedores de Connect: lo que necesitan —clave de API +
-webhooks— ya existe.
-
-### 2.8 La reconciliación de las PR #453 y #455 dejó duplicidades en el núcleo
-
-`docs/CRM-IMPLEMENTACION.md` lo reconoce y `prisma/schema/crm.prisma:8-10` lo
-escribe: conviven dos CRMs (`Prospecto` automático desde mensajería y `Lead`
-manual con Kanban) y dos motores de respuesta (`AutoReplyConfig` por palabras
-clave en `mensajeria/autoReply.ts`, y las automatizaciones de `estrategias`
-que ya escuchan `mensaje.recibido`). Además:
-
-- **Lógica del vertical Excursiones dentro del núcleo de mensajería**: `mensajeria/intenciones.ts` decide por «tour», «parque», «combo»; `autoReply.ts:280-287` responde con un texto fijo **con emoji** y una URL de respaldo `/empresas/{slug}/excursiones`. Es justo lo que `plataforma/conceptos.ts` advierte que no debe pasar (regla §6: no cablear categorías en el Core).
-- `connect/autoReply-actions.ts` protege con la sección `clientes` (no `integraciones`) y hace `revalidatePath('/admin/connect')` (`:88`, `:185`), una ruta que **no existe**.
-
-### 2.9 Aislamiento: una tabla sin política y dependencias implícitas
-
-- La tabla `conectores` **no tiene política RLS**: no lleva `companyId`, su única FK es entrante y **no está** en la lista de catálogos globales de `prisma/migrations_manual/2026-07-rls-capa2-aislamiento.sql:279` (que sí incluye `sistemas_conectados`). El día que `DATABASE_URL` pase al rol `membego_app`, el catálogo se vacía y `conexiones_empresa` no puede resolver su conector. Arreglo de una línea.
-- `EventoMeta` y `TrabajoMuerto` admiten `companyId` nulo; la política de nivel 0 los deja invisibles salvo en modo omnisciente. Funciona porque **todo** el código que los toca usa `sinEmpresa`; nada lo garantiza.
-
-### 2.10 Salud pasiva, conocimiento disperso, documentación desalineada
-
-- Ningún cron inspecciona tokens: `inspeccionarToken` (Meta) solo se llama al elegir Páginas (`meta/paginas.ts:94`); Google refresca solo al usarse. Un token revocado se descubre cuando falla un envío.
-- Las decisiones del hub de integraciones (tarjetas, pestañas, «un botón que no hace nada es peor que ningún botón») viven **solo en comentarios de cabecera**; no hay documento. `docs/connect/meta-arquitectura.md` §1 describe un estado anterior a la PR #453 (varios puntos ya resueltos). `docs/GUIA_LENGUAJE_MEMBEGO.md` sigue «BORRADOR PARA APROBACIÓN».
-- El superadmin tiene la operación repartida en dos rutas con una barra compartida a propósito (`TabsIntegracionesPlataforma.tsx`), y la cola de trabajos comparte pantalla con los satélites.
-
----
-
-## 3. Qué NO cambiaría
-
-Antes de las mejoras, lo que esta auditoría recomienda **conservar**, porque
-es lo que hace que el resto se pueda arreglar sin miedo:
-
-- El patrón `xNucleo.ts` puro + `x.ts` con base. Es lo que permite probar de verdad sin levantar Postgres.
-- Las cinco señales y la regla única de estado (`decidirEstadoIntegracion`). Un solo sitio decide qué ve la empresa.
-- `@membego/contracts` como **fuente** y el Core como reexportador (vigilado por `tests/platform-sdk.test.ts`).
-- El inventario de la API como origen del OpenAPI y de la guía, con la CI parando si una ruta no está.
-- Credenciales selladas con AAD por fila y rotación por versión de clave.
-- La estrategia evolutiva de `docs/ESTRATEGIA-PLATAFORMA.md`: nada de mover rutas ni renombrar carpetas en bloque. Ninguna mejora de abajo mueve archivos que ya funcionan.
-
----
-
-## 4. Las mejoras
-
-Once, ordenadas por lo que desbloquean. Cada una dice qué problema cierra
-(§2), qué toca y cuánto pesa.
-
-### M1 · Un solo canal de salida: sobre v2, firma Ed25519 y anti-replay para todos
-
-**Cierra 2.1.** Hoy hay dos sobres y dos firmas; que haya uno.
-
-- `SobreEvento` v2 (`packages/contracts/src/eventos.ts`) pasa a ser **el único** cuerpo que sale de MembeGo. Los webhooks de empresa dejan `SobreWebhook`; se mantienen `id`/`event` como claves de legado dentro del mismo cuerpo durante una ventana, exactamente como ya se hizo para los satélites (`ClavesLegado`).
-- Un solo firmador (`plataforma/firma.ts`): Ed25519 sobre `timestamp.eventId.cuerpo` en `X-Membego-Signature`, y el HMAC del secreto de la suscripción en `X-Membego-Firma` mientras dure la migración. Las dos cabeceras significan lo mismo en los tres canales.
-- `verificarWebhook` del SDK verifica cualquier aviso de MembeGo sin saber de dónde viene. La guía del panel deja de enseñar HMAC a mano y enseña el SDK.
-- Una sola tabla de salida (`EntregaWebhook`) con un campo `destino: SATELITE | EMPRESA | APP` sustituye a `EventoSaliente` + `EntregaWebhook`. Un solo `reintentar`, un solo dead-letter, una sola pantalla.
-
-Peso: medio. Es la mejora con mayor efecto por línea escrita: todo lo que
-sigue (portal, apps de terceros, Zapier) se apoya en que «un webhook de
-MembeGo» sea una sola cosa.
-
-### M2 · Catálogo de eventos tipado y una prueba que lo ate todo
-
-**Cierra 2.2.** Tres listas se convierten en una tabla con columnas.
-
-```ts
-// packages/contracts/src/eventos.ts — la única lista
-export const EVENTOS = {
-  'cliente.visita':   { v2: 'visit.completed',  sale: true,  automatiza: true },
-  'reserva.pagada':   { v2: 'reservation.paid', sale: true,  automatiza: true },
-  'mensaje.recibido': { v2: 'message.received', sale: true,  automatiza: true },
-  'decision.tomada':  { v2: null,               sale: false, automatiza: true },
-  …
-} as const satisfies Record<string, DefinicionEvento>
-export type TipoEvento = keyof typeof EVENTOS
-```
-
-- `emitirEventoEstrategia({ type: TipoEvento })`: el tipo rechaza un literal que no esté en la tabla. Los 12 emisores con cadena sueltas pasan a la constante (cambio mecánico).
-- `EVENTOS_REENVIADOS` y `TIPO_V2` se **derivan** de la tabla (`sale === true`), no se escriben.
-- Una prueba nueva exige: todo evento emitido en `src/` existe en la tabla; todo evento con `sale: true` tiene nombre v2; ningún nombre v2 se repite.
-- `reserva.pagada`, `mensaje.recibido` y `prospecto.creado` entran con `sale: true` y por fin salen.
-
-Peso: bajo-medio. Un día de trabajo bien acotado, sin riesgo de producción.
-
-### M3 · Que el conector nuevo vuelva a ser «tres archivos»
-
-**Cierra 2.3.** Los seis `if (slug === …)` se vuelven ganchos declarados en `DefinicionProveedor`:
-
-```ts
-export interface DefinicionProveedor {
-  …
-  oauth?: () => ConfigOauthConector | null          // sustituye indice.ts:62
-  alDesconectar?: (ctx) => Promise<void>            // sustituye registro.ts:227-235
-  opcionesDePaso?: (pasoId, ctx) => Promise<Opcion[]>   // sustituye alta.ts:175
-  validar?: (ctx) => Promise<ResultadoValidacion>   // sustituye alta.ts:225
-  configVisible?: (config) => CampoVisible[]        // sustituye alta.ts:318
-}
-```
-
-- Los componentes de alta se registran en un mapa cliente (`components/connect/altas/indice.ts`) en vez de la lista literal de `AsistenteAlta.tsx:440-459`. El asistente hace `REGISTRO[paso.componente]`.
-- La siembra sale del código: `sembrarConectores()` recorre `METADATOS` y hace `upsert` por slug (nombre, categoría, `authTipo` desde la definición), y se llama desde `prisma/seed.ts` y desde una migración de datos. Corrige de paso la divergencia de `facebook`/`instagram` y elimina el SQL a mano.
-- Una prueba de nivel fuente vigila que **no haya `slug ===` fuera de `proveedores/`**. Es el ratchet que impide que la promesa se rompa otra vez.
-
-Peso: medio. Refactor interno sin cambio de comportamiento visible; cada gancho se mueve con su prueba existente.
-
-### M4 · Salud activa y retención
-
-**Cierra 2.10 (salud) y 2.5 (retención).**
-
-- Cron `/api/cron/conectores-salud` (diario): por cada conexión `CONNECTED`, el proveedor declara `comprobarSalud?: (ctx) => Promise<Salud>` — Meta llama a `debug_token` y usa `pideReautorizar` (ya existe en `meta/tokensNucleo.ts`), Google fuerza un refresco. El resultado pasa por `anotarSalud`, que ya sabe mover a `REAUTORIZAR`. La empresa se entera **antes** de que falle un envío.
-- Retención declarada en un solo sitio (`connect/retencion.ts`): `RegistroConector` 90 días, `EntregaWebhook` 30 días tras `ENVIADO`/`DEAD_LETTER`, `EventoMeta` procesados 30 días y sin dueño 7 días. Un `deleteMany` por tabla en el cron existente.
-
-Peso: bajo.
-
-### M5 · Reintentos con backoff en la cola, no en el cron diario
-
-**Cierra 2.5 (reintentos).** El intento fallido de un webhook encola un trabajo `entrega-webhook` con `Upstash-Delay` creciente (1 min, 5, 30, 2 h, 12 h, 24 h…), como ya hace `encolar()` para el resto. El cron diario queda como barrido de seguridad, que es lo que debió ser. `docs/INTEGRACIONES.md` deja de decir «horario».
-
-Peso: bajo. Todo lo necesario (`encolar`, `Upstash-Delay`, dead-letter) ya existe.
-
-### M6 · La empresa ve, prueba y reenvía sus webhooks
-
-**Cierra 2.5 (visibilidad).** En `/admin/integraciones/desarrolladores/webhooks`:
-
-- Lista de entregas por suscripción (evento, fecha, estado HTTP, intentos, último error), leyendo `EntregaWebhook`.
-- «Probar»: envía un evento `ping` firmado a la URL y muestra la respuesta. Reutiliza la sonda que el superadmin ya tiene para satélites (`integraciones/panelActions.ts:sondearWebhookAction`).
-- «Reenviar» sobre una entrega concreta.
-
-Sin métricas inventadas: solo lo que hay en la tabla. Peso: bajo-medio.
-
-### M7 · API pública consumible: CORS, paginación por cursor, señales de límite
-
-**Cierra 2.4.**
-
-- Una envoltura única para la API (`plataforma/api.ts` ya es la guardia): responde `OPTIONS`, emite `Access-Control-Allow-Origin` según los orígenes registrados por la credencial (no `*`), `X-RateLimit-Limit/Remaining/Reset` y `Retry-After` en 429.
-- Contrato de lista **antes** de que haya más clientes: `{ data: [...], nextCursor: string | null }` con `limit` máximo declarado en el inventario. Se introduce sin romper: las rutas actuales aceptan `?cursor` y añaden `nextCursor`; la clave del recurso se mantiene una versión.
-- El inventario (`packages/contracts/src/inventario.ts`) gana `paginada: boolean` y la prueba de ratchet exige que toda ruta de lista lo declare.
-
-Peso: medio.
-
-### M8 · OpenAPI con esquemas y paquetes publicables
-
-**Cierra 2.4 (esquemas) y 2.6.**
-
-- Los DTO de `packages/contracts/src/api.ts` se describen una vez con `zod` **dentro de contracts** (o, si se quiere mantener cero dependencias, con un generador de JSON Schema en build) y de ahí salen a la vez la validación de entrada de cada `route.ts` (hoy a mano) y los `components.schemas` del OpenAPI. Un generador de cliente deja de producir `any`.
-- Los dos paquetes ganan `build` con `tsup` (ESM + CJS + `.d.ts`), `exports` a `dist/`, workspaces en la raíz, y un workflow `publicar-paquetes.yml` que publica a GitHub Packages al etiquetar. `docs/platform/sdk.md` gana la sección «Instalar».
-
-Peso: medio.
-
-### M9 · Portal público de desarrolladores
-
-**Cierra 2.4 y 2.10 (documentación).** Ruta pública `/desarrolladores` (en `src/app/(public)/`) que sirve:
-
-- La referencia generada desde el OpenAPI (Scalar o Swagger UI embebido, sin inventar contenido).
-- Las guías de `docs/platform/*.md` renderizadas, con la firma de webhooks explicada **una sola vez** (M1).
-- Los eventos disponibles, leídos de la tabla de M2.
-- Cómo instalar el SDK (M8).
-
-Hoy la única puerta pública es el JSON de `/api/platform/v1/openapi`, enlazado como «Documentación» en `NavDesarrolladores.tsx:31`. Peso: medio; es casi todo ensamblaje de lo que existe.
-
-### M10 · La figura «app de terceros»: registro, OAuth entrante y consentimiento
-
-**Cierra 2.7.** Es la pieza que convierte «la API existe» en «cualquiera puede construir sobre MembeGo»:
-
-- Modelos: `Aplicacion` (dueño, nombre, `clientId`, hash del secreto, `redirectUris[]`, `scopes[]`, estado DRAFT/PUBLISHED/SUSPENDED), `AutorizacionApp` (`aplicacionId`, `companyId`, scopes concedidos, `revocadaAt`), `TokenApp` (refresh tokens hasheados, con `expiresAt`).
-- OAuth 2.1 `authorization_code` + PKCE **entrante** en `/api/platform/v1/oauth/{authorize,token,revoke}` — reutilizando `oauthNucleo.ts` (PKCE y `state` ya están) y `plataforma/token.ts` para los access tokens.
-- Pantalla de consentimiento para la empresa (`/admin/integraciones/autorizar?client_id=…`) y pantalla «Apps autorizadas» con revocar.
-- La guardia de `plataforma/api.ts` gana un tercer principal: `{ tipo: 'app', aplicacionId, companyId, scopes }`. Los scopes ya existen (`packages/contracts/src/scopes.ts`).
-- UI de superadmin para satélites y apps (crear, rotar, revocar `CredencialSistema`) en lugar del CLI.
-
-Con esto, `zapier` y `make` salen del catálogo de conectores y pasan a ser apps publicadas que usan M1 + M7. Peso: alto; es el trabajo de más valor estratégico y el que más se apoya en los anteriores.
-
-### M11 · Sacar del núcleo lo que es del vertical y unificar los dos motores de respuesta
-
-**Cierra 2.8.**
-
-- `intenciones.ts` y el texto con emoji se van de `mensajeria/`: Excursiones declara su intención y su respuesta como **una automatización sembrada** (`Automation` con `triggerEvent: 'mensaje.recibido'`, condición «texto contiene…», acción `send_whatsapp`). El núcleo no sabe qué es un tour.
-- `AutoReplyConfig` se conserva como **la vista simple** («palabras clave → respuesta») que **compila** a `Automation`, en vez de un segundo motor con su propio orden de evaluación. Un solo camino de ejecución, una sola bitácora de por qué se respondió.
-- `Prospecto` y `Lead`: decidir explícitamente (no en esta auditoría) si `Lead` es la vista manual de `Prospecto` o un concepto distinto, y escribirlo en `crm.prisma`. Hoy conviven sin relación.
-- Corregir `autoReply-actions.ts`: sección `integraciones` o `leads` según corresponda y `revalidatePath` a la ruta real (`/admin/crm/configuracion/auto-reply`).
-
-Peso: medio. Es limpieza de la reconciliación; conviene hacerla antes de que crezca sobre ella.
-
-### M0 · Lo que se arregla en una tarde (y no espera a nada)
-
-- Añadir `'conectores'` a los catálogos globales de `2026-07-rls-capa2-aislamiento.sql:279` (2.9).
-- Publicar `facebook` e `instagram` en el catálogo y corregir su nombre/categoría en base (2.3) — o esperar a M3 si va a ir en el mismo corte.
-- Cambiar los 12 literales de evento por su constante (2.2).
-- `revalidatePath('/admin/connect')` → ruta real (2.8).
-- `docs/INTEGRACIONES.md`: «cron horario» → diario, hasta M5.
-- Anotar en `docs/connect/meta-arquitectura.md` §1 qué puntos ya no describen `main`.
-
----
-
-## 5. Estructura propuesta del módulo
-
-Sin mover lo que funciona. El cambio es de **fronteras**, no de carpetas, y
-se hace con barriles (`index.ts`) y pruebas que vigilan quién importa a quién.
-
-```
-src/modules/
-  connect/          CONECTORES — Membego usa a otros
-    proveedores/    contrato, registro, metadatos, uno por proveedor
-    meta/           el único que habla con Graph
-    (alta, oauth, credenciales, catalogo, salud, retencion)
-  plataforma/       PLATAFORMA — otros usan a Membego
-    api/            guardia, principales (sistema | empresa | app), errores, paginación, CORS
-    salida/         ← nuevo: el único despachador de webhooks (absorbe integraciones/despacho y connect/webhooks)
-    apps/           ← nuevo (M10): registro, OAuth entrante, consentimiento
-    satelites/      ← lo que hoy es integraciones/ (registro, SSO, panel)
-  eventos/          ← nuevo (M2): la tabla única + emitir(); estrategias/eventos.ts la consume
-  mensajeria/, crm/ sin lógica de vertical; los verticales se enganchan por automatizaciones
-packages/
-  contracts/        la fuente: eventos, scopes, DTO con esquema, inventario, OpenAPI
-  platform-sdk/     el cliente publicado
-```
-
-Reglas que una prueba de nivel fuente puede exigir desde el primer día:
-
-1. `connect/` no importa de `plataforma/` ni al revés; los dos importan de `eventos/` y de `@membego/contracts`.
-2. Nada fuera de `plataforma/salida/` hace `fetch` a una URL de suscripción.
-3. Nada fuera de `connect/proveedores/` pregunta por un slug.
-4. `mensajeria/` y `crm/` no nombran categorías de negocio.
-
-Y las pantallas se quedan donde están: `/admin/integraciones` (catálogo,
-para la dueña), `/admin/integraciones/desarrolladores` (claves, webhooks con
-entregas, apps autorizadas), `/superadmin/connect` y `/superadmin/integraciones`
-con su barra compartida — más `/desarrolladores` público (M9).
-
----
-
-## 6. Hoja de ruta
-
-Seis cortes, cada uno entregable y verificable por sí solo, en el orden en
-que uno desbloquea al siguiente.
-
-| Corte | Contenido | Desbloquea |
-|---|---|---|
-| **0 · La tarde** | M0 completo | Nada se rompe el día que se encienda RLS; los eventos ya no se escriben a mano |
-| **1 · Un solo idioma** | M2 (tabla de eventos) + M1 (sobre y firma únicos, tabla de salida única) | El SDK verifica cualquier webhook; `reserva.pagada` y `mensaje.recibido` salen |
-| **2 · Operación** | M5 (backoff en cola) + M4 (salud activa, retención) + M6 (entregas visibles, probar, reenviar) | La empresa se entera sola de lo que pasa con sus avisos |
-| **3 · Framework limpio** | M3 (ganchos por proveedor, registro de componentes, siembra desde código) + M11 (vertical fuera del núcleo, un motor de respuesta) | Añadir un conector vuelve a ser tres archivos; añadir un vertical no toca `mensajeria/` |
-| **4 · API para el mundo** | M7 (CORS, cursor, límites) + M8 (esquemas, paquetes publicables) + M9 (portal) | Un desarrollador externo puede empezar solo, desde el navegador, sin hablar con nadie |
-| **5 · Apps de terceros** | M10 | Zapier, Make, un POS ajeno o una app propia se registran, piden permiso a la empresa y operan con scopes |
-
-Fase 0 de Meta (las credenciales del panel) va **en paralelo** a todo esto:
-no depende de ningún corte y ningún corte depende de ella.
-
----
-
-## 7. Riesgos de hacerlo y de no hacerlo
-
-| Si se hace | Mitigación |
+| **A · Satélites** | Sistemas verticales (car wash, restaurante) que MembeGo alimenta con SSO + webhooks firmados | `modules/integraciones`, `modules/plataforma`, `api/platform/v1` | **Alta** — contrato cerrado, SDK propio, firma Ed25519, idempotencia, uso único de token |
+| **B · Connect** | Catálogo de integraciones que **la empresa** conecta (Google Calendar, WhatsApp, Meta, CardNET) | `modules/connect`, `api/connect` | **Media-alta** — framework excelente, 5 proveedores reales de 14 en catálogo |
+| **C · Desarrolladores** | Claves de API y webhooks salientes para que **un tercero** (Zapier, un script) integre | `modules/connect/clavesApi`, `modules/connect/webhooks` | **Media-baja** — las piezas existen, la operación diaria no |
+
+**La arquitectura es mejor que la de GoHighLevel. La cobertura, no.** El
+framework de Connect (`modules/connect/catalogo.ts`) resuelve con una sola
+función lo que en GHL son tres verdades distintas repartidas por la interfaz, y
+el aislamiento multiempresa está razonado línea a línea en un sitio donde casi
+nadie lo razona. Lo que falta no es diseño: son **proveedores, verbos de API,
+cadencia operativa y un marketplace de terceros**.
+
+**Distancia estimada a paridad con GoHighLevel:** el módulo está hoy en torno al
+**35 %** de la superficie de integraciones de GHL. Cerrar los diez hallazgos
+Altos de la §3 lo llevaría a ~55 % con unas 6–8 semanas de trabajo. La paridad
+real (§5) es un programa de 6–9 meses, y buena parte de él no debería hacerse:
+la §6 propone qué copiar y qué no.
+
+### 0.1 · Estado de los hallazgos (actualizado 2026-09-17)
+
+Casi todos los hallazgos de la §3 quedaron cerrados en las tandas posteriores a
+la auditoría. El detalle vive en cada sección (`✅ RESUELTO`); este es el mapa.
+
+| Grupo | Estado |
 |---|---|
-| M1 cambia el cuerpo que reciben las empresas con webhook | Claves de legado dentro del mismo cuerpo durante una ventana (el patrón ya usado en satélites); `X-Membego-Firma` HMAC se mantiene hasta que nadie la use |
-| M7 cambia la forma de las listas | Aditivo: `nextCursor` se añade, la clave actual se conserva una versión; `Sunset` anunciado en cabecera |
-| M3 toca el alta de proveedores en producción | Cada gancho se mueve con la prueba que ya lo cubre (`connect-alta`, `connect-oauth`, `connect-calendario-citas`) |
+| **A-1 … A-7** (reintentos, firma+timestamp, panel de entregas, selector de eventos, fan-out paralelo, rotación de secretos) | ✅ cerrados |
+| **A-8/A-9/A-10** (SMS, correo desde el dominio, calendario bidireccional) | 🔵 Fase 3 (canales), pendientes |
+| **B-1, B-2, B-6** (webhook entrante + acción HTTP, app de Zapier, paginación por cursor) | ✅ cerrados |
+| **B-3** (salud activa de conexiones) | ✅ cerrado — caducidad local + inspección activa vía `debug_token` para el token de sistema de WhatsApp |
+| **B-4** (catálogo de eventos) | ◐ ampliado (7→~20) y con ciclo de membresía y `cita.cancelada`; citas/pagos esperan su flujo |
+| **B-5** (CRUD de la API pública) | ✅ cerrado — editar, listar, **cancelar cita** (`POST …/cancel`) y **borrar** (`DELETE`) |
+| **B-7** (métricas de uso por credencial) | ✅ cerrado — integrador Y vista del superadmin (pestaña «Uso de la API») |
+| **B-8** (deuda legado `SistemaConectado`) | 🟡 documentada; contracción no programada |
+| **Barrido de bugs ocultos** (SSRF, listados que callaban, guard por-petición, rate-limit, fan-out idempotente + lease, compare-and-set) | ✅ cerrados (#1–#5, #7, #8) |
+| **Seguridad · concurrencia de salida por empresa** | ✅ cerrado (`enParaleloPorClave`) |
+| **Seguridad · alerta de fuga de clave** | ✅ cerrado (endpoint firmado de GitHub Secret Scanning) |
+| **Aislamiento RLS en base** | ◐ código listo (Fase 0); falta el cutover operativo — `docs/runbooks/rls-encender.md` |
 
-| Si no se hace | Coste |
-|---|---|
-| Cada integrador nuevo descubre por su cuenta que hay dos firmas | Soporte manual y desconfianza en el primer contacto |
-| Cada evento nuevo hay que añadirlo en tres listas | Eventos que se emiten y no salen (ya pasa con `reserva.pagada`) |
-| Cada conector nuevo toca de cinco a nueve sitios | El framework deja de ser framework |
-| Sin CORS ni paginación | La primera app web de terceros no puede existir; la primera empresa con 10 000 clientes rompe `/customers` |
+**Lo que queda, por tamaño:** el cutover de RLS (operativo, con runbook), la
+«versión fuerte» de RLS (segundo rol para `sinEmpresa`), y las Fases 3–4 (canales
+SMS/correo/calendario y el marketplace de terceros), que son el grueso del camino
+a paridad.
 
 ---
 
-## Documentos relacionados
+## 1. Lo que está bien, y hay que proteger
 
-- `docs/connect/meta-arquitectura.md` — Meta, con la Fase 0 y sus herramientas (§13)
-- `docs/platform/*.md` — el estándar de integración v1, fase a fase
-- `docs/PLATFORM_ARCHITECTURE_REPORT.md` §17 — fases 7b, 8, 9, 10 pendientes
-- `docs/INTEGRACIONES.md` — el contrato con satélites (corregir «cron horario»)
-- `docs/CRM-IMPLEMENTACION.md` — la reconciliación que dejó las duplicidades de §2.8
-- `docs/ESTRATEGIA-PLATAFORMA.md` — la regla evolutiva que esta auditoría respeta
+No es cortesía: estas decisiones son las que hacen barato todo lo que viene
+después, y las tres primeras son mejores que su equivalente en GHL.
+
+1. **Una sola verdad sobre el estado de una integración.**
+   `modules/connect/catalogo.ts:139` ensambla las cinco preguntas
+   (implementado · publicado · desplegado · con plan · conectado) en un único
+   sitio del que beben la rejilla, el detalle y los módulos contextuales. Es
+   imposible que dos pantallas digan cosas distintas porque no hay dos códigos
+   que puedan responder.
+
+2. **Adaptadores que solo leen.** `proveedores/adaptadores.ts:13` — una
+   integración cuya verdad vive en otro subsistema (CardNET, Instagram) se
+   **lee**, no se replica. Es la regla que evita el problema clásico de dos
+   tablas que discrepan.
+
+3. **El `companyId` que llega por la red no se cree nunca.**
+   `modules/plataforma/api.ts:23`. El token deliberadamente *no* lleva la
+   empresa dentro para que saltarse la comprobación no parezca razonable. Es un
+   nivel de cuidado que no se ve casi nunca.
+
+4. **Uso único por INSERT, no por campo `usado`.** `TokenSSOUsado` usa el `jti`
+   como clave primaria (`integraciones.prisma`), así que el segundo canje
+   choca. No hay ventana entre comprobar y marcar.
+
+5. **Secretos: hash o sellado, nunca claro.** `CredencialSistema.clientSecretHash`
+   (scrypt), `clavesApiNucleo.ts` (prefijo público indexado + secreto hasheado,
+   con marca `mbk_` reconocible por los escáneres de GitHub),
+   `connect/cifrado.ts` (AES-256-GCM con AAD por fila y rotación de claves
+   maestras).
+
+6. **SSRF cortado al guardar, no al entregar.** `webhooksNucleo.ts:31` bloquea
+   `169.254.169.254`, rangos privados y `.internal`. GHL tampoco lo documenta
+   tan explícitamente.
+
+7. **Patrón outbox en las dos direcciones** (`EventoSaliente`, `EntregaWebhook`):
+   la fila se crea antes del intento, así que un receptor caído no pierde nada.
+
+8. **Contratos versionados en un paquete instalable** (`@membego/contracts`) y
+   un SDK propio (`@membego/platform-sdk`) que resuelve renovación de token,
+   reintentos con jitter e idempotencia. GHL no da SDK oficial.
+
+9. **35 archivos de prueba** tocan estas tres capas (de 182 en total), incluida
+   una que compara el inventario de la API con las rutas del disco: una ruta
+   nueva sin documentar rompe la CI (`packages/contracts/src/inventario.ts:15`).
+
+---
+
+## 2. Mapa real de cobertura
+
+### 2.1 Proveedores del catálogo (Capa B)
+
+| Proveedor | Estado en código | Qué hace de verdad |
+|---|---|---|
+| Google Calendar | **Nativo, OAuth 2.0 + PKCE** | Crea y borra eventos de citas; revoca al desconectar |
+| WhatsApp (Cloud API) | **Nativo** | Entrantes, salientes, estados, plantillas sincronizadas, alta manual y alta incrustada |
+| Facebook / Messenger | **Nativo** | Páginas, mensajes, webhook firmado |
+| Instagram | **Adaptado** sobre la conexión de Meta | DM por la Página |
+| CardNET | **Adaptado** sobre el subsistema de pagos | Cobro con tarjeta |
+| Google · PayPal · Stripe · QuickBooks · HubSpot · Mailchimp · Brevo · Zapier · Make | **Solo metadatos** (`metadatos.ts:100-160`) | Nada. Tarjeta de «Próximamente» |
+
+**5 implementados de 14 publicados.** Los 9 restantes son honestos —el
+framework impide que se puedan conectar (`indice.ts:97`)— pero son 9 tarjetas
+que prometen.
+
+### 2.2 API pública (Capa A/C)
+
+- **24 rutas**, todas `GET` o `POST`. **No existe `PUT`, `PATCH` ni `DELETE`**
+  en el tipo del inventario (`packages/contracts/src/inventario.ts:35`).
+- **Sin paginación por cursor** en ninguna: límites fijos (búsqueda acotada,
+  citas `take: 500` en `appointments/route.ts:71`).
+- Recursos cubiertos: clientes, vehículos, membresías, beneficios,
+  promociones, transacciones, citas (solo lectura), sucursales, empresa,
+  entitlements, SSO.
+- Recursos **ausentes**: conversaciones y mensajes, oportunidades y embudos,
+  etiquetas, notas y tareas, campos personalizados, usuarios y permisos,
+  productos, facturas, pagos, formularios, enlaces, medios.
+
+### 2.3 Eventos
+
+- **10 eventos se reenvían a satélites** (`integraciones/nucleo.ts`,
+  `EVENTOS_REENVIADOS`): registro, edición de cliente, primera visita, visita,
+  compra, primera compra, membresía activada/cancelada/vencida, referido
+  convertido. Estrecho a propósito: solo los hechos que un satélite atiende y las
+  proyecciones CORE que mantiene.
+- **~20 eventos son elegibles por un webhook de empresa** (B-4,
+  `EVENTOS_EMITIDOS`): los de arriba más las promociones
+  (creada/actualizada/eliminada/duplicada/activada/pausada/archivada), el mensaje
+  entrante, el prospecto creado, el invitado registrado y la reserva pagada.
+  Antes de B-4 estos ya llegaban a quien se suscribía a «todo», pero con su
+  nombre interno en español y sin poder elegirse uno a uno.
+- `reserva.creada` y `venta.generada` **existen como nombre y no se emiten**:
+  quedan reservados en el mapa hasta que su flujo los dispare.
+- El propio código sigue listando lo que falta: `eventosDeProyeccionSinEmisor()`
+  (`modules/plataforma/eventos.ts`) enumera los eventos que el contrato de
+  proyección exige y el bus aún no emite (citas, sucursales, empresa, vehículos).
+- GoHighLevel expone del orden de **30–40 tipos** de webhook.
+
+---
+
+## 3. Hallazgos
+
+Ordenados por lo que cuesta si no se arregla, no por lo que cuesta arreglarlo.
+
+### ✅ A-1 · Los reintentos tardaban un día entero — RESUELTO (20/09/2026)
+
+> Cerrado en `20260920_reintentos_programados`. La escalera vive en
+> `modules/integraciones/reintentos.ts` (núcleo puro, 19 pruebas) y la comparten
+> las dos colas: 30 s → 2 m → 10 m → 30 m → 2 h → 6 h → 24 h, con jitter
+> determinista de ±20 %. El cron pasa a ser la red de seguridad y solo toma lo
+> vencido. Detalle y las tres trampas del diseño, en `docs/COLAS.md`.
+>
+> Se deja el hallazgo escrito porque el porqué sigue valiendo: es el ejemplo de
+> que el outbox garantizaba que no se perdía nada y no que llegara a tiempo, que
+> son dos promesas distintas.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🔴 A-1 · Los reintentos tardan un día entero
+
+`vercel.json:15` programa `/api/cron/integraciones` a las **13:00 UTC, una vez
+al día**. Ese cron es el único que reintenta las dos colas
+(`cron/integraciones/route.ts:18-26`).
+
+Consecuencia: un webhook que falla en su intento inmediato **no se vuelve a
+intentar hasta 24 horas después**. Con `MAX_INTENTOS = 8`
+(`connect/webhooks.ts:28`), agotar la cola tarda **ocho días**. Un satélite que
+se reinicia durante treinta segundos deja al cliente sin su evento hasta mañana.
+
+GoHighLevel reintenta con backoff en el orden de segundos y minutos.
+
+**Arreglo:** la cola ya existe. `modules/jobs/cola.ts:19` publica en QStash
+cuando `QSTASH_TOKEN` está configurado. Al fallar una entrega, programar el
+reintento en QStash con backoff exponencial (30 s · 2 m · 10 m · 1 h · 6 h)
+en vez de esperar al cron. El cron se queda como barrido de resiliencia.
+**Esfuerzo: 2–3 días. Es el hallazgo con mejor relación coste/beneficio del
+informe.**
+
+</details>
+
+### ✅ A-2 · La firma no cubría el timestamp — RESUELTO (20/09/2026)
+
+> Cerrado. Sale `X-Membego-Signature-V2` = HMAC de
+> `materialFirmado(timestamp, entregaId, cuerpo)` —el mismo material que firman
+> los satélites— junto a la v1 de siempre, para que nadie deje de aceptar sus
+> avisos el día del despliegue. La guía del panel enseña el verificador
+> completo, con la ventana anti-replay y la deduplicación por id de entrega.
+>
+> La prueba que vale es `tests/connect-firma-webhook.test.ts`: implementa el
+> receptor **tal como lo documenta la guía** y comprueba que acepta lo que
+> mandamos y que rechaza un replay con el timestamp refrescado — el ataque
+> exacto que la v1 permitía.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🔴 A-2 · La firma de los webhooks de empresa no cubre el timestamp
+
+`connect/webhooks.ts:205-213` envía `X-Membego-Timestamp` pero firma
+**solo el cuerpo**: `firmarHmac(secreto, cuerpo)`.
+
+El timestamp viaja sin autenticar, así que quien capture una entrega puede
+reenviarla mañana con el timestamp que quiera y la firma seguirá siendo válida.
+No hay ventana anti-replay que valga.
+
+Y es doblemente llamativo porque **el mismo repositorio ya lo hace bien** en la
+otra dirección: `packages/contracts/src/eventos.ts:89` define
+`materialFirmado(timestamp, eventId, cuerpo)` precisamente para esto, y los
+satélites lo usan (`integraciones/despacho.ts:112`).
+
+**Arreglo:** firmar `timestamp.deliveryId.cuerpo` con el mismo helper, enviar
+las dos cabeceras durante una ventana de migración (igual que se hizo con
+Ed25519 en los satélites) y documentar la verificación. **Esfuerzo: 1 día.**
+
+</details>
+
+### 🔴 A-3 · No existe marketplace de aplicaciones de terceros
+
+Hay exactamente **dos** principales (`modules/plataforma/api.ts:75-89`):
+
+- `sistema` — satélite dado de alta **por el superadmin**, `client_credentials`.
+- `empresa` — clave `mbk_…` que **el dueño genera para sí mismo**.
+
+**No existe el tercero**, que es el que define a GoHighLevel: una app publicada
+por un desarrollador externo que **una empresa instala dándole permiso**. Eso
+exige, y no hay nada de ello:
+
+- flujo `authorization_code` + PKCE **de salida** (hoy `oauthNucleo.ts` es solo
+  de entrada: MembeGo como cliente de Google, no como servidor de autorización),
+- pantalla de consentimiento con scopes legibles,
+- modelo de app (nombre, logo, redirect URIs, scopes solicitados, estado de
+  revisión),
+- instalación/desinstalación por empresa, con revocación en cascada,
+- webhooks por app, no por empresa.
+
+**Esfuerzo: 6–10 semanas.** Es la pieza más cara del informe y la §6 discute si
+merece la pena hoy.
+
+### ✅ A-4 · La empresa no podía ver, probar ni reenviar una entrega — RESUELTO (20/09/2026)
+
+> Cerrado. `/admin/integraciones/desarrolladores/webhooks/[id]` enseña el
+> registro de entregas con su estado, su código HTTP, el error del servidor, el
+> cuerpo exacto que se envió y cuándo toca el siguiente intento; y trae los dos
+> botones que faltaban: **mandar un evento de prueba** (con diagnóstico en
+> lenguaje de negocio) y **reenviar** una entrega.
+>
+> El diagnóstico NO se escribió de nuevo: `diagnostico.ts` pasa a tener un solo
+> árbol de decisión (`clasificarSonda`) y dos redacciones — la del superadmin,
+> que habla con el equipo del satélite, y la de la empresa, que habla con quien
+> programó su servidor. Duplicar el árbol habría dado dos verdades sobre el
+> mismo 404.
+>
+> Dos permisos nuevos y cableados, `webhook_probar` y `webhook_reenviar`, para
+> no pintar botones que la acción va a rechazar.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🟠 A-4 · La empresa no puede ver, probar ni reenviar una entrega
+
+`EntregaWebhook` guarda estado, intentos, código HTTP y último error. Esa tabla
+**no se enseña en ninguna pantalla de empresa**: el único lector es un `count()`
+del panel del superadmin (`connect/superadmin.ts:100`).
+
+Concretamente, el dueño de un negocio no puede:
+
+- ver qué entregas hubo y cómo fueron,
+- **mandar un evento de prueba** al crear el webhook (el formulario de
+  `WebhooksPanel.tsx:118-140` solo tiene nombre y URL),
+- **reenviar** una entrega fallida,
+- ver el cuerpo que se envió.
+
+En GHL todo eso es la pantalla principal de webhooks. Sin ello, «no me llegan
+los eventos» es un ticket de soporte, y el panel del superadmin
+(`modules/integraciones/panel.ts:24-33`) existe precisamente porque alguien ya
+aprendió esa lección del lado de los satélites — pero no se trasladó al lado de
+las empresas. **Esfuerzo: 1 semana.**
+
+</details>
+
+### ✅ A-5 · No se podían elegir los eventos — RESUELTO (20/09/2026)
+
+> Cerrado. Casillas al crear **y** al editar (lo segundo es lo que de verdad
+> hacía falta: todas las suscripciones existentes tienen la lista vacía porque
+> no había forma de decir otra cosa). El catálogo se deriva de lo que el bus
+> emite, no de una lista a mano.
+>
+> Lo que no estaba en el hallazgo y apareció al hacerlo: el selector, tal cual,
+> habría sido una **trampa**. Los avisos de automatización se llaman
+> `automation.<lo que la regla decida>` y no se pueden enumerar; en cuanto
+> alguien marcara «compras», habrían dejado de llegar en silencio. Se resolvió
+> dando a `suscripcionQuiere` la noción de familia (`automation.*`).
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🟠 A-5 · No se pueden elegir los eventos desde la interfaz
+
+El modelo lo soporta (`SuscripcionWebhook.eventos`, y `suscripcionQuiere()` en
+`webhooksNucleo.ts:92` trata la lista vacía como «todos»), pero el formulario de
+creación **no ofrece ningún selector**. Toda suscripción nace recibiendo todo.
+
+Para una empresa con un endpoint que solo le interesa la conversión de
+referidos, eso es ruido, coste y superficie de datos innecesaria.
+**Esfuerzo: 1 día** (el backend ya está).
+
+</details>
+
+### ✅ A-6 · El fan-out se hacía en serie — RESUELTO (20/09/2026)
+
+> Cerrado, y el hallazgo se quedaba corto. El fan-out en serie era una molestia;
+> el **barrido** en serie era un fallo: cien filas a diez segundos de timeout
+> dentro de un `maxDuration` de sesenta significaba procesar unas seis y que la
+> plataforma matara la función — sin error y sin traza, repitiendo con las
+> mismas seis al día siguiente.
+>
+> Las cuatro rutas recorren ahora con `enParalelo` y concurrencia 6 (baja a
+> propósito: en un barrido muchas filas apuntan al mismo servidor caído). Los
+> dos barridos además se cortan por presupuesto y devuelven `sinTiempo`, que el
+> panel dice en voz alta.
+>
+> De paso, un fallo que solo existe en paralelo: el memo de destinos por empresa
+> guardaba el valor, así que seis trabajadores simultáneos habrían lanzado seis
+> veces la misma consulta. Ahora guarda la promesa.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🟠 A-6 · El fan-out se hace dentro del request, en serie
+
+`connect/webhooks.ts:181-186` recorre las suscripciones **secuencialmente**, con
+`TIMEOUT_MS = 10_000` por cada una. Con cinco suscripciones lentas, el worker
+del bus de eventos se queda cincuenta segundos en una sola operación de negocio.
+Lo mismo en `integraciones/despacho.ts:161` con los satélites.
+
+Es best-effort y no rompe nada, pero consume el presupuesto de ejecución de
+Vercel (`maxDuration = 60`) y retrasa todo lo que venga detrás.
+
+**Arreglo:** encolar el fan-out en QStash (mismo trabajo que A-1) o al menos
+paralelizar con `Promise.allSettled` y un tope de concurrencia.
+**Esfuerzo: 2 días, compartidos con A-1.**
+
+</details>
+
+### ✅ A-7 · Rotación de secretos — RESUELTO (webhooks + satélite) (17/09/2026)
+
+> **Cerrado del todo.** La mitad de webhooks ya estaba; ahora también el secreto
+> compartido de satélite (`SistemaConectado.secreto`), que se había separado por
+> tocar la verificación de SSO en dos sitios.
+>
+> **Y el solape del satélite es AL REVÉS que el de los webhooks, a propósito.** El
+> de webhooks firma lo saliente con una LISTA de secretos y el receptor acepta
+> cualquiera. Aquí no sirve: el token SSO es una firma única (`cuerpo.firma`, no
+> admite lista) y el `X-Membego-Firma` de los satélites en producción se lee como
+> UN valor —meterle una lista rompería a Car Wash—. Así que lo SALIENTE se sigue
+> firmando con el secreto de siempre (nada se rompe) y lo ENTRANTE se ACEPTA
+> firmado con el viejo O con el nuevo durante la ventana de 7 días. El operador
+> instala el nuevo en el satélite y `--promover` lo mueve a primario; lo que
+> nadie promueve dentro de la ventana, el cron lo descarta —nunca se promueve
+> solo, porque cambiar el saliente a un secreto que el satélite quizá no instaló
+> sería el corte que todo esto evita—. Las dos rutas delicadas (`/sso/entrar`,
+> `/sso/redeem`) verifican contra `secretosVivos`, con una prueba que confirma
+> que un token firmado con el nuevo se acepta durante el solape y se rechaza
+> fuera de él. La rotación se opera con `scripts/rotar-secreto-sistema.ts`.
+>
+> **Antes (webhooks):** el secreto de una suscripción de webhook se rota con
+> solape de 7 días. Se firma con el viejo y el nuevo a la vez, y el receptor
+> valida con el que tenga — para lo cual la cabecera v2 pasó a llevar una **lista**
+> de firmas. Ese cambio de formato se hizo entonces a propósito: la v2 era de esa
+> misma semana y su ventana de adopción seguía abierta; dentro de seis meses
+> habría costado una segunda migración con receptores ya escritos.
+>
+> **Corrección al hallazgo original.** Decía que `CredencialSistema.expiresAt`
+> «existe y nadie lo hace cumplir». Es falso: se comprueba en las dos rutas que
+> resuelven la credencial (`plataforma/api.ts` y `/oauth/token`). Lo que sí
+> falta es un aviso ANTES de que venza — hoy caduca sin que nadie se entere
+> hasta que deja de funcionar.
+>
+> **Corrección sobre las claves de API.** Ya eran rotables de hecho: se pueden
+> tener varias activas, así que crear la nueva, mover la integración y revocar
+> la vieja es un solape real. Solo se bloquea si `api_keys.max` vale
+> exactamente 1, y eso se arregla subiendo el límite, no con código.
+>
+> **Corrección al aviso de caducidad de credencial.** Ya está: el cron de salud
+> (B-3) avisa antes de que venza una credencial sin refresco.
+>
+> **Descubierto al hacerlo, y ya resuelto:** el secreto de webhook nunca se pudo
+> volver a ver, pese a que tres comentarios lo afirmaban — y el del esquema usaba
+> esa afirmación para justificar guardarlo en claro. Ahora se SELLA (AES-256-GCM,
+> `secreto-webhook.ts`), atado a la empresa como AAD, con la misma clave maestra
+> que las credenciales de conector. Con una diferencia deliberada: FALLA ABIERTO
+> —sin clave maestra se guarda en claro y se firma igual—, porque un webhook no
+> es una credencial de acceso sino un HMAC de integridad, y no puede quedarse sin
+> poder firmarse. Los dos formatos conviven en la columna (`whs_…` en claro,
+> `cn1.…` sellado), así que no hizo falta migrar el tipo; el backfill de las filas
+> existentes es `scripts/sellar-secretos-webhook.ts`, idempotente.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🟠 A-7 · No hay rotación de secretos, solo revocación
+
+- Claves de API: `revocarClaveApi` (`clavesApi.ts:89`). No hay rotar.
+- Secreto de webhook: se genera al crear y no se puede cambiar sin borrar la
+  suscripción.
+- `SistemaConectado.secreto`: se copia una vez al `.env` del satélite y no hay
+  camino de rotación en el panel.
+
+`CredencialSistema` sí tiene `expiresAt` con un comentario que dice lo correcto
+(«una fecha convierte la rotación en algo que ocurre aunque nadie se acuerde»),
+pero no hay nada que actúe sobre esa fecha ni que avise.
+
+Una rotación que obliga a un corte de servicio es una rotación que no se hace.
+**Arreglo:** permitir dos secretos vivos a la vez con solapamiento (el receptor
+acepta cualquiera de los dos durante N días). **Esfuerzo: 3–4 días.**
+
+</details>
+
+### 🟠 A-8 · Sin canal SMS
+
+`action-catalog.ts:77` declara `SEND_SMS: 'send_sms'` y `actionSink.ts:29` dice
+que los canales no integrados degradan a `simulated: true`. O sea: una
+automatización puede decir que manda un SMS, marcarse como correcta, y no
+mandarlo nunca. `canales.ts` ni siquiera lo lista, lo que es la decisión
+honesta, pero la acción sigue existiendo en el catálogo del motor.
+
+SMS es un canal de primera clase en GoHighLevel (Twilio nativo, con LC Phone
+como reventa). **Esfuerzo: 1–2 semanas** con un proveedor.
+
+### 🟠 A-9 · El correo no es de la empresa
+
+`sendEmail` (`lib/email.ts`) usa Resend **de la plataforma**. Una empresa no
+conecta su propio proveedor ni su propio dominio: los correos salen del dominio
+de MembeGo. `canales.ts:60` lo dice explícitamente («el correo depende de la
+plataforma, no de la empresa»).
+
+Consecuencias reales: la entregabilidad de una empresa se contamina con la de
+las demás, no hay DKIM/SPF del dominio del cliente, y el remitente no es el
+negocio. GHL resuelve esto con Mailgun/LC Email por subcuenta y dominio
+verificado. **Esfuerzo: 2–3 semanas.**
+
+### 🟠 A-10 · El calendario es de ida, no de vuelta
+
+`connect/googleCalendar.ts` crea (`crearEventoCalendario:349`) y borra
+(`eliminarEventoCalendario:433`) eventos. **No hay `watch`/canal push, ni lectura
+de `freeBusy`, ni sincronización incremental.**
+
+Consecuencia concreta: si el dueño se bloquea dos horas en su Google Calendar,
+MembeGo sigue ofreciendo esas horas y le crea una doble reserva. Ese es el fallo
+que un negocio de citas nota el primer día.
+
+Tampoco hay Outlook/Microsoft 365 ni iCal. GHL tiene los tres, bidireccionales.
+**Esfuerzo: 2–3 semanas para Google bidireccional; +2 para Outlook.**
+
+### ✅ B-1 · Webhook entrante + acción HTTP + regla — RESUELTO (20/09/2026)
+
+> **Hecho:** los webhooks entrantes. Una URL secreta por webhook, lo que llega
+> entra al bus como `entrante.<slug>`, y una pantalla enseña el cuerpo exacto de
+> lo último recibido — que es la mitad del valor: sin ver el payload no se puede
+> construir nada encima.
+>
+> **La decisión que lo sostiene:** el evento va SIEMPRE prefijado. Un POST de
+> fuera no puede fingir `cliente.visita`, así que una URL filtrada en la
+> configuración de una herramienta ajena no otorga beneficios ni ensucia los
+> satélites de nadie.
+>
+> **Lo que hay que saber antes de venderlo.** El evento entra y queda guardado,
+> pero para ACTUAR sobre él hace falta una automatización suscrita a ese nombre
+> — y hoy las automatizaciones solo se instalan desde plantillas
+> (`lib/automation/templates`), no hay pantalla para escribir una que escuche un
+> evento arbitrario. O sea: el webhook entrante es hoy una superficie de
+> **captura** completa y utilizable, y su consumo depende de la otra mitad.
+>
+> **Y la segunda mitad, hecha:** la acción `call_http` («llama a esta URL con
+> este método, estas cabeceras y este cuerpo»), más la regla mínima que une las
+> dos — un evento, una llamada. Con eso el circuito se cierra: una herramienta
+> ajena avisa, una regla lo escucha, y llamamos a otra herramienta. El motor ya
+> interpolaba `{{...}}`, así que las variables salieron gratis.
+>
+> **Lo que no se puede poner:** cabeceras `x-membego-*`. Sin ese bloqueo, una
+> empresa podría llamar a un tercero con `X-Membego-Signature` a mano y hacerle
+> creer que ese POST es un evento oficial firmado por nosotros.
+>
+> **Y un agujero que esto destapó, anterior a todo:** `fetch` sigue
+> redirecciones por defecto, así que una URL pública que responda 302 hacia
+> `http://169.254.169.254/` saltaba toda la validación y convertía nuestro
+> servidor en un lector del servicio de metadatos de la nube. Estaba en las
+> entregas de webhook, en el despacho a satélites y en las dos sondas. Los cinco
+> caminos llevan ya `redirect: 'manual'`, con una prueba que cuenta los `fetch`
+> de cada archivo y exige que ninguno quede sin cubrir.
+>
+> **Sigue faltando** un constructor de reglas de verdad (condiciones, pasos,
+> horarios). El motor lo soporta; la pantalla de aquí es deliberadamente lo más
+> pequeño que cierra el circuito.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🟡 B-1 · Sin trigger de webhook entrante ni acción HTTP a medida
+
+El motor tiene `send_webhook`, pero **solo reparte por las suscripciones ya
+creadas** (`actionSink.ts:194-215`). No existe:
+
+- **trigger** «me llega un POST a esta URL» (el *Inbound Webhook* de GHL, que es
+  cómo la mayoría de la gente conecta cualquier cosa sin programar),
+- **acción** «llama a esta URL con este método, estas cabeceras y este cuerpo, y
+  guarda la respuesta» (el *Custom Webhook* de GHL).
+
+Sin esas dos piezas, cualquier integración que MembeGo no haya escrito a mano es
+imposible para el usuario final. Es, con diferencia, **la funcionalidad de GHL
+con mejor relación valor/esfuerzo que aquí no existe**. **Esfuerzo: 2 semanas
+las dos.**
+
+</details>
+
+### ✅ B-2 · App de Zapier — RESUELTO (16/09/2026)
+
+> Cerrado. La app vive en `integrations/zapier/`: proyecto aparte, corre en la
+> infraestructura de Zapier y llama a nuestra API pública. Está en este
+> repositorio porque su contrato es el nuestro, y una prueba compara sus eventos
+> y sus rutas con el catálogo real — así un cambio de nombre rompe la CI en vez
+> del Zap de un cliente tres semanas después.
+>
+> **Cinco disparadores por REST Hook**, no por sondeo: Zapier crea la
+> suscripción al encender el Zap y la retira al apagarlo, así que el aviso llega
+> en el momento y hereda la firma, la escalera de reintentos y el registro de
+> entregas que ya existían. Era la apuesta del hallazgo («la base ya está») y se
+> cumplió.
+>
+> **Lo que faltaba del lado MembeGo:** `GET/POST /webhooks` y
+> `DELETE /webhooks/{id}`, con un principal nuevo —`empresa`, solo claves de
+> empresa— y el scope `webhooks:manage`. Un satélite no entra: atiende a muchas
+> empresas y no le corresponde decidir a quién avisan ellas, ni apuntar sus
+> avisos a una dirección suya.
+>
+> **La política de escrituras NO se tocó.** La API v1 reserva las escrituras de
+> negocio a la credencial de un satélite, así que la app trae disparadores y una
+> búsqueda, y ninguna acción `create`. La otra mitad —«cuando pase algo fuera,
+> avisa a MembeGo»— ya la cubre el webhook entrante de B-1, sin que Zapier
+> necesite saber nada de nuestra API.
+>
+> **Sin `performList`:** no existe «dame los últimos clientes», solo una
+> búsqueda que exige término. Llamarla con una letra cualquiera y presentar eso
+> como datos reales funcionaría en una demo y fallaría para el primer negocio
+> cuyos clientes no la lleven en el nombre. Se declara una muestra, que Zapier
+> marca como tal. Cuando exista el listado paginado (B-6) son tres líneas.
+>
+> **Make queda fuera a propósito:** el OpenAPI público ya se importa en Make, así
+> que el retorno de una segunda app es mucho menor que el de la primera.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🟡 B-2 · Sin app de Zapier ni de Make
+
+Las tarjetas existen (`metadatos.ts:147,154`) y no hay nada detrás. Y sin embargo
+**la base ya está**: hay OpenAPI público (`api/platform/v1/openapi/route.ts`),
+claves de API por empresa y webhooks salientes. Una app de Zapier con 3 triggers
+y 3 actions es cuestión de días, no de meses, y es el atajo barato a «miles de
+integraciones» sin escribir ninguna. **Esfuerzo: 1 semana.**
+
+</details>
+
+### ✅ B-3 · Salud activa de las conexiones — RESUELTO (caducidad local + `debug_token`) (18/09/2026)
+
+> **Hecho.** El estado de una conexión ya no cambia solo cuando un envío falla:
+> un chequeo diario mira la caducidad de las credenciales SIN refresco de
+> servidor y marca las que se acercan a su fin, para que la empresa reconecte
+> ANTES de que se caiga. `meta/salud.ts` existía y ningún cron lo llamaba; ahora
+> el cron de integraciones llama a `comprobarSaludConexiones` cada día.
+>
+> **La decisión que lo hace barato y correcto: mirar la CADUCIDAD YA GUARDADA, no
+> inspeccionar el token en vivo.** Al conectar, la caducidad del acceso
+> (`expiresAt`, el mínimo entre el token y el `data_access_expires_at` de Meta) y
+> si la credencial tiene refresco (`metadata.tieneRefresh`) se guardan en COLUMNAS
+> NO SECRETAS. Así el chequeo es una consulta y una comparación de fechas: no abre
+> ningún sello ni gasta una llamada al proveedor por conexión y día. Y solo mira
+> las TERMINALES —las sin refresco, como Facebook Login o una API key con fecha—:
+> avisar de la caducidad horaria de un token de Google, que se renueva solo, sería
+> una falsa alarma diaria.
+>
+> **El aviso es PERSISTENTE, en su propia columna (`reautorizarAt`), no en la
+> ventana transitoria de `degradada`.** Una caducidad no se cura sola en 24 h como
+> un fallo pasajero: solo reconectar la arregla, así que el aviso no puede
+> desaparecer por sí mismo. La conexión sigue CONNECTED y funcionando mientras
+> tanto; lo único que cambia es que la UI la enseña como «Vuelve a conectar tu
+> cuenta» —el estado `REAUTORIZAR` que ya existía y nadie encendía a tiempo—, con
+> su botón «Reconectar», antes de que se rompa. El cron limpia el aviso cuando la
+> conexión vuelve a estar sana.
+>
+> **Cerrada la inspección ACTIVA (18/09/2026).** El token de sistema de WhatsApp
+> se guarda sin `expiresAt` —no vence por fecha, pero SÍ se invalida si quien lo
+> emitió pierde el acceso—, así que el chequeo local no puede juzgarlo. Ahora
+> `inspeccionarSaludWhatsapp` (`salud-whatsapp.ts`) le pregunta a Meta con
+> `debug_token` y marca `reautorizarAt` con la MISMA máquina que el chequeo local
+> (`transicionSalud` sobre `pideReautorizar`). Vive en su propio archivo, aparte
+> del chequeo local, para que la promesa de aquel —«nunca llama a un proveedor»—
+> siga siendo cierta y comprobable.
+>
+> Por ser externa y frágil, va acotada como los barridos: **nunca decide sin
+> respuesta de Meta** (un apagón de Meta no traduce a «reconéctate» para todas las
+> empresas: se reintenta mañana), corre acotada por concurrencia y por tiempo, y
+> va la ÚLTIMA del cron —si la plataforma corta la función, lo único que se pierde
+> es esto, lo menos urgente—.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🟡 B-3 · Sin salud activa de las conexiones
+
+`modules/connect/meta/salud.ts` existe, pero **ningún cron lo llama** (los tres
+crons de `vercel.json` son automatizaciones, renovaciones de tarjeta e
+integraciones). El estado de una conexión solo cambia cuando un envío falla —
+salud pasiva.
+
+Con Meta esto es concreto y está documentado en `docs/connect/meta-arquitectura.md`:
+el token de usuario de larga duración caduca a los 60 días y `data_access_expires_at`
+a los 90. Hoy eso se descubre cuando un mensaje no sale.
+
+El estado `REAUTORIZAR` ya existe en el vocabulario (`catalogo.ts:detalleDe`) y
+no hay nada que lo encienda a tiempo. **Esfuerzo: 3–4 días.**
+
+</details>
+
+### ◐ B-4 · Catálogo de eventos ampliado — el bus emitía mucho más de lo que ofrecía (17/09/2026)
+
+> **Hecho lo que de verdad cerraba el hueco, y no era «inventar eventos».** El
+> diagnóstico original apuntaba a que faltaban eventos por emitir. Al mirar el
+> bus, el problema era otro y peor: el bus YA emitía decenas de hechos
+> —`promocion.creada/actualizada/eliminada`, `mensaje.recibido`,
+> `prospecto.creado`, `referido.invitado_registrado`, `reserva.pagada`— y todos
+> ya llegaban a los webhooks de empresa… con su **nombre interno en español** y
+> sin poder elegirse. El mapa v2 solo nombraba diez, y `tipoV2` devuelve el
+> nombre interno cuando no encuentra traducción: así que el hueco no daba error,
+> daba `promocion.creada` en la superficie que un integrador copia a su Zapier.
+>
+> **La raíz era una lista sobrecargada.** `EVENTOS_REENVIADOS` hacía dos trabajos
+> a la vez: el filtro de entrega a satélites Y el catálogo de «lo que el bus
+> emite». Se separó en dos conceptos honestos: `EVENTOS_REENVIADOS` (lo que llega
+> a un satélite — sigue estrecho, para no inundar a Car Wash con promociones que
+> no atiende) y `EVENTOS_EMITIDOS` (todo lo que el bus dispara — la superficie de
+> integración de una empresa). El selector del webhook (A-5), el catálogo de
+> documentación y el cálculo de proyecciones sin emisor pasan a leer del segundo.
+> Resultado: un Zapier de empresa pasa de poder elegir 7 eventos a poder elegir
+> ~18, con su frase en español y su nombre v2 correcto.
+>
+> **El único emisor nuevo, y por qué ese sí:** `customer.updated`
+> (`cliente.actualizado`). El contrato de proyección exige que un satélite
+> refresque su copia de `Customer` con `customer.created` **y**
+> `customer.updated`; recibía el alta y no la edición, así que su copia se
+> quedaba con el teléfono viejo tras cada cambio y nadie sabía por qué. Se emite
+> desde los DOS caminos que tocan la ficha —la API de integración (`editarCliente`,
+> B-5) y el auto-servicio del cliente (`actualizarPerfil`)— porque para una
+> proyección da igual quién editó: emitir solo uno dejaría la copia al día tras
+> una edición y desfasada tras la otra, el peor de los mundos porque parece que
+> funciona. Es el único de la lista que además se reenvía a satélites, por eso.
+>
+> **Después se conectó la membresía (18/09/2026).** `membresia.cancelada` y
+> `membresia.vencida` YA se emiten: la baja de una membresía se registraba en su
+> historia y nunca llegaba a un satélite ni a un webhook, así que la proyección
+> `MembershipSummary` se quedaba diciendo «activa» algo cancelado o vencido. Se
+> emiten desde los CUATRO flujos que producen la baja —el vencimiento automático
+> del cron (el más común), la cancelación desde el panel de empresa, la
+> cancelación desde superadmin y la desactivación manual— por un mapa único
+> (`emitirCambioMembresiaAlBus`) para que ninguno diga algo distinto del mismo
+> hecho. Como `customer.updated`, van también a satélites: son proyección CORE.
+> `ACTIVADA` no entra en ese mapa —ya la emite el punto de activación con su
+> payload rico, y meterla ahí la emitiría dos veces—.
+>
+> **Sigue pendiente, a propósito:** cita creada/movida/cancelada y pago
+> recibido/fallido. La razón es la regla que este hallazgo defiende: un evento
+> entra al catálogo solo cuando tiene un emisor REAL. Esos flujos aún no existen
+> en el bus (no hay módulo de citas ni de pagos que emita), y meter su nombre sin
+> emisor recrea el problema al revés —una casilla que no recibe nada—. Se emitirán
+> cuando el flujo que los produce exista; `eventosDeProyeccionSinEmisor()` los
+> sigue listando para que el hueco sea visible. `reserva.creada` y `venta.generada`
+> quedan igual: nombres reservados en el mapa, fuera del catálogo hasta que su
+> flujo los dispare.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🟡 B-4 · Faltan eventos que ya tienen nombre
+
+`reserva.creada`, `reserva.pagada` y `venta.generada` están en el mapa v2 y no se
+emiten. Y de los eventos que un integrador espera, no existen: cita
+creada/movida/cancelada, pago recibido/fallido, mensaje entrante/saliente,
+cliente actualizado, membresía cancelada/vencida.
+
+`eventosDeProyeccionSinEmisor()` ya convierte esto en una lista visible en vez de
+una sorpresa a los tres meses — buena decisión, pero la lista sigue sin vaciarse.
+**Esfuerzo: 1–2 semanas.**
+
+</details>
+
+### ✅ B-5 · CRUD completo de la API pública — RESUELTO (17/09/2026)
+
+> **Hecho, con una decisión de producto detrás.** La API ya no es solo lectura y
+> alta: `PATCH /customers/{id}` edita la ficha de contacto de un cliente, y
+> `GET /customers` la lista entera (paginada, B-6). El listado completa la R de
+> CRUD y es lo que una sincronización con un CRM necesita.
+>
+> **El fork que se preguntó y cómo se resolvió:** ¿quién puede escribir
+> clientes? La escritura de negocio estaba reservada a los satélites (necesitan
+> saber qué sistema la respalda; un canje sin sistema no se audita). Se eligió
+> «las dos, con scopes distintos»: el satélite conserva su **creación** auditada
+> (`customers:write`, con idempotencia y canal de origen), y una clave de
+> empresa —un Zapier— puede **editar** la ficha con un scope nuevo y separado,
+> `customers:manage`. Editar no mueve valor, así que no necesita un sistema
+> detrás; y ser un scope distinto impide que se confunda con la creación.
+>
+> **Detalles que costaban si se hacían mal:** ausente y vacío no son lo mismo
+> (no mandar `phone` es «déjalo», mandar `phone:""` es «bórralo»); un teléfono o
+> correo que ya es de otro cliente se rechaza con 409 para no partir un
+> historial; y el `nombreBusqueda` no se toca —un trigger de la base lo
+> recalcula, y escribirlo también aquí sería una segunda verdad que se olvida y
+> rompe la búsqueda.
+>
+> **Cerrado (17/09/2026):** las dos piezas que faltaban, cada una con su riesgo.
+>
+> **Cancelar una cita** (`POST /appointments/{id}/cancel`, scope
+> `appointments:manage`) es una transición de la máquina de estados, no un
+> borrado —por eso una acción con nombre y no un `DELETE`—: pasa a `CANCELADA`
+> conservando quién y por qué, es idempotente (repetir devuelve `applied:false`),
+> y un estado terminal (COMPLETADA/NO_ASISTIO) es `no_cancelable`. La decisión
+> que evita divergencia: un SOLO emisor del evento `cita.cancelada`, lo cancele
+> quien lo cancele —el panel, el cliente o la API—, con el mismo helper (como el
+> ciclo de membresía en B-4). No se reenvía a satélites: no hay contrato de
+> proyección de agenda como el de Customer.
+>
+> **Borrar un cliente** (`DELETE /customers/{id}`, scope PROPIO `customers:delete`,
+> separado de `:manage` porque borrar no es editar) purga la ficha y todo lo suyo
+> en cascada y anula sus transacciones (reusa `purgarClienteRow`, el mismo
+> cumplimiento que el borrado del superadmin). La frontera clave: borra la
+> RELACIÓN de la empresa, NO la cuenta global de la persona —una clave de empresa
+> no alcanza la identidad de alguien que quizá es cliente de otro negocio; eso es
+> del superadmin—. Emite `customer.deleted` a satélites, cerrando el ciclo
+> created/updated/deleted de la proyección de Customer para que nadie se quede con
+> un cliente fantasma.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🟡 B-5 · La API pública no puede modificar ni borrar
+
+Solo `GET` y `POST`. Un integrador no puede actualizar un cliente, cancelar una
+cita ni borrar nada. Para una API que se ofrece a terceros, eso obliga a
+soluciones raras (crear duplicados) o simplemente cierra el caso de uso.
+**Esfuerzo: 2–3 semanas** para los recursos principales.
+
+</details>
+
+### ✅ B-6 · Paginación por cursor — RESUELTO (17/09/2026)
+
+> Cerrado. Los tres listados de colección que crecen sin techo —`appointments`,
+> `memberships`, `promotions`— aceptan `?limit=` (defecto 50, máx 200) y
+> `?cursor=`, y devuelven `page.nextCursor`. El tope silencioso de 500 citas se
+> retiró: ahora un integrador con 3.000 citas las recorre todas, y «no hay más»
+> deja de confundirse con «no cabe más».
+>
+> **Cursor y no `offset`:** una inserción entre página y página no descoloca lo
+> ya leído. La condición para que eso funcione es un orden determinista, así que
+> cada listado termina su `orderBy` en `id` — sin ese desempate, un cursor salta
+> o repite una fila cuando dos citas caen a la misma hora. La lógica vive en un
+> núcleo puro con pruebas, incluida una que pagina una lista entera de tres en
+> tres y verifica que sale completa, en orden y sin dobles.
+>
+> **Lo que NO se paginó, a propósito:** `/vehicles` (exige `customerId`, es la
+> lista de un cliente, no de la empresa) y los catálogos pequeños y acotados
+> (`/branches`, `/vehicle-types`). Marcarlos paginados invitaría a recorrer una
+> lista que nunca tendrá segunda página. El inventario lleva un flag `paginado`
+> que dice cuáles sí, y el OpenAPI documenta los dos parámetros solo en ésos.
+>
+> **Riesgo controlado:** el SDK no consume estos tres como volcado completo
+> (usa `/memberships/active?customerId` y `/vehicles?customerId`, ambos
+> acotados), así que bajar el tope de 500 a 50 por defecto no rompe a ningún
+> consumidor existente — solo hace explícito, con `nextCursor`, lo que antes se
+> perdía en silencio.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🟡 B-6 · Sin paginación por cursor
+
+Límites fijos y silenciosos: la búsqueda de clientes devuelve `MAX_BUSQUEDA`, las
+citas `take: 500` sin decir que hay más. Un integrador con 3.000 citas en el mes
+se lleva 500 y no se entera. **Esfuerzo: 1 semana.**
+
+</details>
+
+### ✅ B-7 · Métricas de uso por credencial — RESUELTO (integrador + superadmin) (17/09/2026)
+
+> **Hecho.** De cada credencial se sabía una sola cosa —`lastUsedAt`, cuándo se
+> usó por última vez—. Ahora hay un AGREGADO DIARIO por credencial: peticiones
+> por día, por endpoint y tasa de error. La pantalla de cada clave del hub de
+> desarrolladores ya lo enseña («1 240 llamadas · 0,8 % con error · 30 d · más
+> usado: GET /customers»), y la nota de honestidad que confirmaba el hueco pasa a
+> decir lo que sí se mide.
+>
+> **La decisión de forma que sostiene todo: agregado, no fila-por-petición.** Una
+> tabla con una fila por llamada crece sin techo y obliga a purgar millones de
+> registros. Aquí una fila es `(día, credencial, endpoint, método, resultado)`
+> con un CONTADOR: la escritura es un upsert que incrementa —atómico por el índice
+> único—, y la lectura no agrupa nada caro. Se pierde el detalle petición a
+> petición, que para «¿cómo va esta integración?» no hace falta. Una purga por
+> antigüedad (`purgarMetricasViejas`) evita guardarlo para siempre.
+>
+> **Dos reglas que no se aflojan:** el endpoint se NORMALIZA antes de guardarse
+> (`/customers/cus_abc` → `/customers/{id}`), y por dos motivos a la vez: acota la
+> cardinalidad y mantiene los ids de cliente FUERA de una tabla de telemetría. Y
+> el resultado es el desenlace en el borde de autenticación (OK, permiso
+> insuficiente), no el cuerpo: una petición que no se identifica —token inválido,
+> límite— no se le puede atribuir a ninguna credencial, así que no se cuenta. La
+> señal más útil de «tasa de error por credencial» es justo la del permiso
+> insuficiente: una integración mal configurada golpeando con un scope que no
+> tiene.
+>
+> **La escritura no puede costar nada:** best-effort y sin `await` en el camino de
+> la petición, como `anotarUsoClave` y la bitácora. Un fallo de telemetría no
+> añade latencia ni tumba una llamada de la API.
+>
+> **Cerrada la vista del SUPERADMIN (17/09/2026).** Nueva pestaña «Uso de la API»
+> en el hub de integraciones (`/superadmin/integraciones/uso`): una tarjeta por
+> satélite con sus llamadas, su tasa de error y sus endpoints más usados, en una
+> ventana de 7/30/90 días. Agrega POR SISTEMA —un satélite puede tener varias
+> credenciales por rotación— con `usoDeSatelites`: dos consultas (credenciales +
+> agregado del periodo) y el cruce en memoria, por el camino omnisciente porque
+> un satélite no es de una empresa. Reusa el mismo `resumirUso` puro que la vista
+> del integrador, así que los números se calculan en un solo sitio.
+>
+> **Sigue fuera, a propósito:** los 4xx/5xx del CUERPO del handler (validación, no
+> encontrado). Se mide el desenlace en el borde de auth (OK / permiso
+> insuficiente), que es lo que caracteriza la salud de UNA credencial; capturar el
+> estado del handler exigiría envolver las ~25 rutas, y eso es su propio cambio.
+
+<details>
+<summary>El hallazgo original</summary>
+
+### 🟡 B-7 · Sin métricas de uso por credencial
+
+`CredencialSistema.lastUsedAt` y `anotarUsoClave` son todo lo que hay. No hay
+peticiones por día, por endpoint, ni tasa de error; ni para el integrador ni para
+el superadmin. El propio hub de desarrolladores lo dice con honestidad
+(«MembeGo no mide hoy esa señal», `desarrolladores/page.tsx:27`), que es la
+actitud correcta y a la vez la confirmación del hueco. **Esfuerzo: 1 semana.**
+
+</details>
+
+### 🟡 B-8 · Deuda declarada de la migración expansiva
+
+`SistemaConectado.categoria` y `SistemaConectado.activo` son legado vivo, con un
+CHECK que impide que `activo` y `estado` se separen. Está bien gestionado y
+documentado — pero la fase de contracción no está programada, y el
+`leerCatalogo()` de `panel.ts:104` mantiene **dos rutas de lectura** (la nueva y
+el `catch` con el esquema viejo) que habrá que recordar borrar.
+**Esfuerzo: 2 días cuando toque.**
+
+---
+
+## 4. Seguridad: lo que sí y lo que no
+
+| Control | Estado |
+|---|---|
+| Secretos hasheados/sellados | ✅ scrypt, AES-256-GCM con AAD y rotación de claves maestras |
+| SSRF en webhooks salientes | ✅ `webhooksNucleo.ts:31` por nombre y rango, y `redirect: 'manual'` en los cinco caminos de salida |
+| Aislamiento multiempresa (aplicación) | ✅ `conEmpresa`/`sinEmpresa` con motivo obligatorio; cobertura completa verificada por gate en CI |
+| Aislamiento multiempresa (RLS en base) | ◐ políticas escritas, probadas (`rls:probar` 6/6) y encendidas en las 137 tablas; el CÓDIGO está listo (Fase 0: drift de `conectores` cerrado + preflight como gate de CI). Falta el cutover operativo —cambiar `DATABASE_URL` al rol `membego_app`—, con runbook en `docs/runbooks/rls-encender.md`. Hasta entonces el aislamiento depende solo de la aplicación |
+| Uso único de token SSO | ✅ por clave primaria, sin ventana de carrera |
+| Idempotencia de escrituras | ✅ `ClaveIdempotencia` con huella SHA-256 del cuerpo |
+| Rate limit de la API | ✅ distribuido con Upstash, fail-open al local (`lib/rate-limit.ts:4`) |
+| Firma Ed25519 a satélites | ✅ sobre `timestamp.eventId.cuerpo` |
+| `appsecret_proof` a Meta | ✅ `meta/graph.ts:97` |
+| Firma de webhooks de empresa | ✅ v2 sobre `timestamp.entregaId.cuerpo`, con la v1 en migración |
+| Rotación de secretos | ✅ webhooks y secreto de satélite con solape de 7 días (A-7) |
+| Concurrencia de salida por empresa | ✅ los dos barridos acotan la concurrencia GLOBAL y POR EMPRESA (`enParaleloPorClave`, `CONCURRENCIA_POR_EMPRESA`): un inquilino con el endpoint caído ya no acapara el trabajador compartido ni amplifica contra un tercero |
+| Caducidad de credenciales | ✅ se hace cumplir en las dos rutas; el cron de salud (B-3) AVISA antes de que venza (credenciales sin refresco) |
+| Alerta de fuga de clave | ✅ endpoint firmado del GitHub Secret Scanning Partner Program (`/api/connect/secret-scanning`): revoca sola la clave filtrada tras verificar la firma ECDSA de GitHub; solo el secreto completo revoca (nunca el prefijo público) |
+
+---
+
+## 5. Comparación con GoHighLevel, capacidad por capacidad
+
+Puntuación de 0 a 5 sobre lo que GHL ofrece hoy.
+
+| Capacidad | MembeGo | GHL | Nota |
+|---|:-:|:-:|---|
+| Framework de catálogo de integraciones | **5** | 3 | MembeGo es mejor: una sola verdad, adaptadores de solo lectura |
+| Aislamiento multiempresa | **5** | 4 | Razonado y probado; GHL lo tiene pero no lo documenta así |
+| Contrato con verticales (SSO + eventos) | **5** | 1 | GHL no tiene este concepto. Es diferenciador de MembeGo |
+| SDK oficial para integradores | **4** | 0 | `@membego/platform-sdk`; GHL no da SDK |
+| Idempotencia y firma de eventos | **5** | 3 | Ed25519 + inbox a satélites, HMAC sobre material firmado a empresas (A-2 resuelto) |
+| Documentación de la API | **3** | 4 | OpenAPI generado del inventario (no se queda viejo) vs. portal completo de GHL |
+| **Número de integraciones nativas** | **1** | 5 | 5 reales vs. decenas |
+| **Marketplace de apps de terceros** | **0** | 5 | No existe el concepto (A-3) |
+| **Superficie de la API** | **4** | 5 | 29 rutas con GET/POST/PATCH/DELETE, listados paginados y un editar cliente; falta cancelar cita y borrar |
+| **Catálogo de eventos** | **4** | 5 | ~20 elegibles; ciclo de membresía (cancelada/vencida) y `customer.updated` emitidos; faltan citas y pagos por su flujo (B-4) |
+| **Operación de webhooks (log, prueba, reenvío)** | **4** | 5 | Log, cuerpo, prueba con diagnóstico y reenvío (A-4 resuelto) |
+| **Cadencia de reintentos** | **4** | 5 | 30 s → 24 h con jitter (A-1 resuelto) |
+| Webhook entrante / acción HTTP en flujos | **4** | 5 | Circuito completo; falta el constructor de reglas con condiciones (B-1) |
+| **SMS / telefonía** | **0** | 5 | No existe (A-8) |
+| **Correo con dominio propio** | **0** | 5 | Resend de plataforma (A-9) |
+| **Calendario bidireccional** | **1** | 5 | Solo escritura, solo Google (A-10) |
+| **Pasarelas de pago** | **2** | 5 | CardNET + Azul (buen encaje local) vs. Stripe/PayPal/Square/NMI/Authorize |
+| **Zapier / Make** | **4** | 5 | App de Zapier con REST Hooks; Make por OpenAPI (B-2) |
+| **Métricas de uso de la API** | **3** | 4 | Agregado diario por credencial: peticiones/día, por endpoint y tasa de error, visible en cada clave; falta la vista del superadmin (B-7) |
+| **Salud activa de conexiones** | **4** | 4 | Cron diario avisa antes de que un envío falle: caducidad local para todas y `debug_token` en vivo para el token de sistema de WhatsApp (B-3) |
+
+**Media ponderada ≈ 35 % de la superficie de GHL**, con una distribución muy
+marcada: MembeGo **gana** en los cimientos y **pierde** en todo lo que es
+volumen de conectores y operación diaria.
+
+Dicho de otro modo: MembeGo ha construido bien los cimientos de un edificio de
+veinte plantas y tiene levantadas siete. GHL tiene las veinte plantas con unos
+cimientos que él mismo ha tenido que apuntalar sobre la marcha.
+
+---
+
+## 6. Qué hacer, en qué orden, y qué NO copiar
+
+### Fase 1 · Operación (3–4 semanas) — cerrar los 🔴 y los 🟠 baratos
+
+Sin esto, cada integración nueva multiplica los tickets de soporte.
+
+| # | Trabajo | Días | Hallazgo |
+|---|---|:-:|---|
+| ~~1~~ | ~~Reintentos por QStash con backoff exponencial~~ ✅ hecho | 3 | A-1 |
+| ~~2~~ | ~~Firmar `timestamp.deliveryId.cuerpo`, dos cabeceras en migración~~ ✅ hecho | 1 | A-2 |
+| ~~3~~ | ~~Pantalla de entregas: log, cuerpo, reenviar, evento de prueba~~ ✅ hecho | 5 | A-4 |
+| ~~4~~ | ~~Selector de eventos en el formulario~~ ✅ hecho | 1 | A-5 |
+| ~~5~~ | ~~Fan-out encolado y en paralelo con tope~~ ✅ hecho | 2 | A-6 |
+| ~~6~~ | ~~Rotación con solapamiento — webhooks y secreto de satélite~~ ✅ hecho | 4 | A-7 |
+| ~~7~~ | ~~Cron de salud → `REAUTORIZAR`: caducidad local + inspección activa vía `debug_token`~~ ✅ hecho | 3 | B-3 |
+
+**Resultado: el módulo pasa de ~35 % a ~45 %** y —más importante— deja de
+generar trabajo manual por cada cliente conectado.
+
+### Fase 2 · Alcance (6–8 semanas) — que un tercero pueda integrar sin nosotros
+
+| # | Trabajo | Semanas | Hallazgo |
+|---|---|:-:|---|
+| ~~8~~ | ~~Trigger de webhook entrante + acción HTTP a medida en flujos~~ ✅ hecho | 2 | B-1 |
+| ~~9~~ | ~~App de Zapier sobre lo que ya existe~~ ✅ hecho (5 disparadores, 1 búsqueda) | 1 | B-2 |
+| ◐ 10 | Catálogo de eventos ✅ ampliado (7→~20, `customer.updated` y ciclo de membresía emitidos) · citas/pagos pendientes de su flujo | 2 | B-4 |
+| ~~11~~ | ~~`PATCH`/`GET` cliente, cancelar cita (`POST …/cancel`) y borrar (`DELETE`)~~ ✅ hecho | 2 | B-5 |
+| ~~12~~ | ~~Paginación por cursor en las listas de colección~~ ✅ hecho | 1 | B-6 |
+| ~~13~~ | ~~Métricas de uso por credencial: integrador Y vista del superadmin (pestaña «Uso de la API»)~~ ✅ hecho | 1 | B-7 |
+
+**Resultado: ~58 %.** Aquí es donde la curva de valor por semana es más alta:
+los puntos 8 y 9 juntos cuestan tres semanas y abren, en la práctica, la
+conexión con cualquier herramienta que el cliente ya use.
+
+### Fase 3 · Canales (8–10 semanas) — donde GHL cobra de verdad
+
+| # | Trabajo | Semanas | Hallazgo |
+|---|---|:-:|---|
+| 14 | Calendario bidireccional (Google `watch` + `freeBusy`) | 3 | A-10 |
+| 15 | SMS con proveedor y control de coste por empresa | 2 | A-8 |
+| 16 | Correo con dominio propio por empresa | 3 | A-9 |
+| 17 | Outlook / Microsoft 365 | 2 | A-10 |
+
+**Resultado: ~72 %.**
+
+### Fase 4 · Marketplace (10–14 semanas) — solo cuando haya demanda
+
+El punto 18 es A-3: servidor OAuth propio, modelo de app, consentimiento,
+instalación por empresa, revisión, webhooks por app. **Recomendación explícita:
+no hacerlo todavía.** Un marketplace sin desarrolladores externos es un coste de
+mantenimiento permanente a cambio de nada. La señal para empezarlo es tener
+**tres terceros pidiendo integrar**, no una fecha.
+
+### Lo que NO conviene copiar de GoHighLevel
+
+1. **Su modelo de «snapshots» y subcuentas anidadas.** MembeGo tiene un modelo
+   de empresa/sucursal más limpio; importarlo traería la complejidad sin el
+   caso de uso de agencia.
+2. **Su multiplicación de integraciones marginales.** GHL tiene conectores que
+   nadie usa y que envejecen mal. Cinco integraciones que funcionan de verdad
+   valen más que treinta tarjetas — y el framework actual ya lo tiene resuelto
+   con la separación implementado/previsto.
+3. **Su reventa de telefonía y correo (LC Phone, LC Email).** Es un negocio,
+   no una integración, y trae con él soporte de portabilidad, cumplimiento y
+   fraude. Conviene empezar con el proveedor a nombre del cliente.
+4. **Traducir los identificadores de protocolo.** Ya está bien resuelto
+   (`scopes.ts:10` en inglés, comentarios en español); no ceder en eso.
+
+---
+
+## 7. La respuesta corta a «¿qué tan lejos estamos?»
+
+- **En arquitectura: no estamos lejos, estamos por delante.** Las decisiones de
+  aislamiento, contrato y una-sola-verdad son mejores que las de GHL, y son
+  justamente las que no se pueden añadir después.
+- **En operación: estamos a media semana.** De los siete trabajos de la Fase 1,
+  **A-1, A-2, A-4, A-5 y A-6 están cerrados** — entre ellos los que más caros salían
+  por cliente conectado y el único con consecuencia de seguridad. Los
+  reintentos pasaron de una vez al día a una escalera de 30 s a 24 h; «no me
+  llegan los eventos» dejó de ser un ticket para ser una pantalla; la firma dejó
+  de admitir un replay con el timestamp refrescado; una empresa puede por fin
+  recibir solo lo que le interesa; rotar un secreto de webhook dejó de exigir un
+  corte; y el barrido dejó de drenar su primer 6 % y parecer que funcionaba.
+  **B-3** (salud activa de las conexiones) ya avisa antes de que un envío falle,
+  y entero: caducidad local para todas las conexiones y `debug_token` en vivo para
+  el token de sistema de WhatsApp, que no lleva fecha guardada. Y **A-7 está
+  entero**: el secreto compartido con
+  los satélites ya rota con solape de 7 días —al revés que el de webhooks, porque
+  el token SSO es una firma única que no admite lista—, y su revisión aparte, que
+  era el motivo de separarlo, ya se hizo. Con esto **la Fase 1 queda cerrada**.
+
+  Y la cosa nueva que salió al hacerlo ya está hecha: el secreto de webhook, que
+  estaba en claro por una razón que resultó falsa, ahora se sella (falla abierto,
+  para no dejar sin firmar a un despliegue sin clave maestra). El aviso de
+  caducidad de credencial de satélite lo cubre B-3.
+- **En alcance de integraciones: el atajo ya está andado.** El webhook
+  entrante, la acción HTTP y la app de Zapier (puntos 8 y 9) están hechos, y con
+  ellos conectar MembeGo con algo que no hemos integrado a mano dejó de exigir
+  que lo integremos a mano. De la Fase 2, la superficie de API está casi
+  entera: la edición de clientes y la paginación hechas, el catálogo de eventos
+  (B-4) ampliado —un Zapier de empresa pasa de 7 a ~20 eventos elegibles, y
+  `customer.updated` y el ciclo de membresía (cancelada/vencida) por fin se
+  emiten—, y las métricas de uso por credencial (B-7) medidas y visibles en cada
+  clave. Lo que queda son rabos: la vista del superadmin sobre esas métricas, lo
+  que resta de B-4 (citas y pagos, que esperan a que su flujo exista para no
+  ofrecer una casilla sin emisor) y las dos piezas de B-5 que se dejaron fuera a
+  propósito (cancelar cita, borrar cliente).
+
+  La frase original decía que eran tres semanas de trabajo que hacen por la
+  cobertura lo que treinta conectores harían en un año.
+- **En marketplace de terceros: estamos lejos, y está bien estarlo** mientras no
+  haya desarrolladores externos esperando.
+

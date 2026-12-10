@@ -1,4 +1,5 @@
 import { sinEmpresa, type Tx } from '@/lib/tenant'
+import { enviarPushNotificaciones, type NotificacionPush } from '@/modules/notificaciones/push'
 import {
   TAMANO_LOTE_NOTIF,
   type CargaEmail,
@@ -51,6 +52,20 @@ export async function ejecutarTrabajo(carga: CargaTrabajo): Promise<ResultadoTra
       // Idempotente por construcción: un evento ya procesado no se toca.
       const { procesarEventoMeta } = await import('@/modules/connect/meta/webhookDispatcher')
       return procesarEventoMeta(carga.eventoId)
+    }
+    case 'reintento-entrega':
+      return reintentarEntrega(carga)
+    case 'supply-v2-efecto': {
+      // Idempotente por construcción: una fila ya entregada no se vuelve a
+      // entregar, y el efecto lleva una clave estable para que el destino
+      // tampoco la repita. Ver `supply-v2/operations/worker.ts`.
+      const { entregarEfecto } = await import('@/modules/supply-v2/operations/worker')
+      const r = await entregarEfecto(carga.outboxId, {
+        actorId: null,
+        ipAddress: null,
+        userAgent: 'cola:supply-v2-efecto',
+      })
+      return { procesados: r.estado === 'DELIVERED' ? 1 : 0, detalle: `${r.estado}: ${r.detalle}` }
     }
   }
 }
@@ -112,6 +127,26 @@ async function procesarRecompensas(carga: CargaRecompensas): Promise<ResultadoTr
 }
 
 /**
+ * Identidad estable de un lote de notificaciones (P1B): empresa + audiencia +
+ * contenido + desplazamiento. Dos ejecuciones del mismo lote producen la misma
+ * clave, así que el índice único (userId, dedupeKey) convierte el reintento en
+ * no-op en vez de duplicar. Nunca incluye fecha de ejecución ni contadores.
+ */
+export function dedupeKeyNotificacion(carga: CargaNotificar): string {
+  const p = carga.payload
+  return [
+    'notif',
+    carga.companyId,
+    carga.audiencia,
+    p.tipo,
+    p.titulo,
+    p.mensaje,
+    p.href ?? '',
+    String(carga.desde),
+  ].join('|')
+}
+
+/**
  * Un lote de notificaciones y, si quedan más, el encadenamiento del siguiente.
  *
  * EL ORDEN ES PARTE DE LA CORRECCIÓN, no un detalle estético: se ordena por
@@ -121,7 +156,8 @@ async function procesarRecompensas(carga: CargaRecompensas): Promise<ResultadoTr
  * notificación dos veces y otros ninguna.
  */
 async function notificarLote(carga: CargaNotificar): Promise<ResultadoTrabajo> {
-  const { userIds, hayMas } = await sinEmpresa(
+  const claveLote = dedupeKeyNotificacion(carga)
+  const { userIds, hayMas, notifications } = await sinEmpresa(
     'jobs: lote de notificaciones por usuario (cross-tenant)',
     async (tx) => {
       const userIds =
@@ -129,21 +165,27 @@ async function notificarLote(carga: CargaNotificar): Promise<ResultadoTrabajo> {
           ? await idsSeguidores(tx, carga.companyId, carga.desde)
           : await idsClientes(tx, carga.companyId, carga.desde)
 
-      if (userIds.length === 0) return { userIds, hayMas: false }
+      if (userIds.length === 0) return { userIds, hayMas: false, notifications: [] }
 
-      await tx.notificacion.createMany({
-        data: userIds.map((userId) => ({ userId, ...carga.payload })),
-        // Sin unicidad en la tabla `skipDuplicates` no hace nada, pero se deja
-        // puesto: el día que se añada un índice único por (userId, tipo, día), el
-        // reintento deja de duplicar sin tocar este archivo.
+      const notifications = await tx.notificacion.createManyAndReturn({
+        data: userIds.map((userId) => ({
+          userId,
+          ...carga.payload,
+          dedupeKey: claveLote,
+        })),
+        // Con el índice único (userId, dedupeKey) el reintento del mismo lote
+        // se convierte en no-op en vez de duplicar notificaciones.
         skipDuplicates: true,
+        select: { id: true, userId: true, titulo: true, mensaje: true, href: true },
       })
 
-      return { userIds, hayMas: userIds.length === TAMANO_LOTE_NOTIF }
+      return { userIds, hayMas: userIds.length === TAMANO_LOTE_NOTIF, notifications }
     }
   )
 
   if (userIds.length === 0) return { procesados: 0 }
+
+  await enviarPushNotificaciones(notifications)
 
   if (hayMas) {
     const { encolar } = await import('@/modules/jobs/cola')
@@ -194,4 +236,39 @@ async function idsClientes(
     select: { id: true },
   })
   return users.map((u) => u.id)
+}
+
+/**
+ * UN reintento de UNA entrega de las colas de salida (auditoría A-1).
+ *
+ * Idempotente por el cerrojo de `intentos`: cada cola comprueba que la fila
+ * sigue teniendo los intentos que tenía al programarse y, si no, no hace nada.
+ * Por eso este trabajo puede repetirse sin gastar un intento de más — que es lo
+ * que QStash necesita poder asumir.
+ *
+ * SIEMPRE devuelve 2xx (no lanza): que la entrega vuelva a fallar es el caso
+ * NORMAL, no un fallo del trabajo, y ese fallo ya programó por su cuenta el
+ * siguiente intento. Lanzar aquí haría que QStash reintentara el trabajo encima
+ * del reintento que ya está en la cola.
+ */
+async function reintentarEntrega(
+  carga: import('@/modules/jobs/tipos').CargaReintentoEntrega
+): Promise<ResultadoTrabajo> {
+  const { entregaId, intentos, cola } = carga
+
+  const r =
+    cola === 'satelite'
+      ? await (await import('@/modules/integraciones/despacho')).reintentarEventoSaliente(
+          entregaId,
+          intentos
+        )
+      : await (await import('@/modules/connect/webhooks')).reintentarEntregaWebhook(
+          entregaId,
+          intentos
+        )
+
+  return {
+    procesados: r.resultado === 'omitido' ? 0 : 1,
+    detalle: r.motivo ? `${r.resultado}: ${r.motivo}` : r.resultado,
+  }
 }

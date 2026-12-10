@@ -1,8 +1,8 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -12,13 +12,13 @@ import { CreditCard, Building2, Plus, Pencil } from 'lucide-react'
 import { EstadoPasarelas } from '@/components/admin/EstadoPasarelas'
 import { getTransferenciasEnVuelo } from '@/modules/pagos/metodosDisponibles'
 import { tieneCapacidad } from '@/modules/capacidades/resolver'
-import { cardnetTokensConfigurado } from '@/lib/payments/cardnet-tokens'
+import { cardnetTokensConfigurado, ambienteConfigurado } from '@/lib/payments/cardnet-tokens'
 
 export const dynamic = 'force-dynamic'
 
 export default async function MetodosPagoPage() {
   const user = await requireRole(ADMIN_ROLES)
-  const companyId = companyFilter(user)
+  const companyId = await requireCompanyContext(user)
 
   let metodos: {
     id: string; nombre: string; tipo: string; titular: string | null;
@@ -27,9 +27,7 @@ export default async function MetodosPagoPage() {
     company: { name: string }
   }[] = []
   try {
-    metodos = await conEmpresaOTodas(
-      companyId,
-      'metodos-pago: sin empresa activa es el superadmin, que cruza empresas a propósito',
+    metodos = await conEmpresa(companyId,
       (tx) => tx.metodoPago.findMany({
         where: companyId ? { companyId } : {},
         include: { company: true },
@@ -71,6 +69,7 @@ export default async function MetodosPagoPage() {
           transferencia={estado.transferencia}
           cardnet={estado.cardnet}
           cardnetConfigurado={cardnetTokensConfigurado()}
+          cardnetAmbiente={ambienteConfigurado().ambiente}
           enVuelo={estado.enVuelo}
           cuentasCargadas={estado.cuentasCargadas}
         />
@@ -88,18 +87,18 @@ export default async function MetodosPagoPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {metodos.map((m) => (
             <Card key={m.id} className={m.activo ? '' : 'opacity-60'}>
               <CardContent className="p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     {m.tipo === 'TRANSFERENCIA' ? (
-                      <div className="rounded-lg bg-info/10 p-2">
+                      <div className="rounded-lg bg-info-soft p-2">
                         <CreditCard className="h-5 w-5 text-primary" />
                       </div>
                     ) : (
-                      <div className="rounded-lg bg-warning/15 p-2">
+                      <div className="rounded-lg bg-warning-soft p-2">
                         <Building2 className="h-5 w-5 text-warning" />
                       </div>
                     )}
@@ -155,3 +154,4 @@ export default async function MetodosPagoPage() {
     </div>
   )
 }
+

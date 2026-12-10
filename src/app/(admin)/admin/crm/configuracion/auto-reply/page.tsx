@@ -1,25 +1,16 @@
 import { redirect } from 'next/navigation'
 import { requireSection } from '@/lib/auth/guards'
-import { companyFilter } from '@/modules/admin/queries'
+import { requireCompanyContext } from '@/lib/auth/company-context'
 import { getAutoReplyConfigs } from '@/modules/connect/autoReply-actions'
 import { AutoReplySection } from './auto-reply-section'
 
 export const dynamic = 'force-dynamic'
 
 export default async function AutoReplyPage() {
-  const user = await requireSection('clientes', 'auto_reply_leer')
+  const user = await requireSection('leads', 'auto_reply_leer')
   if (!user) redirect('/login')
 
-  const companyId = companyFilter(user)
-  if (!companyId) {
-    return (
-      <div className="space-y-5">
-        <p className="text-sm text-muted-foreground">
-          Selecciona una empresa desde el panel de superadmin para usar el CRM.
-        </p>
-      </div>
-    )
-  }
+  const companyId = await requireCompanyContext(user)
 
   const result = await getAutoReplyConfigs(companyId)
 

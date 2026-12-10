@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { conEmpresaOTodas } from '@/lib/tenant'
+import { conEmpresa } from '@/lib/tenant'
 import Form from 'next/form'
 import { requireRole } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
@@ -40,10 +40,10 @@ export default async function EvidenciasPage({
 
   const volver = (
     <Link
-      href="/admin/app/carwash"
+      href="/admin/dashboard"
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
     >
-      <ArrowLeft className="h-4 w-4" /> Car Wash
+      <ArrowLeft className="h-4 w-4" /> Resumen
     </Link>
   )
 
@@ -62,9 +62,7 @@ export default async function EvidenciasPage({
 
   // Contexto de la cola cuando llegan desde una tarjeta de la pista.
   const entradaCola = cola
-    ? await conEmpresaOTodas(
-      companyId,
-      'app · carwash · evidencias: sin empresa activa es el superadmin',
+    ? await conEmpresa(companyId,
       (tx) => tx.colaVehiculo
           .findFirst({
             where: { id: cola, companyId },
@@ -151,7 +149,7 @@ export default async function EvidenciasPage({
           description="Sube la primera con «Nueva foto» — ideal: una al recibir el vehículo y otra al entregarlo."
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {evidencias.map((e) => (
             <figure
               key={e.id}
@@ -199,3 +197,4 @@ export default async function EvidenciasPage({
     </div>
   )
 }
+

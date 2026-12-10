@@ -2,9 +2,10 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { sinEmpresa } from '@/lib/tenant'
 import { verificarTokenSSOEntrante } from '@/modules/integraciones/nucleo'
 import { accesoASistema, sistemaParaVerificarFirma } from '@/modules/plataforma/registro'
+import { secretosVivos, verificarConVivos } from '@/modules/plataforma/rotacion-secreto-nucleo'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createRouteClient, redirectWithCookies } from '@/lib/supabase/route-client'
-import { getAppUrl } from '@/lib/site'
+import { appUrl } from '@/lib/site'
 import { loginLimiter, getClientIdentifier } from '@/lib/rate-limit'
 import { ROLE_HOME, type AppRole } from '@/types'
 
@@ -48,7 +49,7 @@ type MotivoSSO = 'token' | 'sistema' | 'cuenta' | 'sesion'
 
 export async function GET(req: NextRequest) {
   const rechazar = (motivo: MotivoSSO) =>
-    NextResponse.redirect(new URL(`/login?error=sso&motivo=${motivo}`, getAppUrl()))
+    NextResponse.redirect(new URL(`/login?error=sso&motivo=${motivo}`, appUrl()))
 
   // Rate limit por IP: este endpoint acepta credenciales al portador.
   if (!(await loginLimiter(getClientIdentifier(req)))) return rechazar('token')
@@ -65,7 +66,12 @@ export async function GET(req: NextRequest) {
       return rechazar('sistema')
     }
 
-    const datos = verificarTokenSSOEntrante(sistema.secreto, token)
+    // Se acepta el token firmado con CUALQUIERA de los secretos vivos (A-7):
+    // durante una rotación con solape valen el de siempre y el nuevo, así el
+    // satélite cambia su .env cuando puede y no cuando le obligamos.
+    const datos = verificarConVivos(secretosVivos(sistema), (secreto) =>
+      verificarTokenSSOEntrante(secreto, token)
+    )
     if (!datos) {
       console.warn('[sso-entrar] token inválido o vencido (sistema:', slug, ')')
       return rechazar('token')
@@ -176,7 +182,7 @@ export async function GET(req: NextRequest) {
     }
 
     const dest = ROLE_HOME[user.role as AppRole] ?? '/mis-membresias'
-    return redirectWithCookies(new URL(dest, getAppUrl()), carrier)
+    return redirectWithCookies(new URL(dest, appUrl()), carrier)
   } catch (e) {
     console.error('[sso-entrar] error inesperado:', e)
     return rechazar('sesion')

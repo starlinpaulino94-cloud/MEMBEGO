@@ -1,10 +1,14 @@
 import Link from 'next/link'
 import { ArrowRight, Sparkles } from 'lucide-react'
 import { HeroSection } from '@/components/public/HeroSection'
+import { EnlaceDeCuenta, SoloVisitante } from '@/components/public/AccionesDeSesion'
+import { haciaLaApp } from '@/lib/anfitriones'
 import { ValueProps } from '@/components/public/ValueProps'
 import { HowItWorks } from '@/components/public/HowItWorks'
 import { PromotionCard } from '@/components/public/PromotionCard'
-import { getFeaturedPromotions, getPlatformStats } from '@/modules/marketplace/cached'
+import { getFeaturedPromotions, getPlatformStats, getCatalogoPublicoGlobal } from '@/modules/marketplace/cached'
+import { TarjetaCatalogoPublica } from '@/components/catalogo/TarjetaCatalogoPublica'
+import { AbrirAppSiEstaInstalada } from '@/components/public/AbrirAppSiEstaInstalada'
 
 export const revalidate = 600
 
@@ -15,13 +19,16 @@ export const revalidate = 600
  * superadmin incorpore más empresas.
  */
 export default async function HomePage() {
-  const [stats, promotions] = await Promise.all([
+  const [stats, promotions, catalogo] = await Promise.all([
     getPlatformStats(),
     getFeaturedPromotions(6),
+    getCatalogoPublicoGlobal({ limite: 6 }),
   ])
 
   return (
     <>
+      {/* Abierta como app instalada, la portada cede el paso a la app del cliente. */}
+      <AbrirAppSiEstaInstalada />
       <HeroSection stats={stats} />
       <ValueProps />
 
@@ -46,6 +53,28 @@ export default async function HomePage() {
         </section>
       )}
 
+      {/* Productos y servicios (catálogo unificado): solo si hay algo publicado */}
+      {catalogo.items.length > 0 && (
+        <section className="py-16 sm:py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="mb-8 flex items-end justify-between gap-4">
+              <div>
+                <h2 className="text-h1 text-foreground">Productos y servicios</h2>
+                <p className="mt-2 text-muted-foreground">Lo que ofrecen los negocios, con sus precios.</p>
+              </div>
+              <Link href="/catalogo" className="text-sm font-medium underline">
+                Ver todo
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {catalogo.items.map((item) => (
+                <TarjetaCatalogoPublica key={item.id} item={item} espacio="publico" mostrarEmpresa />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       <HowItWorks />
 
       {/* CTA final */}
@@ -60,18 +89,20 @@ export default async function HomePage() {
             beneficios y promociones exclusivas hoy mismo.
           </p>
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link
+            <EnlaceDeCuenta
               href="/registro"
+              etiqueta="Crear mi cuenta gratis"
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-card px-6 py-3 font-semibold text-primary transition hover:bg-primary/10"
-            >
-              Crear mi cuenta gratis <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              href="/login"
-              className="inline-flex items-center justify-center rounded-xl border border-white/30 bg-white/10 px-6 py-3 font-semibold text-white backdrop-blur transition hover:bg-white/20"
-            >
-              Ya tengo cuenta
-            </Link>
+              icono={<ArrowRight className="h-4 w-4" aria-hidden />}
+            />
+            <SoloVisitante>
+              <Link
+                href={haciaLaApp('/login')}
+                className="inline-flex items-center justify-center rounded-xl border border-white/30 bg-white/10 px-6 py-3 font-semibold text-white backdrop-blur transition hover:bg-white/20"
+              >
+                Ya tengo cuenta
+              </Link>
+            </SoloVisitante>
           </div>
         </div>
       </section>

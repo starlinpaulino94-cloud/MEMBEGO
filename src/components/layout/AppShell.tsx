@@ -1,12 +1,14 @@
 'use client'
 
-import { Suspense, useCallback, useState, useSyncExternalStore } from 'react'
+import { Suspense, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
+import { NotificacionesPush } from '@/components/system/NotificacionesPush'
+import { CLAVE_COMPACTO } from './nav-compacto'
 import { AppSidebar } from '@/components/layout/AppSidebar'
 import { AppHeader } from '@/components/layout/AppHeader'
-import { BottomNav } from '@/components/layout/BottomNav'
 import { NavProgress } from '@/components/layout/NavProgress'
+import { PestanasModulo } from '@/components/layout/PestanasModulo'
 import type { BadgesNav } from '@/components/layout/NavPanel'
 import {
   Sheet,
@@ -55,17 +57,6 @@ import type { AppRole } from '@/types'
  * después, que es cuando empieza a hacer falta para el flyout.
  */
 
-const CLAVE_COMPACTO = 'membego.nav.compacto.v1'
-
-/** Roles con navegación inferior en móvil (experiencia principalmente táctil). */
-const BOTTOM_NAV_ROLES: readonly AppRole[] = ['CLIENTE']
-
-/**
- * Se ejecuta antes del primer pintado. Va en texto plano y sin dependencias a
- * propósito: cualquier import lo retrasaría hasta después del pintado, que es
- * exactamente lo que intenta evitar.
- */
-const SCRIPT_COMPACTO = `try{document.documentElement.dataset.navCompacto=localStorage.getItem('${CLAVE_COMPACTO}')==='1'?'1':'0'}catch(e){}`
 
 /**
  * LA PREFERENCIA SE LEE, NO SE COPIA A UN ESTADO.
@@ -129,9 +120,10 @@ export function AppShell({
   notifCount = 0,
   badges,
   companies,
-  qrHref,
   sistemasExternos,
   nombreEmpresa,
+  sedeEmpresa,
+  conmutadorEmpresa,
   children,
 }: {
   /**
@@ -148,16 +140,17 @@ export function AppShell({
   /** Contadores REALES del menú. Los que fallaron no vienen y no se pintan. */
   badges?: BadgesNav
   companies?: CompanyOption[]
-  /** Destino del dock central "Mi QR" en la barra inferior (cliente). */
-  qrHref?: string | null
   /** Sistema satélite conectado: el header ofrece el acceso directo por SSO. */
   sistemasExternos?: { slug: string; nombre: string }[]
   /** Nombre de la empresa activa para la píldora de ámbito (solo texto). */
   nombreEmpresa?: string | null
+  /** Sede o ciudad de la empresa activa, para la tarjeta del menú. */
+  sedeEmpresa?: string | null
+  /** AdminCompanySwitcher ya montado (solo con ≥2 empresas). */
+  conmutadorEmpresa?: React.ReactNode
   children: React.ReactNode
 }) {
   const pathname = usePathname()
-  const hasBottomNav = BOTTOM_NAV_ROLES.includes(ctx.role)
 
   const compacto = useSyncExternalStore(
     suscribirCompacto,
@@ -187,17 +180,21 @@ export function AppShell({
     [pathname]
   )
 
+  useEffect(() => {
+    document.documentElement.dataset.navCompacto = leerCompacto() ? '1' : '0'
+  }, [])
+
   return (
     <>
-      <script dangerouslySetInnerHTML={{ __html: SCRIPT_COMPACTO }} />
-
       {/* `useSearchParams` obliga a un límite de suspensión; la barra es
           decorativa, así que su respaldo es nada. */}
       <Suspense fallback={null}>
         <NavProgress />
       </Suspense>
 
-      <div className="flex min-h-screen w-full overflow-x-clip bg-background">
+      {/* `data-superficie="panel"`: activa la variante `panel:` de globals.css (tintes vivos de los estados). La busca `:root:has()`,
+          así que también llega a los diálogos y menús que Radix pinta fuera de aquí. El portal del cliente no la lleva. */}
+      <div data-superficie="panel" className="flex min-h-screen w-full overflow-x-clip bg-background">
         {/* Menú de escritorio. `self-start` + `h-screen` es lo que hace que
             `sticky` funcione dentro de un contenedor flex (ver cabecera). */}
         <aside
@@ -206,6 +203,8 @@ export function AppShell({
         >
           <AppSidebar
             ctx={ctx}
+            empresa={nombreEmpresa ? { nombre: nombreEmpresa, sede: sedeEmpresa ?? null } : null}
+            conmutador={conmutadorEmpresa}
             badges={badges}
             compacto={compacto}
             onToggleCompacto={alternarCompacto}
@@ -235,6 +234,8 @@ export function AppShell({
                 lista de módulos que se quede atrás. */}
             <AppSidebar
               ctx={ctx}
+              empresa={nombreEmpresa ? { nombre: nombreEmpresa, sede: sedeEmpresa ?? null } : null}
+            conmutador={conmutadorEmpresa}
               badges={badges}
               variante="movil"
               userEmail={userEmail}
@@ -267,19 +268,17 @@ export function AppShell({
               sí decide cada pantalla es la separación entre SUS secciones. */}
           <main
             className={cn(
-              'mx-auto w-full max-w-7xl px-4 py-8 md:px-6 lg:px-8',
-              // Hueco para la barra inferior. La clase vive en `globals.css`
-              // porque necesita `env(safe-area-inset-bottom)`.
-              hasBottomNav && 'con-dock-inferior'
+              'mx-auto w-full max-w-7xl px-4 py-8 md:px-6 lg:px-8'
             )}
           >
+            {/* Avisos fuera de la app (Web Push) para el personal: un pago o un
+                comprobante nuevo no puede esperar a que alguien abra el panel. */}
+            <NotificacionesPush />
+            {/* Las pestañas del módulo al que pertenece la ruta (fase 6): las decide nav-config, no cada pantalla. */}
+            <PestanasModulo ctx={ctx} />
             {children}
           </main>
         </div>
-
-        {hasBottomNav && (
-          <BottomNav role={ctx.role} qrHref={qrHref} hiddenNav={[...(ctx.ocultas ?? [])]} />
-        )}
       </div>
     </>
   )

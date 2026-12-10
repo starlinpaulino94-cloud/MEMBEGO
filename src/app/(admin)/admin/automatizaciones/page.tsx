@@ -30,7 +30,7 @@ const REGLAS: {
   },
   {
     icon: Clock,
-    chip: 'bg-warning/15 text-warning',
+    chip: 'bg-warning-soft text-warning-ink',
     titulo: 'Membresía por vencer',
     cuando: 'Cuando faltan 7 días o menos para el vencimiento',
     accion: 'Le recuerda renovar para no perder sus beneficios (una vez por vencimiento).',
@@ -104,7 +104,7 @@ export default async function AutomatizacionesPage() {
         proposito="Lo que hace que tus reglas envíen mensajes de verdad y no solo los anoten."
       />
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {REGLAS.map((r) => (
           <Card key={r.titulo}>
             <CardHeader>

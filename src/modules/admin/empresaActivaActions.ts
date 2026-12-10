@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { requireAdminUser } from '@/lib/auth/guards'
+import { requireAdminSinSeccion } from '@/lib/auth/guards'
 import { sinEmpresa } from '@/lib/tenant'
 
 export interface EmpresaActivaState {
@@ -20,7 +20,9 @@ export interface EmpresaActivaState {
 export async function cambiarEmpresaActiva(
   companyId: string
 ): Promise<EmpresaActivaState> {
-  const user = await requireAdminUser()
+  const user = await requireAdminSinSeccion(
+      'el conmutador de empresa vive en la cabecera del panel, no dentro de ningún módulo'
+    )
   if (!user) return { error: 'No autorizado.' }
 
   const target = String(companyId ?? '').trim()
@@ -52,6 +54,7 @@ export async function cambiarEmpresaActiva(
   }
 
   try {
+    const anterior = user.metadata.companyId ?? null
     await sinEmpresa('actualizar empresa activa del usuario', (tx) =>
       tx.user.update({
         where: { id: user.metadata.dbUserId },
@@ -73,6 +76,14 @@ export async function cambiarEmpresaActiva(
     )
     if (authError) {
       console.error('[empresa-activa] auth sync error:', authError)
+      if (anterior && anterior !== target) {
+        await sinEmpresa('revertir empresa activa tras fallo de sincronización Auth', (tx) =>
+          tx.user.update({
+            where: { id: user.metadata.dbUserId },
+            data: { companyId: anterior },
+          })
+        ).catch((e) => console.error('[empresa-activa] revert error:', e))
+      }
       return { error: 'No se pudo cambiar de empresa. Intenta de nuevo.' }
     }
 

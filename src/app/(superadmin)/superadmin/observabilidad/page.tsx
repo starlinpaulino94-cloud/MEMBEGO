@@ -10,6 +10,7 @@ import {
   variacionVisitas,
 } from '@/modules/observabilidad/metricas'
 import { SLOS, minutosPresupuesto, presupuestoLegible, umbralDeAlerta } from '@/modules/observabilidad/slo'
+import { Tabla } from '@/components/ui/tabla'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,10 +47,10 @@ export default async function ObservabilidadPage() {
    */
   const colorEstado =
     estado === 'ok'
-      ? 'bg-success/15 text-success'
+      ? 'bg-success-soft text-success-ink'
       : estado === 'degradado'
-        ? 'bg-warning/15 text-warning'
-        : 'bg-destructive/15 text-destructive'
+        ? 'bg-warning-soft text-warning-ink'
+        : 'bg-danger-soft text-danger-ink'
 
   return (
     <div className="space-y-6">
@@ -80,7 +81,7 @@ export default async function ObservabilidadPage() {
       )}
 
       {/* ── Negocio ──────────────────────────────────────────────────────── */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Metrica
           icono={<Users className="h-4 w-4" />}
           titulo="Visitas"
@@ -117,7 +118,7 @@ export default async function ObservabilidadPage() {
         <CardHeader>
           <CardTitle className="text-base">Pasarela de pago</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Dato etiqueta="Aprobados" valor={m.negocio.pagosAprobados24h} />
           <Dato etiqueta="Rechazados" valor={m.negocio.pagosRechazados24h} />
           <div>
@@ -137,6 +138,24 @@ export default async function ObservabilidadPage() {
               </p>
             )}
           </div>
+          <Dato etiqueta="Renovaciones rechazadas" valor={m.negocio.renovacionesRechazadas24h} />
+          <div>
+            <p className="text-small text-muted-foreground">Renovaciones por conciliar</p>
+            <p
+              className={`text-h2 ${
+                m.negocio.renovacionesPorConciliar > 0 ? 'text-warning' : ''
+              }`}
+            >
+              {m.negocio.renovacionesPorConciliar}
+            </p>
+            {m.negocio.renovacionesPorConciliar > 0 && (
+              <p className="mt-1 text-caption text-muted-foreground">
+                Cobros automáticos de los últimos 14 días que pudieron haber salido y que no se
+                repiten solos: sin respuesta de la pasarela, o cobrados sin entregar. Cada uno lo
+                resuelve una persona con el runbook de pagos.
+              </p>
+            )}
+          </div>
         </CardContent>
       </Card>
 
@@ -148,7 +167,7 @@ export default async function ObservabilidadPage() {
             Base de datos
           </CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Dato
             etiqueta="Latencia"
             valor={m.sistema.latenciaBdMs === null ? null : `${m.sistema.latenciaBdMs} ms`}
@@ -182,38 +201,42 @@ export default async function ObservabilidadPage() {
             completo de datos para saber si se cumplen. El consumo real del presupuesto se calcula
             con los eventos del log, no con esta página. Ver <code>docs/OBSERVABILIDAD.md</code>.
           </p>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[36rem] text-sm">
-              <thead className="text-left text-muted-foreground">
-                <tr className="border-b">
-                  <th className="py-2 font-medium">Objetivo</th>
-                  <th className="py-2 font-medium">Meta</th>
-                  <th className="py-2 font-medium">Presupuesto</th>
-                  <th className="py-2 font-medium">Alerta urgente a partir de</th>
-                </tr>
-              </thead>
-              <tbody>
-                {SLOS.map((s) => (
-                  <tr key={s.id} className="border-b last:border-0">
-                    <td className="py-2 pr-4">
-                      <p className="font-medium">{s.nombre}</p>
-                      <p className="text-caption text-muted-foreground">{s.sli}</p>
-                    </td>
-                    <td className="py-2 pr-4 tabular-nums">{(s.objetivo * 100).toFixed(1)}%</td>
-                    <td className="py-2 pr-4">
-                      <span className="tabular-nums">{presupuestoLegible(s)}</span>
-                      <span className="block text-caption text-muted-foreground tabular-nums">
-                        {Math.round(minutosPresupuesto(s))} min
-                      </span>
-                    </td>
-                    <td className="py-2 tabular-nums">
-                      {(umbralDeAlerta(s, 14.4) * 100).toFixed(1)}% de fallos en 1 h
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Tabla
+            caption="Objetivos de servicio"
+            claveDe={(s) => s.id}
+            filas={SLOS}
+            className="border-0 shadow-none"
+            columnas={[
+              {
+                clave: 'objetivo',
+                encabezado: 'Objetivo',
+                celda: (s) => (
+                  <>
+                    <span className="block font-medium">{s.nombre}</span>
+                    <span className="block text-caption font-normal text-muted-foreground">{s.sli}</span>
+                  </>
+                ),
+              },
+              { clave: 'meta', encabezado: 'Meta', alineacion: 'derecha', celda: (s) => `${(s.objetivo * 100).toFixed(1)}%` },
+              {
+                clave: 'presupuesto',
+                encabezado: 'Presupuesto',
+                alineacion: 'derecha',
+                celda: (s) => (
+                  <>
+                    <span>{presupuestoLegible(s)}</span>
+                    <span className="block text-caption text-muted-foreground">{Math.round(minutosPresupuesto(s))} min</span>
+                  </>
+                ),
+              },
+              {
+                clave: 'alerta',
+                encabezado: 'Alerta urgente a partir de',
+                alineacion: 'derecha',
+                celda: (s) => `${(umbralDeAlerta(s, 14.4) * 100).toFixed(1)}% de fallos en 1 h`,
+              },
+            ]}
+          />
         </CardContent>
       </Card>
 
