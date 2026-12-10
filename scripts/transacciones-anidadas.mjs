@@ -27,7 +27,7 @@
  */
 
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 
 const C = { ok: '\x1b[32m', mal: '\x1b[31m', dim: '\x1b[2m', off: '\x1b[0m' }
 const ENVOLTORIOS = ['conEmpresaOTodas', 'conEmpresa', 'sinEmpresa', 'conUsuario']
@@ -35,7 +35,10 @@ const RAIZ = 'src'
 
 function archivos(dir, acc = []) {
   for (const e of readdirSync(dir)) {
-    const p = join(dir, e)
+    // Siempre con «/»: en Windows `join` devuelve barras invertidas y las rutas
+    // dejaban de casar con las de los `import` ('src/…'), así que el guardia
+    // salía verde en local aunque hubiera anidaciones. Solo fallaba en la CI.
+    const p = join(dir, e).split(sep).join('/')
     if (statSync(p).isDirectory()) archivos(p, acc)
     else if (/\.tsx?$/.test(p) && !/\.(test|spec)\.tsx?$/.test(p)) acc.push(p)
   }
