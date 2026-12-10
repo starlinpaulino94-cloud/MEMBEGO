@@ -103,12 +103,13 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await expect(p.getByText('Todavía no tienes productos o servicios.')).toBeVisible()
     await p.getByRole('link', { name: 'Crear primer producto' }).click()
     await p.waitForURL('**/admin/catalogo/nuevo')
-    await p.getByLabel('Nombre *').fill(PRODUCTO)
+    // Etiquetas del formulario nuevo (Campo): sin asterisco; lo opcional lleva «(opcional)».
+    await p.getByLabel('Nombre', { exact: true }).fill(PRODUCTO)
     // Tipo: producto físico (controla inventario de serie).
     await p.locator('#tipo').click()
     await p.getByRole('option', { name: 'Producto físico' }).click()
     await p.getByLabel('Descripción').fill('Cancelación activa de ruido.')
-    await p.getByLabel('Precio *', { exact: true }).fill('12000')
+    await p.getByLabel('Precio', { exact: true }).fill('12000')
     await p.getByRole('button', { name: 'Crear' }).click()
     await p.waitForURL(/\/admin\/catalogo\/(?!nuevo)[^/]+$/, { timeout: 15_000 })
     itemId = p.url().split('/').pop() as string
@@ -169,7 +170,7 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await p.locator('#promociones').getByRole('link', { name: 'Crear promoción' }).click()
     await p.waitForURL(/\/admin\/deals\/nueva\?variante=/)
     // Preseleccionado: el producto ya está elegido y el título propuesto lo nombra.
-    await expect(p.getByLabel('Qué ofreces')).toHaveValue(variante)
+    await expect(p.getByLabel('Producto o servicio', { exact: true })).toHaveValue(variante)
     await expect(p.getByLabel('Título')).toHaveValue(`Oferta en ${PRODUCTO}`)
     await p.getByLabel('Título').fill(PROMO)
     await p.getByLabel('Descuento', { exact: true }).fill('20')

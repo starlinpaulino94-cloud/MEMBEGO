@@ -65,9 +65,10 @@ test.describe('Catálogo unificado · panel', () => {
     // ── Alta de un servicio simple ────────────────────────────────────────
     await p.getByRole('link', { name: 'Nuevo producto o servicio' }).first().click()
     await p.waitForURL('**/admin/catalogo/nuevo')
-    await p.getByLabel('Nombre *').fill(NOMBRE)
+    // Etiquetas del formulario nuevo (Campo): sin asterisco; lo opcional lleva «(opcional)».
+    await p.getByLabel('Nombre', { exact: true }).fill(NOMBRE)
     await p.getByLabel('Descripción').fill('Exterior e interior')
-    await p.getByLabel('Precio *', { exact: true }).fill('500')
+    await p.getByLabel('Precio', { exact: true }).fill('500')
     await p.getByLabel('Costo').fill('200')
     await p.getByRole('button', { name: 'Crear' }).click()
     await p.waitForURL(/\/admin\/catalogo\/(?!nuevo)[^/]+$/, { timeout: 15_000 })

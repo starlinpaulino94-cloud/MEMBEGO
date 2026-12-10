@@ -87,7 +87,8 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
 
     // Sin presupuesto ni cupos no se envía.
     await p.getByLabel('Título').fill(TITULO)
-    await p.getByLabel('Qué ofreces').selectOption({ label: `${SERVICIO} — 500.00 DOP` })
+    // «Qué ofreces» es el título de la sección; el campo se llama «Producto o servicio».
+    await p.getByLabel('Producto o servicio', { exact: true }).selectOption({ label: `${SERVICIO} — 500.00 DOP` })
     await p.getByLabel('Descuento', { exact: true }).fill('20')
     await p.getByLabel('Cuántos clientes pueden obtenerla').fill('5')
     // El presupuesto alcanza para 2 canjes de RD$ 100: lo dice mientras se escribe.
