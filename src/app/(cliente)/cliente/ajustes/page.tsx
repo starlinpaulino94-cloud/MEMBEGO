@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import { requireRole } from '@/lib/auth/guards'
-import { logout } from '@/modules/auth/actions'
 import { getClientePerfil } from '@/modules/cliente/queries'
 import { ProfileForm } from '@/components/cliente/ProfileForm'
 import { IdMembegoCard } from '@/components/cliente/IdMembegoCard'
@@ -231,7 +230,8 @@ export default async function AjustesPage() {
 
       {/* ── Sesión (al fondo, en rojo, como en el diseño) ──────────────── */}
       <form
-        action={logout}
+        method="post"
+        action="/auth/salir"
         className="flex items-center gap-3 rounded-lg border border-border bg-card p-4 elevation-1"
       >
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
