@@ -34,11 +34,12 @@ export function BotonComoSeHace() {
       <button
         type="button"
         onClick={() => setAbierto(true)}
-        className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border/70 bg-card px-3 text-label-lg text-foreground shadow-sm transition-colors duration-fast hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary"
+        title="¿Cómo se hace?"
+        className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-label-lg text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         aria-label="¿Cómo se hace? Tutoriales de esta pantalla"
       >
         <CircleHelp className="size-4" aria-hidden />
-        <span className="hidden lg:inline">¿Cómo se hace?</span>
+        <span className="hidden 2xl:inline">¿Cómo se hace?</span>
       </button>
       <SheetContent side="right" className="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-md">
         <SheetHeader>

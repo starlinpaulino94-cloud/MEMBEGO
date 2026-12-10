@@ -1,3 +1,4 @@
+import { nombreDeMiCuenta } from '@/modules/auth/cuenta'
 import { requirePanel } from '@/lib/auth/guards'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import {
@@ -163,6 +164,7 @@ export default async function AdminLayout({
       ctx={ctx}
       title="MembeGo"
       userEmail={user.email}
+      userName={await nombreDeMiCuenta(user.metadata.dbUserId)}
       notifCount={notifCount}
       badges={badges}
       sistemasExternos={sistemasExternos}
