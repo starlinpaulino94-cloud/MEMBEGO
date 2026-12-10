@@ -31,7 +31,7 @@ const DE_LA_LANDING = new Set([
 
 const DE_LA_APP = new Set([
   'login', 'acceso', 'registro', 'recuperar', 'actualizar-password', 'confirmar', 'auth', 'sso', 'invitacion',
-  'cliente', 'mis-membresias', 'membresia', 'admin', 'superadmin', 'empleado', 'vendedor', 'onboarding',
+  'cliente', 'mis-membresias', 'membresia', 'admin', 'superadmin', 'empleado', 'vendedor', 'onboarding', 'cuenta',
   // El comprobante de pago que la app abre en el navegador con un enlace firmado: lo construye `appUrlFor`.
   'comprobante',
 ])
