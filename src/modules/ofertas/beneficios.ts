@@ -60,7 +60,7 @@ export const TIPOS_BENEFICIO: readonly InfoTipoBeneficio[] = [
     singular: 'Regalo VIP',
     pestana: 'Regalos VIP',
     descripcion:
-      'Beneficio privado para una lista cerrada de clientes. No se publica: solo tu lista puede reclamarlo por enlace.',
+      'Beneficio privado para una lista cerrada de clientes. No se publica: queda activo en la cuenta de cada invitado, con su QR y el control de usos por período.',
     seccion: 'ofertas',
     crearHref: '/admin/ofertas/nueva',
     gestionarHref: '/admin/ofertas/vip',

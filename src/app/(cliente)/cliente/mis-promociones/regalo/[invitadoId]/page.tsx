@@ -6,7 +6,7 @@ import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { misClienteIds } from '@/modules/cliente/afiliacion'
 import { inicioPeriodo, PERIODO_LABEL } from '@/modules/ofertas/periodo'
 import { ofertaVigente } from '@/modules/ofertas/queries'
-import { nuevoTokenQr, vencimientoQr } from '@/modules/qr/token'
+import { asegurarQrRegalo } from '@/modules/ofertas/qr-regalo'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { QRDisplay } from '@/components/qr/QRDisplay'
 import { StatusChip } from '@/components/ui/status-chip'
@@ -57,7 +57,7 @@ export default async function RegaloPage({
 
   // Perezoso: reclamo pendiente se completa y el QR se genera si falta
   // (regalos entregados antes de que el QR existiera). Nunca rompe la página.
-  let qr = invitado.qrTokens[0] ?? null
+  let qr: { id: string; token: string; expiraAt: Date | null } | null = invitado.qrTokens[0] ?? null
   if (vigente) {
     try {
       if (!invitado.reclamadaAt) {
@@ -68,18 +68,8 @@ export default async function RegaloPage({
           })
         )
       }
-      if (!qr) {
-        qr = await conEmpresa(oferta.companyId, (tx) =>
-          tx.qrToken.create({
-            data: {
-              clienteId: invitado.clienteId,
-              ofertaInvitadoId: invitado.id,
-              token: nuevoTokenQr(),
-              expiraAt: vencimientoQr(),
-            },
-          })
-        )
-      }
+      // Siempre un QR vivo: si el que tenía venció (a los 90 días) se emite otro.
+      qr = await conEmpresa(oferta.companyId, (tx) => asegurarQrRegalo(tx, invitado, qr))
     } catch (e) {
       console.error('[regalo] aprovisionar QR:', e)
     }

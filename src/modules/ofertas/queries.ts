@@ -128,13 +128,15 @@ export async function getRegalosCliente(clienteIds: string[]) {
     tx.ofertaInvitado.findMany({
       where: {
         clienteId: { in: clienteIds },
-        reclamadaAt: { not: null },
+        // Sin filtrar por `reclamadaAt`: el regalo nace entregado, y los que se
+        // crearon antes de ese cambio (sin reclamar) no deben quedar ocultos
+        // hasta que su dueño abra un enlace; al abrirlos se completan solos.
         oferta: { estado: 'ACTIVA' },
       },
       include: {
         oferta: { include: { company: { select: { name: true, zonaHoraria: true, colorPrimario: true } } } },
       },
-      orderBy: { reclamadaAt: 'desc' },
+      orderBy: { createdAt: 'desc' },
     })
   )
   const activos = invitaciones.filter((i) => ofertaVigente(i.oferta))
