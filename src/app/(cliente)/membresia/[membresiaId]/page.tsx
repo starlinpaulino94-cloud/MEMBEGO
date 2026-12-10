@@ -30,6 +30,7 @@ import { formatMoney, formatPrice } from '@/lib/format'
 import { ofrecerTransferencia, getMetodosParaCompraNueva } from '@/modules/pagos/metodosDisponibles'
 import { getTokensPublicConfig } from '@/lib/payments/cardnet-tokens'
 import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
+import { esperaPagoInicial } from '@/modules/membresia/esperaPago'
 import { periodoDelPlan } from '@/modules/pagos/consentimientosCore'
 import { cargarPanelDeRenovacion } from '@/modules/pagos/renovacionPuerta'
 import { renovacionVisible } from '@/modules/pagos/renovacionFormato'
@@ -170,9 +171,7 @@ export default async function MembershipDetail({
   // un método. Incluirla muestra la transferencia con su comprobante para
   // completar o corregir el pago; una ACTIVA sin cambio pendiente NO entra aquí
   // (ya está pagada y no se le vuelve a pedir dinero).
-  const needsInitialPayment = ['PENDIENTE', 'PENDIENTE_PAGO', 'RECHAZADA'].includes(
-    membership.estado
-  )
+  const needsInitialPayment = esperaPagoInicial(membership.estado)
   const isChangePending = isActive && membership.planIdSolicitado != null
   const needsPayment = needsInitialPayment || isChangePending
 

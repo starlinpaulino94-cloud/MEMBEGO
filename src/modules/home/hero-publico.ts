@@ -9,6 +9,13 @@ import type { HeroInicio } from './vista'
 
 export async function heroPublico(companyId: string, slide: HeroSlide, espacio: Espacio = 'publico'): Promise<HeroInicio | null> {
   if (slide.empresaId !== companyId) return null
+  // La colección se lee ANTES de abrir la transacción de abajo, no dentro:
+  // esa lectura abre la suya, y una dentro de otra pide una segunda conexión
+  // del pool mientras la primera sigue ocupada. Solo los ítems que HOY son
+  // públicos: si alguno se pausó, la colección sigue con los demás; si no queda
+  // ninguno, el banner no se enseña.
+  const coleccion = slide.ctaDestino.tipo === 'catalogo' ? await itemsPublicosPorIds(companyId, slide.itemIds) : []
+  if (slide.ctaDestino.tipo === 'catalogo' && coleccion.length === 0) return null
   return conEmpresa(companyId, async (tx) => {
     const empresa = await tx.company.findFirst({
       where: { id: companyId, isActive: true, isPublished: true, esDemo: false },
@@ -68,13 +75,9 @@ export async function heroPublico(companyId: string, slide: HeroSlide, espacio: 
         break
       }
       case 'catalogo': {
-        // Solo los ítems que HOY son públicos: si alguno se pausó, la colección
-        // sigue con los demás; si no queda ninguno, el banner no se enseña.
-        const items = await itemsPublicosPorIds(companyId, slide.itemIds)
-        if (items.length === 0) return null
-        href = rutaDeColeccion(espacio, empresa.slug, items.map((i) => i.id), slide.titulo || null)
-        imagen = items.find((i) => i.imageUrl)?.imageUrl ?? empresa.bannerUrl ?? empresa.logoUrl
-        propias.push(...items.map((i) => i.imageUrl))
+        href = rutaDeColeccion(espacio, empresa.slug, coleccion.map((i) => i.id), slide.titulo || null)
+        imagen = coleccion.find((i) => i.imageUrl)?.imageUrl ?? empresa.bannerUrl ?? empresa.logoUrl
+        propias.push(...coleccion.map((i) => i.imageUrl))
         break
       }
       case 'excursion': {

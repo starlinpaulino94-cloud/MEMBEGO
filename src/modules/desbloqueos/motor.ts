@@ -7,7 +7,9 @@ import {
   VISIBILIDAD_DESBLOQUEO,
   esVencidaSinUsar,
   DIAS_MIRADA_VENCIMIENTO,
+  decidirEntregaRetomada,
   eventoCoincide,
+  limiteProcesandoAtascado,
   programarPara,
   vencimientoDesbloqueo,
 } from './reglas'
@@ -158,6 +160,15 @@ export async function dispararReglas(
  * Resuelve un desbloqueo pendiente: ejecuta la acción de su regla. Lo llama el
  * disparo (sin retraso) y el cron (con retraso). Idempotente: solo actúa sobre
  * filas PENDIENTE, y las reclama de forma atómica antes de entregar.
+ *
+ * NADA SE PIERDE A MITAD. Tres salidas, y ninguna deja la fila colgada:
+ *  · Regla en pausa → la fila sigue PENDIENTE y espera a que se reanude
+ *    (pausar un día no le quita el beneficio a quien le tocaba ese día).
+ *  · Fallo inesperado → la fila vuelve a PENDIENTE y el cron la reintenta.
+ *  · Si el proceso muere sin llegar a soltarla, el cron la rescata (ver
+ *    `procesarDesbloqueosPendientes`).
+ * El reintento no regala dos veces: la compra entregada se anota en la fila en
+ * la misma transacción que la crea, y al retomar se reutiliza.
  */
 export async function resolverDesbloqueo(
   desbloqueoId: string
@@ -175,6 +186,12 @@ export async function resolverDesbloqueo(
   )
   if (!fila) return { ok: false, error: 'Desbloqueo no encontrado.' }
   const { companyId, regla } = fila
+
+  // En pausa NO se reclama ni se marca error: ERROR es definitivo y quema el
+  // «una vez por cliente». La fila se queda PENDIENTE hasta que se reanude.
+  if (!regla.activo) {
+    return { ok: false, error: 'La regla está en pausa: el desbloqueo espera a que se reanude.' }
+  }
 
   // Reclamo atómico: dos cron/disparos simultáneos no entregan dos veces.
   const reclamo = await conEmpresa(companyId, (tx) =>
@@ -195,58 +212,125 @@ export async function resolverDesbloqueo(
     return { ok: false as const, error: msg }
   }
 
-  if (!regla.activo) return marcarError('La regla está pausada.')
-  const destino = regla.destinoPromocion
-  if (!destino.activo || destino.archivada) {
-    return marcarError('La promoción que se iba a desbloquear ya no está disponible.')
-  }
-  if (regla.accion === 'HABILITAR') return habilitarPromocion(fila, regla, destino, marcarError)
-  if (regla.accion !== 'ENTREGAR') return marcarError('Esta acción todavía no está disponible.')
-
-  // ENTREGAR: compra a costo 0, activa de inmediato con su QR.
-  const ahora = new Date()
-  const compra = await conEmpresa(companyId, async (tx) => {
-    const creada = await tx.productoCompra.create({
-      data: {
-        tipo: 'PROMOCION',
-        estado: 'SOLICITADA',
-        companyId,
-        clienteId: fila.clienteId,
-        promocionId: destino.id,
-        precioCongelado: 0,
-        usosIncluidos: destino.usosPorCompra,
-      },
-      select: { id: true },
-    })
-    await registrarTransicionCompra(tx, {
-      compraId: creada.id,
-      desde: null,
-      hacia: 'SOLICITADA',
-      motivo: `Regla de desbloqueo · ${regla.nombre}`,
-      userId: null,
-    })
-    return creada
-  })
-
-  const activada = await activarCompraPromocion(compra.id, null, { ipAddress: null, userAgent: null }, {
-    motivo: `Regla de desbloqueo: ${regla.nombre}`,
-  })
-  if (!activada.ok) return marcarError(activada.error)
-
-  // El plazo de la regla manda sobre la vigencia propia de la promoción.
-  const venceAt = vencimientoDesbloqueo(ahora, regla.plazoDias)
-  if (venceAt) {
+  // Un fallo inesperado (base de datos, red) NO es culpa de la regla ni del
+  // cliente: se suelta la fila para que el cron la reintente, en vez de dejarla
+  // en PROCESANDO para siempre.
+  const soltar = async (e: unknown) => {
+    console.error('[desbloqueos] resolver', fila.id, e)
     await conEmpresa(companyId, (tx) =>
-      tx.productoCompra.update({ where: { id: compra.id }, data: { fechaVencimiento: venceAt } })
-    ).catch((e) => console.error('[desbloqueos] plazo', e))
+      tx.desbloqueoCliente.updateMany({
+        where: { id: fila.id, estado: 'PROCESANDO' },
+        data: { estado: 'PENDIENTE', error: 'Se interrumpió a mitad; se reintentará.' },
+      })
+    ).catch(() => null)
+    return { ok: false as const, error: 'No se pudo completar el desbloqueo; se reintentará.' }
   }
 
-  await conEmpresa(companyId, (tx) =>
-    tx.desbloqueoCliente.update({
-      where: { id: fila.id },
-      data: { estado: 'ENTREGADO', compraDestinoId: compra.id, resueltoAt: new Date(), venceAt, error: null },
-    })
-  )
+  const destino = regla.destinoPromocion
+  let compraId: string
+  try {
+    if (!destino.activo || destino.archivada) {
+      return await marcarError('La promoción que se iba a desbloquear ya no está disponible.')
+    }
+    if (regla.accion === 'HABILITAR') return await habilitarPromocion(fila, regla, destino, marcarError)
+    if (regla.accion !== 'ENTREGAR') return await marcarError('Esta acción todavía no está disponible.')
+
+    // ENTREGAR: compra a costo 0, activa de inmediato con su QR.
+    const ahora = new Date()
+
+    // ¿Es un reintento? Si la fila ya apunta a una compra, se retoma ESA.
+    let previa: { id: string; estado: string } | null = null
+    if (fila.compraDestinoId) {
+      const idPrevio = fila.compraDestinoId
+      previa = await conEmpresa(companyId, (tx) =>
+        tx.productoCompra.findUnique({ where: { id: idPrevio }, select: { id: true, estado: true } })
+      )
+    }
+    const paso = decidirEntregaRetomada(previa?.estado ?? null)
+    if (paso === 'FALLAR') return await marcarError('La compra entregada quedó cancelada.')
+
+    if (previa && paso !== 'CREAR') {
+      compraId = previa.id
+    } else {
+      const creada = await conEmpresa(companyId, async (tx) => {
+        const nueva = await tx.productoCompra.create({
+          data: {
+            tipo: 'PROMOCION',
+            estado: 'SOLICITADA',
+            companyId,
+            clienteId: fila.clienteId,
+            promocionId: destino.id,
+            precioCongelado: 0,
+            usosIncluidos: destino.usosPorCompra,
+          },
+          select: { id: true },
+        })
+        await registrarTransicionCompra(tx, {
+          compraId: nueva.id,
+          desde: null,
+          hacia: 'SOLICITADA',
+          motivo: `Regla de desbloqueo · ${regla.nombre}`,
+          userId: null,
+        })
+        // En la MISMA transacción: si el proceso muere después, el reintento
+        // encuentra esta compra y no crea otra.
+        await tx.desbloqueoCliente.update({
+          where: { id: fila.id },
+          data: { compraDestinoId: nueva.id },
+        })
+        return nueva
+      })
+      compraId = creada.id
+    }
+
+    if (paso !== 'CERRAR') {
+      const activada = await activarCompraPromocion(compraId, null, { ipAddress: null, userAgent: null }, {
+        motivo: `Regla de desbloqueo: ${regla.nombre}`,
+      })
+      if (!activada.ok) {
+        // La compra no se entregó: se cancela para que no quede una SOLICITADA
+        // a precio 0 que le impida al cliente comprar la promoción por su cuenta.
+        const sinEntregar = compraId
+        await conEmpresa(companyId, async (tx) => {
+          const upd = await tx.productoCompra.updateMany({
+            where: { id: sinEntregar, estado: 'SOLICITADA' },
+            data: { estado: 'CANCELADA' },
+          })
+          if (upd.count > 0) {
+            await registrarTransicionCompra(tx, {
+              compraId: sinEntregar,
+              desde: 'SOLICITADA',
+              hacia: 'CANCELADA',
+              motivo: `Regla de desbloqueo · no se pudo entregar: ${activada.error}`.slice(0, 300),
+              userId: null,
+            })
+          }
+        }).catch((e) => console.error('[desbloqueos] cancelar compra sin entregar', e))
+        return await marcarError(activada.error)
+      }
+    }
+
+    // El plazo de la regla manda sobre la vigencia propia de la promoción. A
+    // una compra que el cliente ya usó o dejó vencer no se le mueve la fecha.
+    const entregada = compraId
+    const yaTerminada = previa?.estado === 'CONSUMIDA' || previa?.estado === 'EXPIRADA'
+    const venceAt = vencimientoDesbloqueo(ahora, regla.plazoDias)
+    if (venceAt && !yaTerminada) {
+      await conEmpresa(companyId, (tx) =>
+        tx.productoCompra.update({ where: { id: entregada }, data: { fechaVencimiento: venceAt } })
+      ).catch((e) => console.error('[desbloqueos] plazo', e))
+    }
+
+    await conEmpresa(companyId, (tx) =>
+      tx.desbloqueoCliente.update({
+        where: { id: fila.id },
+        data: { estado: 'ENTREGADO', compraDestinoId: entregada, resueltoAt: new Date(), venceAt, error: null },
+      })
+    )
+  } catch (e) {
+    return soltar(e)
+  }
+  const compra = { id: compraId }
 
   // Aviso al cliente (fuera de todo: si falla, el desbloqueo ya ocurrió).
   const supabaseId = fila.cliente.supabaseId
@@ -396,11 +480,25 @@ export async function procesarDesbloqueosPendientes(limite = 200): Promise<{
   entregados: number
   errores: number
 }> {
+  // Rescate: un PROCESANDO que nadie tocó en un buen rato se cayó a mitad (la
+  // función se quedó sin tiempo, la base se cortó). Vuelve a la cola; el
+  // reintento reutiliza la compra si ya se había creado.
+  await sinEmpresa(
+    'desbloqueos: devolver a la cola los que se cayeron a mitad (cron cross-tenant)',
+    (tx) =>
+      tx.desbloqueoCliente.updateMany({
+        where: { estado: 'PROCESANDO', updatedAt: { lt: limiteProcesandoAtascado(new Date()) } },
+        data: { estado: 'PENDIENTE' },
+      })
+  ).catch((e) => console.error('[desbloqueos] rescate', e))
+
   const pendientes = await sinEmpresa(
     'desbloqueos: cola global de desbloqueos con retraso cumplido (cron cross-tenant)',
     (tx) =>
       tx.desbloqueoCliente.findMany({
-        where: { estado: 'PENDIENTE', programadoPara: { lte: new Date() } },
+        // Los de reglas en pausa se saltan: siguen PENDIENTE y no gastan el
+        // tope de esta pasada. Al reanudar la regla, entran solos.
+        where: { estado: 'PENDIENTE', programadoPara: { lte: new Date() }, regla: { activo: true } },
         orderBy: { programadoPara: 'asc' },
         take: limite,
         select: { id: true },

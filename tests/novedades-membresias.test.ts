@@ -81,6 +81,16 @@ test('las promociones ya no se filtran por «publicadas esta quincena»', () => 
   assert.match(bloque, /vigenciaHasta/)
 })
 
+test('una promoción programada a futuro todavía no es novedad', () => {
+  // Con Novedades abiertas a todos, una promoción con fecha de inicio futura
+  // salía en el feed —marcada como «nueva»— antes de poder usarse. El listado
+  // público ya la escondía; el feed no.
+  const src = feedFuente()
+  const i = src.indexOf('tx.promocion.findMany')
+  const bloque = src.slice(i, src.indexOf('take: pedir', i))
+  assert.match(bloque, /vigenciaDesde: \{ lte: now \}/)
+})
+
 test('lo reciente se marca en vez de filtrar', () => {
   assert.match(feedFuente(), /nuevo: esNuevo\(/)
   assert.match(fuente(...FEED), /n\.nuevo &&/)

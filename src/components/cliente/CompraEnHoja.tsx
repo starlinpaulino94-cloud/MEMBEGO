@@ -45,14 +45,25 @@ export function CompraEnHoja({
   useEffect(() => {
     if (!membershipId) return
     let vigente = true
-    void cargarPagoEnHoja(membershipId).then((r) => {
-      if (!vigente) return
-      setRespuesta(
-        r.ok
-          ? { id: membershipId, datos: r.datos, error: null }
-          : { id: membershipId, datos: null, error: r.error }
-      )
-    })
+    void cargarPagoEnHoja(membershipId)
+      .then((r) => {
+        if (!vigente) return
+        setRespuesta(
+          r.ok
+            ? { id: membershipId, datos: r.datos, error: null }
+            : { id: membershipId, datos: null, error: r.error }
+        )
+      })
+      // Sin red la llamada al servidor RECHAZA en vez de responder: sin esto la
+      // hoja se quedaba en «Preparando tu pago…» para siempre.
+      .catch(() => {
+        if (!vigente) return
+        setRespuesta({
+          id: membershipId,
+          datos: null,
+          error: 'No pudimos abrir el pago. Revisa tu conexión, cierra esta ventana e inténtalo de nuevo.',
+        })
+      })
     return () => {
       vigente = false
     }

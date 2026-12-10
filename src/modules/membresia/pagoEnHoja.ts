@@ -8,6 +8,7 @@ import {
   getMetodosParaCompraNueva,
 } from '@/modules/pagos/metodosDisponibles'
 import { getTokensPublicConfig } from '@/lib/payments/cardnet-tokens'
+import { esperaPagoInicial } from './esperaPago'
 
 /**
  * Todo lo que la pantalla de pago necesita, ya listo para la hoja de compra.
@@ -78,7 +79,9 @@ export async function cargarPagoEnHoja(membershipId: string): Promise<PagoEnHoja
     if (!membership || membership.clienteId !== user.metadata.clienteId) {
       return { ok: false, error: 'No encontramos esa compra.' }
     }
-    if (membership.estado !== 'PENDIENTE' && membership.estado !== 'RECHAZADA') {
+    // La misma lista que `/membresia/[id]`: incluye PENDIENTE_PAGO (comprobante
+    // enviado, cobro sin cerrar), que puede completar o corregir su pago.
+    if (!esperaPagoInicial(membership.estado)) {
       return { ok: false, error: 'Esta compra ya no está pendiente de pago.' }
     }
 
