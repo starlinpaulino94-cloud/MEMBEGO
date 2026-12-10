@@ -1,3 +1,4 @@
+import { nombreDeMiCuenta } from '@/modules/auth/cuenta'
 import { requireRole } from '@/lib/auth/guards'
 import { AppShell } from '@/components/layout/AppShell'
 import { SentryUserSync } from '@/components/SentryUserSync'
@@ -59,6 +60,7 @@ export default async function EmpleadoLayout({
       ctx={ctx}
       title="MembeGo"
       userEmail={user.email}
+      userName={await nombreDeMiCuenta(user.metadata.dbUserId)}
       notifCount={notifCount}
       badges={badges}
     >

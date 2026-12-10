@@ -153,6 +153,8 @@ export const ROUTE_PROTECTION: { prefix: string; roles: AppRole[] }[] = [
   { prefix: '/onboarding', roles: FULL_ADMIN_ROLES },
   { prefix: '/empleado', roles: SCANNER_ROLES },
   { prefix: '/cliente', roles: ['CLIENTE'] },
+  // «Mi cuenta»: cualquier persona con sesión. El cliente es redirigido a su propio perfil por la página.
+  { prefix: '/cuenta', roles: Object.keys(ROLE_HOME) as AppRole[] },
   // Panel del vendedor de Excursiones: un solo rol, y ese rol no entra a
   // ningún otro sitio. El aislamiento del externo es estructural.
   { prefix: '/vendedor', roles: ['VENDEDOR'] },
