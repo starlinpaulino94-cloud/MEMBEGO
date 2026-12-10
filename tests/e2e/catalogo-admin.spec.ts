@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { cerrarPrisma, entrarComo, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
-import { empresaCatalogo, itemSembrado, type EmpresaCatalogo } from './catalogo-arnes'
+import { empresaCatalogo, itemSembrado, publicarSinDestacar, type EmpresaCatalogo } from './catalogo-arnes'
 
 /**
  * CATÁLOGO UNIFICADO · el panel de administración, de punta a punta (F1.2).
@@ -89,8 +89,7 @@ test.describe('Catálogo unificado · panel', () => {
     }, { timeout: 15_000 }).toBe('650.50')
 
     // ── Publicar ──────────────────────────────────────────────────────────
-    await p.getByRole('button', { name: 'Publicar' }).click()
-    await expect(p.getByRole('button', { name: 'Pausar' })).toBeVisible({ timeout: 15_000 })
+    await publicarSinDestacar(p, p.getByRole('button', { name: 'Pausar' }))
     await p.reload()
     await expect(p.getByText('Publicado').first()).toBeVisible()
     await expect(p.getByRole('button', { name: 'Publicar' })).toHaveCount(0)
