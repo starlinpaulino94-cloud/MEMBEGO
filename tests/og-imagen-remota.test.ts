@@ -101,11 +101,24 @@ test('la vista previa del panel apunta a la tarjeta real, no a otra imagen', () 
   // Si apuntara a `imagenUrl` directamente, enseñaría algo distinto de lo que
   // recibe quien abre el enlace, que es justo lo que esta tarjeta existe para
   // evitar.
+  //
+  // Y tampoco puede pedir `/opengraph-image` a secas: Next sirve esa imagen en
+  // una URL con sufijo (`opengraph-image-186ocb`) y la URL sin sufijo responde
+  // 404, así que el panel enseñaba la imagen rota. Por eso usa `/tarjeta`, una
+  // ruta estable que genera LA MISMA tarjeta con la misma función.
+  const base = join(__dirname, '..', 'src')
   const editar = readFileSync(
-    join(__dirname, '..', 'src', 'app', '(admin)', 'admin', 'promociones', '[id]', 'editar', 'page.tsx'),
+    join(base, 'app', '(admin)', 'admin', 'promociones', '[id]', 'editar', 'page.tsx'),
     'utf8'
   )
-  assert.match(editar, /opengraph-image/)
+  assert.match(editar, /\/tarjeta/)
+  assert.doesNotMatch(editar, /\/opengraph-image/)
+
+  const dir = join(base, 'app', '(public)', 'promocion', '[clave]')
+  const tarjeta = readFileSync(join(dir, 'tarjeta', 'route.ts'), 'utf8')
+  const og = readFileSync(join(dir, 'opengraph-image.tsx'), 'utf8')
+  assert.match(tarjeta, /imagenOgDePromocion/)
+  assert.match(og, /imagenOgDePromocion/)
 })
 
 test('los archivos OG existen donde la prueba los busca', () => {

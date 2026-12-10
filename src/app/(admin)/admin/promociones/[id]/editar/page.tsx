@@ -73,7 +73,7 @@ export default async function EditarPromocionPage({
           Vista previa al compartir
         </h2>
         <SharePreviewCard
-          imageSrc={`${rutaPublicaPromo(promo)}/opengraph-image?v=${promo.updatedAt.getTime()}`}
+          imageSrc={`${rutaPublicaPromo(promo)}/tarjeta`}
           titulo={share.ogTitulo || promo.titulo}
           descripcion={share.ogDescripcion || promo.descripcion || ''}
           urlMostrada={`membego.com${rutaPublicaPromo(promo)}`}
