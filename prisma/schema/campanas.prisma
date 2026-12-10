@@ -334,7 +334,9 @@ model CampanaGlobalEmpresa {
 model ConfigPlataforma {
   clave     String   @id
   valor     Json     @default("{}")
-  updatedAt DateTime @updatedAt
+  /// Con `@default(now())` a propósito: la migración ya aplicada en producción
+  /// creó la columna con DEFAULT CURRENT_TIMESTAMP y no se edita (está sellada).
+  updatedAt DateTime @default(now()) @updatedAt
   /// Último superadmin que la cambió (bitácora ligera, sin FK para no acoplar).
   updatedBy String?
 

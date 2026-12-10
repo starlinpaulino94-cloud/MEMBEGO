@@ -462,7 +462,11 @@ BEGIN
   END LOOP;
   RAISE NOTICE 'Cobro de plataforma (cuentas y pedidos): solo en modo omnisciente.';
 
-  FOREACH cond IN ARRAY ARRAY['credenciales_sistema'] LOOP
+  -- `config_plataforma` (ajustes de la plataforma, p. ej. la promoción de
+  -- bienvenida de toda cuenta nueva) cae aquí por lo mismo: sin `companyId` y
+  -- sin lectura pública. Solo el superadmin y el registro la tocan, y ambos
+  -- pasan por `sinEmpresa` (omnisciente).
+  FOREACH cond IN ARRAY ARRAY['credenciales_sistema', 'config_plataforma'] LOOP
     CONTINUE WHEN NOT EXISTS (
       SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename=cond);
     EXECUTE format('DROP POLICY IF EXISTS membego_omnisciente ON public.%I', cond);
