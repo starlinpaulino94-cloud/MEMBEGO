@@ -71,7 +71,7 @@ export function CrearOfertaForm({ clientes }: { clientes: ClienteOption[] }) {
 
       <FormSection
         title="Quiénes lo reciben"
-        description="Solo estas cuentas podrán reclamarlo. Si el link llega a otra persona, verá «tu cuenta no aplica para esta promoción»."
+        description="El regalo queda activo en la cuenta de cada una, con su QR y su cuenta de usos; no tienen que reclamar nada. Si el link llega a otra persona, verá «tu cuenta no aplica para esta promoción»."
       >
         <ClientePicker clientes={clientes} />
       </FormSection>

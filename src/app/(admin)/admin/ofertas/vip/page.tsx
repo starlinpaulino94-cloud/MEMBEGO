@@ -41,7 +41,7 @@ export default async function OfertasVipPage() {
 
       <PageHeader
         title="Regalos VIP"
-        description="Ofertas privadas para clientes seleccionados: no se publican, solo se comparten por link y únicamente tu lista puede reclamarlas."
+        description="Regalos privados para clientes seleccionados: no se publican. Quedan activos en la cuenta de cada invitado, con su QR y el control de usos por período."
         action={
           <Button asChild className="gap-1.5">
             <Link href="/admin/ofertas/nueva">
@@ -80,7 +80,7 @@ export default async function OfertasVipPage() {
               <div className="flex items-center gap-3">
                 <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                   <Users className="h-4 w-4" />
-                  {o.invitados.length}/{o._count.invitados} reclamaron
+                  {o.invitados.length}/{o._count.invitados} con QR activo
                 </span>
                 <Badge className={cn('hover:bg-inherit', ESTADO_CLASE[o.estado] ?? '')}>
                   {o.estado === 'ACTIVA' ? 'Activa' : o.estado === 'PAUSADA' ? 'Pausada' : 'Finalizada'}

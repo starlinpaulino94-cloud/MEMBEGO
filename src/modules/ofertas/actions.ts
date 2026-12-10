@@ -11,6 +11,7 @@ import { inicioPeriodo } from '@/modules/ofertas/periodo'
 import { ofertaVigente } from '@/modules/ofertas/queries'
 import { registrarEntregaBeneficio } from '@/modules/transacciones/entrega'
 import { nuevoTokenQr, vencimientoQr } from '@/modules/qr/token'
+import { asegurarQrRegalo } from '@/modules/ofertas/qr-regalo'
 
 /**
  * Ofertas VIP · acciones. La elegibilidad SIEMPRE se decide por cuenta
@@ -239,20 +240,8 @@ export async function gestionarInvitado(
             data: { reclamadaAt: new Date() },
           })
         }
-        const qrActivo = await tx.qrToken.findFirst({
-          where: { ofertaInvitadoId: inv.id, activo: true },
-          select: { id: true },
-        })
-        if (!qrActivo) {
-          await tx.qrToken.create({
-            data: {
-              clienteId,
-              ofertaInvitadoId: inv.id,
-              token: nuevoTokenQr(),
-              expiraAt: vencimientoQr(),
-            },
-          })
-        }
+        // Con QR vivo: si ya tenía uno vencido se emite otro (`asegurarQrRegalo`).
+        await asegurarQrRegalo(tx, { id: inv.id, clienteId })
         return inv
       })
       await notificarInvitados([{ clienteId, invitadoId: invitado.id }], oferta.titulo)
@@ -299,9 +288,8 @@ export async function registrarUsoOferta(
       return { error: 'No autorizado.' }
     }
     if (!ofertaVigente(oferta)) return { error: 'La oferta no está vigente.' }
-    if (!invitado.reclamadaAt) {
-      return { error: `${invitado.cliente.nombre} aún no ha reclamado el regalo.` }
-    }
+    // Ya no se exige que el cliente «reclame»: el regalo nace entregado, y el
+    // de antes del cambio también se puede usar en mostrador.
 
     // Cupo del período dentro de una transacción (evita el doble canje).
     const resultado = await conEmpresa(oferta.companyId, async (tx) => {

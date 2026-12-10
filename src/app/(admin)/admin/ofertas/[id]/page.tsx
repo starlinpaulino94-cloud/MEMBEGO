@@ -92,8 +92,8 @@ export default async function OfertaDetallePage({
         </p>
         <CopiarLinkOferta url={landingUrlFor(`/oferta/${oferta.codigo}`)} />
         <p className="mt-1.5 text-xs text-muted-foreground">
-          Compártelo solo con tu lista: aunque el link circule, únicamente las
-          cuentas invitadas pueden reclamarlo.
+          Opcional. El regalo ya está activo en la cuenta de cada invitado, con su QR: no necesita
+          reclamar nada. Si el link circula, solo las cuentas invitadas pueden abrirlo.
         </p>
       </div>
 
@@ -101,7 +101,7 @@ export default async function OfertaDetallePage({
       <dl className="grid grid-cols-3 gap-3">
         {[
           { label: 'Invitados', valor: invitados.length },
-          { label: 'Reclamaron', valor: reclamaron },
+          { label: 'Con QR activo', valor: reclamaron },
           {
             label: 'Usos totales',
             valor: invitados.reduce((acc, i) => acc + i.usosTotales, 0),
@@ -138,11 +138,11 @@ export default async function OfertaDetallePage({
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
                   {i.reclamadaAt ? (
                     <span className="inline-flex items-center gap-1 text-success">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Reclamado
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Activo en su cuenta
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5" /> Sin reclamar
+                      <Clock className="h-3.5 w-3.5" /> Se activa al abrir la app
                     </span>
                   )}
                   <span>
@@ -154,7 +154,7 @@ export default async function OfertaDetallePage({
               <div className="flex items-center gap-1.5">
                 <RegistrarUsoButton
                   invitadoId={i.id}
-                  disabled={!vigente || !i.reclamadaAt || agotado}
+                  disabled={!vigente || agotado}
                 />
                 <QuitarInvitadoButton ofertaId={oferta.id} clienteId={i.cliente.id} />
               </div>
