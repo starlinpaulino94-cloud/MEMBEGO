@@ -13,7 +13,7 @@ export function SharePreviewCard({
   descripcion,
   urlMostrada,
 }: {
-  /** URL de la tarjeta social real (ej: /promocion/<id>/opengraph-image). */
+  /** URL de la tarjeta social real (ej: /promocion/<id>/tarjeta). */
   imageSrc: string
   titulo: string
   descripcion: string
