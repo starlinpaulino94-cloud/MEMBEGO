@@ -117,3 +117,19 @@ test('celebración sin compra con QR lleva a la wallet', () => {
   const d = decidirCelebracion({ id: 'b1', compraId: null, titulo: '10% de descuento', vistaEn: null })
   assert.equal(d.mostrar && d.href, '/cliente/mis-promociones')
 })
+
+test('celebración con vehículo pendiente: el botón pasa por registrar el vehículo y luego al beneficio', () => {
+  const fila = { id: 'b1', compraId: 'c1', titulo: 'Lavado gratis', vistaEn: null }
+  const d = decidirCelebracion(fila, { companyId: 'emp 1' })
+  assert.equal(d.mostrar, true)
+  if (!d.mostrar) return
+  assert.equal(d.registrarVehiculo, true)
+  assert.equal(
+    d.href,
+    '/cliente/vehiculos/nuevo?empresa=emp%201&next=%2Fcliente%2Fmis-promociones%2Fc1'
+  )
+  // Sin vehículo pendiente el destino es el de siempre y no trae la marca.
+  const normal = decidirCelebracion(fila, null)
+  assert.equal(normal.mostrar && normal.href, '/cliente/mis-promociones/c1')
+  assert.equal(normal.mostrar && 'registrarVehiculo' in normal, false)
+})

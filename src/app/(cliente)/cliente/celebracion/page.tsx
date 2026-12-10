@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { requireRole } from '@/lib/auth/guards'
-import { consumirCelebracionRegistro } from '@/modules/bienvenida-registro/servicio'
+import { consumirCelebracionDePersona } from '@/modules/bienvenida-registro/servicio'
 import { conEmpresaOTodas } from '@/lib/tenant'
 import { ConfettiCelebration } from '@/components/growth/ConfettiCelebration'
 import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
@@ -24,24 +24,34 @@ export default async function CelebracionPage({
   const { origen } = await searchParams
   const user = await requireRole('CLIENTE')
   const clienteId = user.metadata.clienteId
-  // Una cuenta de Membego que todavía no es cliente de ningún negocio. No
-  // es un error ni una falta de permiso: es el primer día. Ver
-  // `SinEmpresaTodavia`.
-  if (!clienteId) {
-    return <SinEmpresaTodavia que="nada que celebrar todavía" />
-  }
 
   if (origen !== 'regalo') {
-    const decision = await consumirCelebracionRegistro(clienteId, user.metadata.companyId)
-    if (!decision.mostrar) redirect('/cliente/inicio')
-    return (
-      <ConfettiCelebration
-        porRegistro
-        beneficio={decision.titulo}
-        href={decision.href}
-        ctaLabel="Ver y usar mi beneficio"
-      />
-    )
+    // Por PERSONA, no por la ficha de la sesión: el regalo de bienvenida de la
+    // plataforma vive en la ficha del negocio dueño de la promoción, y una
+    // cuenta general recién abierta no tiene ficha activa todavía.
+    const decision = await consumirCelebracionDePersona(user.supabaseId)
+    if (decision.mostrar) {
+      return (
+        <ConfettiCelebration
+          porRegistro
+          beneficio={decision.titulo}
+          href={decision.href}
+          ctaLabel={
+            decision.registrarVehiculo ? 'Registrar mi vehículo y usar mi beneficio' : 'Ver y usar mi beneficio'
+          }
+        />
+      )
+    }
+    // Una cuenta de Membego que todavía no es cliente de ningún negocio. No
+    // es un error ni una falta de permiso: es el primer día. Ver
+    // `SinEmpresaTodavia`.
+    if (!clienteId) return <SinEmpresaTodavia que="nada que celebrar todavía" />
+    redirect('/cliente/inicio?sinCelebracion=1')
+  }
+
+  // Regalo aceptado: necesita ficha (la compra ACTIVA es de su ficha).
+  if (!clienteId) {
+    return <SinEmpresaTodavia que="nada que celebrar todavía" />
   }
 
   // Beneficio recién otorgado: la compra ACTIVA más reciente del cliente.

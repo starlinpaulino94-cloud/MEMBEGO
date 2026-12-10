@@ -126,6 +126,16 @@ export function mensajeLimitePorCliente() {
   return ''
 }
 
+// Elegibilidad: por defecto la empresa del escenario NO exige vehículo (restaurante).
+// Un escenario puede traer `requisitosPromocion` para simular un negocio de vehículos.
+export async function requisitosParaPromocion() {
+  return scenario().requisitosPromocion ?? { canProceed: true, missingRequirements: [], nextAction: null, requiereVehiculo: false }
+}
+
+export async function fichaEnEmpresa() {
+  return scenario().fichaEnEmpresaId ?? null
+}
+
 export async function asegurarClienteEnEmpresa() {
   return { clienteId: 'qa-client' }
 }

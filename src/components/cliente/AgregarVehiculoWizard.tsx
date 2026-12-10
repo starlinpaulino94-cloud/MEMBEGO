@@ -36,9 +36,12 @@ const initial: VehiculoActionState = {}
 export function AgregarVehiculoWizard({
   tiposVehiculo,
   next,
+  empresaId,
 }: {
   tiposVehiculo: TipoVehiculoOpcion[]
   next: string
+  /** Negocio donde se registra (promoción de otra empresa). Ausente = el de la sesión. */
+  empresaId?: string
 }) {
   const router = useRouter()
   const [state, dispatch, pending] = useActionState(agregarVehiculoCliente, initial)
@@ -70,6 +73,7 @@ export function AgregarVehiculoWizard({
           {/* noValidate: la validación es la del servidor (mensajes propios). */}
           <form action={dispatch} noValidate className="space-y-5">
             <input type="hidden" name="pais" value="DO" />
+            {empresaId && <input type="hidden" name="empresaId" value={empresaId} />}
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Registra tu vehículo</h1>
 
             {state.error && (

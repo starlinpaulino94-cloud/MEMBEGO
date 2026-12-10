@@ -33,6 +33,12 @@ import type { CategoriaNegocio } from '@/modules/capacidades/catalogo'
 export type AccionElegibilidad =
   /** Comprar una membresía NUEVA: aquí sí aplican los requisitos. */
   | 'COMPRAR_PLAN'
+  /**
+   * Adquirir una promoción NUEVA (incluida la de bienvenida): en un negocio que
+   * trabaja con vehículos exige el mismo vehículo completo que un plan. Solo se
+   * evalúa al adquirir; lo ya adquirido se usa siempre.
+   */
+  | 'ADQUIRIR_PROMOCION'
   /** Renovar/pagar una membresía que ya existe: protegida, nunca se bloquea. */
   | 'RENOVAR_MEMBRESIA'
   /** Usar el QR / registrar visita: protegida, nunca se bloquea. */
@@ -64,7 +70,7 @@ export function requisitosParaAccion(args: {
   const { accion, categoria, vehiculos } = args
 
   // Regla de compatibilidad: usar o renovar lo ya comprado jamás exige nada.
-  if (accion !== 'COMPRAR_PLAN') return evaluarRequisitos([])
+  if (accion !== 'COMPRAR_PLAN' && accion !== 'ADQUIRIR_PROMOCION') return evaluarRequisitos([])
 
   // Negocios sin paso de vehículo (salón, restaurante, gym, registro general):
   // comprar solo requiere la cuenta, que ya existe si llegó hasta aquí.

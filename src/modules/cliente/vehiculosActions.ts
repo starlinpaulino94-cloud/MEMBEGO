@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { getUser } from '@/lib/auth'
-import { misClienteIds } from '@/modules/cliente/afiliacion'
+import { asegurarClienteEnEmpresa, misClienteIds } from '@/modules/cliente/afiliacion'
 import { formSubmitLimiter } from '@/lib/rate-limit'
 import { validarVehiculoNuevo } from '@/modules/registro/vehiculo-nuevo'
 import { clasificarErrorPrisma } from '@/lib/prisma-errors'
@@ -33,11 +33,37 @@ export async function agregarVehiculoCliente(
 ): Promise<VehiculoActionState> {
   try {
     const user = await getUser()
-    if (!user || user.metadata.role !== 'CLIENTE' || !user.metadata.clienteId || !user.metadata.companyId) {
-      return { error: 'No autorizado.' }
+    if (!user || user.metadata.role !== 'CLIENTE') return { error: 'No autorizado.' }
+
+    /**
+     * ¿EN QUÉ NEGOCIO SE REGISTRA? — el de la sesión, o el que se pide.
+     *
+     * Una promoción de un negocio de vehículos (el regalo de bienvenida, por
+     * ejemplo) puede ser de una empresa donde la persona aún no es cliente, o
+     * una cuenta general ni siquiera tiene empresa activa. Entonces el
+     * vehículo se registra en ESA empresa (`empresaId`), que es donde su
+     * categoría tiene sentido; la ficha se crea ahí —igual que al adquirir la
+     * promoción— si todavía no existía.
+     */
+    const empresaPedida = String(formData.get('empresaId') ?? '').trim()
+    let empresaDestino = user.metadata.companyId
+    let fichaDestino = user.metadata.clienteId
+    if (empresaPedida && empresaPedida !== empresaDestino) {
+      // El id viene del formulario: solo se afilia a una empresa que existe y
+      // está activa (nadie se hace cliente de un negocio suspendido).
+      const empresaValida = await sinEmpresa('vehículo: validar la empresa pedida en el formulario', (tx) =>
+        tx.company.findFirst({ where: { id: empresaPedida, isActive: true }, select: { id: true } })
+      )
+      if (!empresaValida) return { error: 'Ese negocio no está disponible.' }
+      const alta = await asegurarClienteEnEmpresa(user.supabaseId, user.email, empresaPedida)
+      if ('error' in alta) return { error: alta.error }
+      empresaDestino = empresaPedida
+      fichaDestino = alta.clienteId
     }
-    const clienteId = user.metadata.clienteId
-    const companyId = user.metadata.companyId
+    if (!fichaDestino || !empresaDestino) return { error: 'No autorizado.' }
+    // `const`: dentro de los closures de abajo el estrechamiento de un `let` se pierde.
+    const clienteId: string = fichaDestino
+    const companyId: string = empresaDestino
 
     if (!(await formSubmitLimiter(clienteId))) {
       return { error: 'Demasiados intentos. Intenta de nuevo en unos minutos.' }
@@ -104,6 +130,7 @@ export async function agregarVehiculoCliente(
     }
 
     revalidatePath('/cliente/planes')
+    revalidatePath('/cliente/mis-promociones')
     return { success: true, vehiculoId: creado.id }
   } catch (e) {
     // Carrera de placa duplicada perdida contra el unique: mensaje claro.

@@ -50,3 +50,13 @@ export async function consumirCupoPromocion(tx: Tx, promocionId: string): Promis
   `
   return filas.length > 0
 }
+
+/**
+ * Lo mismo para la promoción de BIENVENIDA: cuenta la unidad entregada (el
+ * contador sigue diciendo la verdad) pero NUNCA cierra la puerta. Quien abre su
+ * cuenta recibe su regalo aunque el stock de esa promoción ya esté en cero:
+ * el regalo de registro no tiene más regla que «primera vez en la cuenta».
+ */
+export async function contarEntregaSinLimite(tx: Tx, promocionId: string): Promise<void> {
+  await tx.$executeRaw`UPDATE "promociones" SET "canjes" = "canjes" + 1 WHERE "id" = ${promocionId}`
+}

@@ -36,8 +36,6 @@ export async function guardarBienvenidaPlataforma(
           select: {
             activo: true,
             archivada: true,
-            vigenciaDesde: true,
-            vigenciaHasta: true,
             company: { select: { isActive: true } },
           },
         })
@@ -47,7 +45,7 @@ export async function guardarBienvenidaPlataforma(
         if (activa && !promocionRegalable(promo)) {
           return {
             error:
-              'Esa promoción no se puede regalar ahora: está inactiva, archivada, vencida o su empresa está suspendida.',
+              'Esa promoción no se puede regalar ahora: está inactiva, archivada o su empresa está suspendida.',
           }
         }
       }

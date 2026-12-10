@@ -81,7 +81,8 @@ export async function vehiculosDe(tx: Tx, clienteId: string): Promise<VehiculoIn
  * ¿Qué le falta al cliente para `accion` en esta empresa? (§15)
  *
  * `USAR_MEMBRESIA` / `RENOVAR_MEMBRESIA` responden sin consultar la base:
- * jamás se bloquean (regla de compatibilidad).
+ * jamás se bloquean (regla de compatibilidad). `COMPRAR_PLAN` y
+ * `ADQUIRIR_PROMOCION` exigen vehículo solo en negocios que trabajan con él.
  */
 export async function requisitosPara(args: {
   accion: AccionElegibilidad
@@ -89,13 +90,46 @@ export async function requisitosPara(args: {
   clienteId: string
 }): Promise<EvaluacionRequisitos> {
   const { accion, companyId, clienteId } = args
-  if (accion !== 'COMPRAR_PLAN') {
+  if (accion !== 'COMPRAR_PLAN' && accion !== 'ADQUIRIR_PROMOCION') {
     return requisitosParaAccion({ accion, categoria: null, vehiculos: [] })
   }
   return conEmpresa(companyId, async (tx) => {
     const categoria = await categoriaDeEmpresa(tx, companyId)
     const vehiculos = await vehiculosDe(tx, clienteId)
     return requisitosParaAccion({ accion, categoria, vehiculos })
+  })
+}
+
+/**
+ * ¿Qué le falta a ESTA PERSONA para adquirir una promoción de esta empresa?
+ *
+ * Se mira por persona (`supabaseId`) y no por ficha porque quien reclama la
+ * promoción de un negocio que aún no conoce no tiene ficha allí todavía: sin
+ * ficha no hay vehículo, y eso es justo lo que se le pide registrar. No crea
+ * nada: preguntar no afilia a nadie.
+ *
+ * Negocios sin paso de vehículo (restaurante, salón…) siempre pasan.
+ */
+export async function requisitosParaPromocion(args: {
+  companyId: string
+  supabaseId: string
+}): Promise<EvaluacionRequisitos & { requiereVehiculo: boolean }> {
+  const { companyId, supabaseId } = args
+  return conEmpresa(companyId, async (tx) => {
+    const categoria = await categoriaDeEmpresa(tx, companyId)
+    const requiereVehiculo = flujoRequiereVehiculo(categoria)
+    if (!requiereVehiculo) {
+      return { ...requisitosParaAccion({ accion: 'ADQUIRIR_PROMOCION', categoria, vehiculos: [] }), requiereVehiculo }
+    }
+    const ficha = await tx.cliente.findUnique({
+      where: { supabaseId_companyId: { supabaseId, companyId } },
+      select: { id: true },
+    })
+    const vehiculos = ficha ? await vehiculosDe(tx, ficha.id) : []
+    return {
+      ...requisitosParaAccion({ accion: 'ADQUIRIR_PROMOCION', categoria, vehiculos }),
+      requiereVehiculo,
+    }
   })
 }
 

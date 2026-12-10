@@ -41,20 +41,26 @@ const ahora = new Date('2026-12-10T12:00:00Z')
 const base = {
   activo: true,
   archivada: false,
-  vigenciaDesde: new Date('2026-01-01T00:00:00Z'),
-  vigenciaHasta: null as Date | null,
   company: { isActive: true },
 }
 
-test('una promoción vigente y activa se puede regalar', () => {
+test('una promoción activa se puede regalar', () => {
   assert.equal(promocionRegalable(base, ahora), true)
-  assert.equal(promocionRegalable({ ...base, vigenciaHasta: new Date('2026-12-31') }, ahora), true)
 })
 
-test('inactiva, archivada, vencida, futura o de empresa suspendida no se regala', () => {
+test('inactiva, archivada o de empresa suspendida no se regala', () => {
   assert.equal(promocionRegalable({ ...base, activo: false }, ahora), false)
   assert.equal(promocionRegalable({ ...base, archivada: true }, ahora), false)
-  assert.equal(promocionRegalable({ ...base, vigenciaHasta: new Date('2026-12-01') }, ahora), false)
-  assert.equal(promocionRegalable({ ...base, vigenciaDesde: new Date('2027-01-01') }, ahora), false)
   assert.equal(promocionRegalable({ ...base, company: { isActive: false } }, ahora), false)
+})
+
+test('el regalo de bienvenida NO tiene reglas de promoción: la ventana de vigencia no cuenta', () => {
+  // Una promoción con fechas de venta vencidas o futuras sigue siendo regalable:
+  // la única condición del regalo es abrir la cuenta por primera vez.
+  const conFechas = {
+    ...base,
+    vigenciaDesde: new Date('2027-01-01'),
+    vigenciaHasta: new Date('2026-12-01'),
+  } as Parameters<typeof promocionRegalable>[0]
+  assert.equal(promocionRegalable(conFechas, ahora), true)
 })

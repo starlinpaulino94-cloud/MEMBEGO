@@ -12,7 +12,7 @@
  */
 
 import { conEmpresa } from '@/lib/tenant'
-import { consumirCupoPromocion } from '@/modules/promociones/cupo'
+import { consumirCupoPromocion, contarEntregaSinLimite } from '@/modules/promociones/cupo'
 import type { Prisma, GrowthTrigger, GrowthRule, GrowthBeneficiario } from '@prisma/client'
 import {
   calcularVencimientoBeneficio,
@@ -256,7 +256,8 @@ async function crearBeneficioCompra(
   companyId: string,
   clienteId: string,
   promocionId: string,
-  motivo: string
+  motivo: string,
+  opciones: { sinReglas?: boolean } = {}
 ): Promise<string | null> {
   const promo = await tx.promocion.findUnique({
     where: { id: promocionId },
@@ -269,7 +270,11 @@ async function crearBeneficioCompra(
 
   // El stock, antes de crear nada: si se crea la compra y luego no hay cupo,
   // el cliente ya tiene el beneficio en su wallet y el contador dice otra cosa.
-  if (!(await consumirCupoPromocion(tx, promo.id))) return null
+  //
+  // El regalo de BIENVENIDA (`sinReglas`) no tiene más regla que ser la primera
+  // vez: cuenta la unidad pero no se rechaza por stock.
+  if (opciones.sinReglas) await contarEntregaSinLimite(tx, promo.id)
+  else if (!(await consumirCupoPromocion(tx, promo.id))) return null
 
   const now = new Date()
   const usos = promo.usosPorCompra > 0 ? promo.usosPorCompra : 1
@@ -312,6 +317,12 @@ export async function otorgarBeneficioReferido(input: {
   companyId: string
   clienteId: string
   promocionId: string
+  /**
+   * Regalo por REGISTRARSE: se entrega sin aplicar las reglas de la promoción
+   * (stock, límite por cliente). La única condición es «primera vez»: eso lo
+   * cubre `yaTiene` aquí y el candado por ficha de `bienvenida-registro`.
+   */
+  sinReglas?: boolean
 }): Promise<string | null> {
   try {
     const yaTiene = await conEmpresa(input.companyId, (tx) =>
@@ -326,7 +337,8 @@ export async function otorgarBeneficioReferido(input: {
         input.companyId,
         input.clienteId,
         input.promocionId,
-        'Beneficio de bienvenida por invitación'
+        'Beneficio de bienvenida por invitación',
+        { sinReglas: input.sinReglas }
       )
     )
   } catch (e) {

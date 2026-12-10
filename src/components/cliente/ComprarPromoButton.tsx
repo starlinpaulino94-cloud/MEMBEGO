@@ -117,7 +117,17 @@ export function ComprarPromoButton({
       }}
       // El fallo más común es «ya tienes una compra de esta promoción», y trae
       // el id: llevar allí es más útil que dejar a la persona mirando el error.
-      alFallar={alTerminar}
+      alFallar={(estado) => {
+        // Falta el vehículo: se registra en el negocio de la promoción y se
+        // vuelve aquí para adquirirla.
+        if (estado.requiereVehiculo && estado.empresaId) {
+          router.push(
+            `/cliente/vehiculos/nuevo?empresa=${encodeURIComponent(estado.empresaId)}&next=${encodeURIComponent(`/cliente/promociones/${promocionId}${retornoQs}`)}`
+          )
+          return
+        }
+        alTerminar(estado)
+      }}
       confirmacion={{
         titulo: 'Adquirir promoción',
         descripcion:

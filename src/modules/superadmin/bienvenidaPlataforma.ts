@@ -2,6 +2,7 @@ import { sinEmpresa } from '@/lib/tenant'
 import { fichaEnEmpresa } from '@/modules/campanas/cadena'
 import { otorgarBeneficioReferido } from '@/modules/growth/rewards'
 import { crearNotificacion } from '@/modules/notificaciones/service'
+import { registrarCelebracionDeRegalo } from '@/modules/bienvenida-registro/servicio'
 import {
   BIENVENIDA_APAGADA,
   CLAVE_BIENVENIDA,
@@ -78,8 +79,6 @@ export async function otorgarBienvenidaPlataforma(input: {
           titulo: true,
           activo: true,
           archivada: true,
-          vigenciaDesde: true,
-          vigenciaHasta: true,
           company: { select: { name: true, isActive: true } },
         },
       })
@@ -97,8 +96,17 @@ export async function otorgarBienvenidaPlataforma(input: {
       companyId: promo.companyId,
       clienteId,
       promocionId: promo.id,
+      // Sin reglas de promoción (stock, límite): solo cuenta ser la primera vez.
+      sinReglas: true,
     })
     if (!compraId) return { entregada: false }
+
+    // Para festejarlo: la celebración del registro lo busca por persona.
+    await registrarCelebracionDeRegalo(clienteId, promo.companyId, {
+      compraId,
+      promocionId: promo.id,
+      titulo: promo.titulo,
+    })
 
     await crearNotificacion({
       userId: input.userId,

@@ -786,6 +786,19 @@ export async function registrarCuentaGeneral(
         await capturarCanalRegistro(sesion.metadata.clienteId, canalDeclarado)
       }
 
+      // Regalo de bienvenida de la PLATAFORMA. La cuenta general es el camino
+      // principal de alta y no pasaba por aquí: el regalo solo se entregaba en
+      // el registro por empresa, así que quien abría su cuenta no recibía nada
+      // ni veía la celebración. Es una cuenta recién creada (se rechazó el
+      // correo repetido arriba): la primera vez. Nunca lanza ni bloquea.
+      await otorgarBienvenidaPlataforma({
+        supabaseId,
+        userId: dbUser.id,
+        nombre,
+        email,
+        telefono: telefono || null,
+      })
+
       // Ubicación + consentimientos geo (fail-open, nunca bloquea).
       await guardarUbicacionYConsentimientos(dbUser.id, formData, { ipAddress, userAgent })
 

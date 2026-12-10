@@ -187,3 +187,39 @@ test('el car wash sí sigue exigiéndolo (la corrección no aflojó nada)', () =
   assert.equal(r.canProceed, false)
   assert.ok(r.missingRequirements.includes('VEHICLE_REQUIRED'))
 })
+
+// ── Adquirir una promoción (incluida la de bienvenida) ──────────────────────
+
+test('ADQUIRIR_PROMOCION: en un negocio de vehículos exige un vehículo completo', () => {
+  const sin = requisitosParaAccion({ accion: 'ADQUIRIR_PROMOCION', categoria: 'CAR_WASH', vehiculos: [] })
+  assert.equal(sin.canProceed, false)
+  assert.deepEqual(sin.missingRequirements, ['VEHICLE_REQUIRED'])
+  assert.equal(sin.nextAction, 'START_VEHICLE_ONBOARDING')
+
+  const incompleto = requisitosParaAccion({
+    accion: 'ADQUIRIR_PROMOCION',
+    categoria: 'CAR_WASH',
+    vehiculos: [vehiculoHistorico],
+  })
+  assert.equal(incompleto.canProceed, false)
+
+  const completo = requisitosParaAccion({
+    accion: 'ADQUIRIR_PROMOCION',
+    categoria: 'CAR_WASH',
+    vehiculos: [vehiculoCompleto],
+  })
+  assert.equal(completo.canProceed, true)
+})
+
+test('ADQUIRIR_PROMOCION: un restaurante o un negocio sin tipo declarado nunca pide vehículo', () => {
+  for (const categoria of ['RESTAURANTE', 'BARBERIA', 'GYM', 'EXCURSIONES', null] as const) {
+    const r = requisitosParaAccion({ accion: 'ADQUIRIR_PROMOCION', categoria, vehiculos: [] })
+    assert.equal(r.canProceed, true, String(categoria))
+  }
+})
+
+test('COMPATIBILIDAD: usar o renovar lo ya adquirido sigue sin exigir nada', () => {
+  for (const accion of ['USAR_MEMBRESIA', 'RENOVAR_MEMBRESIA'] as const) {
+    assert.equal(requisitosParaAccion({ accion, categoria: 'CAR_WASH', vehiculos: [] }).canProceed, true)
+  }
+})
