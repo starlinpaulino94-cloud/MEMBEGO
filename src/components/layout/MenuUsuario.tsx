@@ -12,7 +12,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { logout } from '@/modules/auth/actions'
 import { roleLabel } from '@/components/layout/nav-config'
 import type { AppRole } from '@/types'
 
@@ -135,7 +134,7 @@ export function MenuUsuario({
             va FUERA del item y el botón lo referencia con `form=`: así el item
             del menú sigue siendo un <button> real —con su rol, su foco y su
             Enter— en vez de un <form> disfrazado de opción de menú. */}
-        <form action={logout} id={idFormSalir} className="hidden" />
+        <form method="post" action="/auth/salir" id={idFormSalir} className="hidden" />
         <DropdownMenuItem variant="destructive" asChild>
           <button type="submit" form={idFormSalir}>
             <LogOut aria-hidden />

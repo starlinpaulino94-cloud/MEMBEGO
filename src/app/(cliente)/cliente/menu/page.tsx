@@ -22,7 +22,6 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
-import { logout } from '@/modules/auth/actions'
 import { getCategoriesPublic } from '@/modules/marketplace/cached'
 import { getNavOcultoClienteCached } from '@/modules/cliente/navDisponible'
 import { getClientePerfil } from '@/modules/cliente/queries'
@@ -146,7 +145,8 @@ export default async function MenuPage() {
       ))}
 
       <form
-        action={logout}
+        method="post"
+        action="/auth/salir"
         className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 hover:border-destructive/30 active:scale-[0.99] focus-within:ring-2 focus-within:ring-destructive"
       >
         <button

@@ -4,7 +4,6 @@ import { LogOut, Store } from 'lucide-react'
 import { Logo } from '@/components/layout/Logo'
 import { NavPanel, type BadgesNav } from '@/components/layout/NavPanel'
 import { MenuUsuario } from '@/components/layout/MenuUsuario'
-import { logout } from '@/modules/auth/actions'
 import type { EspacioVisible } from '@/components/layout/nav-config'
 import type { AppRole } from '@/types'
 
@@ -129,7 +128,7 @@ export function NavColumna({
         ) : (
           <span className="min-w-0 flex-1" />
         )}
-        <form action={logout} className="shrink-0">
+        <form method="post" action="/auth/salir" className="shrink-0">
           <button
             type="submit"
             aria-label="Cerrar sesión"

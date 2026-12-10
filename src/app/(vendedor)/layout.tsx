@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
 import { LogOut } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
-import { logout } from '@/modules/auth/actions'
 import { vendedorDeUsuario } from '@/modules/excursiones/panel/queries'
 import { VendedorTabs } from '@/components/excursiones/VendedorTabs'
 
@@ -82,7 +81,7 @@ export default async function VendedorLayout({ children }: { children: React.Rea
               </p>
             </div>
           </div>
-          <form action={logout}>
+          <form method="post" action="/auth/salir">
             <button
               type="submit"
               title="Cerrar sesión"
