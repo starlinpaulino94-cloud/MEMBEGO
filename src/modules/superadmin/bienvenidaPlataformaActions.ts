@@ -7,7 +7,7 @@ import {
   CLAVE_BIENVENIDA,
   promocionRegalable,
   type ConfigBienvenida,
-} from './bienvenidaPlataforma'
+} from './bienvenidaConfig'
 
 /**
  * Guarda el regalo de bienvenida de la plataforma (solo SUPERADMIN).

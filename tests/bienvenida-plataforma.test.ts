@@ -4,7 +4,7 @@ import {
   BIENVENIDA_APAGADA,
   leerConfigBienvenida,
   promocionRegalable,
-} from '../src/modules/superadmin/bienvenidaPlataforma'
+} from '../src/modules/superadmin/bienvenidaConfig'
 
 /**
  * El regalo de bienvenida de la plataforma se entrega a TODA cuenta nueva. Un
