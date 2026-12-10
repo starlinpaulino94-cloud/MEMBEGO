@@ -324,3 +324,21 @@ model CampanaGlobalEmpresa {
   @@index([companyId])
   @@map("campana_global_empresas")
 }
+
+/// Ajustes que pertenecen a LA PLATAFORMA y no a una empresa (clave → valor).
+///
+/// Hasta ahora todo se colgaba de `Company`, y lo que es de toda la plataforma
+/// no tenía dónde vivir. La primera clave es `bienvenida_plataforma`: la
+/// promoción única que recibe quien abre su cuenta en MEMBEGO. Sin `companyId`
+/// a propósito: se lee y escribe solo con `sinEmpresa` desde el superadmin.
+model ConfigPlataforma {
+  clave     String   @id
+  valor     Json     @default("{}")
+  /// Con `@default(now())` a propósito: la migración ya aplicada en producción
+  /// creó la columna con DEFAULT CURRENT_TIMESTAMP y no se edita (está sellada).
+  updatedAt DateTime @default(now()) @updatedAt
+  /// Último superadmin que la cambió (bitácora ligera, sin FK para no acoplar).
+  updatedBy String?
+
+  @@map("config_plataforma")
+}

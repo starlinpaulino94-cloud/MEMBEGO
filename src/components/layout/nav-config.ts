@@ -1730,6 +1730,13 @@ const G_SA_OPERACION: NavGroup = {
       keywords: ['campanas', 'envios'],
     },
     {
+      href: '/superadmin/bienvenida',
+      label: 'Regalo de bienvenida',
+      icon: Gift,
+      description: 'La promoción única que recibe toda cuenta nueva de MEMBEGO.',
+      keywords: ['bienvenida', 'regalo', 'registro', 'promocion'],
+    },
+    {
       href: '/superadmin/capacidades',
       label: 'Capacidades',
       icon: SlidersHorizontal,

@@ -9,6 +9,7 @@ import { vincularReferido } from '@/lib/referidos-attribution'
 import { ensureCodigoCorto } from '@/lib/referidos'
 import { otorgarRegaloBienvenida, otorgarBienvenidaDirecta } from '@/modules/invitaciones/beneficios'
 import { vincularRegalosPorContacto } from '@/modules/regalos/entrega'
+import { otorgarBienvenidaPlataforma } from '@/modules/superadmin/bienvenidaPlataforma'
 import { procesarRegistroGrowth } from '@/modules/growth/registro'
 import { capturarCanalRegistro } from '@/modules/adquisicion/canal'
 import { capturarAtribucionVendedor } from '@/modules/excursiones/atribucion/registrar'
@@ -530,6 +531,18 @@ export async function registrarCliente(
       campanaBienvenida =
         (await otorgarBienvenidaDirecta(result.cliente.id, company.id)) ?? undefined
     }
+
+    // Regalo de bienvenida de la PLATAFORMA: la promoción única que el superadmin
+    // eligió para toda cuenta nueva de MEMBEGO. Solo aquí —cuenta recién creada—
+    // y no en la rama de quien ya tenía cuenta y se afilia a otra empresa.
+    // Nunca lanza ni bloquea el registro.
+    await otorgarBienvenidaPlataforma({
+      supabaseId,
+      userId: result.dbUser.id,
+      nombre: result.cliente.nombre,
+      email: result.cliente.email,
+      telefono: result.cliente.telefono,
+    })
 
     // Growth Engine 3.0: atribución al enlace + beneficio de bienvenida +
     // reglas del evento REGISTRO (no bloquea el registro si falla).

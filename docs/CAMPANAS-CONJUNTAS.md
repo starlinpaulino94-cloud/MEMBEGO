@@ -129,3 +129,46 @@ verificación de 4 filas al final.
   usos, los siguientes no vuelven a desbloquear nada (`entregarPaso` detecta
   que el eslabón ya existe, así que llamar en cada canje es seguro).
 - No hay vencimiento propio del eslabón: se usa el de la promoción generada.
+
+---
+
+# Regalo de bienvenida de la PLATAFORMA
+
+Una sola promoción que recibe **toda cuenta nueva de MEMBEGO**, venga por la
+empresa que venga. Pantalla: `/superadmin/bienvenida`.
+
+No sustituye al regalo de bienvenida de cada negocio (campañas «Invita y Gana»):
+ese sigue funcionando y es independiente. Un cliente nuevo puede recibir los dos.
+
+## Cómo funciona
+
+1. El superadmin elige UNA promoción (de cualquier empresa activa, no demo) y
+   enciende el interruptor. Pausar no borra la elección.
+2. Al crearse una cuenta nueva (`src/modules/registro/actions.ts`), se entrega
+   la promoción como beneficio **ya activo, con QR y sin cobro**, aunque la
+   promoción tenga precio (`otorgarBeneficioReferido`).
+3. El cliente la canjea en **la empresa dueña de la promoción**. Toda promoción
+   tiene una sola empresa dueña; por eso el regalo no se canjea «en cualquier
+   negocio».
+
+## El puente entre empresas
+
+Igual que en las cadenas: `Cliente` es una fila por empresa, así que se busca o
+se crea la ficha de la persona en la empresa dueña (`canalOrigen =
+'BIENVENIDA_PLATAFORMA'`). **Consecuencia a tener presente:** esa empresa verá el
+nombre, correo y teléfono de cada cuenta nueva de la plataforma.
+
+## Reglas
+
+- Solo cuentas **nuevas**: no se entrega a quien ya existía ni a quien, teniendo
+  cuenta, se afilia a otra empresa.
+- Idempotente: no se repite si la persona ya tiene una compra de esa promoción.
+- No rompe el registro: cualquier fallo (tabla sin migrar, promoción archivada o
+  vencida, empresa suspendida) se registra en el log y se ignora.
+- Se guarda en `config_plataforma` (clave `bienvenida_plataforma`).
+
+## Migración
+
+`prisma/migrations/20261210_config_plataforma/migration.sql` — crea la tabla
+`config_plataforma`. Idempotente, solo agrega. **Hay que correrla en Supabase
+antes de usar la pantalla**; sin ella el regalo queda apagado y guardar da error.

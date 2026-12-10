@@ -44,10 +44,11 @@ export interface ResultadoAvance {
  * Busca la ficha del cliente en la empresa destino; si no existe, la crea a
  * partir de su identidad real. Devuelve el id del `Cliente` en esa empresa.
  */
-async function fichaEnEmpresa(
+export async function fichaEnEmpresa(
   supabaseId: string,
   companyId: string,
-  datos: { nombre: string; email: string; telefono: string | null }
+  datos: { nombre: string; email: string; telefono: string | null },
+  canalOrigen: string = 'CAMPANA_CONJUNTA'
 ): Promise<string> {
   return conEmpresa(companyId, async (tx) => {
     const existente = await tx.cliente.findUnique({
@@ -63,7 +64,7 @@ async function fichaEnEmpresa(
         nombre: datos.nombre,
         email: datos.email,
         telefono: datos.telefono,
-        canalOrigen: 'CAMPANA_CONJUNTA',
+        canalOrigen,
       },
       select: { id: true },
     })
