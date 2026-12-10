@@ -1,4 +1,6 @@
+import { redirect } from 'next/navigation'
 import { requireRole } from '@/lib/auth/guards'
+import { hayCelebracionPendiente } from '@/modules/bienvenida-registro/servicio'
 import { cargarPanelPersonal } from '@/modules/cliente/panelPersonal'
 import { getInicioVista } from '@/modules/home/lectura'
 import { getCatalogoPublicoGlobal } from '@/modules/marketplace/cached'
@@ -17,10 +19,18 @@ export const metadata = {
 export default async function InicioCliente({
   searchParams,
 }: {
-  searchParams?: Promise<{ categoria?: string; category?: string }>
+  searchParams?: Promise<{ categoria?: string; category?: string; sinCelebracion?: string }>
 }) {
   const user = await requireRole('CLIENTE')
   const params = await searchParams
+  // El alta aterriza en la celebración, pero hay caminos que no pasan por ella
+  // (correo por verificar, Google, otro dispositivo): si el beneficio de
+  // registro sigue sin festejarse, el inicio lleva a él, una sola vez (la
+  // pantalla lo consume).
+  // `sinCelebracion` corta el vaivén si la celebración no pudo consumirse.
+  if (!params?.sinCelebracion && (await hayCelebracionPendiente(user.supabaseId))) {
+    redirect('/cliente/celebracion')
+  }
   const categoria =
     typeof params?.categoria === 'string'
       ? params.categoria

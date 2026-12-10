@@ -77,24 +77,49 @@ export interface FilaCelebracion {
 
 export type DecisionCelebracion =
   | { mostrar: false }
-  | { mostrar: true; titulo: string; href: string; compraId: string | null }
+  | {
+      mostrar: true
+      titulo: string
+      href: string
+      compraId: string | null
+      /** true → el negocio trabaja con vehículos y falta registrar el suyo: `href` pasa por ahí. */
+      registrarVehiculo?: true
+    }
+
+/** Destino de la celebración cuando antes hay que registrar el vehículo. */
+export function hrefRegistrarVehiculo(companyId: string, destino: string): string {
+  return `/cliente/vehiculos/nuevo?empresa=${encodeURIComponent(companyId)}&next=${encodeURIComponent(destino)}`
+}
 
 /**
  * ¿Hay que abrir la celebración? Solo si existe un beneficio entregado por el
  * registro y aún no se mostró. Sin título no hay nada que decir («sin métricas
  * ni premios inventados»): no se celebra.
+ *
+ * `vehiculoPendiente`: la empresa del beneficio trabaja con vehículos y la
+ * persona aún no tiene uno completo allí. El beneficio ya es suyo, pero para
+ * adquirirlo/usarlo primero registra su vehículo: el botón de la celebración
+ * la lleva ahí y, al terminar, a su beneficio.
  */
-export function decidirCelebracion(fila: FilaCelebracion | null): DecisionCelebracion {
+export function decidirCelebracion(
+  fila: FilaCelebracion | null,
+  vehiculoPendiente?: { companyId: string } | null
+): DecisionCelebracion {
   if (!fila || fila.vistaEn) return { mostrar: false }
   const titulo = fila.titulo?.trim()
   if (!titulo) return { mostrar: false }
-  return {
-    mostrar: true,
-    titulo,
-    compraId: fila.compraId,
-    // Con compra, directo a su QR; sin ella (beneficio no digital), a la wallet.
-    href: fila.compraId
-      ? `/cliente/mis-promociones/${fila.compraId}`
-      : '/cliente/mis-promociones',
+  // Con compra, directo a su QR; sin ella (beneficio no digital), a la wallet.
+  const destino = fila.compraId
+    ? `/cliente/mis-promociones/${fila.compraId}`
+    : '/cliente/mis-promociones'
+  if (vehiculoPendiente) {
+    return {
+      mostrar: true,
+      titulo,
+      compraId: fila.compraId,
+      href: hrefRegistrarVehiculo(vehiculoPendiente.companyId, destino),
+      registrarVehiculo: true,
+    }
   }
+  return { mostrar: true, titulo, compraId: fila.compraId, href: destino }
 }

@@ -104,6 +104,8 @@ export async function otorgarBeneficioCampana(opts: {
         companyId: campana.companyId,
         clienteId: opts.clienteId,
         promocionId: beneficio.promocionId,
+        // El invitado recibe su regalo de registro sin reglas de promoción.
+        sinReglas: opts.rol === 'INVITADO',
       })
       enWallet = compraId !== null
       compraEntregada = compraId

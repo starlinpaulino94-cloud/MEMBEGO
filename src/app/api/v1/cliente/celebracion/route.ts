@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getApiClientUser, corsHeaders, handleCorsPreflight } from '@/lib/auth/api-guard'
 import { conEmpresaOTodas } from '@/lib/tenant'
-import { consumirCelebracionRegistro } from '@/modules/bienvenida-registro/servicio'
+import { consumirCelebracionDePersona } from '@/modules/bienvenida-registro/servicio'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,20 +30,32 @@ export async function GET(request: Request) {
 
   try {
     const clienteId = user.metadata.clienteId
-    if (!clienteId) {
+    const origen = new URL(request.url).searchParams.get('origen')
+
+    if (origen !== 'regalo') {
+      // Por PERSONA: el regalo de bienvenida de la plataforma vive en la ficha
+      // del negocio dueño de la promoción, y una cuenta general recién abierta
+      // no tiene ficha activa en la sesión.
+      const decision = await consumirCelebracionDePersona(user.supabaseId)
       return NextResponse.json(
-        { mostrar: false, beneficio: null, compraId: null },
+        decision.mostrar
+          ? {
+              mostrar: true,
+              beneficio: decision.titulo,
+              compraId: decision.compraId,
+              // Destino sugerido: pasa por el registro del vehículo cuando el
+              // negocio lo exige y aún no lo tiene.
+              href: decision.href,
+              registrarVehiculo: decision.registrarVehiculo === true,
+            }
+          : { mostrar: false, beneficio: null, compraId: null },
         { headers: corsHeaders(request) }
       )
     }
 
-    const origen = new URL(request.url).searchParams.get('origen')
-    if (origen !== 'regalo') {
-      const decision = await consumirCelebracionRegistro(clienteId, user.metadata.companyId)
+    if (!clienteId) {
       return NextResponse.json(
-        decision.mostrar
-          ? { mostrar: true, beneficio: decision.titulo, compraId: decision.compraId }
-          : { mostrar: false, beneficio: null, compraId: null },
+        { mostrar: false, beneficio: null, compraId: null },
         { headers: corsHeaders(request) }
       )
     }

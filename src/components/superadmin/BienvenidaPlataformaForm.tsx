@@ -54,8 +54,10 @@ export function BienvenidaPlataformaForm({
           ))}
         </select>
         <p className="text-xs text-muted-foreground">
-          Se canjea en la empresa dueña de la promoción. No importa si tiene precio: el cliente la
-          recibe sin pagar.
+          Se canjea en la empresa dueña de la promoción. No importa si tiene precio, fechas de venta,
+          stock o límite por cliente: el regalo no tiene reglas de promoción y se entrega sin pagar.
+          Su única condición es que sea la primera vez que la persona abre su cuenta. Si el negocio
+          trabaja con vehículos, la persona registra el suyo para adquirirla y usarla.
         </p>
       </div>
 

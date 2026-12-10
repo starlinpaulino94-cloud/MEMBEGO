@@ -5,6 +5,7 @@ import { registerLimiter } from '@/lib/rate-limit'
 import { TERMS_VERSION } from '@/lib/legal'
 import { getEmpresaPrincipal } from '@/modules/marketplace/marcaUnica'
 import { otorgarBienvenidaDirecta } from '@/modules/invitaciones/beneficios'
+import { otorgarBienvenidaPlataforma } from '@/modules/superadmin/bienvenidaPlataforma'
 import { vincularRegalosPorContacto } from '@/modules/regalos/entrega'
 import { capturarCanalRegistro } from '@/modules/adquisicion/canal'
 import { capturarAtribucionVendedor } from '@/modules/excursiones/atribucion/registrar'
@@ -272,6 +273,15 @@ export async function completeGoogleOnboarding(
     // Regalo de bienvenida de la campaña activa (aunque no venga de un enlace)
     // + regalos P2P enviados a este correo antes de tener cuenta.
     await otorgarBienvenidaDirecta(result.cliente.id, company.id)
+    // Regalo de bienvenida de la PLATAFORMA: cuenta recién creada con Google
+    // (aquí sí es la primera vez de la cuenta). Nunca lanza ni bloquea.
+    await otorgarBienvenidaPlataforma({
+      supabaseId,
+      userId: result.dbUser.id,
+      nombre: result.cliente.nombre,
+      email,
+      telefono: result.cliente.telefono ?? null,
+    })
     await vincularRegalosPorContacto({
       clienteId: result.cliente.id,
       companyId: company.id,

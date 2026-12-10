@@ -30,6 +30,8 @@ import {
 } from '@/modules/pagos/metodosDisponibles'
 import { getTokensPublicConfig } from '@/lib/payments/cardnet-tokens'
 import { misClienteIds } from '@/modules/cliente/afiliacion'
+import { requisitosParaPromocion } from '@/modules/elegibilidad'
+import { hrefRegistrarVehiculo } from '@/modules/bienvenida-registro/nucleo'
 import { formatPrice } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
@@ -126,6 +128,14 @@ export default async function MiCompraPage({
       }
     }
   }
+  // Negocio de vehículos y la persona aún sin vehículo completo allí: se le
+  // pide registrarlo (aviso, no candado: lo ya adquirido jamás se bloquea).
+  const falta =
+    compra.estado === 'ACTIVA'
+      ? await requisitosParaPromocion({ companyId: compra.companyId, supabaseId: user.supabaseId }).catch(() => null)
+      : null
+  const pideVehiculo = Boolean(falta && !falta.canProceed)
+
   // Campaña en cadena: qué beneficio se desbloquea al canjear este.
   // Extraído del closure: el narrowing del ternario no sobrevive dentro de la
   // función, y dentro vuelve a ser `campanaPaso | null`.
@@ -298,6 +308,18 @@ export default async function MiCompraPage({
               <p className="flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
                 <CalendarDays className="h-3.5 w-3.5" /> Tu cita: {fmtCita(citaCanje.inicio)}
               </p>
+            )}
+            {pideVehiculo && (
+              <div className="w-full rounded-lg border border-primary/25 bg-primary/5 p-3 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  Registra tu vehículo para usar este beneficio.
+                </p>
+                <Button asChild size="sm" className="mt-2 rounded-full">
+                  <Link href={hrefRegistrarVehiculo(compra.companyId, `/cliente/mis-promociones/${compra.id}`)}>
+                    Registrar mi vehículo
+                  </Link>
+                </Button>
+              </div>
             )}
             <QRDisplay token={qr.token} />
             <p className="max-w-sm text-center text-xs text-muted-foreground">

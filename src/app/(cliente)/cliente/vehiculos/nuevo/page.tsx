@@ -1,5 +1,5 @@
 import { requireRole } from '@/lib/auth/guards'
-import { conEmpresa } from '@/lib/tenant'
+import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { AgregarVehiculoWizard, type TipoVehiculoOpcion } from '@/components/cliente/AgregarVehiculoWizard'
 import { EmptyState } from '@/components/system/EmptyState'
 import { Car } from 'lucide-react'
@@ -20,15 +20,23 @@ export const metadata = {
 export default async function NuevoVehiculoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>
+  searchParams: Promise<{ next?: string; empresa?: string }>
 }) {
   const user = await requireRole('CLIENTE')
-  const { next: nextRaw } = await searchParams
+  const { next: nextRaw, empresa } = await searchParams
   // Solo rutas internas (evita open redirect), con destino por defecto útil.
   const next =
     nextRaw && nextRaw.startsWith('/') && !nextRaw.startsWith('//') ? nextRaw : '/cliente/planes'
 
-  const companyId = user.metadata.companyId
+  // `empresa`: el negocio de la promoción que mandó a registrar el vehículo. Sin
+  // ella, el de la sesión. Debe ser una empresa activa (el id viene de la URL).
+  const empresaPedida =
+    empresa && empresa !== user.metadata.companyId
+      ? await sinEmpresa('vehículo: validar la empresa pedida en la URL', (tx) =>
+          tx.company.findFirst({ where: { id: empresa, isActive: true }, select: { id: true } })
+        ).catch(() => null)
+      : null
+  const companyId = empresaPedida?.id ?? user.metadata.companyId
   if (!companyId) {
     return (
       <main className="container max-w-lg py-8">
@@ -59,7 +67,7 @@ export default async function NuevoVehiculoPage({
 
   return (
     <main className="container max-w-lg py-8">
-      <AgregarVehiculoWizard tiposVehiculo={tiposVehiculo} next={next} />
+      <AgregarVehiculoWizard tiposVehiculo={tiposVehiculo} next={next} empresaId={empresaPedida?.id} />
     </main>
   )
 }

@@ -28,6 +28,10 @@ export interface CompraState {
   compraId?: string
   /** true → gratis: quedó ACTIVA sin pasar por pago. */
   activada?: boolean
+  /** true → falta registrar el vehículo para poder adquirirla (ver `empresaId`). */
+  requiereVehiculo?: boolean
+  /** Negocio de la promoción, donde se registra el vehículo. */
+  empresaId?: string
 }
 
 // Estados que cuentan como "compra en proceso o activa" de la misma promo.

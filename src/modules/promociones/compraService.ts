@@ -10,7 +10,8 @@ import {
   estadoLimiteCliente,
   mensajeLimitePorCliente,
 } from '@/modules/promociones/compra'
-import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
+import { asegurarClienteEnEmpresa, fichaEnEmpresa } from '@/modules/cliente/afiliacion'
+import { requisitosParaPromocion } from '@/modules/elegibilidad'
 import { desbloqueoHabilitado, type DesbloqueoHabilitado } from '@/modules/desbloqueos/acceso'
 import { VISIBILIDAD_DESBLOQUEO, precioConDesbloqueo } from '@/modules/desbloqueos/reglas'
 
@@ -18,7 +19,21 @@ const ESTADOS_VIVOS = ['SOLICITADA', 'PENDIENTE_PAGO', 'EN_VALIDACION', 'APROBAD
 
 export type SolicitudCompraPromocion =
   | { readonly success: true; readonly compraId: string; readonly activada: boolean }
-  | { readonly error: string; readonly compraId?: string }
+  | {
+      readonly error: string
+      readonly compraId?: string
+      /**
+       * Falta el vehículo: la empresa de la promoción trabaja con vehículos y la
+       * persona aún no tiene uno completo allí. La UI la manda a registrarlo y
+       * la devuelve a la promoción (`empresaId` dice en qué negocio se registra).
+       */
+      readonly requiereVehiculo?: true
+      readonly empresaId?: string
+    }
+
+/** Mensaje al cliente cuando le falta el vehículo para adquirir una promoción. */
+export const MENSAJE_VEHICULO_PROMOCION =
+  'Para adquirir esta promoción primero registra tu vehículo con su placa y categoría.'
 
 export async function adquirirPromocion(
   user: SessionUser,
@@ -76,6 +91,36 @@ export async function adquirirPromocion(
       })
     )
     if (!activa) return { error: 'Esta promoción es exclusiva para miembros con membresía activa.' }
+  }
+
+  // VEHÍCULO — solo en negocios que trabajan con vehículos, y solo al adquirir
+  // algo nuevo (lo que ya tiene vivo se le muestra tal cual, sin pedirle nada).
+  // Se mira ANTES de afiliarla: rechazar no debe dejar una ficha creada ni un
+  // negocio seguido. Para registrar el vehículo sí se crea la ficha, allí.
+  const faltaVehiculo = await requisitosParaPromocion({
+    companyId: promo.companyId,
+    supabaseId: user.supabaseId,
+  })
+  if (!faltaVehiculo.canProceed) {
+    const fichaPrevia =
+      promo.companyId === cliente.companyId
+        ? cliente.id
+        : await fichaEnEmpresa(user.supabaseId, promo.companyId)
+    const vivaPrevia = fichaPrevia
+      ? await conEmpresa(promo.companyId, (tx) =>
+          tx.productoCompra.findFirst({
+            where: { clienteId: fichaPrevia, promocionId: promo.id, estado: { in: [...ESTADOS_VIVOS] } },
+            select: { id: true, estado: true },
+          })
+        )
+      : null
+    if (!vivaPrevia) {
+      return {
+        error: MENSAJE_VEHICULO_PROMOCION,
+        requiereVehiculo: true,
+        empresaId: promo.companyId,
+      }
+    }
   }
 
   let clienteId = cliente.id

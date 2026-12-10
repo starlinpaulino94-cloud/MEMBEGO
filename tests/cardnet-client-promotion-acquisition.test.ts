@@ -11,7 +11,7 @@ const serviceDependencies = new Set([
   'next/cache', '@/lib/tenant', '@/lib/auth', '@/lib/server-utils', '@/lib/rate-limit',
   '@/modules/storage/comprobantes', '@/modules/notificaciones/service', '@/lib/payments',
   '@/modules/pagos/activacionCompra', '@/modules/promociones/compra', '@/modules/cliente/afiliacion',
-  '@/modules/pagos/cardnetClienteSesionStore',
+  '@/modules/pagos/cardnetClienteSesionStore', '@/modules/elegibilidad',
 ])
 
 registerHooks({
@@ -108,4 +108,71 @@ test('mobile promotion BFF keeps duplicate errors on the safe error-only contrac
     status: 409,
     body: { ok: false, error: 'Ya tienes una compra de esta promoción en proceso.' },
   })
+})
+
+const clienteVehiculo = { id: 'qa-client', supabaseId: 'qa-user', companyId: 'qa-company', email: 'qa@example.test' }
+const promoVehiculo = {
+  id: 'promo-1', companyId: 'qa-company', visibilidad: 'publica', precio: 0,
+  limitePorCliente: null, usosPorCompra: 1,
+}
+const usuarioVehiculo: SessionUser = {
+  supabaseId: 'qa-user', email: 'qa@example.test',
+  metadata: { role: 'CLIENTE', dbUserId: 'qa-db-user', clienteId: 'qa-client', companyId: 'qa-company' },
+}
+const faltaVehiculo = {
+  canProceed: false, missingRequirements: ['VEHICLE_REQUIRED'],
+  nextAction: 'START_VEHICLE_ONBOARDING', requiereVehiculo: true,
+}
+
+test('negocio de vehículos: sin vehículo registrado no se puede adquirir la promoción', async () => {
+  Reflect.set(globalThis, '__cardnetServiceScenario', {
+    requisitosPromocion: faltaVehiculo,
+    fichaEnEmpresaId: 'qa-client',
+    tx: {
+      cliente: { findUnique: async () => clienteVehiculo },
+      promocion: { findUnique: async () => promoVehiculo },
+      // Sin compra viva: se le pide el vehículo.
+      productoCompra: { findFirst: async () => null },
+    },
+  })
+  const { adquirirPromocion } = await import('../src/modules/promociones/compraService')
+  const result = await adquirirPromocion(usuarioVehiculo, 'promo-1')
+  assert.deepEqual(result, {
+    error: 'Para adquirir esta promoción primero registra tu vehículo con su placa y categoría.',
+    requiereVehiculo: true,
+    empresaId: 'qa-company',
+  })
+})
+
+test('negocio de vehículos: si ya tiene la promoción viva se le muestra, no se le pide el vehículo', async () => {
+  Reflect.set(globalThis, '__cardnetServiceScenario', {
+    requisitosPromocion: faltaVehiculo,
+    fichaEnEmpresaId: 'qa-client',
+    tx: {
+      cliente: { findUnique: async () => clienteVehiculo },
+      promocion: { findUnique: async () => promoVehiculo },
+      productoCompra: { findFirst: async () => ({ id: 'regalo-1', estado: 'ACTIVA' }) },
+    },
+  })
+  const { adquirirPromocion } = await import('../src/modules/promociones/compraService')
+  const result = await adquirirPromocion(usuarioVehiculo, 'promo-1')
+  assert.deepEqual(result, { error: 'Ya tienes esta promoción activa.', compraId: 'regalo-1' })
+})
+
+test('mobile promotion BFF avisa que falta el vehículo y de qué negocio', async () => {
+  Reflect.set(globalThis, '__cardnetServiceScenario', {
+    requisitosPromocion: faltaVehiculo,
+    fichaEnEmpresaId: null,
+    tx: {
+      cliente: { findUnique: async () => clienteVehiculo },
+      promocion: { findUnique: async () => promoVehiculo },
+      productoCompra: { findFirst: async () => null },
+    },
+  })
+  const { comprarPromocionCardnet } = await import('../src/modules/pagos/cardnetClientePromocion')
+  const result = await comprarPromocionCardnet(usuarioVehiculo, 'promo-1')
+  assert.equal(result.status, 409)
+  assert.equal(result.body.ok, false)
+  assert.equal(result.body.requiresVehicle, true)
+  assert.equal(result.body.companyId, 'qa-company')
 })

@@ -12,6 +12,10 @@ export async function comprarPromocionCardnet(
   if (!result) return fail(500, 'No se pudo procesar la compra de la promoción.')
   if ('error' in result) {
     const status = result.error === 'Promoción no encontrada.' || result.error === 'Cliente no encontrado.' ? 404 : 409
+    // Falta el vehículo: la app lo manda a registrarlo en ese negocio.
+    if (result.requiereVehiculo) {
+      return { status: 409, body: { ok: false, error: result.error, requiresVehicle: true, companyId: result.empresaId } }
+    }
     return fail(status, result.error)
   }
   if (result.activada) return success(200, { status: 'free_activated', compraId: result.compraId })
