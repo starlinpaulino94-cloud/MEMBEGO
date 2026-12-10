@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { hashearSecreto } from '../../src/modules/plataforma/credenciales'
 import { prismaDeArnes } from './supply-v2-sesion'
 
@@ -147,4 +148,21 @@ export async function existenciasSembradas(empresaId: string, varianteId: string
   const previo = await prisma.inventoryLevel.findUnique({ where: { catalogVariantId_locationId: { catalogVariantId: varianteId, locationId: sucursalId } }, select: { id: true } })
   if (previo) return
   await prisma.inventoryLevel.create({ data: { companyId: empresaId, catalogVariantId: varianteId, locationId: sucursalId, onHand: cantidad } })
+}
+
+/**
+ * Pulsa «Publicar» y deja la pantalla lista para seguir.
+ *
+ * Al publicar, el panel abre «¿La destacamos en el inicio?» (`DestacarEnInicio`).
+ * Mientras está abierto, el resto de la página queda oculto para los roles de
+ * accesibilidad y botones como «Pausar» no se encuentran. Se responde «Ahora no»
+ * si el aviso sale; si la pieza aún no es pública el aviso se cierra solo y no
+ * hay nada que responder. `listo` es lo que debe verse al terminar.
+ */
+export async function publicarSinDestacar(p: Page, listo: Locator): Promise<void> {
+  await p.getByRole('button', { name: 'Publicar' }).click()
+  const ahoraNo = p.getByRole('button', { name: 'Ahora no' })
+  await expect(ahoraNo.or(listo).first()).toBeVisible({ timeout: 15_000 })
+  if (await ahoraNo.isVisible()) await ahoraNo.click()
+  await expect(listo).toBeVisible({ timeout: 15_000 })
 }

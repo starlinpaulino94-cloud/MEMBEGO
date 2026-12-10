@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
-import { empresaCatalogo, sucursalSembrada, type EmpresaCatalogo } from './catalogo-arnes'
+import { empresaCatalogo, publicarSinDestacar, sucursalSembrada, type EmpresaCatalogo } from './catalogo-arnes'
 
 /**
  * EXPERIENCIA COMERCIAL · de punta a punta, por la INTERFAZ (2026-10-08).
@@ -153,8 +153,7 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await p.waitForURL(`**/admin/catalogo/${itemId}`)
     await expect(p.locator('#inventario').getByText('Bávaro')).toBeVisible()
     await expect(p.locator('#inventario').getByText('100').first()).toBeVisible()
-    await p.getByRole('button', { name: 'Publicar' }).click()
-    await expect(p.getByRole('button', { name: 'Pausar' })).toBeVisible({ timeout: 15_000 })
+    await publicarSinDestacar(p, p.getByRole('button', { name: 'Pausar' }))
     await p.reload()
     await expect(p.locator('#marketplace').getByText('Marketplace ✓')).toBeVisible()
     await expect(p.locator('#marketplace').getByRole('link', { name: 'Ver como cliente' })).toBeVisible()
