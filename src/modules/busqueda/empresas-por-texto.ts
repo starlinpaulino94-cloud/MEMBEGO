@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import { sinEmpresa } from '@/lib/tenant'
 
 /**
@@ -9,44 +10,55 @@ import { sinEmpresa } from '@/lib/tenant'
  *
  * Devuelve ids y nada más: qué empresas pueden salir en una vitrina lo decide cada buscador con su propio filtro.
  *
- * `membego_normalizar` (migración 20260907) es la misma normalización de las columnas de búsqueda. Los comodines de
- * `LIKE` que traiga el texto se escapan: se buscan como texto.
+ * Los acentos se quitan con `translate`, que viene con PostgreSQL, y NO con `membego_normalizar` ni `unaccent`: esos
+ * solo existen donde corrieron las migraciones, y sin ellos se caía la búsqueda ENTERA (una base montada con
+ * `db push`, como la del recorrido de extremo a extremo). Los comodines de `LIKE` que traiga el texto se escapan.
  */
+const CON_ACENTO = 'áàäâãéèëêíìïîóòöôõúùüûñçÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇ'
+const SIN_ACENTO = 'aaaaaeeeeiiiiooooouuuuncAAAAAEEEEIIIIOOOOOUUUUNC'
+
+/** El texto de una expresión SQL, en minúsculas y sin acentos. Se aplica igual a la columna y a lo buscado. */
+const llano = (expresion: Prisma.Sql) =>
+  Prisma.sql`lower(translate(coalesce(${expresion}, ''), ${CON_ACENTO}, ${SIN_ACENTO}))`
+
+const columna = (nombre: string) => llano(Prisma.raw(nombre))
+
+const casaConAlguna = (columnas: Prisma.Sql[]) =>
+  Prisma.join(
+    columnas.map((c) => Prisma.sql`${c} LIKE b.patron`),
+    ' OR '
+  )
+
 export async function idsDeEmpresasPorTexto(terminos: readonly string[]): Promise<string[]> {
-  const buscados = terminos.map((t) => t.trim()).filter(Boolean)
+  // NFC: una tilde escrita como marca aparte (pasa al pegar) tiene que ser la misma letra que la tilde junta.
+  const buscados = terminos.map((t) => t.normalize('NFC').trim()).filter(Boolean)
   if (buscados.length === 0) return []
+
+  const deLaEmpresa = casaConAlguna(
+    ['c.name', 'c.description', 'c.type', 'c.ciudad', 'c.provincia', 'c.slug'].map(columna)
+  )
+  const deLaSucursal = casaConAlguna([
+    // El nombre que se pone solo («Sucursal principal») lo tienen casi todas: no distingue a nadie.
+    llano(Prisma.raw(`NULLIF(s.nombre, 'Sucursal principal')`)),
+    ...['s.direccion', 's."sectorTexto"', 's."ciudadTexto"'].map(columna),
+  ])
 
   const filas = await sinEmpresa('buscador: empresas por texto, incluidas las direcciones de sus sucursales', (tx) =>
     tx.$queryRaw<{ id: string }[]>`
       WITH buscado AS (
-        SELECT '%' || replace(replace(replace(public.membego_normalizar(t), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%' AS patron
+        SELECT '%' || replace(replace(replace(${llano(Prisma.sql`t`)}, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%' AS patron
         FROM unnest(${buscados}::text[]) AS t
-        WHERE public.membego_normalizar(t) <> ''
       )
       SELECT c.id
       FROM companies c
       WHERE EXISTS (
         SELECT 1
         FROM buscado b
-        WHERE public.membego_normalizar(c.name) LIKE b.patron
-           OR public.membego_normalizar(c.description) LIKE b.patron
-           OR public.membego_normalizar(c.type) LIKE b.patron
-           OR public.membego_normalizar(c.ciudad) LIKE b.patron
-           OR public.membego_normalizar(c.provincia) LIKE b.patron
-           OR public.membego_normalizar(c.slug) LIKE b.patron
+        WHERE ${deLaEmpresa}
            OR EXISTS (
              SELECT 1
              FROM sucursales s
-             WHERE s."companyId" = c.id
-               AND s.activa
-               AND s."mostrarEnMapa"
-               -- El nombre que se pone solo («Sucursal principal») lo tienen casi todas: no distingue a nadie.
-               AND (
-                 public.membego_normalizar(NULLIF(s.nombre, 'Sucursal principal')) LIKE b.patron
-                 OR public.membego_normalizar(s.direccion) LIKE b.patron
-                 OR public.membego_normalizar(s."sectorTexto") LIKE b.patron
-                 OR public.membego_normalizar(s."ciudadTexto") LIKE b.patron
-               )
+             WHERE s."companyId" = c.id AND s.activa AND s."mostrarEnMapa" AND (${deLaSucursal})
            )
       )
     `

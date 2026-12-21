@@ -65,6 +65,8 @@ test('la plaza escrita en la dirección de la sucursal, sin tildes ni mayúscula
 
   assert.deepEqual(await encontradas(`plaza aguila ${sufijo}`), [dentro])
   assert.deepEqual(await encontradas(`PLAZA ÁGUILA ${sufijo.toUpperCase()}`), [dentro])
+  // La tilde pegada como marca aparte (NFD) es la misma letra.
+  assert.deepEqual(await encontradas(`Águila ${sufijo}`.normalize('NFD')), [dentro])
 })
 
 test('también por el nombre de la sucursal y por su sector', async () => {
