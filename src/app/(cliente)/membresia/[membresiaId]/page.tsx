@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { QRShareCard } from '@/components/qr/QRShareCard'
 import { OpcionesPago } from '@/components/membresia/OpcionesPago'
+import { ContinuarPagoEnEmpresa } from '@/components/membresia/ContinuarPagoEnEmpresa'
 import { ComprobantePagoForm } from '@/components/cliente/ComprobantePagoForm'
 import { CancelarPagoBoton } from '@/components/membresia/CancelarPagoBoton'
 import { CancelarMembresiaBoton } from '@/components/membresia/CancelarMembresiaBoton'
@@ -230,6 +231,9 @@ export default async function MembershipDetail({
         .catch(() => false)
     : false
 
+  // Las rutas de pago con tarjeta solo aceptan compras de la ficha activa: una de otro negocio se paga entrando en él.
+  const tarjetaEnOtroNegocio = tarjetaDisponible && membership.clienteId !== user.metadata.clienteId
+
   // Config PÚBLICA de la pasarela hospedada (llave pública + URLs del iframe).
   // Nunca incluye la llave privada. Solo se calcula si la tarjeta está activa.
   const tokensConfig = tarjetaDisponible ? getTokensPublicConfig() : null
@@ -433,7 +437,8 @@ export default async function MembershipDetail({
               </div>
             )}
 
-            <div className="mt-5">
+            <div className="mt-5 space-y-3">
+              {tarjetaEnOtroNegocio && <ContinuarPagoEnEmpresa membershipId={membership.id} empresa={company.name} />}
               <OpcionesPago
                 objetivo={{ membershipId: membership.id }}
                 companyName={company.name}
@@ -453,7 +458,7 @@ export default async function MembershipDetail({
                 }
                 referencia={membership.referencia}
                 transferenciaDisponible={transferenciaActiva}
-                tarjetaDisponible={tarjetaDisponible}
+                tarjetaDisponible={tarjetaDisponible && !tarjetaEnOtroNegocio}
                 montoTexto={formatPrice(montoAPagar, company)}
                 tokensConfig={
                   tokensConfig

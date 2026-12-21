@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { RatingStars } from '@/components/ui/rating-stars'
 import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
 import { UpgradeCtaButton } from './upgrade-cta-button'
+import { ElegirPlanBoton } from './elegir-plan-boton'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,7 +35,8 @@ interface PlanDetallePageProps {
  * - Relación del cliente con la empresa: si ya tiene membresía, se muestra;
  *   si el plan visto es mejor, se ofrece el bloque de mejora (sin cobro —
  *   eso es todo 29).
- * - Si no tiene membresía, el CTA lleva a `/cliente/planes` (la compra).
+ * - Si no tiene membresía, el CTA compra ESTE plan en su negocio y abre el pago;
+ *   si ese negocio exige vehículo y no lo tiene, primero lo registra y vuelve.
  */
 export default async function PlanDetalleClientePage({
   params,
@@ -126,7 +128,8 @@ export default async function PlanDetalleClientePage({
   //    que pueda ver el plan aunque no tenga vehículo registrado.
   const resultado = await planesElegibles({
     companyId,
-    clienteId: relacion.clienteId ?? clienteId ?? '',
+    // Sin ficha en ESTE negocio no hay vehículo suyo aquí: la ficha de otro negocio daría un precio y unos requisitos ajenos.
+    clienteId: relacion.clienteId ?? '',
     vitrinaSinRequisitos: !!relacion.membership,
   }).catch((e) => {
     console.error('[plan-detalle] elegibilidad', e)
@@ -167,6 +170,20 @@ export default async function PlanDetalleClientePage({
           vigenciaDias: membership.plan.vigenciaDias,
         })
       : null
+
+  // La compra: este plan, en su negocio. Si exige vehículo y aquí no tiene, se registra primero y vuelve a este plan.
+  const faltaVehiculo = !!resultado?.requiereVehiculo && !resultado.requisitos.canProceed
+  const compra = faltaVehiculo ? (
+    <Button asChild className="flex-1 min-h-12 rounded-full">
+      <Link
+        href={`/cliente/vehiculos/nuevo?empresa=${companyId}&next=${encodeURIComponent(`/cliente/planes/${planId}`)}`}
+      >
+        Registrar mi vehículo para elegirlo
+      </Link>
+    </Button>
+  ) : (
+    <ElegirPlanBoton planId={planId} vehiculoId={resultado?.vehiculo?.id} />
+  )
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
@@ -394,9 +411,7 @@ export default async function PlanDetalleClientePage({
           ) : (
             /* Sin membresía en esta empresa → CTA a la compra */
             <div className="flex flex-col gap-3 sm:flex-row">
-              <Button asChild className="flex-1 min-h-12 rounded-full">
-                <Link href="/cliente/planes">Elegir este plan</Link>
-              </Button>
+              {compra}
               <Button asChild variant="outline" className="flex-1 min-h-12 rounded-full">
                 <Link href={`/cliente/empresas/${planBase.company.slug}`}>
                   <Store className="mr-2 h-4 w-4" />
@@ -463,9 +478,7 @@ export default async function PlanDetalleClientePage({
             Al adquirir el plan crearás tu cuenta en {planBase.company.name} y
             activarás tu membresía con QR de acceso.
           </p>
-          <Button asChild className="mt-4 min-h-12 rounded-full">
-            <Link href="/cliente/planes">Elegir este plan</Link>
-          </Button>
+          <div className="mx-auto mt-4 flex max-w-sm">{compra}</div>
         </div>
       )}
     </div>
