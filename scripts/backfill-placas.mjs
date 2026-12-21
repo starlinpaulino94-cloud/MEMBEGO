@@ -54,17 +54,24 @@ async function main() {
 
     const pendientes = await prisma.vehiculo.findMany({
       where: { placaNormalizada: null, placa: { not: null } },
-      select: { id: true, placa: true, pais: true, clienteId: true },
+      select: { id: true, placa: true, pais: true, clienteId: true, cliente: { select: { supabaseId: true } } },
       orderBy: { createdAt: 'asc' },
     })
     console.log(`Vehículos con placa sin normalizar: ${pendientes.length}`)
 
-    // Ocupadas: las normalizadas que ya existen en la base (de flujos nuevos).
+    // Ocupadas: las normalizadas que ya existen en la base, con su persona y sus fichas. La misma persona puede tener la
+    // placa en varias empresas (una por ficha); choca con OTRA persona o repetida en la misma ficha.
     const ocupadasFilas = await prisma.vehiculo.findMany({
       where: { placaNormalizada: { not: null } },
-      select: { pais: true, placaNormalizada: true },
+      select: { pais: true, placaNormalizada: true, clienteId: true, cliente: { select: { supabaseId: true } } },
     })
-    const ocupadas = new Set(ocupadasFilas.map((v) => `${v.pais}|${v.placaNormalizada}`))
+    const ocupadas = new Map()
+    const ocupar = (clave, v) => {
+      const dueno = ocupadas.get(clave) ?? { persona: v.cliente.supabaseId, fichas: new Set() }
+      dueno.fichas.add(v.clienteId)
+      ocupadas.set(clave, dueno)
+    }
+    for (const v of ocupadasFilas) ocupar(`${v.pais}|${v.placaNormalizada}`, v)
 
     let aplicados = 0
     let vacias = 0
@@ -77,11 +84,12 @@ async function main() {
         continue // solo símbolos: se queda NULL, el vehículo sigue válido
       }
       const clave = `${v.pais}|${normalizada}`
-      if (ocupadas.has(clave)) {
+      const dueno = ocupadas.get(clave)
+      if (dueno && (dueno.persona !== v.cliente.supabaseId || dueno.fichas.has(v.clienteId))) {
         saltados.push({ id: v.id, placa: v.placa, normalizada, clienteId: v.clienteId })
         continue
       }
-      ocupadas.add(clave) // también deduplica DENTRO de esta corrida
+      ocupar(clave, v) // también deduplica DENTRO de esta corrida
       if (APLICAR) {
         // update individual y tolerante: una colisión inesperada (carrera con
         // un registro nuevo) salta ese vehículo en vez de tumbar el backfill.
