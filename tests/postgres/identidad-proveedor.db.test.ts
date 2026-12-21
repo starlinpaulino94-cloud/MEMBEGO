@@ -20,6 +20,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { PrismaClient } from '@prisma/client'
 import { prisma } from '../../src/lib/prisma'
 import {
   ErrorDeIdentidad,
@@ -454,6 +455,37 @@ test('5b · SEIS ENTREGAS SIMULTÁNEAS del mismo aviso: una fila, una verificaci
   assert.equal((await asientos(p.id, 'IDENTIDAD_VERIFICACION_APROBADA')).length, 1)
   assert.equal((await asientos(p.id, 'IDENTIDAD_SESION_PURGADA')).length, 1, 'se anota una sola vez aunque el proveedor reciba más de un borrado')
   assert.ok(dd.sesiones.get(s.id)?.borrada)
+})
+
+test('5b2 · DOS ENTREGAS QUE CHOCAN AL GUARDAR el aviso: la que pierde también recibe 200, no un 500', async () => {
+  const { p, intentoId } = await conSesion('choque')
+  const a = avisoFirmado(dd.aprobar(intentoId))
+  // 5b solo provoca este choque a veces. Aquí se fuerza: un candado deja LEER la bandeja pero no escribir en ella, así
+  // las dos entregas ven que el aviso no está y se quedan esperando para insertarlo.
+  const candado = new PrismaClient()
+  let entregas: Promise<number[]> | undefined
+  try {
+    await candado.$transaction(
+      async (tx) => {
+        await tx.$executeRawUnsafe('LOCK TABLE identidad_eventos_externos IN EXCLUSIVE MODE')
+        entregas = Promise.all([recibir(a), recibir(a)]).then((rs) => rs.map((r) => r.status))
+        const limite = Date.now() + 5_000
+        for (let esperando = 0; esperando < 2; ) {
+          assert.ok(Date.now() < limite, 'las dos entregas no llegaron a la inserción')
+          await new Promise((seguir) => setTimeout(seguir, 20))
+          const filas = await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from pg_locks where relation = 'identidad_eventos_externos'::regclass and not granted`
+          esperando = filas[0].n
+        }
+      },
+      { timeout: 10_000 }
+    )
+  } finally {
+    await candado.$disconnect()
+  }
+  assert.deepEqual(await entregas, [200, 200])
+  assert.equal(await prisma.identidadEventoExterno.count({ where: { eventoExternoId: a.cuerpo.event_id } }), 1)
+  assert.equal((await verifDe(p.id))?.estado, 'verificada')
+  assert.equal((await asientos(p.id, 'IDENTIDAD_VERIFICACION_APROBADA')).length, 1)
 })
 
 test('5c · un aviso PENDIENTE que el proveedor reenvía se reprocesa (si el primero se perdió a medio camino)', async () => {
