@@ -5,6 +5,7 @@ import { activoPorIdExterno } from '@/modules/connect/meta/activos'
 import type { EventoMetaFila } from '@/modules/connect/meta/webhookDispatcher'
 import { resolverContacto } from '@/modules/mensajeria/contactos'
 import {
+  EntranteRepetido,
   avanzaEstado,
   estadoDesdeMeta,
   leerEntranteWhatsapp,
@@ -21,8 +22,8 @@ import {
  * IDEMPOTENTE DOS VECES
  *
  * El evento ya es único en `EventoMeta`; el mensaje vuelve a serlo en
- * `Mensaje` por (canal, idExterno). Si Meta mandó el mismo wamid en dos
- * lotes distintos, el segundo choca con el UNIQUE y se ignora. Los estados
+ * `Mensaje` por (canal, idExterno). Si el mismo evento se procesa otra vez
+ * (un reintento de la cola), la inserción no escribe y se ignora. Los estados
  * solo AVANZAN: un `delivered` que llega después de un `read` no retrocede.
  *
  * ────────────────────────────────────────────────────────────────────────────
@@ -57,7 +58,7 @@ export async function registrarEntranteWhatsapp(ev: EventoMetaFila): Promise<str
     nombre: mensaje.nombre,
   })
 
-  const hecho = await conEmpresa(ev.companyId, async (tx) => {
+  const conversacionId = await conEmpresa(ev.companyId, async (tx) => {
     const conversacion = await tx.conversacion.upsert({
       where: {
         companyId_activoId_contactoId: {
@@ -102,9 +103,9 @@ export async function registrarEntranteWhatsapp(ev: EventoMetaFila): Promise<str
       })
     }
 
-    try {
-      await tx.mensaje.create({
-        data: {
+    const alta = await tx.mensaje.createMany({
+      data: [
+        {
           companyId: ev.companyId,
           conversacionId: conversacion.id,
           canal: 'WHATSAPP',
@@ -117,37 +118,32 @@ export async function registrarEntranteWhatsapp(ev: EventoMetaFila): Promise<str
           contextoIdExterno: mensaje.contextoIdExterno,
           timestamp: mensaje.timestamp,
         },
-      })
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        // Ya lo teníamos: deshacer el no leído que acabamos de sumar.
-        await tx.conversacion.update({
-          where: { id: conversacion.id },
-          data: { noLeidos: { decrement: 1 } },
-        })
-        return { r: 'duplicado', conversacionId: conversacion.id }
-      }
-      throw e
-    }
-    return { r: `entrante ${mensaje.tipo}`, conversacionId: conversacion.id }
+      ],
+      skipDuplicates: true,
+    })
+    // Ya lo teníamos: se deshace todo lo de arriba.
+    if (alta.count === 0) throw new EntranteRepetido()
+    return conversacion.id
+  }).catch((e) => {
+    if (e instanceof EntranteRepetido) return null
+    throw e
   })
+  if (conversacionId === null) return 'duplicado'
 
   // Ya guardado: el prospecto y las automatizaciones (nunca lanza).
-  if (hecho.r.startsWith('entrante')) {
-    const { trasEntrante } = await import('@/modules/mensajeria/trasEntrante')
-    await trasEntrante({
-      companyId: ev.companyId,
-      canal: 'WHATSAPP',
-      conversacionId: hecho.conversacionId,
-      contacto,
-      nombre: mensaje.nombre ?? null,
-      telefono: mensaje.de,
-      tipo: mensaje.tipo,
-      texto: mensaje.texto,
-      timestamp: mensaje.timestamp,
-    })
-  }
-  return hecho.r
+  const { trasEntrante } = await import('@/modules/mensajeria/trasEntrante')
+  await trasEntrante({
+    companyId: ev.companyId,
+    canal: 'WHATSAPP',
+    conversacionId,
+    contacto,
+    nombre: mensaje.nombre ?? null,
+    telefono: mensaje.de,
+    tipo: mensaje.tipo,
+    texto: mensaje.texto,
+    timestamp: mensaje.timestamp,
+  })
+  return `entrante ${mensaje.tipo}`
 }
 
 export async function aplicarEstadoWhatsapp(ev: EventoMetaFila): Promise<string> {

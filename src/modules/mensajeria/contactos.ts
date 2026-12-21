@@ -52,18 +52,26 @@ export async function resolverContacto(input: {
       }
     }
 
-    const creado = await tx.contactoMensajeria.create({
-      data: {
-        companyId: input.companyId,
-        canal: input.canal,
-        idExterno: input.idExterno,
-        nombre: input.nombre ?? null,
-        telefono,
-        clienteId,
-      },
-      select: { id: true },
+    // Dos primeros mensajes del mismo contacto pueden llegar a la vez: la inserción no falla por duplicado
+    // (ON CONFLICT DO NOTHING) y los dos siguen con la fila que quedó. Solo el que la insertó lo da por nuevo.
+    const alta = await tx.contactoMensajeria.createMany({
+      data: [
+        {
+          companyId: input.companyId,
+          canal: input.canal,
+          idExterno: input.idExterno,
+          nombre: input.nombre ?? null,
+          telefono,
+          clienteId,
+        },
+      ],
+      skipDuplicates: true,
     })
-    return { id: creado.id, clienteId, nuevo: true }
+    const guardado = await tx.contactoMensajeria.findUniqueOrThrow({
+      where: { companyId_canal_idExterno: { companyId: input.companyId, canal: input.canal, idExterno: input.idExterno } },
+      select: { id: true, clienteId: true },
+    })
+    return { id: guardado.id, clienteId: guardado.clienteId, nuevo: alta.count === 1 }
   })
 }
 

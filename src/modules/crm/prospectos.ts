@@ -44,9 +44,11 @@ export async function registrarProspectoDesdeEntrante(input: {
       })
       return { id: existente.id, creado: false }
     }
-    try {
-      const creado = await tx.prospecto.create({
-        data: {
+    // Dos entrantes del mismo contacto procesados a la vez: el segundo no inserta (ON CONFLICT DO NOTHING) y se
+    // queda con el que ganó. Capturar el choque no sirve: PostgreSQL deja la transacción abortada.
+    const alta = await tx.prospecto.createMany({
+      data: [
+        {
           companyId: input.companyId,
           contactoId: input.contacto.id,
           conversacionId: input.conversacionId,
@@ -56,21 +58,14 @@ export async function registrarProspectoDesdeEntrante(input: {
           primerMensajeAt: input.timestamp,
           ultimaActividadAt: input.timestamp,
         },
-        select: { id: true },
-      })
-      return { id: creado.id, creado: true }
-    } catch (e) {
-      // Dos entrantes del mismo contacto procesados a la vez: el segundo
-      // choca con el UNIQUE y se queda con el que ganó.
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        const ganador = await tx.prospecto.findFirst({
-          where: { contactoId: input.contacto.id, companyId: input.companyId },
-          select: { id: true },
-        })
-        if (ganador) return { id: ganador.id, creado: false }
-      }
-      throw e
-    }
+      ],
+      skipDuplicates: true,
+    })
+    const { id } = await tx.prospecto.findFirstOrThrow({
+      where: { contactoId: input.contacto.id, companyId: input.companyId },
+      select: { id: true },
+    })
+    return { id, creado: alta.count === 1 }
   })
 }
 

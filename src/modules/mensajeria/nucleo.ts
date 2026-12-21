@@ -152,6 +152,12 @@ export function leerEntranteMensajeria(payload: unknown): MensajeEntranteMensaje
   }
 }
 
+/**
+ * El mensaje entrante ya estaba guardado. Se LANZA dentro de su transacción para deshacer entero lo que se había hecho
+ * con la conversación (reabrirla, sumar un no leído): un repetido no deja rastro.
+ */
+export class EntranteRepetido extends Error {}
+
 /** La vista previa de la lista: el texto, o el tipo entre corchetes. */
 export function vistaPrevia(tipo: string, cuerpo: string | null): string {
   const t = (cuerpo ?? '').trim()

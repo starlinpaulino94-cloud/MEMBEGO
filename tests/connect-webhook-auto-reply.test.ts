@@ -1,6 +1,5 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { Prisma } from '@prisma/client'
 
 /**
  * INTEGRATION TESTS — entrante de WhatsApp + Auto-reply (pipeline de
@@ -52,9 +51,9 @@ function mockModule(modulePath: string, mockExports: Record<string, unknown>) {
   } as unknown as NodeJS.Module
 }
 
-// TX mockeada: el upsert de conversación devuelve un id; `mensaje.create`
-// registra y (si `duplicadoSiguiente`) lanza P2002, como haría el UNIQUE
-// (canal, idExterno) con un wamid repetido.
+// TX mockeada: el upsert de conversación devuelve un id; `mensaje.createMany`
+// registra y (si `duplicadoSiguiente`) no inserta nada, como hace ON CONFLICT DO
+// NOTHING sobre el UNIQUE (canal, idExterno) con un wamid repetido.
 let duplicadoSiguiente = false
 const mensajesEntrantes: Array<{ direccion: string; idExterno: string }> = []
 const updatesConversacion: Array<{ data: Record<string, unknown> }> = []
@@ -72,17 +71,13 @@ const txMensajeria = {
     },
   },
   mensaje: {
-    create: async (args: { data: { direccion: string; idExterno: string } }) => {
+    createMany: async (args: { data: Array<{ direccion: string; idExterno: string }> }) => {
       if (duplicadoSiguiente) {
         duplicadoSiguiente = false
-        // `entrantes` solo reconoce el P2002 real de Prisma como duplicado.
-        throw new Prisma.PrismaClientKnownRequestError('Duplicate', {
-          code: 'P2002',
-          clientVersion: '6.0.0',
-        } as never)
+        return { count: 0 }
       }
-      mensajesEntrantes.push({ direccion: args.data.direccion, idExterno: args.data.idExterno })
-      return { id: 'msg-' + mensajesEntrantes.length }
+      for (const d of args.data) mensajesEntrantes.push({ direccion: d.direccion, idExterno: d.idExterno })
+      return { count: args.data.length }
     },
   },
 }
@@ -90,10 +85,19 @@ const txMensajeria = {
 /** La tx mockeada: un doble de Prisma, no un PrismaClient. */
 type TxMock = Record<string, unknown>
 
+// Una transacción que termina con error se deshace: se cuentan para exigirlo.
+let transaccionesDeshechas = 0
 const mockConEmpresa = async (
   _companyId: string,
   fn: (tx: TxMock) => unknown
-): Promise<unknown> => fn(txMensajeria)
+): Promise<unknown> => {
+  try {
+    return await fn(txMensajeria)
+  } catch (e) {
+    transaccionesDeshechas++
+    throw e
+  }
+}
 
 mockModule('@/lib/tenant', {
   conEmpresa: mockConEmpresa,
@@ -228,6 +232,7 @@ beforeEach(() => {
   contactoNuevo = true
   duplicadoSiguiente = false
   prospectoFalla = false
+  transaccionesDeshechas = 0
   mensajesEntrantes.length = 0
   updatesConversacion.length = 0
   llamadasAutoReply.length = 0
@@ -261,13 +266,14 @@ test('un wamid duplicado no vuelve a disparar el auto-reply', async () => {
   assert.equal(primero, 'entrante text')
   assert.equal(llamadasAutoReply.length, 1)
 
-  // El mismo payload llega dos veces: el UNIQUE (canal, idExterno) truena y
-  // `entrantes` lo trata como duplicado (deshace el no leído y NO llama a
-  // trasEntrante).
+  // El mismo payload llega dos veces: el UNIQUE (canal, idExterno) no deja
+  // insertar y `entrantes` lo trata como duplicado (deshace la transacción y
+  // NO llama a trasEntrante).
   duplicadoSiguiente = true
   const segundo = await registrarEntranteWhatsapp(ev)
 
   assert.equal(segundo, 'duplicado')
+  assert.equal(transaccionesDeshechas, 1, 'el duplicado no deja nada escrito en la conversación')
   assert.equal(llamadasAutoReply.length, 1, 'el duplicado no debería re-disparar el auto-reply')
   assert.equal(mensajesEntrantes.length, 1, 'solo debería persistirse una vez')
 })

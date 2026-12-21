@@ -220,11 +220,14 @@ test('despacho: mensajes, estados y plantillas de WhatsApp tienen manejador', ()
   assert.ok(!/^import .*mensajeria/m.test(d), 'connect importa mensajería estáticamente (ciclo)')
 })
 
-test('entrantes: el mensaje es único por wamid y un duplicado deshace el no leído', () => {
-  const src = codigo('src/modules/mensajeria/entrantes.ts')
-  assert.match(src, /e\.code === 'P2002'/)
-  assert.match(src, /noLeidos: \{ decrement: 1 \}/)
-  assert.match(src, /avanzaEstado\(mensaje\.estado, nuevo\)/)
+test('entrantes: el mensaje es único por wamid y un duplicado deshace lo hecho en la conversación', () => {
+  for (const f of ['src/modules/mensajeria/entrantes.ts', 'src/modules/mensajeria/messenger.ts']) {
+    const src = codigo(f)
+    // La inserción no puede fallar: un choque de unicidad aborta la transacción en PostgreSQL.
+    assert.match(src, /tx\.mensaje\.createMany\([\s\S]*skipDuplicates: true/, f)
+    assert.match(src, /if \(alta\.count === 0\) throw new EntranteRepetido\(\)/, f)
+  }
+  assert.match(codigo('src/modules/mensajeria/entrantes.ts'), /avanzaEstado\(mensaje\.estado, nuevo\)/)
 })
 
 test('salientes: todo envío queda en su conversación, y la bandeja respeta la ventana', () => {

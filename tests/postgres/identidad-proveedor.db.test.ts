@@ -20,7 +20,6 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { PrismaClient } from '@prisma/client'
 import { prisma } from '../../src/lib/prisma'
 import {
   ErrorDeIdentidad,
@@ -55,6 +54,7 @@ import {
 import { Circuito } from '../../src/modules/identidad/proveedor/circuito'
 import { ErrorDeProveedor } from '../../src/modules/identidad/proveedor/contrato'
 import { crearProveedorDidit } from '../../src/modules/identidad/proveedor/didit'
+import { conEscriturasRetenidas, exigirCumplidas } from './_helpers/choque'
 import { DiditFalso, crearAvisoFirmado } from './_helpers/didit-falso'
 
 const sufijo = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -460,29 +460,9 @@ test('5b · SEIS ENTREGAS SIMULTÁNEAS del mismo aviso: una fila, una verificaci
 test('5b2 · DOS ENTREGAS QUE CHOCAN AL GUARDAR el aviso: la que pierde también recibe 200, no un 500', async () => {
   const { p, intentoId } = await conSesion('choque')
   const a = avisoFirmado(dd.aprobar(intentoId))
-  // 5b solo provoca este choque a veces. Aquí se fuerza: un candado deja LEER la bandeja pero no escribir en ella, así
-  // las dos entregas ven que el aviso no está y se quedan esperando para insertarlo.
-  const candado = new PrismaClient()
-  let entregas: Promise<number[]> | undefined
-  try {
-    await candado.$transaction(
-      async (tx) => {
-        await tx.$executeRawUnsafe('LOCK TABLE identidad_eventos_externos IN EXCLUSIVE MODE')
-        entregas = Promise.all([recibir(a), recibir(a)]).then((rs) => rs.map((r) => r.status))
-        const limite = Date.now() + 5_000
-        for (let esperando = 0; esperando < 2; ) {
-          assert.ok(Date.now() < limite, 'las dos entregas no llegaron a la inserción')
-          await new Promise((seguir) => setTimeout(seguir, 20))
-          const filas = await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from pg_locks where relation = 'identidad_eventos_externos'::regclass and not granted`
-          esperando = filas[0].n
-        }
-      },
-      { timeout: 10_000 }
-    )
-  } finally {
-    await candado.$disconnect()
-  }
-  assert.deepEqual(await entregas, [200, 200])
+  // 5b solo provoca este choque a veces; aquí se fuerza.
+  const entregas = await conEscriturasRetenidas('identidad_eventos_externos', 2, () => [recibir(a), recibir(a)])
+  assert.deepEqual(exigirCumplidas(entregas).map((r) => r.status), [200, 200])
   assert.equal(await prisma.identidadEventoExterno.count({ where: { eventoExternoId: a.cuerpo.event_id } }), 1)
   assert.equal((await verifDe(p.id))?.estado, 'verificada')
   assert.equal((await asientos(p.id, 'IDENTIDAD_VERIFICACION_APROBADA')).length, 1)
