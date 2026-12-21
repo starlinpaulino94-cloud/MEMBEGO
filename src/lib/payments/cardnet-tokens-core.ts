@@ -707,6 +707,36 @@ export function leerCustomerIdDeCuenta(
 }
 
 /**
+ * El CustomerId guardado, PELADO, para consultarlo en CardNET o compararlo con
+ * el de una tarjeta guardada. Nunca se manda al proveedor el valor de la base
+ * tal cual: lleva la etiqueta de cuenta (`<huella>:<id>`) y CardNET no la
+ * conoce — respondía como si el cliente no existiera.
+ *
+ * Tres casos:
+ *  - etiquetado con la cuenta vigente → el id;
+ *  - etiquetado con OTRA cuenta → null (ese Customer no existe en esta);
+ *  - sin etiqueta → el valor tal cual. Es de antes de que existiera la
+ *    etiqueta, y quien lo tiene así es justo el cliente que solo paga con su
+ *    tarjeta guardada y nunca volvió a abrir la ventana de captura.
+ *
+ * Es más tolerante que `leerCustomerIdDeCuenta` a propósito. Aquella decide si
+ * se ABRE una ventana de captura con el id (donde un id viejo mata la ventana
+ * sin explicación) y por eso descarta lo que no puede atribuir. Esta solo lee:
+ * con un id que no sirve, el proveedor responde vacío y el flujo lo trata como
+ * «sin tarjeta».
+ */
+export function customerIdUtilizable(
+  guardado: string | null | undefined,
+  publicKey: string,
+  privateKey: string
+): string | null {
+  const v = guardado?.trim()
+  if (!v) return null
+  if (!v.includes(':')) return v
+  return leerCustomerIdDeCuenta(v, publicKey, privateKey)
+}
+
+/**
  * ¿Esto es una IP que se pueda mandar al antifraude?
  *
  * Importa porque el identificador del cliente vale la cadena `'unknown'`

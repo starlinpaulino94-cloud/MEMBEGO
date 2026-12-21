@@ -247,6 +247,61 @@ test('a saved-card purchase charges only the owned active profile through the au
   assert.equal([...s.sessions.values()][0]?.estado, 'PURCHASE_PENDING')
 })
 
+test('a saved card is found when the client row stores the account-tagged CustomerId', async () => {
+  // The row keeps `<account>:<id>`; the saved card keeps the bare id. Compared
+  // raw they never matched, so the owner got 404 for their own card.
+  const { marcarCustomerIdConCuenta } = await import('../src/lib/payments/cardnet-tokens-core')
+  const previousKeys = {
+    publicKey: process.env.CARDNET_TOKENS_PUBLIC_KEY,
+    privateKey: process.env.CARDNET_TOKENS_PRIVATE_KEY,
+  }
+  process.env.CARDNET_TOKENS_PUBLIC_KEY = 'qa-public-saved-card'
+  process.env.CARDNET_TOKENS_PRIVATE_KEY = 'qa-private-saved-card'
+  try {
+    const s = setup()
+    s.membership = membership()
+    const client = s.membership.cliente as Row
+    client.cardnetCustomerId = marcarCustomerIdConCuenta(
+      'cardnet-customer-test', 'qa-public-saved-card', 'qa-private-saved-card'
+    )
+    s.savedCard = {
+      id: 'saved-card-1', companyId: 'qa-company', clienteId: 'qa-client',
+      customerId: 'cardnet-customer-test', paymentProfileId: 'profile-saved',
+      proveedorCuenta: 'CARDNET', activa: true, eliminacionPendiente: false,
+      vencMes: 12, vencAnio: new Date().getFullYear() + 1,
+    }
+    s.customerResponse = {
+      denegado: false, email: 'qa@example.test',
+      perfiles: [{ paymentProfileId: 'profile-saved', token: 'saved-profile-token', habilitado: true }],
+    }
+    const api = await service()
+    const result = await api.iniciarSesionCardnet(new Request('http://localhost/session'), s.authUser, {
+      membershipId: 'membership-test', tarjetaGuardadaId: 'saved-card-1',
+    })
+    assert.equal(result.status, 200)
+    assert.equal(s.chargeCalls, 1)
+    assert.equal(s.chargeRequests[0]?.token, 'saved-profile-token')
+
+    // Tagged with ANOTHER account: that Customer does not exist in this one.
+    const other = setup()
+    other.membership = membership()
+    ;(other.membership.cliente as Row).cardnetCustomerId = marcarCustomerIdConCuenta(
+      'cardnet-customer-test', 'another-public', 'another-private'
+    )
+    other.savedCard = { ...s.savedCard }
+    const rejected = await api.iniciarSesionCardnet(new Request('http://localhost/session'), other.authUser, {
+      membershipId: 'membership-test', tarjetaGuardadaId: 'saved-card-1',
+    })
+    assert.equal(rejected.status, 404)
+    assert.equal(other.chargeCalls, 0)
+  } finally {
+    if (previousKeys.publicKey === undefined) delete process.env.CARDNET_TOKENS_PUBLIC_KEY
+    else process.env.CARDNET_TOKENS_PUBLIC_KEY = previousKeys.publicKey
+    if (previousKeys.privateKey === undefined) delete process.env.CARDNET_TOKENS_PRIVATE_KEY
+    else process.env.CARDNET_TOKENS_PRIVATE_KEY = previousKeys.privateKey
+  }
+})
+
 test('an expired saved card is rejected before creating a payment session or charging', async () => {
   const s = setup()
   s.membership = membership()

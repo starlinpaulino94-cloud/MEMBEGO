@@ -6,6 +6,7 @@ import {
   obtenerCustomerId,
   consultarClienteCardnet,
 } from '@/lib/payments/cardnet-tokens'
+import { customerIdGuardadoUtilizable } from '@/lib/payments/cardnet-customer-guardado'
 import { puedeCobrarToken } from '@/modules/pagos/cardnetToken'
 import { tarjetaCardnetVencida } from '@/modules/pagos/cardnet-expiracion'
 import { chargeWithProfile, getProfileForCharge } from '@/modules/pagos/cardnetClienteCaptura'
@@ -133,13 +134,17 @@ export async function iniciarSesionCardnet(request: Request, user: SessionUser, 
   }
 
   if (parsed.data.tarjetaGuardadaId) {
+    // La tarjeta guardada lleva el CustomerId PELADO; la ficha lo guarda con
+    // la etiqueta de su cuenta. Comparados crudos nunca coincidían y la
+    // tarjeta «no existía» para su propio dueño.
+    const customerIdVigente = customerIdGuardadoUtilizable(target.cardnetCustomerId)
     const card = await conEmpresa(target.companyId, (tx) =>
       tx.tarjetaTokenizada.findFirst({
         where: {
           id: parsed.data.tarjetaGuardadaId,
           companyId: target.companyId,
           clienteId: target.clienteId,
-          customerId: target.cardnetCustomerId ?? undefined,
+          customerId: customerIdVigente ?? undefined,
           proveedorCuenta: 'CARDNET',
           activa: true,
           eliminacionPendiente: false,
@@ -147,7 +152,7 @@ export async function iniciarSesionCardnet(request: Request, user: SessionUser, 
         select: { id: true, customerId: true, paymentProfileId: true, vencMes: true, vencAnio: true },
       })
     ).catch(() => null)
-    if (!card?.paymentProfileId || !target.cardnetCustomerId || card.customerId !== target.cardnetCustomerId) {
+    if (!card?.paymentProfileId || !customerIdVigente || card.customerId !== customerIdVigente) {
       return fail(404, 'No se encontró una tarjeta disponible para este cliente.')
     }
     if (tarjetaCardnetVencida(card.vencMes, card.vencAnio)) {

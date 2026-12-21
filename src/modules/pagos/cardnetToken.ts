@@ -19,6 +19,7 @@ import {
 import { crearIntento, confirmarIntento } from '@/modules/pagos/intentos'
 import { montoDeObjetivo, type ObjetivoPago } from '@/modules/pagos/cardnet3ds'
 import { cardnetDisponible } from '@/modules/pagos/cardnetTokenGate'
+import { customerIdGuardadoUtilizable } from '@/lib/payments/cardnet-customer-guardado'
 
 /**
  * ORQUESTACIÓN DEL COBRO CON TARJETA HOSPEDADA (CardNET Tokenización).
@@ -276,7 +277,7 @@ export async function cobrarPendienteConPerfil(input: {
         })
         .catch(() => null)
     )
-    customerId = guardado?.cardnetCustomerId?.trim() || null
+    customerId = customerIdGuardadoUtilizable(guardado?.cardnetCustomerId)
     if (!customerId) return { estado: 'sin_tarjeta' }
     perfiles = (await consultarClienteCardnet(customerId)).perfiles
   }
@@ -400,7 +401,7 @@ export async function activarTarjetaPendiente(input: {
         })
         .catch(() => null)
     )
-    customerId = guardado?.cardnetCustomerId?.trim() || null
+    customerId = customerIdGuardadoUtilizable(guardado?.cardnetCustomerId)
   }
   if (!customerId) {
     return { estado: 'sin_perfil', motivo: 'No se encontró la tarjeta a activar. Regístrala de nuevo.' }

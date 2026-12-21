@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { paymentLimiter, getClientIdentifier } from '@/lib/rate-limit'
 import { consultarClienteCardnet, cardnetTokensConfigurado } from '@/lib/payments/cardnet-tokens'
+import { customerIdGuardadoUtilizable } from '@/lib/payments/cardnet-customer-guardado'
 import { guardarTarjeta, eliminarTarjeta } from '@/modules/pagos/cardnetTokenGuardado'
 import { puedeCobrarToken } from '@/modules/pagos/cardnetToken'
 import { logErrorBd } from '@/lib/prisma-errors'
@@ -55,10 +56,13 @@ export async function POST(req: NextRequest) {
       where: { id: clienteId, companyId, supabaseId: user.supabaseId, esLocal: false },
       select: { email: true, cardnetCustomerId: true },
     }))
-    if (!cliente?.cardnetCustomerId) {
+    // La columna guarda el id con la etiqueta de su cuenta; a CardNET y a la
+    // tarjeta guardada va el id pelado (ver `customerIdGuardadoUtilizable`).
+    const customerId = customerIdGuardadoUtilizable(cliente?.cardnetCustomerId)
+    if (!cliente || !customerId) {
       return NextResponse.json({ ok: false, error: 'No hay una tarjeta nueva vinculada a tu cuenta.' }, { status: 404 })
     }
-    const customer = await consultarClienteCardnet(cliente.cardnetCustomerId)
+    const customer = await consultarClienteCardnet(customerId)
     if (!cliente.email || !customer.email || customer.email.trim().toLowerCase() !== cliente.email.trim().toLowerCase()) {
       return NextResponse.json({ ok: false, error: 'No se pudo verificar la cuenta de la tarjeta.' }, { status: 409 })
     }
@@ -76,7 +80,7 @@ export async function POST(req: NextRequest) {
     const tarjeta = await guardarTarjeta({
       companyId,
       clienteId,
-      customerId: cliente.cardnetCustomerId,
+      customerId,
       paymentProfileId: profile.paymentProfileId,
       token: profile.token,
       marca: profile.marca,
