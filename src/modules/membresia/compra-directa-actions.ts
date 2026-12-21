@@ -27,6 +27,16 @@ function fichaDeMiMembresia(user: SessionUser, membershipId: string) {
   )
 }
 
+/** La ficha de una compra de promoción, solo si es de esta persona. */
+function fichaDeMiCompra(user: SessionUser, compraId: string) {
+  return sinEmpresa('compra: la ficha de mi promoción (puede ser de cualquiera de mis negocios)', (tx) =>
+    tx.productoCompra.findFirst({
+      where: { id: compraId, cliente: { supabaseId: user.supabaseId } },
+      select: { clienteId: true },
+    })
+  )
+}
+
 export async function elegirPlanDeCualquierEmpresa(
   _prev: SeleccionState,
   formData: FormData
@@ -58,18 +68,24 @@ export async function elegirPlanDeCualquierEmpresa(
   redirect(`/membresia/${membershipId}`)
 }
 
+/** Lo mismo para una membresía (`membershipId`) o una promoción (`compraId`) pendientes en un negocio no activo. */
 export async function continuarPagoEnSuEmpresa(
   _prev: SeleccionState,
   formData: FormData
 ): Promise<SeleccionState> {
   const membershipId = String(formData.get('membershipId') ?? '').trim()
+  const compraId = String(formData.get('compraId') ?? '').trim()
   try {
     const user = await getUser()
     if (!user || user.metadata.role !== 'CLIENTE') return { error: 'No autorizado.' }
 
-    const membresia = membershipId ? await fichaDeMiMembresia(user, membershipId) : null
-    if (!membresia) return { error: 'No encontramos esa compra.' }
-    if (!(await activarFichaDeCliente(user, membresia.clienteId))) {
+    const pendiente = membershipId
+      ? await fichaDeMiMembresia(user, membershipId)
+      : compraId
+        ? await fichaDeMiCompra(user, compraId)
+        : null
+    if (!pendiente) return { error: 'No encontramos esa compra.' }
+    if (!(await activarFichaDeCliente(user, pendiente.clienteId))) {
       return { error: 'No pudimos abrir el pago. Intenta de nuevo.' }
     }
     revalidateTag(NAV_CLIENTE_TAG, 'max')
@@ -77,5 +93,5 @@ export async function continuarPagoEnSuEmpresa(
     console.error('[membresia] continuarPagoEnSuEmpresa:', e)
     return { error: ERROR_INESPERADO }
   }
-  redirect(`/membresia/${membershipId}`)
+  redirect(membershipId ? `/membresia/${membershipId}` : `/cliente/mis-promociones/${compraId}`)
 }

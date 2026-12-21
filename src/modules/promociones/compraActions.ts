@@ -21,6 +21,8 @@ import {
   registrarTransicionCompra,
 } from '@/modules/promociones/compra'
 import { misClienteIds } from '@/modules/cliente/afiliacion'
+import { activarFichaDeCliente } from '@/modules/cliente/ficha-activa'
+import type { SessionUser } from '@/types'
 
 export interface CompraState {
   error?: string
@@ -35,10 +37,26 @@ export interface CompraState {
 }
 
 // Estados que cuentan como "compra en proceso o activa" de la misma promo.
+// Sin exigir ficha activa: la pertenencia de cada compra se mira por persona (`esMiCompra`).
 async function clienteAutenticado() {
   const user = await getUser()
-  if (!user || user.metadata.role !== 'CLIENTE' || !user.metadata.clienteId) return null
+  if (!user || user.metadata.role !== 'CLIENTE') return null
   return user
+}
+
+/**
+ * Una cuenta general (sin negocio activo) pasa al negocio de la recompensa que acaba de adquirir: ahí la ve, la paga y la
+ * usa. Quien ya tiene su negocio abierto NO se muda (ver `afiliacion.ts`).
+ */
+async function darNegocioSiNoTiene(user: SessionUser, compraId: string): Promise<void> {
+  if (user.metadata.clienteId) return
+  const compra = await sinEmpresa('promociones: la ficha de la compra recién adquirida', (tx) =>
+    tx.productoCompra.findFirst({
+      where: { id: compraId, cliente: { supabaseId: user.supabaseId } },
+      select: { clienteId: true },
+    })
+  )
+  if (compra) await activarFichaDeCliente(user, compra.clienteId)
 }
 
 
@@ -69,6 +87,8 @@ export async function solicitarCompraPromocion(
     const user = await clienteAutenticado()
     if (!user) return { error: 'Inicia sesión como cliente para adquirir promociones.' }
     const result = await adquirirPromocion(user, String(formData.get('promocionId') ?? ''))
+    // También con el error «ya la tienes»: trae la compra, y sin negocio activo no podría abrirla.
+    if (result.compraId) await darNegocioSiNoTiene(user, result.compraId)
     if ('error' in result) return result
     revalidatePath('/cliente/mis-promociones')
     return result
@@ -86,7 +106,7 @@ export async function enviarComprobanteCompra(
   try {
     const user = await clienteAutenticado()
     if (!user) return { error: 'No autorizado.' }
-    if (!(await formSubmitLimiter(user.metadata.clienteId!))) {
+    if (!(await formSubmitLimiter(user.metadata.clienteId ?? user.supabaseId))) {
       return { error: 'Demasiados intentos. Intenta de nuevo en unos minutos.' }
     }
 

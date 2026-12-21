@@ -39,11 +39,12 @@ export async function adquirirPromocion(
   user: SessionUser,
   promocionId: string
 ): Promise<SolicitudCompraPromocion> {
-  const fichaActivaId = user.metadata.clienteId
-  if (user.metadata.role !== 'CLIENTE' || !fichaActivaId) {
+  if (user.metadata.role !== 'CLIENTE') {
     return { error: 'Inicia sesión como cliente para adquirir promociones.' }
   }
-  if (!(await formSubmitLimiter(fichaActivaId))) {
+  // Una cuenta general no tiene ficha activa: se le crea la del negocio de la promoción al adquirir.
+  const fichaActivaId = user.metadata.clienteId ?? null
+  if (!(await formSubmitLimiter(fichaActivaId ?? user.supabaseId))) {
     return { error: 'Demasiados intentos. Intenta de nuevo en unos minutos.' }
   }
   if (!promocionId.trim()) return { error: 'Promoción no especificada.' }
@@ -52,11 +53,11 @@ export async function adquirirPromocion(
     'promociones: lookup de cliente y promoción por id (pertenencia se valida después)',
     (tx) =>
       Promise.all([
-        tx.cliente.findUnique({ where: { id: fichaActivaId } }),
+        fichaActivaId ? tx.cliente.findUnique({ where: { id: fichaActivaId } }) : null,
         tx.promocion.findUnique({ where: { id: promocionId } }),
       ])
   )
-  if (!cliente || cliente.supabaseId !== user.supabaseId) return { error: 'Cliente no encontrado.' }
+  if (fichaActivaId && (!cliente || cliente.supabaseId !== user.supabaseId)) return { error: 'Cliente no encontrado.' }
   if (!promo) return { error: 'Promoción no encontrada.' }
 
   const ventana = validarVentanaAdquisicion(promo)
@@ -103,7 +104,7 @@ export async function adquirirPromocion(
   })
   if (!faltaVehiculo.canProceed) {
     const fichaPrevia =
-      promo.companyId === cliente.companyId
+      promo.companyId === cliente?.companyId
         ? cliente.id
         : await fichaEnEmpresa(user.supabaseId, promo.companyId)
     const vivaPrevia = fichaPrevia
@@ -123,8 +124,10 @@ export async function adquirirPromocion(
     }
   }
 
-  let clienteId = cliente.id
-  if (promo.companyId !== cliente.companyId) {
+  let clienteId: string
+  if (cliente && promo.companyId === cliente.companyId) {
+    clienteId = cliente.id
+  } else {
     const alta = await asegurarClienteEnEmpresa(user.supabaseId, user.email, promo.companyId)
     if ('error' in alta) return alta
     clienteId = alta.clienteId

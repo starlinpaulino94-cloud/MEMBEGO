@@ -438,7 +438,7 @@ export default async function MembershipDetail({
             )}
 
             <div className="mt-5 space-y-3">
-              {tarjetaEnOtroNegocio && <ContinuarPagoEnEmpresa membershipId={membership.id} empresa={company.name} />}
+              {tarjetaEnOtroNegocio && <ContinuarPagoEnEmpresa objetivo={{ membershipId: membership.id }} empresa={company.name} />}
               <OpcionesPago
                 objetivo={{ membershipId: membership.id }}
                 companyName={company.name}
