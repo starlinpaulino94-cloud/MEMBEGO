@@ -187,3 +187,11 @@ export function getPaymentProvider() {
 export async function arbitrarComprobanteCompraContraCapturaCardnet() {
   return true
 }
+
+// La puerta de `cobroWebDudoso` (¿hay un cobro anterior de este producto sin cerrar?).
+// Por defecto deja pasar; un escenario puede fijar `puertaDeCobro` para probar el bloqueo.
+export async function revisarCobroWebPrevio(objetivo) {
+  const current = scenario()
+  current.gateChecks = [...(current.gateChecks ?? []), objetivo]
+  return current.puertaDeCobro ?? { paso: 'libre' }
+}

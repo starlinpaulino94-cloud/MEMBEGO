@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { autorizarCron } from '@/lib/cron-auth'
 import { barridoEntregasDePago } from '@/modules/pagos/barrido-entregas'
+import { conciliarCobrosWebEnDuda } from '@/modules/pagos/cobroWebDudoso'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -21,8 +22,17 @@ export async function GET(req: NextRequest) {
   const denegado = autorizarCron(req)
   if (denegado) return denegado
   try {
-    const resumen = await barridoEntregasDePago()
-    return NextResponse.json({ ok: true, ...resumen })
+    // ANTES del barrido: los cobros web que se quedaron sin respuesta de CardNET. A cada uno se le pregunta a la pasarela
+    // qué pasó (`modules/pagos/cobroWebDudoso.ts`); el que CardNET confirma se entrega aquí mismo y, si su entrega
+    // tropieza, el barrido de abajo lo recoge en esta misma pasada. Tampoco recobra. Si esta parte falla, el barrido corre.
+    const inicio = Date.now()
+    const cobrosWeb = await conciliarCobrosWebEnDuda().catch((e) => {
+      console.error('[cron-entregas-pago] cobros web en duda', e)
+      return null
+    })
+    // El barrido se queda con lo que reste del minuto de la función (su presupuesto normal son 45s).
+    const resumen = await barridoEntregasDePago({ presupuestoMs: Math.max(10_000, 45_000 - (Date.now() - inicio)) })
+    return NextResponse.json({ ok: true, ...resumen, cobrosWebEnDuda: cobrosWeb })
   } catch (e) {
     console.error('[cron-entregas-pago]', e)
     return NextResponse.json({ error: 'Error interno.' }, { status: 500 })

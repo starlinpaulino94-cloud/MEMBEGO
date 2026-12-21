@@ -113,7 +113,7 @@ test('guardar tarjeta: el CustomerId etiquetado se consulta y se guarda SIN la e
   const cuerpo = (await respuesta.json()) as { ok: boolean; error?: string }
 
   assert.deepEqual(s.consultas, [ID_EN_CARDNET], 'a CardNET va el id pelado, nunca `<huella>:<id>`')
-  assert.equal(respuesta.status, 200, cuerpo.error)
+  assert.equal(respuesta.status, 200, cuerpo.error ?? 'guardar no respondió 200')
   assert.equal(cuerpo.ok, true)
   assert.equal(s.guardadas.length, 1)
   // La tarjeta guardada lleva el id pelado: con él cobran las renovaciones y

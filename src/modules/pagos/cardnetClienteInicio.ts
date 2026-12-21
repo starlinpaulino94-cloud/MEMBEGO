@@ -8,6 +8,8 @@ import {
 } from '@/lib/payments/cardnet-tokens'
 import { customerIdGuardadoUtilizable } from '@/lib/payments/cardnet-customer-guardado'
 import { puedeCobrarToken } from '@/modules/pagos/cardnetToken'
+import { revisarCobroWebPrevio } from '@/modules/pagos/cobroWebDudoso'
+import { MENSAJE_EN_VERIFICACION } from '@/modules/pagos/cobroWebPolitica'
 import { tarjetaCardnetVencida } from '@/modules/pagos/cardnet-expiracion'
 import { chargeWithProfile, getProfileForCharge } from '@/modules/pagos/cardnetClienteCaptura'
 import {
@@ -127,6 +129,22 @@ export async function iniciarSesionCardnet(request: Request, user: SessionUser, 
   const guardarTarjeta = parsed.data.guardarTarjeta ?? false
   const cached = await existingReservation(reservationKey, user, target, guardarTarjeta, parsed.data.tarjetaGuardadaId)
   if (cached) return cached
+
+  // LA MISMA PUERTA DEL COBRO WEB. Un cobro web de este producto que se quedó sin
+  // respuesta de CardNET (o que ya se cobró y falta entregar) tampoco se puede
+  // pagar otra vez desde aquí —la app o una tarjeta guardada—: sería el doble
+  // cargo por otra puerta. Ver `cobroWebDudoso.ts`.
+  const puerta = await revisarCobroWebPrevio({
+    companyId: target.companyId,
+    clienteId: target.clienteId,
+    membershipId: target.membershipId ?? null,
+    compraId: target.compraId ?? null,
+  })
+  if (puerta.paso === 'no_disponible') return fail(503, 'No se pudo comprobar el estado de tu pago. Intenta de nuevo en un momento.')
+  if (puerta.paso === 'en_verificacion') return fail(409, MENSAJE_EN_VERIFICACION)
+  if (puerta.paso === 'ya_cobrado') {
+    return fail(409, 'Ya recibimos tu pago de esta compra. No pagues de nuevo: si no la ves activa en unos minutos, escríbele al negocio.')
+  }
 
   const config = getTokensPublicConfig()
   if ((!parsed.data.tarjetaGuardadaId && !config) || !(await puedeCobrarToken(target.companyId).catch(() => false))) {

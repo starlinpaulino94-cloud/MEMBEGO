@@ -60,6 +60,42 @@ test('Purchase with an unknown network outcome is not retried against another AP
   assert.match(requests[0] ?? '', /^https:\/\/lab\.cardnet\.com\.do\//)
 })
 
+test('New-card purchase sends the attempt reference as Order and the stable key as UniqueID', async () => {
+  // La conciliación busca la compra por `OrderNumber = referenciaCobro(intento)` y
+  // la empareja por `UniqueID`. Cuando `Order` viajaba con el UniqueID, un cobro
+  // con tarjeta nueva que se quedaba sin respuesta no se podía encontrar nunca.
+  process.env.CARDNET_TOKENS_PUBLIC_KEY = 'qa-public-key'
+  process.env.CARDNET_TOKENS_PRIVATE_KEY = 'qa-private-key'
+  process.env.CARDNET_TOKENS_AMBIENTE = 'pruebas'
+  const bodies: Array<Record<string, unknown>> = []
+  globalThis.fetch = async (_input, init) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+    return new Response(JSON.stringify({ Response: {}, Errors: [] }), { status: 200 })
+  }
+
+  const { cobrarConToken } = await import('../src/lib/payments/cardnet-tokens')
+  const { referenciaCobro } = await import('../src/lib/payments/cardnet-tokens-core')
+  const orden = 'cmsger7ao0001l404dwib9e1k'
+  await cobrarConToken({
+    trxToken: 'qa-payment-token',
+    pesos: 1000,
+    orden,
+    clienteIp: '127.0.0.1',
+    customerId: 'qa-customer',
+    purchaseUniqueId: '123456789012',
+  })
+  await cobrarConToken({ trxToken: 'qa-payment-token', pesos: 1000, orden, clienteIp: '127.0.0.1' })
+
+  assert.equal(bodies.length, 2)
+  assert.equal(bodies[0]?.Order, referenciaCobro(orden))
+  assert.equal(bodies[0]?.UniqueID, '123456789012')
+  assert.equal(bodies[0]?.CustomerId, 'qa-customer')
+  // Sin clave propia, las dos son la referencia (lo que ya se enviaba).
+  assert.equal(bodies[1]?.Order, referenciaCobro(orden))
+  assert.equal(bodies[1]?.UniqueID, referenciaCobro(orden))
+  assert.equal('CustomerId' in (bodies[1] ?? {}), false)
+})
+
 test('Saved-card purchase sends the stable idempotency key and archived-credential context', async () => {
   process.env.CARDNET_TOKENS_PUBLIC_KEY = 'qa-public-key'
   process.env.CARDNET_TOKENS_PRIVATE_KEY = 'qa-private-key'

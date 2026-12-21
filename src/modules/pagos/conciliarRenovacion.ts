@@ -3,7 +3,7 @@ import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { logErrorBd } from '@/lib/prisma-errors'
 import { consultarComprasCardnet } from '@/lib/payments/cardnet-tokens'
 import { interpretarCompraToken, referenciaCobro } from '@/lib/payments/cardnet-tokens-core'
-import { matchingPurchases, purchaseDecision, purchaseList } from '@/modules/pagos/cardnetClientCore'
+import { veredictoDeCompra, type VeredictoDeCompra } from '@/modules/pagos/cardnetClientCore'
 import { reintentarEntrega } from '@/modules/pagos/intentos'
 import { registrarRechazoDeRenovacion } from '@/modules/pagos/cardnetTokenGuardado'
 import { etiquetaTarjeta } from '@/modules/pagos/avisosRenovacionCore'
@@ -39,33 +39,8 @@ const CANAL_RENOVACION = 'RENOVACION_AUTOMATICA'
 const DIA_MS = 86_400_000
 const VENTANA_DIAS = 14
 
-export type VeredictoDeCompra =
-  | { kind: 'approved'; authorization: string | null; fila: Record<string, unknown> }
-  | { kind: 'declined'; fila: Record<string, unknown> }
-  | { kind: 'unknown' }
-
-/**
- * Qué dice CardNET de UN cobro, a partir de la respuesta de la consulta de
- * compras. Pura. Solo da un veredicto si hay EXACTAMENTE una compra con esa
- * orden, ese `UniqueID`, ese cliente y dentro de las fechas: con cero o con dos
- * no se sabe cuál es, y se queda dudoso.
- */
-export function veredictoDeCompra(
-  json: unknown,
-  esperado: { customerId: string; orderNumber: string; uniqueId: string; from: Date; to: Date }
-): VeredictoDeCompra {
-  const filas = purchaseList(json)
-  if (!filas) return { kind: 'unknown' }
-  const exactas = matchingPurchases(filas, esperado)
-  if (exactas.length !== 1) return { kind: 'unknown' }
-  const fila = exactas[0]
-  if (!fila || typeof fila !== 'object' || Array.isArray(fila)) return { kind: 'unknown' }
-  const registro = fila as Record<string, unknown>
-  const decision = purchaseDecision(200, registro)
-  if (decision.kind === 'approved') return { kind: 'approved', authorization: decision.authorization, fila: registro }
-  if (decision.kind === 'declined') return { kind: 'declined', fila: registro }
-  return { kind: 'unknown' }
-}
+// El veredicto vive en `cardnetClientCore` (puro): también lo usa la conciliación de los cobros web.
+export { veredictoDeCompra, type VeredictoDeCompra }
 
 /** `AAAAMMDD`, el formato de fechas de la consulta de compras. */
 function fechaConsulta(fecha: Date): string {

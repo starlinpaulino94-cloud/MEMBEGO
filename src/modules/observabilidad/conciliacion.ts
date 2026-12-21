@@ -3,6 +3,7 @@ import 'server-only'
 import { conEmpresa } from '@/lib/tenant'
 import { referenciaCobro } from '@/lib/payments/cardnet-tokens-core'
 import { ETIQUETA_CANAL, esCanalDeCobro } from '@/modules/pagos/comprobante-tarjeta'
+import { COBRO_WEB_ABANDONADO_MS, filtroCobroWebEnDuda } from '@/modules/pagos/cobroWebDudosoStore'
 import {
   CAMBIO_DE_PLAN_PAGADO,
   DEMORA_SOSPECHOSA_MS,
@@ -48,6 +49,10 @@ export type AccionDeCaso =
   | 'CERRAR_SIN_ENTREGAR'
   /** Quitar de los ingresos un pago de membresía que se dio por confirmado y nunca entró (sin venta ni pasarela), con nota. */
   | 'ANULAR_PAGO_NO_RECIBIDO'
+  /** Volver a preguntarle a CardNET por un cobro web que se quedó sin respuesta. No mueve dinero. */
+  | 'CONSULTAR_COBRO_EN_DUDA'
+  /** Dar por NO cobrado un cobro web en duda (tras comprobarlo en el panel de CardNET), con nota: el cliente puede volver a pagar. */
+  | 'LIBERAR_COBRO_EN_DUDA'
   | 'ABRIR_FICHA'
   | 'ABRIR_CAJA'
   | 'VER_CIERRE'
@@ -59,6 +64,7 @@ export type TipoDeCaso =
   | 'REGISTRO_SIN_CERRAR'
   | 'COBRO_SIN_PRODUCTO'
   | 'RENOVACION_DUDOSA'
+  | 'COBRO_WEB_EN_DUDA'
   | 'CAJA_ABIERTA'
   | 'CAJA_DESCUADRADA'
 
@@ -167,6 +173,7 @@ export async function conciliar(
         descuadres,
         sinEntregar,
         renovacionesDudosas,
+        cobrosWebEnDuda,
       ] = await Promise.all([
           // 1a · Cobros con tarjeta de la pasarela ya ENTREGADOS cuya venta (el comprobante) no está en el libro.
           // Se miran desde el cobro, no desde la membresía: así también se ve una renovación cuyo pago no dejó venta
@@ -347,6 +354,27 @@ export async function conciliar(
               clienteId: true,
               cliente: { select: { nombre: true } },
               membership: { select: { plan: { select: { nombre: true } } } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: LECTURA_MAX,
+          }),
+          // 8 · Cobros WEB con tarjeta que se quedaron sin respuesta de CardNET.
+          //
+          // El cliente pagó en la web y la pasarela no contestó: el cobro pudo haber salido. No se le vuelve a cobrar ese
+          // producto con tarjeta hasta saber qué pasó (`modules/pagos/cobroWebDudoso.ts`), así que mientras el caso siga
+          // aquí ese cliente NO puede pagar. El cron y la propia pantalla del cliente le preguntan a CardNET; lo que se ve
+          // es lo que CardNET no ha confirmado todavía.
+          tx.pagoIntento.findMany({
+            where: { companyId, ...filtroCobroWebEnDuda(ahora, new Date(ahora.getTime() - COBRO_WEB_ABANDONADO_MS)) },
+            select: {
+              id: true,
+              monto: true,
+              createdAt: true,
+              motivoRechazo: true,
+              clienteId: true,
+              cliente: { select: { nombre: true } },
+              membership: { select: { plan: { select: { nombre: true } } } },
+              compra: { select: { promocion: { select: { titulo: true } } } },
             },
             orderBy: { createdAt: 'desc' },
             take: LECTURA_MAX,
@@ -565,6 +593,30 @@ export async function conciliar(
           titulo: 'Renovaciones automáticas con resultado dudoso',
           explicacion:
             'El cobro automático se cayó sin respuesta, y pudo haber salido. El sistema no lo repite solo porque sería cobrarle dos veces al cliente. Cada día, antes de cobrar, se le pregunta a CardNET por ese cobro y se resuelve solo si contesta claro; lo que queda aquí es lo que no pudo confirmar. Busca en el panel de CardNET la transacción con esa referencia: si SÍ se cobró, hay que registrarlo como cobro aprobado (entonces aparece arriba, en «Pagos cobrados con entrega pendiente», con su botón «Reintentar entrega»); si NO se cobró, se marca como descartado y el siguiente cobro automático lo reintenta. El procedimiento está en el runbook de pagos.',
+          cantidad: casos.length,
+          severidad: 'ALTA',
+          monto: suma(casos),
+          href: null,
+          casos: tope(casos),
+        })
+      }
+
+      if (cobrosWebEnDuda.length > 0) {
+        const casos = cobrosWebEnDuda.map((i): CasoDeConciliacion => ({
+          id: i.id,
+          tipo: 'COBRO_WEB_EN_DUDA',
+          titulo: `${nombreDelCliente(i.clienteId, i.cliente?.nombre)} · ${nombreDelProducto(i.membership?.plan.nombre, i.compra?.promocion?.titulo)}`,
+          detalle: `Referencia en CardNET: ${referenciaCobro(i.id)}. ${i.motivoRechazo ?? 'El cobro quedó abierto sin respuesta de la pasarela.'}`,
+          monto: Number(i.monto),
+          fecha: i.createdAt,
+          clienteId: i.clienteId,
+          acciones: ['CONSULTAR_COBRO_EN_DUDA', 'LIBERAR_COBRO_EN_DUDA', 'ABRIR_FICHA'],
+        }))
+        hallazgos.push({
+          clave: 'cobro-web-en-duda',
+          titulo: 'Pagos con tarjeta sin respuesta del banco',
+          explicacion:
+            'El cliente pagó con tarjeta en la web y CardNET no contestó: el cobro pudo haber salido. Mientras el caso siga aquí, ese cliente NO puede volver a pagar ese producto con tarjeta (sería cobrarle dos veces). El sistema le pregunta a CardNET cada día y cada vez que el cliente abre su pantalla de pago, y lo resuelve solo si contesta claro. «Consultar a CardNET» vuelve a preguntar ahora. Si en el panel de CardNET compruebas, con esa referencia, que NO hay ningún cargo, usa «No se cobró» para que el cliente pueda pagar de nuevo. Si SÍ hay un cargo y la consulta no lo encuentra, no lo liberes: activa el producto desde la ficha del cliente y avisa a soporte.',
           cantidad: casos.length,
           severidad: 'ALTA',
           monto: suma(casos),

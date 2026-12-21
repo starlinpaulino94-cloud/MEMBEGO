@@ -167,7 +167,12 @@ export async function cobrarConToken(input: CobrarConTokenInput): Promise<Cobrar
   const cuerpo: Record<string, unknown> = {
     TrxToken: input.trxToken,
     ...(input.customerId ? { CustomerId: input.customerId } : {}),
-    Order: identidadCompra,
+    // `Order` es SIEMPRE la referencia corta del intento, igual que en el cobro
+    // con tarjeta guardada. Antes aquí viajaba el `UniqueID`, y la conciliación
+    // —que busca la compra por `OrderNumber = referenciaCobro(intento)`— no podía
+    // encontrar nunca un cobro con tarjeta nueva que se hubiera quedado sin
+    // respuesta: fallaba hacia lo seguro (seguía pendiente), pero para siempre.
+    Order: referencia,
     Amount: montoEnteroMenor(input.pesos),
     Tip: 0,
     Currency: MONEDA_DOP_TOKENS,

@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Loader2, FileCheck2, RefreshCw, CheckCheck, Store, UserRound, CircleSlash, ChevronDown, Ban } from 'lucide-react'
+import { Loader2, FileCheck2, RefreshCw, CheckCheck, Store, UserRound, CircleSlash, ChevronDown, Ban, SearchCheck, LockOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
@@ -15,8 +15,10 @@ import { CierreCajaDialog } from '@/components/caja/CierreCajaDialog'
 import {
   anularPagoNoRecibidoAccion,
   cerrarSinEntregarAccion,
+  consultarCobroEnDudaAccion,
   generarComprobanteAccion,
   generarComprobantesPendientesAccion,
+  liberarCobroEnDudaAccion,
   marcarEntregadaAccion,
   reintentarEntregaAccion,
 } from '@/modules/observabilidad/conciliacion-actions'
@@ -155,6 +157,17 @@ function FilaDeCaso({
           <AnularPagoNoRecibido caso={caso} pendiente={pendiente} onConfirmar={(nota) => correr(() => anularPagoNoRecibidoAccion(caso.id, nota))} />
         )}
 
+        {caso.acciones.includes('CONSULTAR_COBRO_EN_DUDA') && puedeResolver && (
+          <Button size="sm" variant="secondary" disabled={pendiente} onClick={() => correr(() => consultarCobroEnDudaAccion(caso.id))} data-testid="consultar-cobro-en-duda">
+            {pendiente ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <SearchCheck className="h-4 w-4" aria-hidden />}
+            Consultar a CardNET
+          </Button>
+        )}
+
+        {caso.acciones.includes('LIBERAR_COBRO_EN_DUDA') && puedeResolver && (
+          <LiberarCobroEnDuda caso={caso} pendiente={pendiente} onConfirmar={(nota) => correr(() => liberarCobroEnDudaAccion(caso.id, nota))} />
+        )}
+
         {caso.acciones.includes('ABRIR_FICHA') && caso.clienteId && (
           <Button asChild size="sm" variant="ghost">
             <Link href={`/admin/clientes/${caso.clienteId}?vista=historial`}>
@@ -268,6 +281,60 @@ function AnularPagoNoRecibido({ caso, pendiente, onConfirmar }: { caso: CasoDeCo
           }}
         >
           Anular pago
+        </Button>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * «No se cobró»: dar por NO realizado un pago con tarjeta que se quedó sin respuesta del banco. Libera al cliente para pagar
+ * de nuevo, así que es la decisión que puede acabar en un doble cargo: el diálogo dice qué hay que haber comprobado y no deja
+ * confirmar sin nota.
+ */
+function LiberarCobroEnDuda({ caso, pendiente, onConfirmar }: { caso: CasoDeConciliacion; pendiente: boolean; onConfirmar: (nota: string) => void }) {
+  const [abierto, setAbierto] = useState(false)
+  const [nota, setNota] = useState('')
+  const valida = nota.trim().length >= NOTA_DE_CIERRE_MIN
+
+  return (
+    <Dialog open={abierto} onOpenChange={setAbierto}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="ghost" disabled={pendiente} data-testid="liberar-cobro-en-duda">
+          <LockOpen className="h-4 w-4" aria-hidden /> No se cobró
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Confirmar que este pago no se cobró</DialogTitle>
+          <DialogDescription>
+            {caso.titulo}
+            {caso.monto != null ? ` · ${formatRD(caso.monto)}` : ''}. Úsalo solo después de buscar esta referencia en el panel de
+            CardNET y comprobar que NO hay ningún cargo. Al confirmar, el cliente podrá pagar de nuevo con tarjeta: si el cargo sí
+            existía, se le cobraría dos veces. Queda en la bitácora a tu nombre con tu nota.
+          </DialogDescription>
+        </DialogHeader>
+        {caso.detalle && <p className="rounded-lg border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground">{caso.detalle}</p>}
+        <div className="space-y-2">
+          <Label htmlFor={`nota-liberar-${caso.id}`}>Nota (obligatoria)</Label>
+          <Textarea
+            id={`nota-liberar-${caso.id}`}
+            value={nota}
+            onChange={(e) => setNota(e.target.value)}
+            maxLength={300}
+            placeholder="Ej: Revisé el panel de CardNET con la referencia y no aparece ningún cargo."
+          />
+        </div>
+        <Button
+          variant="destructive"
+          disabled={!valida || pendiente}
+          onClick={() => {
+            onConfirmar(nota)
+            setAbierto(false)
+            setNota('')
+          }}
+        >
+          Confirmar: no se cobró
         </Button>
       </DialogContent>
     </Dialog>

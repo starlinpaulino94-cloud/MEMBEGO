@@ -45,6 +45,9 @@ interface Scenario {
   purchaseSearches: Row[]
   promotionResult: unknown
   promotionCalls: Array<{ readonly user: SessionUser; readonly promotionId: string }>
+  /** Lo que contesta la puerta de `cobroWebDudoso`. Sin fijar, deja pasar. */
+  puertaDeCobro?: { paso: 'libre' | 'en_verificacion' | 'no_disponible' } | { paso: 'ya_cobrado'; entregaPendiente: boolean }
+  gateChecks?: Row[]
 }
 
 const stub = pathToFileURL(path.resolve('tests/support/cardnet-service-stub.mjs')).href
@@ -56,6 +59,7 @@ const mocked = new Set([
   '@/modules/cliente/afiliacion', '@/modules/notificaciones/service', '@/modules/storage/comprobantes',
   '@/modules/membresia/vigencia', '@/lib/bienvenida', '@/modules/elegibilidad',
   '@/modules/elegibilidad/decidir', '@/modules/membresia/prorrateo', '@/modules/marketplace/cached',
+  '@/modules/pagos/cobroWebDudoso',
 ])
 registerHooks({
   resolve(specifier, context, next) {
@@ -245,6 +249,38 @@ test('a saved-card purchase charges only the owned active profile through the au
   assert.equal(s.chargeRequests[0]?.environment, 'Ecommerce_COF')
   assert.equal(typeof s.chargeRequests[0]?.purchaseUniqueId, 'string')
   assert.equal([...s.sessions.values()][0]?.estado, 'PURCHASE_PENDING')
+})
+
+test('a web charge still being verified blocks paying the same target again with a saved card', async () => {
+  // El cobro web de este producto se quedó sin respuesta de CardNET: pudo haber
+  // salido. Pagarlo otra vez con la tarjeta guardada (o desde la app) sería el
+  // doble cargo por otra puerta, así que no se crea sesión ni se cobra.
+  for (const [puertaDeCobro, status] of [
+    [{ paso: 'en_verificacion' }, 409],
+    [{ paso: 'ya_cobrado', entregaPendiente: true }, 409],
+    [{ paso: 'no_disponible' }, 503],
+  ] as const) {
+    const s = setup()
+    s.membership = membership()
+    const client = s.membership.cliente as Row
+    client.cardnetCustomerId = 'cardnet-customer-test'
+    s.savedCard = {
+      id: 'saved-card-1', companyId: 'qa-company', clienteId: 'qa-client',
+      customerId: 'cardnet-customer-test', paymentProfileId: 'profile-saved',
+      proveedorCuenta: 'CARDNET', activa: true, eliminacionPendiente: false,
+      vencMes: 12, vencAnio: new Date().getFullYear() + 1,
+    }
+    s.puertaDeCobro = puertaDeCobro
+    const api = await service()
+    const result = await api.iniciarSesionCardnet(new Request('http://localhost/session'), s.authUser, {
+      membershipId: 'membership-test', tarjetaGuardadaId: 'saved-card-1',
+    })
+    assert.equal(result.status, status)
+    assert.equal(s.chargeCalls, 0, 'no charge leaves while the previous one is unresolved')
+    assert.equal(s.intentCreates, 0)
+    assert.equal(s.sessions.size, 0)
+    assert.deepEqual(s.gateChecks?.map((g) => [g.companyId, g.clienteId, g.membershipId]), [['qa-company', 'qa-client', 'membership-test']])
+  }
 })
 
 test('a saved card is found when the client row stores the account-tagged CustomerId', async () => {
