@@ -92,7 +92,9 @@ export default async function RegistroPage({
         companySlug={company.slug}
         companyName={company.name}
         yaEsMiembro={yaEsMiembro}
-        enlaceSlug={enlaceSlug}
+        // Solo el enlace de un vendedor de ESTA empresa: uno recordado de otra mandaba a sus excursiones a quien venía a
+        // ver los planes.
+        enlaceSlug={vendedorQueTrae ? enlaceSlug : null}
       />
     )
   }

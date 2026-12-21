@@ -69,7 +69,7 @@ export function AfiliarEmpresaCard({
             {pending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : null}
-            {yaEsMiembro ? 'Elegir mi plan' : `Unirme a ${companyName}`}
+            {yaEsMiembro ? (enlaceSlug ? 'Ver actividades' : 'Elegir mi plan') : `Unirme a ${companyName}`}
             {!pending && <ArrowRight className="ml-2 h-4 w-4" />}
           </Button>
         </form>

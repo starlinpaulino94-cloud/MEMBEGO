@@ -114,7 +114,8 @@ export async function afiliarmeAEmpresa(
   _prev: AfiliacionState,
   formData: FormData
 ): Promise<AfiliacionState> {
-  // Determinar redirect: si vino por enlace de vendedor o la empresa tiene excursiones, ir allí; si no, a planes
+  // Destino: los planes. A las excursiones se va desde el enlace de un vendedor, o si la empresa no vende ningún plan
+  // (el perfil ya tiene su sección de actividades con sus propios botones).
   let destino = '/cliente/planes'
   const companySlug = String(formData.get('companySlug') ?? '').trim()
   const enlaceSlug = String(formData.get('enlaceSlug') ?? '').trim() || null
@@ -124,8 +125,10 @@ export async function afiliarmeAEmpresa(
     } else {
       const cid = await companyIdPorSlug(companySlug)
       if (cid) {
-        const exc = await excursionesPublicas(cid)
-        if (exc.length > 0) destino = rutaDeExcursiones('app', companySlug)
+        const planes = await conEmpresa(cid, (tx) => tx.plan.count({ where: { companyId: cid, activo: true } }))
+        if (planes === 0 && (await excursionesPublicas(cid)).length > 0) {
+          destino = rutaDeExcursiones('app', companySlug)
+        }
       }
     }
   }
