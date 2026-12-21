@@ -3,6 +3,7 @@
 import { rutaDeExcursiones } from '@/modules/comercio/rutas'
 import { terminosBusqueda } from '@/modules/busqueda/sinonimos'
 import { filtrosPromociones, filtrosEmpresas, textoExcursiones } from '@/modules/busqueda/filtros'
+import { idsDeEmpresasPorTexto } from '@/modules/busqueda/empresas-por-texto'
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -345,6 +346,7 @@ export async function buscarUnificado(
     const q = query.trim()
     const terminos = await terminosBusqueda(q, user.metadata.companyId)
     const filtroPromos = filtrosPromociones(terminos, new Date())
+    const idsEmpresas = await idsDeEmpresasPorTexto(terminos)
 
     // Catálogo y ofertas sobre el catálogo (Commerce Core): la misma proyección pública que ve
     // cualquiera en /catalogo y /ofertas, acotada por el texto buscado. Best-effort: si falla,
@@ -419,9 +421,7 @@ export async function buscarUnificado(
       ),
       sinEmpresa('buscador: empresas', (tx) =>
         tx.company.findMany({
-          where: {
-            ...filtrosEmpresas(terminos),
-          },
+          where: filtrosEmpresas(idsEmpresas),
           select: {
             id: true,
             name: true,

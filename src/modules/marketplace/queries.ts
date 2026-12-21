@@ -2,6 +2,7 @@ import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { membresiaVigente } from '@/modules/membresia/vigencia'
 import { promocionVigente, EMPRESA_EN_VITRINA } from '@/modules/promociones/vigencia'
 import { categoriasVisibles } from './types'
+import { idsDeEmpresasPorTexto } from '@/modules/busqueda/empresas-por-texto'
 import { accesoDePromocion, puedeVerSegunAcceso, type AccesoPromocion } from './acceso-promocion'
 import type {
   CompanyPublic,
@@ -31,6 +32,8 @@ export async function getCompaniesPublic(filters: MarketplaceFilters = {}): Prom
   } = filters
 
   try {
+    // La misma búsqueda que el buscador del cliente: sin acentos y mirando también las direcciones de las sucursales.
+    const idsBuscados = search?.trim() ? await idsDeEmpresasPorTexto([search]) : null
     const companies = await sinEmpresa('marketplace: vitrina pública', (tx) =>
       tx.company.findMany({
         where: {
@@ -39,12 +42,7 @@ export async function getCompaniesPublic(filters: MarketplaceFilters = {}): Prom
           // Las empresas de DEMOSTRACIÓN no salen en la vitrina pública: un
           // cliente real no puede tropezarse con la de práctica.
           esDemo: false,
-          ...(search && {
-            OR: [
-              { name: { contains: search, mode: 'insensitive' } },
-              { description: { contains: search, mode: 'insensitive' } },
-            ],
-          }),
+          ...(idsBuscados && { id: { in: idsBuscados } }),
           ...(city && { ciudad: city }),
           ...(country && { pais: country }),
           ...(type && { type }),
