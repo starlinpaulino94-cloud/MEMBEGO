@@ -9,9 +9,11 @@ import {
   toggleSeguirEmpresa,
   toggleFavoritaEmpresa,
 } from '@/modules/social/actions'
+import { avisoAlSeguir } from '@/modules/social/aviso'
 
 interface FollowButtonProps {
   companyId: string
+  companyName: string
   /** Ruta a la que volver tras iniciar sesión. */
   redirectTo: string
 }
@@ -25,7 +27,7 @@ type Estado =
  * Botón "Seguir empresa" del perfil público. La página está cacheada, por lo
  * que el estado por-usuario se consulta al montar vía server action.
  */
-export function FollowButton({ companyId, redirectTo }: FollowButtonProps) {
+export function FollowButton({ companyId, companyName, redirectTo }: FollowButtonProps) {
   const router = useRouter()
   const [estado, setEstado] = useState<Estado>({ status: 'loading' })
   const [pending, startTransition] = useTransition()
@@ -114,6 +116,7 @@ export function FollowButton({ companyId, redirectTo }: FollowButtonProps) {
   }
 
   return (
+    <div className="w-full sm:w-auto">
     <div className="flex w-full items-center gap-2 sm:w-auto">
       <button
         onClick={handleFollow}
@@ -149,6 +152,8 @@ export function FollowButton({ companyId, redirectTo }: FollowButtonProps) {
           <Star className={`h-4 w-4 ${esFavorita ? 'fill-retail-star' : ''}`} aria-hidden />
         </button>
       )}
+    </div>
+      {!following && <p className="mt-1.5 max-w-xs text-caption text-muted-foreground">{avisoAlSeguir(companyName)}</p>}
     </div>
   )
 }

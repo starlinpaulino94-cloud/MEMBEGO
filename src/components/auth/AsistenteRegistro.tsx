@@ -1,5 +1,6 @@
 'use client'
 
+import { avisoAlRegistrarse } from '@/modules/social/aviso'
 import { rutaDeExcursiones } from '@/modules/comercio/rutas'
 import { destinoParaRol } from '@/lib/auth/destino-seguro'
 import { useActionState, useEffect, useMemo, useRef, useState, startTransition } from 'react'
@@ -609,17 +610,7 @@ export function AsistenteRegistro({
               {!refCode && <ComoNosConociste />}
 
               {modo === 'empresa' && (
-                <label className="flex items-start gap-2 text-small text-muted-foreground">
-                  <input type="hidden" name="seguirEmpresa" value="off" />
-                  <input
-                    type="checkbox"
-                    name="seguirEmpresa"
-                    value="on"
-                    defaultChecked
-                    className="mt-0.5 h-4 w-4 rounded border-input"
-                  />
-                  <span>Seguir a {companyName} para recibir sus promociones y novedades.</span>
-                </label>
+                <p className="text-small text-muted-foreground">{avisoAlRegistrarse(companyName)}</p>
               )}
 
               <label className="flex items-start gap-2 text-small text-muted-foreground">

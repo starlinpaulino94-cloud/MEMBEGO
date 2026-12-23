@@ -1,5 +1,6 @@
 import 'server-only'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { clasificarErrorPrisma } from '@/lib/prisma-errors'
 import { emitirEventoEstrategia } from '@/modules/estrategias/eventos'
 import { otorgarBienvenidaDirecta } from '@/modules/invitaciones/beneficios'
 import { vincularRegalosPorContacto } from '@/modules/regalos/entrega'
@@ -113,7 +114,17 @@ export async function asegurarClienteEnEmpresa(
       data: { companyId, supabaseId, nombre, email: email ?? '', telefono },
       select: { id: true },
     })
-  )
+  ).catch((e) => {
+    if (clasificarErrorPrisma(e).codigo === 'P2002') return null
+    throw e
+  })
+  // Otro toque llegó a la vez y creó la ficha: esa petición hace el resto del alta.
+  if (!cliente) {
+    const creada = await fichaEnEmpresa(supabaseId, companyId)
+    if (!creada) return { error: 'No se pudo completar. Intenta de nuevo.' }
+    await seguirEmpresa(dbUser.id, companyId)
+    return { clienteId: creada, creado: false }
+  }
 
   await seguirEmpresa(dbUser.id, companyId)
 

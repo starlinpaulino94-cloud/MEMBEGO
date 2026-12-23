@@ -43,6 +43,7 @@ const registroMovilSchema = z.object({
   geoSource: z.string().trim().optional().default(''),
   geoConsentHome: z.string().trim().optional().default(''),
   geoConsentMarketing: z.string().trim().optional().default(''),
+  // Se sigue aceptando para no romper versiones instaladas de la app, pero ya no decide nada: registrarse sigue.
   seguirEmpresa: z.boolean().optional().default(true),
   mobileReturnTo: z.string().trim().optional().default(''),
 })
@@ -67,7 +68,6 @@ export async function POST(request: Request) {
   }
   formData.set('terminos', 'on')
   formData.set('marketingConsent', values.marketingConsent ? 'on' : 'off')
-  formData.set('seguirEmpresa', values.seguirEmpresa ? 'on' : 'off')
   formData.set('source', 'mobile')
 
   const result = values.companySlug

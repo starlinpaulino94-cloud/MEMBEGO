@@ -207,7 +207,7 @@ export default async function ClienteEmpresaPage({
       catalogo={catalogo}
       ofertas={ofertas}
       accionDeOferta={(o) => <AccionObtenerOferta oferta={o} retorno={`/cliente/empresas/${company.slug}#ofertas`} />}
-      ranuraSeguir={<FollowButton companyId={company.id} redirectTo={`/cliente/empresas/${company.slug}`} />}
+      ranuraSeguir={<FollowButton companyName={company.name} companyId={company.id} redirectTo={`/cliente/empresas/${company.slug}`} />}
     />
   )
 }

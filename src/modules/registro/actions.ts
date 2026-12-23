@@ -141,9 +141,6 @@ export async function registrarCliente(
     pais,
     flujoV2,
   } = parsed.data
-  // F5.2: auto-seguir con opción de desmarcar. El hidden "off" va primero;
-  // si el checkbox está marcado, el último valor es "on".
-  const seguirEmpresa = formData.getAll('seguirEmpresa').at(-1) !== 'off'
   // Consentimiento (Fase 1): marketing opcional (términos ya validado por zod).
   const marketingConsent = formData.getAll('marketingConsent').at(-1) === 'on'
 
@@ -314,20 +311,18 @@ export async function registrarCliente(
       // la ventana de atribución). Nunca bloquea el registro.
       await capturarAtribucionVendedor(cliente.id, company.id, { enlaceSlug })
 
-      // FASE 3/5.2: seguir la empresa al registrarse (salvo que lo desmarque).
-      if (seguirEmpresa) {
-        await conEmpresa(company.id, (tx) =>
-          tx.companyFollow
-            .upsert({
-              where: {
-                userId_companyId: { userId: existingUser.id, companyId: company.id },
-              },
-              update: {},
-              create: { userId: existingUser.id, companyId: company.id },
-            })
-            .catch((e) => console.error('[registro] auto-follow error:', e))
-        )
-      }
+      // Registrarse por el enlace de una empresa ya la sigue (decisión 0.1: seguir es unirse).
+      await conEmpresa(company.id, (tx) =>
+        tx.companyFollow
+          .upsert({
+            where: {
+              userId_companyId: { userId: existingUser.id, companyId: company.id },
+            },
+            update: {},
+            create: { userId: existingUser.id, companyId: company.id },
+          })
+          .catch((e) => console.error('[registro] auto-follow error:', e))
+      )
 
       await admin.auth.admin.updateUserById(existingUser.supabaseId, {
         app_metadata: {
@@ -461,12 +456,10 @@ export async function registrarCliente(
         },
       })
 
-      // FASE 3/5.2: seguir la empresa al registrarse (salvo que lo desmarque).
-      if (seguirEmpresa) {
-        await tx.companyFollow.create({
-          data: { userId: dbUser.id, companyId: company.id },
-        })
-      }
+      // Registrarse por el enlace de una empresa ya la sigue.
+      await tx.companyFollow.create({
+        data: { userId: dbUser.id, companyId: company.id },
+      })
 
       // QR se genera solo al activar la membresía, no en el registro
 
