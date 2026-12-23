@@ -112,3 +112,46 @@ test('la barra separa el Marketplace de Mis negocios, y cada negocio se abre des
   await fila.click()
   await expect(page).toHaveURL(new RegExp(`/cliente/empresas/${e.slug}$`))
 })
+
+test('en la página del negocio, «Seguir» abre sus ofertas reservadas y se reserva allí mismo', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(!SESION_LOCAL_DISPONIBLE, 'requiere sesiones firmadas localmente (docs/PRUEBAS-E2E.md)')
+  const db = prismaDeArnes()
+  const e = await empresa('tienda', 'restaurante')
+  const titulo = `Solo clientes ${SUFIJO}`
+  await db.promocion.create({
+    data: {
+      companyId: e.companyId,
+      titulo,
+      descripcion: 'x',
+      visibilidad: 'privada',
+      vigenciaDesde: new Date(Date.now() - 86_400_000),
+      vigenciaHasta: new Date(Date.now() + 30 * 86_400_000),
+    },
+  })
+  const jornada = [{ desde: '00:00', hasta: '23:00' }]
+  await db.agendaConfig.create({
+    data: { companyId: e.companyId, activa: true, horarios: Object.fromEntries(['0', '1', '2', '3', '4', '5', '6'].map((d) => [d, jornada])) },
+  })
+  const usuario = await entrarSinFicha(context, baseURL!)
+
+  await page.goto(`/cliente/empresas/${e.slug}`)
+  // Dentro de <main>: mientras llega la página, Next la arma en un contenedor oculto aparte.
+  const main = page.getByRole('main')
+  await expect(main.getByText('1 oferta solo para quienes siguen este negocio')).toBeVisible()
+  await expect(main.getByText(titulo)).toHaveCount(0)
+  await main.locator('#ofertas').getByRole('button', { name: 'Seguir empresa' }).click()
+  await expect(main.locator('#ofertas').getByText(titulo)).toBeVisible()
+  await expect(main.getByText(/solo para quienes siguen/)).toHaveCount(0)
+  await expect(main.getByText('La sigues · planes desde')).toBeVisible()
+
+  // Se reserva en ESTE negocio aunque la sesión no lo tenga como activo.
+  await main.locator('#citas').getByRole('link', { name: 'Reservar cita' }).click()
+  await expect(page).toHaveURL(new RegExp(`/cliente/citas\\?empresa=${e.slug}`))
+  await page.getByRole('button', { name: /^Reservar a las / }).and(page.locator(':not([disabled])')).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: /confirmar|reservar/i }).click()
+  await expect.poll(() => db.cita.count({ where: { companyId: e.companyId, cliente: { supabaseId: usuario.supabaseId } } })).toBe(1)
+})

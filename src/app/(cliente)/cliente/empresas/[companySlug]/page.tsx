@@ -2,12 +2,15 @@ import { AccionObtenerOferta } from '@/components/deals/AccionObtenerOferta'
 import { FollowButton } from '@/components/public/FollowButton'
 import { ObtenerPlanBoton } from '@/components/membresia/ObtenerPlanBoton'
 import { notFound } from 'next/navigation'
-import { BadgeCheck, Check } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
 import { CompanyProfile } from '@/components/marketplace/CompanyProfile'
 import { CtaEmpresa } from '@/components/cliente/CtaEmpresa'
 import { fichaEnEmpresa } from '@/modules/cliente/afiliacion'
-import { getPromocionesDeEmpresaParaMi, getSeguidasIds } from '@/modules/social/queries'
+import { contarOfertasReservadas, getPromocionesDeEmpresaParaMi, getSeguidasIds } from '@/modules/social/queries'
+import { getEstadoEnNegocio } from '@/modules/social/mis-negocios'
+import { getAgendaConfig } from '@/modules/citas/queries'
+import { CandadoOfertas } from '@/components/cliente/CandadoOfertas'
+import { UnirseAlNegocio } from '@/components/cliente/UnirseAlNegocio'
 import {
   getCompanyPublic,
   getCompanyStats,
@@ -98,6 +101,13 @@ export default async function ClienteEmpresaPage({
       ofertasPublicas({ companySlug, limite: 12 }).catch(() => []),
     ])
 
+  // Su estado aquí, cuántas ofertas le faltan por ver y si hay agenda para reservar.
+  const [estado, reservadas, agenda] = await Promise.all([
+    getEstadoEnNegocio({ supabaseId: user.supabaseId, companyId: company.id, sigo, esCliente }).catch(() => null),
+    esCliente ? 0 : contarOfertasReservadas(company.id),
+    getAgendaConfig(company.id).catch(() => null),
+  ])
+
   const excursiones = excursionesData.map((exc) => ({
     id: exc.id,
     nombre: exc.nombre,
@@ -177,20 +187,31 @@ export default async function ClienteEmpresaPage({
         />
       }
       relacionSlot={
-        esCliente || sigo ? (
-          <p className="mt-3 flex flex-wrap items-center gap-2">
-            {esCliente && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-success/15 px-3 py-1 text-sm font-medium text-success">
-                <BadgeCheck className="h-4 w-4" aria-hidden /> Eres cliente aquí
-              </span>
-            )}
-            {sigo && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
-                <Check className="h-4 w-4" aria-hidden /> Sigues este negocio
-              </span>
-            )}
+        estado ? (
+          <p
+            className={`mt-3 rounded-lg px-4 py-3 text-label-lg ${estado.activa ? 'bg-success/15 text-success' : 'bg-brand-primary-soft text-foreground'}`}
+          >
+            {estado.texto}
           </p>
         ) : undefined
+      }
+      candado={
+        reservadas > 0 ? (
+          <CandadoOfertas cantidad={reservadas} sigo={sigo}>
+            <UnirseAlNegocio
+              key={String(sigo)}
+              companyId={company.id}
+              companyName={company.name}
+              sigo={sigo}
+              redirectTo={`/cliente/empresas/${company.slug}`}
+            />
+          </CandadoOfertas>
+        ) : undefined
+      }
+      hrefCita={
+        agenda?.activa
+          ? `/cliente/citas?empresa=${company.slug}&retorno=${encodeURIComponent(detailUrl)}`
+          : undefined
       }
       sucursales={sucursales}
       sucursalActiva={sucursalActiva}
@@ -211,7 +232,7 @@ export default async function ClienteEmpresaPage({
       catalogo={catalogo}
       ofertas={ofertas}
       accionDeOferta={(o) => <AccionObtenerOferta oferta={o} retorno={`/cliente/empresas/${company.slug}#ofertas`} />}
-      ranuraSeguir={<FollowButton companyName={company.name} companyId={company.id} redirectTo={`/cliente/empresas/${company.slug}`} />}
+      ranuraSeguir={<FollowButton key={String(sigo)} companyName={company.name} companyId={company.id} redirectTo={`/cliente/empresas/${company.slug}`} />}
     />
   )
 }

@@ -185,7 +185,14 @@ test('reservar sigue anclado a una empresa, y regalar también', () => {
   assert.match(
     citas,
     /getAgendaConfig\(cliente\.companyId\)/,
-    'La agenda que se ofrece es la del negocio activo: no se reserva «en general».'
+    'La agenda que se ofrece es la de UN negocio: no se reserva «en general».'
+  )
+  // Desde la página de un negocio se reserva en ESE (`?empresa=`), con la ficha que la persona tiene allí.
+  assert.match(citas, /fichaEnEmpresa\(user\.supabaseId, pedida\.id\)/)
+  assert.match(
+    leer('src/modules/citas/actions.ts'),
+    /empresaPedida \? await fichaEnEmpresa\(user\.supabaseId, empresaPedida\)/,
+    'Del formulario llega qué negocio, nunca qué cliente.'
   )
   for (const p of ['giftcard', 'regalar', 'enviar']) {
     const src = leer(`src/app/(cliente)/cliente/regalos/${p}/page.tsx`)

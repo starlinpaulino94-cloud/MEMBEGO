@@ -43,6 +43,7 @@ export function ReservarCita({
   notas,
   compraId,
   compraTitulo,
+  empresaId,
 }: {
   fecha: string
   etiquetaFecha: string
@@ -58,6 +59,8 @@ export function ReservarCita({
   /** Recompensa gratis a canjear: al reservar se habilita su QR. */
   compraId?: string | null
   compraTitulo?: string | null
+  /** Negocio elegido desde su página; sin él se reserva en el activo de la sesión. */
+  empresaId?: string
 }) {
   const [horaSeleccionada, setHoraSeleccionada] = useState<string | null>(null)
   const [state, formAction, pending] = useActionState(reservarCita, init)
@@ -138,6 +141,7 @@ export function ReservarCita({
           )}
 
           <form action={formAction} className="space-y-4">
+            {empresaId && <input type="hidden" name="empresaId" value={empresaId} />}
             <input type="hidden" name="fecha" value={fecha} />
             <input type="hidden" name="hora" value={horaSeleccionada ?? ''} />
             {compraId && <input type="hidden" name="compraId" value={compraId} />}

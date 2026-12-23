@@ -29,6 +29,7 @@ import {
   X,
 } from 'lucide-react'
 import { PromotionGrid } from '@/components/public/PromotionGrid'
+import { PromotionCard } from '@/components/public/PromotionCard'
 import { ShareButton } from '@/components/public/ShareButton'
 import { ResenasSection } from '@/components/marketplace/ResenasSection'
 import type { CompanyResenas } from '@/modules/resenas/queries'
@@ -139,6 +140,10 @@ export interface CompanyProfileProps {
   ctaSlot?: React.ReactNode
   /** Tira de relación («Eres cliente», «Sigues este negocio»). */
   relacionSlot?: React.ReactNode
+  /** Solo app: el aviso de cuántas ofertas reserva el negocio a sus clientes, para quien aún no lo es. */
+  candado?: React.ReactNode
+  /** Solo app: a dónde se reserva un turno en ESTE negocio. Sin él, no tiene agenda abierta. */
+  hrefCita?: string
 }
 
 export function CompanyProfile({
@@ -161,6 +166,8 @@ export function CompanyProfile({
   ctaSlot,
   accionDePlan,
   relacionSlot,
+  candado,
+  hrefCita,
   excursiones = [],
   catalogo = [],
   ofertas = [],
@@ -175,7 +182,7 @@ export function CompanyProfile({
   // aplicación; en 'public' se usan las rutas de la Landing. Fase 4: si el
   // visitante vino del mapa (`backHref`/`backLabel`), volver lleva al mapa.
   const backHrefFinal = backHref ?? (isApp ? '/cliente/empresas' : '/empresas')
-  const backLabelFinal = backLabel ?? 'Empresas'
+  const backLabelFinal = backLabel ?? (isApp ? 'Mis negocios' : 'Empresas')
   const discoverHref = isApp ? '/cliente/explorar' : '/empresas'
   const promoHrefBase = isApp ? '/cliente/promociones' : '/promocion'
   const registroHref = `/registro/${company.slug}`
@@ -188,9 +195,35 @@ export function CompanyProfile({
   const { productos, servicios } = separarCatalogo(catalogo)
   const ofertaPorItem = indiceDeOfertas(ofertas)
 
-  // Navegación por secciones (solo las que tienen contenido).
-  const seccionesNav = [
-    sucursales && sucursales.length > 0 && { id: 'sucursales', label: 'Sucursales' },
+  // En la app las dos listas de descuentos son una sola: «Ofertas».
+  const hayOfertasEnApp = promotions.length > 0 || ofertas.length > 0 || !!candado
+  const cuantasOfertas = isApp ? promotions.length + ofertas.length : (stats?.activePromotions ?? 0)
+  const nombreDeOferta = isApp ? ['oferta', 'ofertas'] : ['promoción', 'promociones']
+  const haySucursales = !!sucursales && sucursales.length > 0
+
+  // Navegación por secciones (solo las que tienen contenido), en el orden en que se pintan.
+  const comunes = [
+    excursiones.length > 0 && { id: 'excursiones', label: 'Actividades' },
+    company.galleryImages.length > 0 && { id: 'galeria', label: 'Galería' },
+    hayResenas && { id: 'resenas', label: 'Reseñas' },
+  ]
+  const enLaApp = [
+    haySucursales && !!sucursalActiva && { id: 'sucursales', label: 'Sucursales' },
+    planes.length > 0 && { id: 'membresias', label: 'Membresías' },
+    posts.beneficios.length > 0 && { id: 'beneficios', label: 'Beneficios' },
+    hayOfertasEnApp && { id: 'ofertas', label: 'Ofertas' },
+    catalogo.length > 0 && { id: 'catalogo', label: 'Productos y servicios' },
+    !!hrefCita && { id: 'citas', label: 'Reservar cita' },
+    comunes[0],
+    posts.eventos.length > 0 && { id: 'eventos', label: 'Eventos' },
+    posts.noticias.length > 0 && { id: 'noticias', label: 'Noticias' },
+    comunes[1],
+    comunes[2],
+    haySucursales && !sucursalActiva && { id: 'sucursales', label: 'Sucursales' },
+    { id: 'informacion', label: 'Información' },
+  ]
+  const enLaWeb = [
+    haySucursales && { id: 'sucursales', label: 'Sucursales' },
     planes.length > 0 && { id: 'membresias', label: 'Membresías' },
     promotions.length > 0 && { id: 'promociones', label: 'Promociones' },
     posts.beneficios.length > 0 && { id: 'beneficios', label: 'Beneficios' },
@@ -199,11 +232,10 @@ export function CompanyProfile({
     productos.length > 0 && { id: 'catalogo', label: 'Productos' },
     servicios.length > 0 && { id: 'servicios', label: 'Servicios' },
     ofertas.length > 0 && { id: 'ofertas', label: 'Ofertas' },
-    excursiones.length > 0 && { id: 'excursiones', label: 'Actividades' },
-    company.galleryImages.length > 0 && { id: 'galeria', label: 'Galería' },
-    hayResenas && { id: 'resenas', label: 'Reseñas' },
+    ...comunes,
     { id: 'informacion', label: 'Información' },
-  ].filter(Boolean) as { id: string; label: string }[]
+  ]
+  const seccionesNav = (isApp ? enLaApp : enLaWeb).filter(Boolean) as { id: string; label: string }[]
 
   const initials = company.name.slice(0, 2).toUpperCase()
   const location = [company.ciudad, company.provincia, company.pais]
@@ -227,205 +259,15 @@ export function CompanyProfile({
     company.tiktok && { icon: Music2, label: 'TikTok', href: company.tiktok },
   ].filter(Boolean) as { icon: typeof Mail; label: string; href: string }[]
 
-  return (
-    <div className={isApp ? 'bg-card' : 'min-h-screen bg-card'}>
-      {/* Hero / Banner: la imagen de la empresa manda. El velo solo existe
-          abajo, donde apoya la tarjeta; el resto del banner se enseña tal
-          cual. Sin banner, degradado de marca en vez del esmeralda oscuro. */}
-      <section className="relative h-56 w-full overflow-hidden sm:h-72">
-        {company.bannerUrl ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={company.bannerUrl}
-              alt=""
-              className="h-full w-full object-cover"
-            />
-            <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-retail-deep/35 to-transparent" />
-          </>
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-retail-deep to-primary" />
-        )}
-        <div className="absolute left-0 top-0 p-4 sm:p-6">
-          <Link
-            href={backHrefFinal}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-3.5 py-1.5 text-label-md text-foreground backdrop-blur transition-colors duration-fast hover:bg-card"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden /> {backLabelFinal}
-          </Link>
-        </div>
-      </section>
-
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        {/* Header card */}
-        <div className="relative -mt-16 animate-slide-up rounded-lg border border-border bg-card p-5 elevation-2 sm:p-8">
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
-            {/* Logo */}
-            <div className="-mt-16 shrink-0 sm:-mt-20">
-              {company.logoUrl ? (
-                <div className="relative h-28 w-28 overflow-hidden rounded-lg border-4 border-card bg-card elevation-1 sm:h-32 sm:w-32">
-                  <Image src={company.logoUrl} alt={company.name} fill className="object-cover" />
-                </div>
-              ) : (
-                <div className="flex h-28 w-28 items-center justify-center rounded-lg border-4 border-card bg-brand-primary-soft text-h1 text-primary elevation-1 sm:h-32 sm:w-32">
-                  {initials}
-                </div>
-              )}
-            </div>
-
-            {/* `min-w-0`: sin él, el min-content del nombre (una palabra
-                imparable) fija el ancho del ítem flex y revienta la fila. */}
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-brand-primary-soft px-2.5 py-0.5 text-label-sm font-semibold text-primary">
-                  {TIPO_LABEL[company.type] ?? company.type}
-                </span>
-                {company.isFeatured && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 text-label-sm font-semibold text-foreground">
-                    <Star className="h-3 w-3 fill-retail-star text-retail-star" aria-hidden /> Destacada
-                  </span>
-                )}
-              </div>
-
-              <h1 className="mt-2 break-words text-h1 text-foreground">{company.name}</h1>
-
-              {(location || company.horario) && (
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-small text-muted-foreground">
-                  {location && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="h-4 w-4" /> {location}
-                    </span>
-                  )}
-                  {company.horario && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock className="h-4 w-4" /> {company.horario}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Qué es esta persona AQUÍ. Va antes de la descripción porque
-                  «ya eres cliente» cambia cómo se lee todo lo de abajo. */}
-              {relacionSlot}
-
-              {company.description && (
-                <p className="mt-3 max-w-2xl text-muted-foreground">{company.description}</p>
-              )}
-
-              {/* Chips de datos reales (solo si aportan). Neutros con el icono
-                  en color de marca: los datos informan, no gritan. */}
-              <div className="mt-4 flex flex-wrap gap-2">
-                {stats && stats.activePromotions > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-label-md text-foreground">
-                    <Gift className="h-4 w-4 text-primary" aria-hidden /> {stats.activePromotions} promociones
-                  </span>
-                )}
-                {stats && stats.totalMembers > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-label-md text-foreground">
-                    <Users className="h-4 w-4 text-primary" aria-hidden /> {stats.totalMembers} miembros
-                  </span>
-                )}
-                {stats && stats.averageRating != null && Number.isFinite(Number(stats.averageRating)) && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-label-md text-foreground">
-                    <Star className="h-4 w-4 fill-retail-star text-retail-star" aria-hidden />
-                    <span className="font-semibold tabular-nums">
-                      {Number(stats.averageRating).toFixed(1)}
-                    </span>
-                    <span className="text-muted-foreground">({stats.totalRatings})</span>
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* CTA */}
-            <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto">
-              {isApp ? (
-                // El slot manda cuando existe: sabe si esta persona tiene ficha
-                // en ESTE negocio. `planesCta` queda para quien aún no lo pasa.
-                (ctaSlot ??
-                  ((planesCta?.href || planesHref) && (
-                    <Link
-                      href={planesCta?.href ?? planesHref!}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-label-lg text-primary-foreground transition-colors duration-fast hover:bg-brand-primary-hover sm:w-auto"
-                    >
-                      {planesCta?.label ?? 'Ver planes'} <ArrowRight className="h-4 w-4" aria-hidden />
-                    </Link>
-                  )))
-              ) : (
-                <Link
-                  href={registroHref}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-label-lg text-primary-foreground transition-colors duration-fast hover:bg-brand-primary-hover sm:w-auto"
-                >
-                  Quiero una membresía <ArrowRight className="h-4 w-4" aria-hidden />
-                </Link>
-              )}
-              {ranuraSeguir}
-              <ShareButton
-                title={company.name}
-                text={`Descubre ${company.name} en MembeGo: membresías, promociones y beneficios.`}
-                path={shareUrl}
-              />
-            </div>
-          </div>
-
-          {/* Contacto y redes */}
-          {(contactLinks.length > 0 || socialLinks.length > 0) && (
-            <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-border/60 pt-5">
-              {contactLinks.map((c) => (
-                <a
-                  key={c.label}
-                  href={c.href}
-                  target={c.href.startsWith('http') ? '_blank' : undefined}
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-small text-muted-foreground transition-colors duration-fast hover:text-primary"
-                >
-                  <c.icon className="h-4 w-4" /> {c.label}
-                </a>
-              ))}
-              {socialLinks.map((s) => (
-                <a
-                  key={s.label}
-                  href={s.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-small text-muted-foreground transition-colors duration-fast hover:text-primary"
-                >
-                  <s.icon className="h-4 w-4" /> {s.label}
-                </a>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Sucursales: la ficha resaltada es la que eligió el usuario en el mapa. */}
-        {sucursales && sucursales.length > 0 && (
+  // Sucursales: la ficha resaltada es la que eligió el usuario en el mapa.
+  const seccionSucursales = sucursales && sucursales.length > 0 && (
           <div className="mt-10">
             <SucursalesSection sucursales={sucursales} sucursalActiva={sucursalActiva ?? null} />
           </div>
-        )}
+        )
 
-        {/* Navegación de secciones (mini web). `relative` para que nada
-            absoluto de dentro escape del carril (los ancestros con overflow
-            solo recortan si son containing block; ver la sonda del E2E).
-            `bg-card/95` en vez de blanco a mano: el fondo lo decide el token. */}
-        {seccionesNav.length > 1 && (
-          <nav className="relative sticky top-16 z-30 mt-6 -mx-4 overflow-x-auto border-b border-border bg-card/95 px-4 backdrop-blur sm:mx-0 sm:rounded-full sm:border sm:px-2">
-            <div className="flex gap-1 py-2">
-              {seccionesNav.map((s) => (
-                <a
-                  key={s.id}
-                  href={`#${s.id}`}
-                  className="whitespace-nowrap rounded-full px-4 py-1.5 text-label-md text-muted-foreground transition-colors duration-fast hover:bg-brand-primary-soft hover:text-primary"
-                >
-                  {s.label}
-                </a>
-              ))}
-            </div>
-          </nav>
-        )}
-
-        {/* Planes */}
-        {planes.length > 0 && (
+  // Planes
+  const seccionPlanes = planes.length > 0 && (
           <section id="membresias" className="mt-14 scroll-mt-32">
             <div className="mx-auto max-w-2xl text-center">
               <h2 className="text-h2 text-foreground">
@@ -537,10 +379,10 @@ export function CompanyProfile({
               })}
             </div>
           </section>
-        )}
+        )
 
-        {/* Promociones */}
-        {promotions && promotions.length > 0 && (
+  // Promociones
+  const seccionPromociones = promotions && promotions.length > 0 && (
           <section id="promociones" className="mt-14 scroll-mt-32">
             <h2 className="text-h2 text-foreground">
               Promociones vigentes
@@ -564,10 +406,10 @@ export function CompanyProfile({
               />
             </div>
           </section>
-        )}
+        )
 
-        {/* Beneficios para miembros */}
-        {posts.beneficios.length > 0 && (
+  // Beneficios para miembros
+  const seccionBeneficios = posts.beneficios.length > 0 && (
           <section id="beneficios" className="mt-14 scroll-mt-32">
             <h2 className="text-h2 text-foreground">
               Beneficios para miembros
@@ -590,10 +432,10 @@ export function CompanyProfile({
               ))}
             </div>
           </section>
-        )}
+        )
 
-        {/* Eventos */}
-        {posts.eventos.length > 0 && (
+  // Eventos
+  const seccionEventos = posts.eventos.length > 0 && (
           <section id="eventos" className="mt-14 scroll-mt-32">
             <h2 className="text-h2 text-foreground">
               Próximos eventos
@@ -642,10 +484,10 @@ export function CompanyProfile({
               ))}
             </div>
           </section>
-        )}
+        )
 
-        {/* Noticias */}
-        {posts.noticias.length > 0 && (
+  // Noticias
+  const seccionNoticias = posts.noticias.length > 0 && (
           <section id="noticias" className="mt-14 scroll-mt-32">
             <h2 className="text-h2 text-foreground">
               Noticias
@@ -668,10 +510,10 @@ export function CompanyProfile({
               ))}
             </div>
           </section>
-        )}
+        )
 
-        {/* Productos (catálogo unificado): lo que se recoge en la sucursal. Cada tarjeta lleva su oferta viva. */}
-        {productos.length > 0 && (
+  // Productos (catálogo unificado): lo que se recoge en la sucursal. Cada tarjeta lleva su oferta viva.
+  const seccionProductos = productos.length > 0 && (
           <section id="catalogo" className="mt-14 scroll-mt-32">
             <h2 className="text-h2 text-foreground">Productos</h2>
             <p className="mt-2 text-muted-foreground">Lo que vende {company.name}. Pides aquí y lo recoges con tu QR.</p>
@@ -681,10 +523,10 @@ export function CompanyProfile({
               ))}
             </div>
           </section>
-        )}
+        )
 
-        {/* Servicios: lo que se presta (lavado, corte, consulta…). Sin cajas que contar. */}
-        {servicios.length > 0 && (
+  // Servicios: lo que se presta (lavado, corte, consulta…). Sin cajas que contar.
+  const seccionServicios = servicios.length > 0 && (
           <section id="servicios" className="mt-14 scroll-mt-32">
             <h2 className="text-h2 text-foreground">Servicios</h2>
             <p className="mt-2 text-muted-foreground">Lo que {company.name} hace por ti, con sus precios.</p>
@@ -694,10 +536,10 @@ export function CompanyProfile({
               ))}
             </div>
           </section>
-        )}
+        )
 
-        {/* Ofertas (F5): descuentos sobre esos mismos productos y servicios, que se obtienen aquí y se canjean con el QR del pedido */}
-        {ofertas.length > 0 && (
+  // Ofertas (F5): descuentos sobre esos mismos productos y servicios, que se obtienen aquí y se canjean con el QR del pedido
+  const seccionOfertas = ofertas.length > 0 && (
           <section id="ofertas" className="mt-14 scroll-mt-32">
             <h2 className="text-h2 text-foreground">Ofertas</h2>
             <p className="mt-2 text-muted-foreground">Descuentos sobre lo que vende {company.name}. Obtén la oferta y canjéala con tu QR.</p>
@@ -707,6 +549,266 @@ export function CompanyProfile({
               ))}
             </div>
           </section>
+        )
+
+  // App: promociones y ofertas juntas, bajo el nombre que el cliente conoce.
+  const seccionOfertasEnApp = hayOfertasEnApp && (
+    <section id="ofertas" className="mt-14 scroll-mt-32">
+      <h2 className="text-h2 text-foreground">Ofertas</h2>
+      {sucursalActiva && (
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-success/10 px-3 py-1 text-label-sm font-semibold text-success">
+          <Check className="h-3.5 w-3.5" /> Canjeable en {sucursalActiva.nombre}
+        </p>
+      )}
+      {candado}
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {promotions.map((p) => (
+          <PromotionCard key={p.id} promotion={p} hrefBase={promoHrefBase} retorno={promoRetorno} />
+        ))}
+        {ofertas.map((o) => (
+          <TarjetaOferta key={o.id} espacio={espacio} oferta={o} accion={accionDeOferta(o)} mostrarEmpresa={false} />
+        ))}
+      </div>
+    </section>
+  )
+
+  const seccionProductosYServicios = catalogo.length > 0 && (
+    <section id="catalogo" className="mt-14 scroll-mt-32">
+      <h2 className="text-h2 text-foreground">Productos y servicios</h2>
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {[...servicios, ...productos].map((item) => (
+          <TarjetaCatalogoPublica key={item.id} item={item} espacio={espacio} oferta={ofertaPorItem.get(claveDeItem(item)) ?? null} />
+        ))}
+      </div>
+    </section>
+  )
+
+  const seccionCita = hrefCita && (
+    <section id="citas" className="mt-14 scroll-mt-32">
+      <h2 className="text-h2 text-foreground">Reservar cita</h2>
+      <div className="mt-4 rounded-lg border border-border bg-card p-5 elevation-1">
+        <p className="text-muted-foreground">Elige el día y la hora de tu turno.</p>
+        <Link
+          href={hrefCita}
+          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-label-lg text-primary-foreground transition-colors duration-fast hover:bg-brand-primary-hover sm:w-auto"
+        >
+          <CalendarDays className="h-4 w-4" aria-hidden /> Reservar cita
+        </Link>
+      </div>
+    </section>
+  )
+
+  return (
+    <div className={isApp ? 'bg-card' : 'min-h-screen bg-card'}>
+      {/* Hero / Banner: la imagen de la empresa manda. El velo solo existe
+          abajo, donde apoya la tarjeta; el resto del banner se enseña tal
+          cual. Sin banner, degradado de marca en vez del esmeralda oscuro. */}
+      <section className="relative h-56 w-full overflow-hidden sm:h-72">
+        {company.bannerUrl ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={company.bannerUrl}
+              alt=""
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-retail-deep/35 to-transparent" />
+          </>
+        ) : (
+          <div className="absolute inset-0 bg-gradient-to-br from-retail-deep to-primary" />
+        )}
+        <div className="absolute left-0 top-0 p-4 sm:p-6">
+          <Link
+            href={backHrefFinal}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-3.5 py-1.5 text-label-md text-foreground backdrop-blur transition-colors duration-fast hover:bg-card"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden /> {backLabelFinal}
+          </Link>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        {/* Header card */}
+        <div className="relative -mt-16 animate-slide-up rounded-lg border border-border bg-card p-5 elevation-2 sm:p-8">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
+            {/* Logo */}
+            <div className="-mt-16 shrink-0 sm:-mt-20">
+              {company.logoUrl ? (
+                <div className="relative h-28 w-28 overflow-hidden rounded-lg border-4 border-card bg-card elevation-1 sm:h-32 sm:w-32">
+                  <Image src={company.logoUrl} alt={company.name} fill className="object-cover" />
+                </div>
+              ) : (
+                <div className="flex h-28 w-28 items-center justify-center rounded-lg border-4 border-card bg-brand-primary-soft text-h1 text-primary elevation-1 sm:h-32 sm:w-32">
+                  {initials}
+                </div>
+              )}
+            </div>
+
+            {/* `min-w-0`: sin él, el min-content del nombre (una palabra
+                imparable) fija el ancho del ítem flex y revienta la fila. */}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-brand-primary-soft px-2.5 py-0.5 text-label-sm font-semibold text-primary">
+                  {TIPO_LABEL[company.type] ?? company.type}
+                </span>
+                {company.isFeatured && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 text-label-sm font-semibold text-foreground">
+                    <Star className="h-3 w-3 fill-retail-star text-retail-star" aria-hidden /> Destacada
+                  </span>
+                )}
+              </div>
+
+              <h1 className="mt-2 break-words text-h1 text-foreground">{company.name}</h1>
+
+              {(location || company.horario) && (
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-small text-muted-foreground">
+                  {location && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="h-4 w-4" /> {location}
+                    </span>
+                  )}
+                  {company.horario && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock className="h-4 w-4" /> {company.horario}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Qué es esta persona AQUÍ. Va antes de la descripción porque
+                  «ya eres cliente» cambia cómo se lee todo lo de abajo. */}
+              {relacionSlot}
+
+              {company.description && (
+                <p className="mt-3 max-w-2xl text-muted-foreground">{company.description}</p>
+              )}
+
+              {/* Chips de datos reales (solo si aportan). Neutros con el icono
+                  en color de marca: los datos informan, no gritan. */}
+              <div className="mt-4 flex flex-wrap gap-2">
+                {cuantasOfertas > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-label-md text-foreground">
+                    <Gift className="h-4 w-4 text-primary" aria-hidden /> {cuantasOfertas} {nombreDeOferta[cuantasOfertas === 1 ? 0 : 1]}
+                  </span>
+                )}
+                {stats && stats.totalMembers > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-label-md text-foreground">
+                    <Users className="h-4 w-4 text-primary" aria-hidden /> {stats.totalMembers} miembros
+                  </span>
+                )}
+                {stats && stats.averageRating != null && Number.isFinite(Number(stats.averageRating)) && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-label-md text-foreground">
+                    <Star className="h-4 w-4 fill-retail-star text-retail-star" aria-hidden />
+                    <span className="font-semibold tabular-nums">
+                      {Number(stats.averageRating).toFixed(1)}
+                    </span>
+                    <span className="text-muted-foreground">({stats.totalRatings})</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* CTA */}
+            <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto">
+              {isApp ? (
+                // El slot manda cuando existe: sabe si esta persona tiene ficha
+                // en ESTE negocio. `planesCta` queda para quien aún no lo pasa.
+                (ctaSlot ??
+                  ((planesCta?.href || planesHref) && (
+                    <Link
+                      href={planesCta?.href ?? planesHref!}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-label-lg text-primary-foreground transition-colors duration-fast hover:bg-brand-primary-hover sm:w-auto"
+                    >
+                      {planesCta?.label ?? 'Ver planes'} <ArrowRight className="h-4 w-4" aria-hidden />
+                    </Link>
+                  )))
+              ) : (
+                <Link
+                  href={registroHref}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-label-lg text-primary-foreground transition-colors duration-fast hover:bg-brand-primary-hover sm:w-auto"
+                >
+                  Quiero una membresía <ArrowRight className="h-4 w-4" aria-hidden />
+                </Link>
+              )}
+              {ranuraSeguir}
+              <ShareButton
+                title={company.name}
+                text={`Descubre ${company.name} en MembeGo: membresías, promociones y beneficios.`}
+                path={shareUrl}
+              />
+            </div>
+          </div>
+
+          {/* Contacto y redes */}
+          {(contactLinks.length > 0 || socialLinks.length > 0) && (
+            <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-border/60 pt-5">
+              {contactLinks.map((c) => (
+                <a
+                  key={c.label}
+                  href={c.href}
+                  target={c.href.startsWith('http') ? '_blank' : undefined}
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-small text-muted-foreground transition-colors duration-fast hover:text-primary"
+                >
+                  <c.icon className="h-4 w-4" /> {c.label}
+                </a>
+              ))}
+              {socialLinks.map((s) => (
+                <a
+                  key={s.label}
+                  href={s.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-small text-muted-foreground transition-colors duration-fast hover:text-primary"
+                >
+                  <s.icon className="h-4 w-4" /> {s.label}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {(!isApp || sucursalActiva) && seccionSucursales}
+
+        {/* Navegación de secciones (mini web). `relative` para que nada
+            absoluto de dentro escape del carril (los ancestros con overflow
+            solo recortan si son containing block; ver la sonda del E2E).
+            `bg-card/95` en vez de blanco a mano: el fondo lo decide el token. */}
+        {seccionesNav.length > 1 && (
+          <nav className="relative sticky top-16 z-30 mt-6 -mx-4 overflow-x-auto border-b border-border bg-card/95 px-4 backdrop-blur sm:mx-0 sm:rounded-full sm:border sm:px-2">
+            <div className="flex gap-1 py-2">
+              {seccionesNav.map((s) => (
+                <a
+                  key={s.id}
+                  href={`#${s.id}`}
+                  className="whitespace-nowrap rounded-full px-4 py-1.5 text-label-md text-muted-foreground transition-colors duration-fast hover:bg-brand-primary-soft hover:text-primary"
+                >
+                  {s.label}
+                </a>
+              ))}
+            </div>
+          </nav>
+        )}
+
+        {isApp ? (
+          <>
+            {seccionPlanes}
+            {seccionBeneficios}
+            {seccionOfertasEnApp}
+            {seccionProductosYServicios}
+            {seccionCita}
+          </>
+        ) : (
+          <>
+            {seccionPlanes}
+            {seccionPromociones}
+            {seccionBeneficios}
+            {seccionEventos}
+            {seccionNoticias}
+            {seccionProductos}
+            {seccionServicios}
+            {seccionOfertas}
+          </>
         )}
 
         {/* Actividades */}
@@ -796,6 +898,13 @@ export function CompanyProfile({
           </section>
         )}
 
+        {isApp && (
+          <>
+            {seccionEventos}
+            {seccionNoticias}
+          </>
+        )}
+
         {/* Galería */}
         {company.galleryImages && company.galleryImages.length > 0 && (
           <section id="galeria" className="mt-14 scroll-mt-32">
@@ -831,6 +940,8 @@ export function CompanyProfile({
             </div>
           </section>
         )}
+
+        {isApp && !sucursalActiva && seccionSucursales}
 
         {/* Información */}
         <section id="informacion" className="mt-14 scroll-mt-32">
