@@ -11,6 +11,7 @@ import { prisma } from '../../src/lib/prisma'
 import { contarOfertasReservadas } from '../../src/modules/social/queries'
 import { getEstadoEnNegocio } from '../../src/modules/social/mis-negocios'
 import { unirseASeguidaDirecto } from '../../src/modules/social/directo'
+import { adquirirPromocion } from '../../src/modules/promociones/compraService'
 
 const sufijo = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const DIA = 86_400_000
@@ -80,4 +81,37 @@ test('quien ya la seguía sin ser cliente se une y la sigue siguiendo', async ()
   assert.deepEqual(await unirseASeguidaDirecto(ana.userId, id), { following: true })
   assert.equal(await prisma.cliente.count({ where: { supabaseId: ana.supabaseId, companyId: id } }), 1)
   assert.equal(await prisma.companyFollow.count({ where: { userId: ana.userId, companyId: id } }), 1)
+})
+
+test('una promoción privada la obtiene quien sigue el negocio, sin membresía; nadie más', async () => {
+  const id = await empresa('privada')
+  const [ana, otra] = [await persona('sigue'), await persona('no-sigue')]
+  const promo = await prisma.promocion.create({
+    data: {
+      companyId: id,
+      titulo: 'Solo seguidores',
+      descripcion: 'x',
+      visibilidad: 'privada',
+      esComprable: true,
+      // De pago: se queda en «pendiente de pago», sin pasar por la activación (que necesita una petición web).
+      precio: 500,
+      vigenciaDesde: new Date(Date.now() - DIA),
+      vigenciaHasta: new Date(Date.now() + 30 * DIA),
+    },
+  })
+  const sesion = (p: { userId: string; supabaseId: string }, correo: string) => ({
+    supabaseId: p.supabaseId,
+    email: `${correo}-${sufijo}@prueba.test`,
+    metadata: { role: 'CLIENTE' as const, dbUserId: p.userId },
+  })
+
+  assert.deepEqual(await adquirirPromocion(sesion(otra, 'no-sigue'), promo.id), {
+    error: 'Sigue a este negocio para obtener esta promoción.',
+  })
+  assert.equal(await prisma.cliente.count({ where: { supabaseId: otra.supabaseId, companyId: id } }), 0)
+
+  await unirseASeguidaDirecto(ana.userId, id)
+  const alta = await adquirirPromocion(sesion(ana, 'sigue'), promo.id)
+  assert.equal('error' in alta ? alta.error : null, null)
+  assert.equal(await prisma.productoCompra.count({ where: { promocionId: promo.id, cliente: { supabaseId: ana.supabaseId } } }), 1)
 })

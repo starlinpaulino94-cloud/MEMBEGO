@@ -303,7 +303,7 @@ export function PromocionCampos({
             <Campo
               id="visibilidad"
               etiqueta="Visibilidad"
-              ayuda="Las privadas solo las ven los miembros de tu empresa; no aparecen en el marketplace público."
+              ayuda="Las privadas las ve y las obtiene quien sigue tu negocio, con o sin membresía; no aparecen en el Marketplace."
               error={errores.visibilidad}
             >
               {(control) => (

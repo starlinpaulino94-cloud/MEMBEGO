@@ -728,16 +728,6 @@ export async function regalarPromocion(
       return { error: 'Esta promoción se desbloquea por cuenta propia y no se puede regalar.' }
     }
 
-    if (promo.visibilidad === 'privada') {
-      const activa = await conEmpresa(companyId, (tx) =>
-        tx.membership.findFirst({
-          where: { clienteId: destinatario.id, companyId, estado: 'ACTIVA' },
-          select: { id: true },
-        })
-      )
-      if (!activa) return { error: 'Esta promoción es exclusiva para miembros: tu amigo necesita membresía activa.' }
-    }
-
     // El regalo cuenta contra los límites del BENEFICIARIO (él lo recibe).
     if (promo.limitePorCliente != null) {
       const limite = await estadoLimiteCliente(destinatario.id, promo.id, promo.limitePorCliente)

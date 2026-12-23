@@ -80,18 +80,10 @@ export async function adquirirPromocion(
     }
   }
 
-  if (promo.visibilidad === 'privada') {
-    const activa = await conEmpresa(promo.companyId, (tx) =>
-      tx.membership.findFirst({
-        where: {
-          cliente: { supabaseId: user.supabaseId, companyId: promo.companyId },
-          companyId: promo.companyId,
-          estado: 'ACTIVA',
-        },
-        select: { id: true },
-      })
-    )
-    if (!activa) return { error: 'Esta promoción es exclusiva para miembros con membresía activa.' }
+  // Privada = para quienes siguen el negocio (son sus clientes). No pide membresía. A quien aún no lo sigue no se
+  // le afilia por adquirirla: la empresa pasaría a ver sus datos sin que lo haya pedido.
+  if (promo.visibilidad === 'privada' && !(await fichaEnEmpresa(user.supabaseId, promo.companyId))) {
+    return { error: 'Sigue a este negocio para obtener esta promoción.' }
   }
 
   // VEHÍCULO — solo en negocios que trabajan con vehículos, y solo al adquirir
