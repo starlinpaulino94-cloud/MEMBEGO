@@ -241,3 +241,22 @@ test('nadie entra a la ficha de otra persona', async () => {
   assert.match(r.estado?.error ?? '', /No encontramos/)
   assert.equal(global_.__cambiosDeContexto.length, 0)
 })
+
+test('la hoja de pago se abre por persona: aunque la sesión no haya cambiado de negocio, y nunca para otra', async () => {
+  const [casa, otra] = [await empresa('casa8'), await empresa('otra8')]
+  const ana = await persona('hoja', casa)
+  const enOtra = await carroEn(ana, otra)
+  const membresia = await prisma.membership.create({
+    data: { clienteId: enOtra, companyId: otra.companyId, planId: otra.planId, estado: 'PENDIENTE' },
+    select: { id: true },
+  })
+  const { cargarPagoEnHoja } = await import('../../src/modules/membresia/pagoEnHoja')
+
+  const suya = await cargarPagoEnHoja(membresia.id)
+  assert.ok(suya.ok, suya.ok ? '' : suya.error)
+  assert.equal(suya.datos.tarjetaDisponible, false)
+
+  await persona('mirona', casa)
+  const ajena = await cargarPagoEnHoja(membresia.id)
+  assert.equal(ajena.ok, false)
+})
