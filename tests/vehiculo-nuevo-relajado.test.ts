@@ -13,7 +13,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { validarVehiculoNuevo } from '../src/modules/registro/vehiculo-nuevo'
+import { validarVehiculoNuevo, validarVehiculoDeRegistro } from '../src/modules/registro/vehiculo-nuevo'
 
 const RAIZ = join(__dirname, '..')
 const leer = (r: string) => readFileSync(join(RAIZ, r), 'utf8')
@@ -48,6 +48,17 @@ test('placa con formato inválido ⇒ error (sin números, corta, larga)', () =>
     assert.equal(r.ok, false, placa)
     if (!r.ok) assert.match(r.error, /placa/i)
   }
+})
+
+test('decisión 0.2 · en el registro basta el tipo; una placa que sí llega se valida igual', () => {
+  const soloTipo = validarVehiculoDeRegistro({ tipoVehiculoId: 'tv1', placa: '' })
+  assert.equal(soloTipo.ok, true)
+  if (soloTipo.ok) {
+    assert.equal(soloTipo.vehiculo.placa, null)
+    assert.equal(soloTipo.vehiculo.placaNormalizada, null)
+  }
+  assert.equal(validarVehiculoDeRegistro({ tipoVehiculoId: '', placa: '' }).ok, false)
+  assert.equal(validarVehiculoDeRegistro({ tipoVehiculoId: 'tv1', placa: 'ABCDEF' }).ok, false)
 })
 
 test('sin categoría ⇒ error (vacía, blancos)', () => {

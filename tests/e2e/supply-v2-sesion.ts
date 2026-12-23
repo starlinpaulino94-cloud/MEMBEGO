@@ -102,6 +102,8 @@ const USUARIOS = {
   separacionCliente2: { email: 'e2e.separacion.cliente2@membego.test', nombre: 'Mario Separación E2E', role: 'CLIENTE' },
   separacionAdmin: { email: 'e2e.separacion.admin@membego.test', nombre: 'Admin Separación E2E', role: 'ADMINISTRADOR' },
   separacionEmpleado: { email: 'e2e.separacion.empleado@membego.test', nombre: 'Empleado Separación E2E', role: 'EMPLEADO' },
+  /** Fase 2 · tarjeta 2.6: quien recorre de cero a la hoja de pago. Cuenta propia: cada prueba le crea negocios nuevos. */
+  recorridoCliente: { email: 'e2e.recorrido.cliente@membego.test', nombre: 'Rosa Recorrido E2E', role: 'CLIENTE' },
   /** Commerce Core · Merchant Billing (F4): el superadmin que asienta pagos y ajusta la cuenta de una empresa. */
   facturacionSuperadmin: { email: 'e2e.facturacion.sa@membego.test', nombre: 'Facturación SA E2E', role: 'SUPERADMIN' },
 } as const

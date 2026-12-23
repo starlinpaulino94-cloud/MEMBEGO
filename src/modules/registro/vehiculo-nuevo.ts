@@ -95,6 +95,28 @@ export function validarVehiculoNuevo(input: VehiculoNuevoInput): ResultadoVehicu
   }
 }
 
+/** El vehículo del registro cuando solo se dice el tipo: la placa se pide antes del primer lavado (decisión 0.2). */
+export type VehiculoSinPlaca = Omit<VehiculoNuevoValidado, 'placa' | 'placaNormalizada'> & {
+  placa: null
+  placaNormalizada: null
+}
+
+/**
+ * El vehículo del REGISTRO: basta el tipo. Si además llega una placa, se valida como siempre.
+ *
+ * El alta de vehículo desde la cuenta NO usa esta: allí se va a registrar un carro concreto y la placa sigue siendo
+ * obligatoria.
+ */
+export function validarVehiculoDeRegistro(
+  input: VehiculoNuevoInput
+): { ok: true; vehiculo: VehiculoNuevoValidado | VehiculoSinPlaca } | { ok: false; error: string } {
+  if (texto(input?.placa)) return validarVehiculoNuevo(input)
+  // Con una placa de relleno se reutilizan las reglas del resto de campos; no sale de aquí.
+  const r = validarVehiculoNuevo({ ...input, placa: 'A000000' })
+  if (!r.ok) return r
+  return { ok: true, vehiculo: { ...r.vehiculo, placa: null, placaNormalizada: null } }
+}
+
 /** Texto recortado o '' si no es texto (entrada malformada = vacía, no TypeError). */
 function texto(v: unknown): string {
   if (typeof v === 'string') return v.trim()

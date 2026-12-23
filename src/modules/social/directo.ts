@@ -1,5 +1,7 @@
 import { revalidatePath } from 'next/cache'
-import { conEmpresa } from '@/lib/tenant'
+import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { formSubmitLimiter } from '@/lib/rate-limit'
+import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
 
 /**
  * Seguir y favoritas con el `userId` EXPLÍCITO. Viven aparte, en un archivo SIN `'use server'`, a propósito: una función
@@ -15,48 +17,62 @@ export interface SocialResult {
   guardada?: boolean
 }
 
+/** Pantallas donde se ve lo que cambia al seguir: la relación y, si hubo regalo de bienvenida, sus beneficios. */
+function refrescarSeguimiento() {
+  try {
+    revalidatePath('/cliente/empresas')
+    revalidatePath('/cliente/explorar')
+    revalidatePath('/mis-membresias')
+    revalidatePath('/cliente/mis-promociones')
+    revalidatePath('/cliente/ayuda')
+  } catch {}
+}
+
+/**
+ * SEGUIR ES UNIRSE (decisión del dueño, 23-12-2026).
+ *
+ * Seguir deja a la persona como cliente de la empresa: ficha, seguimiento y bienvenida (una sola vez), sin pedirle nada y
+ * sin cambiarle el negocio activo. La empresa pasa a ver su nombre, teléfono y correo; la pantalla lo avisa junto al botón
+ * (`AVISO_AL_SEGUIR`). Es el único camino: botón «Seguir», favorita y la app pasan por aquí.
+ */
+async function seguirYUnirse(userId: string, companyId: string): Promise<{ error: string } | null> {
+  const [company, persona] = await sinEmpresa('social: la empresa que se sigue y la cuenta que la sigue', (tx) =>
+    Promise.all([
+      tx.company.findUnique({ where: { id: companyId }, select: { isActive: true, isPublished: true, esDemo: true } }),
+      tx.user.findUnique({ where: { id: userId }, select: { supabaseId: true, email: true, role: true } }),
+    ])
+  )
+  if (!company || !company.isActive || !company.isPublished || company.esDemo) return { error: 'Empresa no disponible.' }
+  if (!persona || persona.role !== 'CLIENTE') return { error: 'Solo una cuenta de cliente puede seguir empresas.' }
+  // Cada «seguir» nuevo crea una ficha: con freno.
+  if (!(await formSubmitLimiter(`seguir:${userId}`))) {
+    return { error: 'Demasiados intentos. Intenta de nuevo en unos minutos.' }
+  }
+  const alta = await asegurarClienteEnEmpresa(persona.supabaseId, persona.email, companyId)
+  return 'error' in alta ? { error: alta.error } : null
+}
+
 /** Seguir / dejar de seguir una empresa con userId explícito (BFF y actions). */
 export async function toggleSeguirEmpresaDirecto(
   userId: string,
   companyId: string
 ): Promise<SocialResult> {
   try {
-    return await conEmpresa(companyId, async (tx) => {
-      const company = await tx.company.findUnique({
-        where: { id: companyId },
-        select: { isActive: true, isPublished: true, esDemo: true },
-      })
-      if (!company || !company.isActive || !company.isPublished) {
-        return { error: 'Empresa no disponible.' }
-      }
-      if (company.esDemo) return { error: 'Empresa no disponible.' }
+    const existing = await conEmpresa(companyId, (tx) =>
+      tx.companyFollow.findUnique({ where: { userId_companyId: { userId, companyId } }, select: { id: true } })
+    )
+    // Dejar de seguir corta los avisos y nada más: la ficha y la membresía se quedan. Se puede siempre, aunque la
+    // empresa ya no esté en la vitrina.
+    if (existing) {
+      await conEmpresa(companyId, (tx) => tx.companyFollow.deleteMany({ where: { id: existing.id } }))
+      refrescarSeguimiento()
+      return { following: false }
+    }
 
-      const existing = await tx.companyFollow.findUnique({
-        where: { userId_companyId: { userId, companyId } },
-        select: { id: true },
-      })
-
-      let following: boolean
-      if (existing) {
-        await tx.companyFollow.delete({ where: { id: existing.id } })
-        following = false
-      } else {
-        await tx.companyFollow.create({ data: { userId, companyId } })
-        following = true
-      }
-
-      return { following }
-    }).then((result) => {
-      if (!result.error) {
-        try {
-          revalidatePath('/cliente/empresas')
-          revalidatePath('/cliente/explorar')
-          revalidatePath('/mis-membresias')
-          revalidatePath('/cliente/ayuda')
-        } catch {}
-      }
-      return result
-    })
+    const fallo = await seguirYUnirse(userId, companyId)
+    if (fallo) return fallo
+    refrescarSeguimiento()
+    return { following: true }
   } catch (e) {
     console.error('[social] toggleSeguirEmpresaDirecto', e)
     return { error: 'No se pudo completar. Intenta de nuevo.' }
@@ -69,32 +85,20 @@ export async function toggleFavoritaEmpresaDirecto(
   companyId: string
 ): Promise<SocialResult> {
   try {
-    return await conEmpresa(companyId, async (tx) => {
-      const follow = await tx.companyFollow.findUnique({
-        where: { userId_companyId: { userId, companyId } },
-        select: { id: true, esFavorita: true },
-      })
-      if (!follow) {
-        // Marcar favorita implica seguir.
-        await tx.companyFollow.create({
-          data: { userId, companyId, esFavorita: true },
-        })
-        try {
-          revalidatePath('/cliente/empresas')
-        } catch {}
-        return { following: true, esFavorita: true }
-      }
-
-      const updated = await tx.companyFollow.update({
-        where: { id: follow.id },
-        data: { esFavorita: !follow.esFavorita },
-        select: { esFavorita: true },
-      })
-      try {
-        revalidatePath('/cliente/empresas')
-      } catch {}
-      return { following: true, esFavorita: updated.esFavorita }
-    })
+    const where = { userId_companyId: { userId, companyId } }
+    const follow = await conEmpresa(companyId, (tx) =>
+      tx.companyFollow.findUnique({ where, select: { id: true, esFavorita: true } })
+    )
+    // Marcar favorita implica seguir, y seguir implica unirse.
+    if (!follow) {
+      const fallo = await seguirYUnirse(userId, companyId)
+      if (fallo) return fallo
+    }
+    const updated = await conEmpresa(companyId, (tx) =>
+      tx.companyFollow.update({ where, data: { esFavorita: !follow?.esFavorita }, select: { esFavorita: true } })
+    )
+    refrescarSeguimiento()
+    return { following: true, esFavorita: updated.esFavorita }
   } catch (e) {
     console.error('[social] toggleFavoritaEmpresaDirecto', e)
     return { error: 'No se pudo completar. Intenta de nuevo.' }

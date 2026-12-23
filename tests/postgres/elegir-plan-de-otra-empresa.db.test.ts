@@ -1,11 +1,9 @@
 /**
- * «ELEGIR ESTE PLAN» DE UNA EMPRESA QUE NO ES LA ACTIVA · contra PostgreSQL real.
+ * «OBTENER» UN PLAN, SEA DE LA EMPRESA QUE SEA · contra PostgreSQL real.
  *
- * El defecto que cierra: desde el detalle de un plan, el botón llevaba a `/cliente/planes`, que enseña los planes de la
- * empresa ACTIVA. Quien venía del marketplace terminaba viendo los de otro negocio. Ahora el botón compra ESE plan: crea la
- * ficha si falta, deja la membresía pendiente, pasa la sesión a ese negocio y abre su pantalla de pago.
- *
- * La sesión pasa al negocio porque el pago con tarjeta solo acepta compras de la ficha activa.
+ * El botón compra ESE plan sin sacar a la persona de la pantalla: crea su ficha si falta, en un carwash le pide el tipo de
+ * vehículo con un toque (o reutiliza el suyo de otro carwash), deja la membresía pendiente y devuelve su id para abrir ahí
+ * mismo la hoja de pago. La sesión pasa al negocio porque el pago con tarjeta solo acepta compras de la ficha activa.
  */
 import { test, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -97,8 +95,15 @@ async function carroEn(p: { supabaseId: string; email: string }, e: Empresa) {
   return ficha.id
 }
 
+async function obtener(campos: Record<string, string>) {
+  const { obtenerPlan } = await import('../../src/modules/membresia/compra-directa-actions')
+  const datos = new FormData()
+  for (const [k, v] of Object.entries(campos)) datos.set(k, v)
+  return obtenerPlan({}, datos)
+}
+
 /** Ejecuta una acción y devuelve a dónde redirigió, o su estado si no redirigió. */
-async function ejecutar(accion: 'elegirPlanDeCualquierEmpresa' | 'continuarPagoEnSuEmpresa', campos: Record<string, string>) {
+async function ejecutar(accion: 'continuarPagoEnSuEmpresa', campos: Record<string, string>) {
   const acciones = await import('../../src/modules/membresia/compra-directa-actions')
   const datos = new FormData()
   for (const [k, v] of Object.entries(campos)) datos.set(k, v)
@@ -117,12 +122,12 @@ const membresiasDe = (supabaseId: string) =>
     select: { id: true, companyId: true, clienteId: true, planId: true, estado: true },
   })
 
-test('elegir un plan de otra empresa lo compra allí y abre su pago', async () => {
+test('obtener un plan de otra empresa lo compra allí y devuelve la compra para pagarla ahí mismo', async () => {
   const [casa, otra] = [await empresa('casa1'), await empresa('otra1')]
   const ana = await persona('ana', casa)
   const enOtra = await carroEn(ana, otra)
 
-  const r = await ejecutar('elegirPlanDeCualquierEmpresa', { planId: otra.planId })
+  const r = await obtener({ planId: otra.planId })
 
   const [membresia, ...resto] = await membresiasDe(ana.supabaseId)
   assert.equal(resto.length, 0)
@@ -130,34 +135,79 @@ test('elegir un plan de otra empresa lo compra allí y abre su pago', async () =
     { companyId: membresia.companyId, clienteId: membresia.clienteId, planId: membresia.planId, estado: membresia.estado },
     { companyId: otra.companyId, clienteId: enOtra, planId: otra.planId, estado: 'PENDIENTE' }
   )
-  assert.equal(r.redirigeA, `/membresia/${membresia.id}`)
+  assert.deepEqual(r, { membershipId: membresia.id })
   assert.deepEqual(
     global_.__cambiosDeContexto.map((c) => [c.supabaseId, c.clienteId, c.companyId]),
     [[ana.supabaseId, enOtra, otra.companyId]]
   )
 })
 
-test('sin vehículo en ese carwash avisa y no mueve a la persona de su negocio', async () => {
+test('carwash sin vehículo: pide el tipo con su precio sin crear nada; con un toque, compra', async () => {
   const [casa, otra] = [await empresa('casa2'), await empresa('otra2')]
+  await prisma.planPrecioCategoria.create({
+    data: { planId: otra.planId, tipoVehiculoId: otra.tipoVehiculoId, precio: 950 },
+  })
   const ana = await persona('sinCarro', casa)
 
-  const r = await ejecutar('elegirPlanDeCualquierEmpresa', { planId: otra.planId })
-
-  assert.match(r.estado?.error ?? '', /vehículo/)
-  assert.equal(r.redirigeA, null)
+  const falta = await obtener({ planId: otra.planId })
+  assert.deepEqual(falta.elegirVehiculo?.tipos.map((t) => t.id), [otra.tipoVehiculoId])
+  assert.match(falta.elegirVehiculo?.tipos[0].precioTexto ?? '', /950/)
+  assert.equal(falta.elegirVehiculo?.mio, null)
   assert.equal(global_.__cambiosDeContexto.length, 0)
-  assert.equal((await membresiasDe(ana.supabaseId)).length, 0)
+  assert.equal(await prisma.cliente.count({ where: { supabaseId: ana.supabaseId } }), 1)
+
+  const r = await obtener({ planId: otra.planId, tipoVehiculoId: otra.tipoVehiculoId })
+  assert.ok(r.membershipId, r.error ?? 'no devolvió la compra')
+  const carros = await prisma.vehiculo.findMany({ where: { cliente: { supabaseId: ana.supabaseId } } })
+  assert.equal(carros.length, 1)
+  assert.equal(carros[0].placa, null)
+  const asociado = await prisma.membresiaVehiculo.findMany({ where: { membershipId: r.membershipId } })
+  assert.deepEqual(asociado.map((a) => a.vehiculoId), [carros[0].id])
 })
 
-test('un plan de una empresa que no está publicada no se puede elegir', async () => {
+test('quien ya tiene carro en otro carwash lo reutiliza: solo elige el tipo, con su placa incluida', async () => {
+  const [casa, otra] = [await empresa('casa6'), await empresa('otra6')]
+  const ana = await persona('reusa', casa)
+  await carroEn(ana, casa)
+
+  const falta = await obtener({ planId: otra.planId })
+  const mio = falta.elegirVehiculo?.mio
+  assert.ok(mio)
+  const original = await prisma.vehiculo.findUniqueOrThrow({ where: { id: mio.id } })
+
+  const r = await obtener({ planId: otra.planId, tipoVehiculoId: otra.tipoVehiculoId, reusarVehiculoId: mio.id })
+  assert.ok(r.membershipId, r.error ?? 'no devolvió la compra')
+
+  const [copia] = await prisma.vehiculo.findMany({
+    where: { cliente: { supabaseId: ana.supabaseId, companyId: otra.companyId } },
+  })
+  assert.equal(copia.placaNormalizada, original.placaNormalizada)
+  assert.equal(copia.tipoVehiculoId, otra.tipoVehiculoId)
+})
+
+test('no se puede reutilizar el carro de otra persona ni un tipo de otra empresa', async () => {
+  const [casa, otra] = [await empresa('casa7'), await empresa('otra7')]
+  const duena = await persona('duena7', casa)
+  await carroEn(duena, casa)
+  const [deLaDuena] = await prisma.vehiculo.findMany({ where: { cliente: { supabaseId: duena.supabaseId } } })
+  const intrusa = await persona('intrusa7', casa)
+
+  const ajeno = await obtener({ planId: otra.planId, tipoVehiculoId: otra.tipoVehiculoId, reusarVehiculoId: deLaDuena.id })
+  assert.match(ajeno.error ?? '', /vehículo/)
+  const tipoAjeno = await obtener({ planId: otra.planId, tipoVehiculoId: casa.tipoVehiculoId })
+  assert.ok(tipoAjeno.error)
+  assert.equal((await membresiasDe(intrusa.supabaseId)).length, 0)
+})
+
+test('un plan de una empresa que no está publicada no se puede obtener', async () => {
   const casa = await empresa('casa3')
   const oculta = await empresa('oculta3', { isPublished: false })
   const ana = await persona('oculta', casa)
   await carroEn(ana, oculta)
 
-  const r = await ejecutar('elegirPlanDeCualquierEmpresa', { planId: oculta.planId })
+  const r = await obtener({ planId: oculta.planId })
 
-  assert.match(r.estado?.error ?? '', /no está disponible/)
+  assert.match(r.error ?? '', /no está disponible/)
   assert.equal((await membresiasDe(ana.supabaseId)).length, 0)
 })
 
@@ -190,4 +240,23 @@ test('nadie entra a la ficha de otra persona', async () => {
 
   assert.match(r.estado?.error ?? '', /No encontramos/)
   assert.equal(global_.__cambiosDeContexto.length, 0)
+})
+
+test('la hoja de pago se abre por persona: aunque la sesión no haya cambiado de negocio, y nunca para otra', async () => {
+  const [casa, otra] = [await empresa('casa8'), await empresa('otra8')]
+  const ana = await persona('hoja', casa)
+  const enOtra = await carroEn(ana, otra)
+  const membresia = await prisma.membership.create({
+    data: { clienteId: enOtra, companyId: otra.companyId, planId: otra.planId, estado: 'PENDIENTE' },
+    select: { id: true },
+  })
+  const { cargarPagoEnHoja } = await import('../../src/modules/membresia/pagoEnHoja')
+
+  const suya = await cargarPagoEnHoja(membresia.id)
+  assert.ok(suya.ok, suya.ok ? '' : suya.error)
+  assert.equal(suya.datos.tarjetaDisponible, false)
+
+  await persona('mirona', casa)
+  const ajena = await cargarPagoEnHoja(membresia.id)
+  assert.equal(ajena.ok, false)
 })

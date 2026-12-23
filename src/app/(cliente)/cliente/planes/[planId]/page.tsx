@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button'
 import { RatingStars } from '@/components/ui/rating-stars'
 import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
 import { UpgradeCtaButton } from './upgrade-cta-button'
-import { ElegirPlanBoton } from './elegir-plan-boton'
+import { ObtenerPlanBoton } from '@/components/membresia/ObtenerPlanBoton'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,8 +35,7 @@ interface PlanDetallePageProps {
  * - Relación del cliente con la empresa: si ya tiene membresía, se muestra;
  *   si el plan visto es mejor, se ofrece el bloque de mejora (sin cobro —
  *   eso es todo 29).
- * - Si no tiene membresía, el CTA compra ESTE plan en su negocio y abre el pago;
- *   si ese negocio exige vehículo y no lo tiene, primero lo registra y vuelve.
+ * - Si no tiene membresía, el CTA compra ESTE plan en su negocio y abre ahí el pago.
  */
 export default async function PlanDetalleClientePage({
   params,
@@ -171,18 +170,11 @@ export default async function PlanDetalleClientePage({
         })
       : null
 
-  // La compra: este plan, en su negocio. Si exige vehículo y aquí no tiene, se registra primero y vuelve a este plan.
-  const faltaVehiculo = !!resultado?.requiereVehiculo && !resultado.requisitos.canProceed
-  const compra = faltaVehiculo ? (
-    <Button asChild className="flex-1 min-h-12 rounded-full">
-      <Link
-        href={`/cliente/vehiculos/nuevo?empresa=${companyId}&next=${encodeURIComponent(`/cliente/planes/${planId}`)}`}
-      >
-        Registrar mi vehículo para elegirlo
-      </Link>
-    </Button>
-  ) : (
-    <ElegirPlanBoton planId={planId} vehiculoId={resultado?.vehiculo?.id} />
+  // La compra: este plan, en su negocio, y la hoja de pago ahí mismo (en un carwash sin vehículo pide antes el tipo).
+  const compra = (
+    <div className="flex-1">
+      <ObtenerPlanBoton planId={planId} etiqueta="Elegir este plan" />
+    </div>
   )
 
   return (
@@ -410,7 +402,7 @@ export default async function PlanDetalleClientePage({
             </div>
           ) : (
             /* Sin membresía en esta empresa → CTA a la compra */
-            <div className="flex flex-col gap-3 sm:flex-row">
+            <div id="comprar" className="flex flex-col gap-3 sm:flex-row sm:items-start">
               {compra}
               <Button asChild variant="outline" className="flex-1 min-h-12 rounded-full">
                 <Link href={`/cliente/empresas/${planBase.company.slug}`}>
@@ -478,7 +470,9 @@ export default async function PlanDetalleClientePage({
             Al adquirir el plan crearás tu cuenta en {planBase.company.name} y
             activarás tu membresía con QR de acceso.
           </p>
-          <div className="mx-auto mt-4 flex max-w-sm">{compra}</div>
+          <Button asChild variant="outline" className="mt-4 min-h-12 rounded-full">
+            <a href="#comprar">Elegir este plan</a>
+          </Button>
         </div>
       )}
     </div>

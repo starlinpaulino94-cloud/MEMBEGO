@@ -218,7 +218,6 @@ export function CampanaLanding({ campana, refCode, invitanteNombre }: Props) {
       <input type="hidden" name="companySlug" value={campana.empresa.slug} />
       <input type="hidden" name="campanaId" value={campana.id} />
       {refCode && <input type="hidden" name="refCode" value={refCode} />}
-      <input type="hidden" name="seguirEmpresa" value="on" />
       <input type="hidden" name="terminos" value="on" />
 
       {state.error && (

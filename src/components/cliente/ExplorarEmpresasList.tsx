@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Plus, Check, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { toggleSeguirEmpresa } from '@/modules/social/actions'
+import { avisoAlSeguir } from '@/modules/social/aviso'
 import { Button } from '@/components/ui/button'
 import { BusinessCard, type BusinessCardData } from '@/components/marketplace/BusinessCard'
 
@@ -60,9 +61,9 @@ export function ExplorarEmpresasList({
   }
 
   return (
-    // `grid-cols-1` EXPLÍCITO: sin plantilla, la pista implícita es `auto` y
-    // respeta el min-content de la tarjeta más ancha — a 390px la rejilla
-    // entera desborda. `grid-cols-N` compila a minmax(0,1fr), que recorta.
+    <>
+    <p className="mb-3 text-caption text-muted-foreground">{avisoAlSeguir()}</p>
+    {/* `grid-cols-1` EXPLÍCITO: sin plantilla, la pista implícita es `auto` y respeta el min-content de la tarjeta más ancha — a 390px la rejilla entera desborda. `grid-cols-N` compila a minmax(0,1fr), que recorta. */}
     <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {empresas.map((company) => {
         const siguiendo = seguidas.has(company.id)
@@ -99,5 +100,6 @@ export function ExplorarEmpresasList({
         )
       })}
     </ul>
+    </>
   )
 }

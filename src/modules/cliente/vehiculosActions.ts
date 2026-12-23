@@ -119,6 +119,15 @@ export async function agregarVehiculoCliente(
       })
       if (propio) return propio
 
+      // Ya lo había dicho solo con el tipo (al comprar): se completa ese, no se crea otro.
+      const porCompletar = await tx.vehiculo.findFirst({
+        where: { clienteId, tipoVehiculoId: vehiculo.tipoVehiculoId, placa: null, placaNormalizada: null },
+        select: { id: true },
+      })
+      if (porCompletar) {
+        return tx.vehiculo.update({ where: { id: porCompletar.id }, data: vehiculo, select: { id: true } })
+      }
+
       const esPrimero = (await tx.vehiculo.count({ where: { clienteId } })) === 0
       return tx.vehiculo.create({
         data: { clienteId, ...vehiculo, esPrincipal: esPrimero },

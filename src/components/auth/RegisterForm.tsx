@@ -1,5 +1,6 @@
 'use client'
 
+import { avisoAlRegistrarse } from '@/modules/social/aviso'
 import { rutaDeExcursiones } from '@/modules/comercio/rutas'
 import { destinoParaRol } from '@/lib/auth/destino-seguro'
 import { useActionState, useEffect, useRef, useState } from 'react'
@@ -211,21 +212,7 @@ export function RegisterForm({
               </div>
             )}
 
-            {/* F5.2: auto-seguir con opción de desmarcar (el hidden va primero;
-                si el checkbox está marcado, su valor "on" queda al final). */}
-            <label className="flex items-start gap-2 text-small text-foreground">
-              <input type="hidden" name="seguirEmpresa" value="off" />
-              <input
-                type="checkbox"
-                name="seguirEmpresa"
-                value="on"
-                defaultChecked
-                className="mt-0.5 h-4 w-4 rounded border-input"
-              />
-              <span>
-                Seguir a {companyName} para recibir sus promociones y novedades.
-              </span>
-            </label>
+            <p className="text-small text-muted-foreground">{avisoAlRegistrarse(companyName)}</p>
 
             {/* Aceptación de términos (obligatoria) — se persiste con versión. */}
             <label className="flex items-start gap-2 text-small text-foreground">

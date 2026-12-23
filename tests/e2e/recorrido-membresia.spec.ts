@@ -1,0 +1,88 @@
+import { expect, test, type BrowserContext } from '@playwright/test'
+import { asegurarUsuario, cookieDeSesion, cerrarPrisma, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
+
+/**
+ * EL RECORRIDO DE CERO A LA HOJA DE PAGO, contando toques (Fase 2 · tarjeta 2.6).
+ *
+ * Falla si volver a comprar exige más de UN toque («Obtener») o, en un carwash sin vehículo, más de DOS (el tipo), o si
+ * hace falta cargar otra página para llegar a la hoja de pago. El cobro no se ejercita: necesita la pasarela real.
+ */
+
+const SUFIJO = Date.now().toString(36)
+
+test.afterAll(async () => {
+  await cerrarPrisma()
+})
+
+async function empresa(etiqueta: string, type: 'restaurante' | 'carwash') {
+  const db = prismaDeArnes()
+  const slug = `recorrido-${etiqueta}-${SUFIJO}-${Math.random().toString(36).slice(2, 6)}`
+  const c = await db.company.create({
+    data: { name: `Recorrido ${etiqueta} ${SUFIJO}`, slug, type, isPublished: true },
+    select: { id: true },
+  })
+  await db.plan.create({ data: { companyId: c.id, nombre: 'Plan Recorrido', precio: 800, vigenciaDias: 30, lavadosIncluidos: 4 } })
+  if (type === 'carwash') await db.tipoVehiculo.create({ data: { companyId: c.id, nombre: 'Sedán' } })
+  return { companyId: c.id, slug }
+}
+
+/** Una persona con sesión y sin ficha en ningún negocio. */
+async function entrarSinFicha(context: BrowserContext, baseURL: string) {
+  const usuario = await asegurarUsuario('recorridoCliente')
+  const cookie = await cookieDeSesion(usuario)
+  await context.addCookies([{ ...cookie, url: baseURL, httpOnly: false, sameSite: 'Lax' }])
+  return usuario
+}
+
+for (const [rubro, toques] of [
+  ['restaurante', 1],
+  ['carwash', 2],
+] as const) {
+  test(`de la página de un ${rubro} nuevo a la hoja de pago en ${toques} toque(s), sin cambiar de página`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    test.skip(!SESION_LOCAL_DISPONIBLE, 'requiere sesiones firmadas localmente (docs/PRUEBAS-E2E.md)')
+    const e = await empresa(rubro, rubro)
+    await entrarSinFicha(context, baseURL!)
+
+    await page.goto(`/cliente/empresas/${e.slug}`)
+    const url = page.url()
+    let dados = 0
+
+    await page.getByRole('button', { name: 'Obtener' }).click()
+    dados++
+    if (rubro === 'carwash') {
+      await page.getByRole('button', { name: /Sedán/ }).click()
+      dados++
+    }
+
+    const hoja = page.getByRole('dialog', { name: 'Completa tu compra' })
+    await expect(hoja).toBeVisible()
+    await expect(hoja.getByText('Total a pagar')).toBeVisible()
+    expect(dados).toBe(toques)
+    expect(page.url()).toBe(url)
+
+    const compra = await prismaDeArnes().membership.findMany({ where: { companyId: e.companyId } })
+    expect(compra.map((m) => m.estado)).toEqual(['PENDIENTE'])
+  })
+}
+
+test('registrarse por el enlace de un carwash son dos pasos y solo pide el tipo de vehículo', async ({ page }) => {
+  test.skip(!SESION_LOCAL_DISPONIBLE, 'requiere la base de pruebas')
+  const e = await empresa('registro', 'carwash')
+
+  await page.goto(`/registro/${e.slug}`)
+  await expect(page.getByText(/paso 1 de 2/i)).toBeVisible()
+  await page.locator('#nombre').fill('Persona Recorrido')
+  await page.locator('#email').fill(`recorrido-${SUFIJO}@membego.test`)
+  await page.locator('#password').fill('secreta123')
+  await page.locator('#telefono').fill('809-555-0000')
+  await page.getByRole('button', { name: /continuar/i }).click()
+
+  await expect(page.getByText(/paso 2 de 2/i)).toBeVisible()
+  await expect(page.getByRole('radio', { name: /Sedán/ })).toBeVisible()
+  await expect(page.locator('#marca, #modelo, #anio, #color, #placa')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /crear mi cuenta/i })).toBeVisible()
+})

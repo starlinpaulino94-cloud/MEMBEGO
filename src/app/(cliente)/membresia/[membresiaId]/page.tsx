@@ -21,6 +21,8 @@ import {
 } from 'lucide-react'
 import { QRShareCard } from '@/components/qr/QRShareCard'
 import { OpcionesPago } from '@/components/membresia/OpcionesPago'
+import { PonerPlaca } from '@/components/membresia/PonerPlaca'
+import { sinPlaca } from '@/modules/membresia/placa'
 import { ContinuarPagoEnEmpresa } from '@/components/membresia/ContinuarPagoEnEmpresa'
 import { ComprobantePagoForm } from '@/components/cliente/ComprobantePagoForm'
 import { CancelarPagoBoton } from '@/components/membresia/CancelarPagoBoton'
@@ -110,6 +112,7 @@ export default async function MembershipDetail({
         plan: true,
         planSolicitado: true,
         metodoPago: { select: { tipo: true } },
+        vehiculos: { select: { vehiculo: { select: { placa: true, placaNormalizada: true } } } },
       },
       })
     )
@@ -130,6 +133,7 @@ export default async function MembershipDetail({
   }
 
   const now = new Date()
+  const sinPlacaPuesta = membership.vehiculos.length > 0 && membership.vehiculos.every((v) => sinPlaca(v.vehiculo))
   const isActive = membership.estado === 'ACTIVA' && (!membership.fechaVencimiento || membership.fechaVencimiento > now)
 
   // A partir de aquí la empresa YA se conoce: todo va en su contexto y en una
@@ -479,6 +483,14 @@ export default async function MembershipDetail({
               <CancelarPagoBoton membershipId={membership.id} esCambioPlan={isChangePending} />
             </div>
           </section>
+        )}
+
+        {/* Comprada solo con el tipo de vehículo: sin placa no hay primer lavado. */}
+        {sinPlacaPuesta && visits.length === 0 && (
+          <PonerPlaca
+            membershipId={membership.id}
+            ayuda="Agrega la placa de tu vehículo: se pide antes de tu primer lavado."
+          />
         )}
 
         {/* QR */}

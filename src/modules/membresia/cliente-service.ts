@@ -93,7 +93,10 @@ export async function solicitarMembresiaCliente(
 
     const categoria = await categoriaDeEmpresa(tx, cliente.companyId)
     const vehiculos = await vehiculosDe(tx, cliente.id)
-    const completos = vehiculos.filter((v) => v.placaNormalizada && v.tipoVehiculoId)
+    // Para comprar basta el tipo (decisión 0.2). Los que ya tienen placa van primero: así no se le pedirá después.
+    const completos = vehiculos
+      .filter((v) => v.tipoVehiculoId)
+      .sort((a, b) => Number(!!b.placaNormalizada) - Number(!!a.placaNormalizada))
     const esCompraNueva = !existing
     let vehiculoSel: (typeof vehiculos)[number] | null = null
 
@@ -101,14 +104,14 @@ export async function solicitarMembresiaCliente(
       const requisitos = requisitosParaAccion({ accion: 'COMPRAR_PLAN', categoria, vehiculos })
       if (!requisitos.canProceed) {
         return {
-          error: 'Para comprar una membresía aquí primero registra un vehículo con su placa y categoría. Puedes hacerlo desde tu cuenta.',
+          error: 'Para comprar una membresía aquí primero dinos qué tipo de vehículo tienes. Puedes hacerlo desde tu cuenta.',
         } as MembresiaClienteResult
       }
       if (input.vehicleId) {
         vehiculoSel = completos.find((v) => v.id === input.vehicleId) ?? null
         if (!vehiculoSel && vehiculos.some((v) => v.id === input.vehicleId)) {
           return {
-            error: 'Ese vehículo necesita placa y categoría para asociarlo a la membresía. Complétalo o elige otro.',
+            error: 'Ese vehículo necesita su tipo para asociarlo a la membresía. Complétalo o elige otro.',
           } as MembresiaClienteResult
         }
         if (!vehiculoSel) {

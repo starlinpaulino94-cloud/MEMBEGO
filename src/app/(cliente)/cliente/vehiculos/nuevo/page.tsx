@@ -36,7 +36,18 @@ export default async function NuevoVehiculoPage({
           tx.company.findFirst({ where: { id: empresa, isActive: true }, select: { id: true } })
         ).catch(() => null)
       : null
-  const companyId = empresaPedida?.id ?? user.metadata.companyId
+  // Sin negocio activo (cuenta general), el de su primera ficha en un negocio activo.
+  const suPrimera =
+    !empresaPedida && !user.metadata.companyId
+      ? await sinEmpresa('vehículo: mi primer negocio, para quien no tiene ninguno activo', (tx) =>
+          tx.cliente.findFirst({
+            where: { supabaseId: user.supabaseId, company: { isActive: true } },
+            orderBy: { createdAt: 'asc' },
+            select: { companyId: true },
+          })
+        ).catch(() => null)
+      : null
+  const companyId = empresaPedida?.id ?? user.metadata.companyId ?? suPrimera?.companyId
   if (!companyId) {
     return (
       <main className="container max-w-lg py-8">
@@ -67,7 +78,7 @@ export default async function NuevoVehiculoPage({
 
   return (
     <main className="container max-w-lg py-8">
-      <AgregarVehiculoWizard tiposVehiculo={tiposVehiculo} next={next} empresaId={empresaPedida?.id} />
+      <AgregarVehiculoWizard tiposVehiculo={tiposVehiculo} next={next} empresaId={empresaPedida?.id ?? suPrimera?.companyId} />
     </main>
   )
 }

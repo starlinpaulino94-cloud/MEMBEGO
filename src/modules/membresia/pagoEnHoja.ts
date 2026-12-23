@@ -59,7 +59,7 @@ export type PagoEnHojaResultado = { ok: true; datos: PagoEnHojaDatos } | { ok: f
 export async function cargarPagoEnHoja(membershipId: string): Promise<PagoEnHojaResultado> {
   try {
     const user = await getUser()
-    if (!user || user.metadata.role !== 'CLIENTE' || !user.metadata.clienteId) {
+    if (!user || user.metadata.role !== 'CLIENTE') {
       return { ok: false, error: 'No autorizado.' }
     }
 
@@ -75,8 +75,8 @@ export async function cargarPagoEnHoja(membershipId: string): Promise<PagoEnHoja
           },
         })
     )
-    // Propiedad: lo que protege esta pantalla es que la membresía sea suya.
-    if (!membership || membership.clienteId !== user.metadata.clienteId) {
+    // Propiedad por PERSONA, como en `/membresia/[id]`: la compra puede ser de cualquiera de sus negocios.
+    if (!membership || membership.cliente.supabaseId !== user.supabaseId) {
       return { ok: false, error: 'No encontramos esa compra.' }
     }
     // La misma lista que `/membresia/[id]`: incluye PENDIENTE_PAGO (comprobante
@@ -93,9 +93,12 @@ export async function cargarPagoEnHoja(membershipId: string): Promise<PagoEnHoja
     const comprometidaConTransferencia =
       membership.metodoPago?.tipo === 'TRANSFERENCIA' || membership.comprobanteUrl != null
     const transferenciaActiva = await ofrecerTransferencia(companyId, comprometidaConTransferencia)
-    const tarjetaDisponible = await getMetodosParaCompraNueva(companyId)
-      .then((m) => m.disponibles.includes('CARDNET'))
-      .catch(() => false)
+    // La tarjeta, además, solo dentro de la ficha activa: las rutas de pago no aceptan otra.
+    const tarjetaDisponible =
+      membership.clienteId === user.metadata.clienteId &&
+      (await getMetodosParaCompraNueva(companyId)
+        .then((m) => m.disponibles.includes('CARDNET'))
+        .catch(() => false))
     const tokens = tarjetaDisponible ? getTokensPublicConfig() : null
 
     const [metodos, sucursales] = await conEmpresa(companyId, (tx) =>

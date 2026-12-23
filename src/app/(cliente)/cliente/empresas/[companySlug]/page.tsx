@@ -1,5 +1,6 @@
 import { AccionObtenerOferta } from '@/components/deals/AccionObtenerOferta'
 import { FollowButton } from '@/components/public/FollowButton'
+import { ObtenerPlanBoton } from '@/components/membresia/ObtenerPlanBoton'
 import { notFound } from 'next/navigation'
 import { BadgeCheck, Check } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
@@ -162,6 +163,9 @@ export default async function ClienteEmpresaPage({
       promotions={promotions}
       posts={posts}
       prefs={prefs}
+      accionDePlan={(planId, destacado) => (
+        <ObtenerPlanBoton planId={planId} variant={destacado ? 'default' : 'outline'} />
+      )}
       ctaSlot={
         <CtaEmpresa
           companySlug={company.slug}
@@ -207,7 +211,7 @@ export default async function ClienteEmpresaPage({
       catalogo={catalogo}
       ofertas={ofertas}
       accionDeOferta={(o) => <AccionObtenerOferta oferta={o} retorno={`/cliente/empresas/${company.slug}#ofertas`} />}
-      ranuraSeguir={<FollowButton companyId={company.id} redirectTo={`/cliente/empresas/${company.slug}`} />}
+      ranuraSeguir={<FollowButton companyName={company.name} companyId={company.id} redirectTo={`/cliente/empresas/${company.slug}`} />}
     />
   )
 }

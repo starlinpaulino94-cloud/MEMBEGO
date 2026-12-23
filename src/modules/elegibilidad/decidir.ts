@@ -80,11 +80,13 @@ export function requisitosParaAccion(args: {
   if (vehiculos.length === 0) {
     faltantes.push('VEHICLE_REQUIRED')
   } else {
-    // Basta UN vehículo completo para poder comprar. Solo si ninguno lo está,
-    // se pide completar el mejor candidato (placa primero, luego categoría).
-    const completo = vehiculos.some((v) => v.placaNormalizada && v.tipoVehiculoId)
+    // Decisión 0.2: para COMPRAR un plan basta el tipo (fija el precio); la placa se exige antes del primer lavado, en el
+    // canje. Las promociones siguen pidiendo las dos cosas al adquirirlas.
+    const exigePlaca = accion === 'ADQUIRIR_PROMOCION'
+    // Basta UN vehículo completo. Solo si ninguno lo está, se pide completar el mejor candidato.
+    const completo = vehiculos.some((v) => v.tipoVehiculoId && (!exigePlaca || v.placaNormalizada))
     if (!completo) {
-      if (!vehiculos.some((v) => v.placaNormalizada)) faltantes.push('LICENSE_PLATE_REQUIRED')
+      if (exigePlaca && !vehiculos.some((v) => v.placaNormalizada)) faltantes.push('LICENSE_PLATE_REQUIRED')
       if (!vehiculos.some((v) => v.tipoVehiculoId)) faltantes.push('VEHICLE_CATEGORY_REQUIRED')
       // Con placa en uno y categoría en otro, falta completar alguno de los dos.
       if (faltantes.length === 0) faltantes.push('VEHICLE_CATEGORY_REQUIRED')
