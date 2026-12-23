@@ -461,6 +461,28 @@ test('el CustomerId guardado NO se reutiliza al cambiar de cuenta de CardNET', a
   )
 })
 
+test('el CustomerId guardado se lee PELADO para consultarlo o compararlo', async () => {
+  // Lo que falló: la base guarda `<huella>:<id>` y cuatro lectores lo mandaban
+  // así a CardNET, que respondía como si el cliente no existiera.
+  const { marcarCustomerIdConCuenta, customerIdUtilizable } = await import(
+    '../src/lib/payments/cardnet-tokens-core'
+  )
+  const PUB = 'qa-publica-lectura'
+  const PRIV = 'qa-privada-lectura'
+  const guardado = marcarCustomerIdConCuenta('112027', PUB, PRIV)
+  assert.notEqual(guardado, '112027', 'la base no guarda el id pelado')
+  assert.equal(customerIdUtilizable(guardado, PUB, PRIV), '112027', 'cuenta vigente: el id sin etiqueta')
+  assert.equal(customerIdUtilizable(guardado, 'otra-publica', 'otra-privada'), null, 'otra cuenta: no existe aquí')
+  // Anterior a la etiqueta: es de quien solo paga con su tarjeta guardada y
+  // nunca volvió a abrir la ventana de captura. Sigue sirviendo tal cual.
+  assert.equal(customerIdUtilizable('112027', PUB, PRIV), '112027')
+  assert.equal(customerIdUtilizable('  112027  ', PUB, PRIV), '112027')
+  assert.equal(customerIdUtilizable('', PUB, PRIV), null)
+  assert.equal(customerIdUtilizable(null, PUB, PRIV), null)
+  assert.equal(customerIdUtilizable(undefined, PUB, PRIV), null)
+  assert.equal(customerIdUtilizable(':', PUB, PRIV), null)
+})
+
 test('un CustomerId sin etiqueta de cuenta se descarta', async () => {
   // Valores anteriores a este cambio: no se puede saber de qué cuenta son.
   // Registrar un Customer de más es barato; abrir una ventana muerta cuesta

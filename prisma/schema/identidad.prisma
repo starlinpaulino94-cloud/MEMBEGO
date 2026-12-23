@@ -648,6 +648,8 @@ enum AuditAccion {
   CONCILIACION_ENTREGA_CERRADA_SIN_ENTREGAR
   /// Se anuló un pago de membresía que figuraba confirmado y nunca entró (sin venta ni cobro de pasarela), con nota.
   CONCILIACION_PAGO_ANULADO
+  /// Se dio por NO cobrado un cobro web con tarjeta que quedó sin respuesta de la pasarela (el cliente puede volver a pagar), con nota.
+  CONCILIACION_COBRO_EN_DUDA_LIBERADO
 }
 
 // ─────────────────────────────────────────────

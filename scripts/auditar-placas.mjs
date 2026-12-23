@@ -70,7 +70,7 @@ async function main() {
 
     // ── 2 · Placas ──────────────────────────────────────────────────────────
     const vehiculos = await prisma.vehiculo.findMany({
-      select: { id: true, placa: true, clienteId: true, tipoVehiculoId: true },
+      select: { id: true, placa: true, clienteId: true, tipoVehiculoId: true, cliente: { select: { supabaseId: true } } },
     })
 
     const sinPlaca = vehiculos.filter((v) => !v.placa || !v.placa.trim())
@@ -86,15 +86,17 @@ async function main() {
       porNormalizada.get(n).push(v)
     }
     const duplicadas = [...porNormalizada.entries()].filter(([, vs]) => vs.length > 1)
-    // Duplicado "entre cuentas" (el caso grave: dos clientes con la misma placa)
-    // vs "misma cuenta" (el cliente registró su carro dos veces: saneable solo).
-    const entreCuentas = duplicadas.filter(([, vs]) => new Set(vs.map((v) => v.clienteId)).size > 1)
+    // La misma persona con su carro en varias empresas (una fila por ficha) es correcto. Chocan: dos PERSONAS con la
+    // misma placa (el caso grave) y la misma ficha con el carro repetido (saneable solo).
+    const entrePersonas = duplicadas.filter(([, vs]) => new Set(vs.map((v) => v.cliente.supabaseId)).size > 1)
+    const enLaMismaFicha = duplicadas.filter(([, vs]) => new Set(vs.map((v) => v.clienteId)).size < vs.length)
 
     console.log('\nPlacas')
     linea('Vehículos sin placa', sinPlaca.length, sinPlaca.length ? C.avi : C.ok)
     linea('Placas no normalizables (solo símbolos)', noNormalizables.length, noNormalizables.length ? C.mal : C.ok)
-    linea('Placas normalizadas duplicadas', duplicadas.length, duplicadas.length ? C.mal : C.ok)
-    linea('  … de las cuales entre clientes DISTINTOS', entreCuentas.length, entreCuentas.length ? C.mal : C.ok)
+    linea('Placas normalizadas en más de un vehículo', duplicadas.length, duplicadas.length ? C.avi : C.ok)
+    linea('  … entre PERSONAS distintas', entrePersonas.length, entrePersonas.length ? C.mal : C.ok)
+    linea('  … repetidas en la misma ficha', enLaMismaFicha.length, enLaMismaFicha.length ? C.mal : C.ok)
     if (duplicadas.length) {
       console.log(`${C.dim}  Detalle (hasta 20):${C.off}`)
       for (const [n, vs] of duplicadas.slice(0, 20)) {
@@ -128,10 +130,10 @@ async function main() {
 
     // ── Veredicto ───────────────────────────────────────────────────────────
     console.log('\n' + '─'.repeat(64))
-    if (duplicadas.length === 0 && noNormalizables.length === 0) {
-      console.log(`${C.ok}✓${C.off} El unique (pais, placaNormalizada) puede entrar directo: no hay duplicados.`)
+    if (entrePersonas.length === 0 && enLaMismaFicha.length === 0 && noNormalizables.length === 0) {
+      console.log(`${C.ok}✓${C.off} Ninguna placa choca con las reglas (una persona por placa, una vez por ficha).`)
     } else {
-      console.log(`${C.mal}✗${C.off} Hay datos que chocan con el unique: se necesita fase de saneamiento antes de imponerlo.`)
+      console.log(`${C.mal}✗${C.off} Hay placas que chocan con las reglas: se necesita saneamiento antes de normalizarlas.`)
     }
     if (activasSinVehiculo > 0 || clientesSinVehiculo > 0) {
       console.log(`${C.avi}!${C.off} Hay clientes/membresías sin vehículo: el motor de elegibilidad debe tratarlos como VÁLIDOS tal como están (regla de compatibilidad).`)

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CreditCard, Loader2, CheckCircle2, ShieldCheck, AlertCircle, Lock } from 'lucide-react'
+import { CreditCard, Loader2, CheckCircle2, ShieldCheck, AlertCircle, Lock, Clock, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   tokenDe,
@@ -142,6 +142,10 @@ interface RespuestaPago {
   membershipId?: string | null
 }
 
+/** Respaldo del texto de «en verificación» por si el servidor no manda el suyo. */
+const TEXTO_EN_VERIFICACION =
+  'Estamos confirmando tu pago con el banco. No pagues de nuevo: si el cobro salió, tu compra se activa sola.'
+
 // Rastro de diagnóstico en la consola del navegador (estados y presencia,
 // nunca el token ni datos de tarjeta). Va por console.warn porque es el único
 // nivel informativo que permite el linter del proyecto.
@@ -170,6 +174,21 @@ export function PagoTokenCardnet({
   const [estado, setEstado] = useState<Estado>('cargando')
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [guardar, setGuardar] = useState(false)
+  /**
+   * EL COBRO ANTERIOR SE ESTÁ COMPROBANDO (el texto que se le enseña), o `null`.
+   *
+   * Cuando CardNET no contesta un cobro, el servidor NO lo da por rechazado:
+   * pudo haber salido. Lo deja «en verificación» y no vuelve a cobrar este
+   * producto hasta saber qué pasó. Mientras tanto esta pantalla no puede ofrecer
+   * «Pagar» ni «Reintentar»: sería invitar al segundo cargo.
+   *
+   * Va en su propio estado, y no dentro de `estado`, a propósito: la carga del
+   * script, la precarga de la sesión y el cierre de la ventana escriben `estado`
+   * por su cuenta y cualquiera de ellos habría devuelto la pantalla a «listo»
+   * con el botón de pagar a la vista.
+   */
+  const [enVerificacion, setEnVerificacion] = useState<string | null>(null)
+  const [comprobando, setComprobando] = useState(false)
   // Pantalla de activación (llaves CON autenticación): el código del banco.
   const [codigoActivacion, setCodigoActivacion] = useState('')
   const [activando, setActivando] = useState(false)
@@ -334,6 +353,11 @@ export function PagoTokenCardnet({
           setTarjetaPendiente((previo) => previo ?? { marca: null, ultimos4: null })
           setEstado('activacion')
           setMensaje(data.motivo ?? 'Tu tarjeta necesita activarse antes de poder cobrarla.')
+        } else if (data.estado === 'en_verificacion') {
+          // La pasarela no contestó: NO es un rechazo y no se invita a pagar
+          // otra vez. El servidor ya dejó el cobro a la espera de CardNET.
+          setEnVerificacion(data.motivo ?? TEXTO_EN_VERIFICACION)
+          setEstado('listo')
         } else {
           setTipoError(data.estado === 'rechazado' ? 'rechazo' : 'otro')
           setEstado('error')
@@ -573,6 +597,13 @@ export function PagoTokenCardnet({
         setMensaje(data.motivo ?? 'Tu tarjeta necesita activarse antes de poder cobrarla.')
         return true
       }
+      if (data.estado === 'en_verificacion') {
+        // El cobro salió hacia CardNET y no volvió respuesta (o ya había uno
+        // sin cerrar). Asunto resuelto para el sondeo: no se sigue intentando.
+        setEnVerificacion(data.motivo ?? TEXTO_EN_VERIFICACION)
+        setEstado('listo')
+        return true
+      }
       if (data.estado === 'sin_pendiente') {
         // Otro canal ya cobró (u otra pestaña): la página se pone al día.
         setEstado('listo')
@@ -734,6 +765,66 @@ export function PagoTokenCardnet({
     // `eslint-disable`: este efecto no cierra sobre nada reactivo, así que la
     // lista vacía es correcta y el linter no se queja.)
   }, [])
+
+  /**
+   * ¿HAY UN COBRO ANTERIOR DE ESTE PRODUCTO SIN CERRAR?
+   *
+   * Se pregunta al abrir la pantalla (una vez) y desde «Comprobar ahora». El
+   * servidor vuelve a consultar a CardNET por el cobro en duda, así que cada
+   * llamada puede resolverlo: si salió, la compra queda activa; si CardNET
+   * confirma que no, se vuelve a ofrecer el pago.
+   *
+   * `avisar` distingue el clic de la persona (que espera una respuesta) de la
+   * comprobación silenciosa del montaje.
+   */
+  const comprobarCobroPrevio = useCallback(
+    async (avisar: boolean) => {
+      setComprobando(true)
+      try {
+        const consulta = new URLSearchParams(objetivo as Record<string, string>)
+        const resp = await fetch(`/api/pagos/cardnet-token/verificacion?${consulta.toString()}`, {
+          signal: AbortSignal.timeout(60_000),
+          cache: 'no-store',
+        })
+        const data = (await resp.json().catch(() => ({}))) as RespuestaPago
+        rastro('[pago] cobro anterior:', data.estado ?? resp.status)
+        if (data.estado === 'en_verificacion') {
+          setEnVerificacion(data.motivo ?? TEXTO_EN_VERIFICACION)
+          if (avisar) toast.message('Tu pago sigue en verificación. No pagues de nuevo.')
+          return
+        }
+        if (data.estado === 'aprobado') {
+          setEnVerificacion(null)
+          anotarComprobante(data)
+          setEstado('aprobado')
+          toast.success(`¡Pago confirmado! Tu ${producto} está activa.`)
+          if (urlExito) router.push(urlExito)
+          return
+        }
+        if (data.estado === 'libre' && resp.ok) {
+          // Solo se libera con una respuesta limpia del servidor. Si antes había
+          // un cobro en verificación, es que CardNET confirmó que no salió.
+          setEnVerificacion((previo) => {
+            if (previo && avisar) toast.message('El banco confirmó que el pago anterior no se realizó. Ya puedes intentarlo de nuevo.')
+            return null
+          })
+        }
+      } catch {
+        if (avisar) toast.error('No se pudo comprobar ahora. Intenta de nuevo en un momento.')
+      } finally {
+        setComprobando(false)
+      }
+    },
+    [objetivo, producto, router, urlExito, anotarComprobante]
+  )
+
+  /** Una vez por montaje, igual que la sonda de arriba y por el mismo motivo (el límite de peticiones). */
+  const sondaCobroPrevioRef = useRef(false)
+  useEffect(() => {
+    if (sondaCobroPrevioRef.current) return
+    sondaCobroPrevioRef.current = true
+    void comprobarCobroPrevio(false)
+  }, [comprobarCobroPrevio])
 
   // CIERRE DE LA VENTANA: aquí (y solo aquí) se confirma contra el proveedor.
   // La ventana se cierra sola tras "Agregar", así que el cierre es la señal de
@@ -963,6 +1054,14 @@ export function PagoTokenCardnet({
         })
         return
       }
+      if (data.estado === 'en_verificacion') {
+        // La tarjeta se activó, pero el cobro quedó sin respuesta. Ya no hay
+        // nada que activar, y tampoco se le dice «toca pagar».
+        setTarjetaPendiente(null)
+        setEnVerificacion(data.motivo ?? TEXTO_EN_VERIFICACION)
+        setEstado('listo')
+        return
+      }
       if (data.estado === 'activada_sin_cobro') {
         // La tarjeta quedó activa pero el cobro no cerró: volver al botón de
         // pagar — ahora el cobro normal encontrará el perfil habilitado. Ya no
@@ -1085,6 +1184,56 @@ export function PagoTokenCardnet({
           <p className="text-center text-xs leading-relaxed text-muted-foreground">
             Te enviamos el comprobante de este pago a tu correo.
           </p>
+        </div>
+      </div>
+    )
+  }
+
+  /* COBRO EN VERIFICACIÓN.
+
+     No es un error ni un rechazo: el cobro salió hacia el banco y la respuesta
+     no llegó. Mientras dure, esta pantalla es SOLO esto —sale antes que todo lo
+     demás, como la de pago aprobado— porque lo único que no puede tener es una
+     forma de pagar: ni el botón, ni la tarjeta guardada, ni «ya tengo mi
+     código». Tiene una sola acción, «Comprobar ahora», que le vuelve a
+     preguntar a CardNET sin mover dinero. */
+  if (enVerificacion) {
+    return (
+      <div className="space-y-4">
+        {/* El formulario del widget sigue montado, en el mismo sitio que en la
+            pantalla normal: si CardNET confirma que no hubo cobro y se vuelve a
+            ofrecer el pago, el SDK conserva el formulario donde deja el token. */}
+        <form id={FORM_ID} className="hidden" aria-hidden>
+          <input type="hidden" name="PWToken" id="PWToken" />
+        </form>
+        <div
+          className="animate-fade-in overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+          role="status"
+          data-testid="pago-en-verificacion"
+        >
+          <div className="flex flex-col items-center border-b border-border/60 bg-muted/40 px-6 pb-5 pt-7 text-center">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
+              <Clock className="h-7 w-7 text-primary" aria-hidden />
+            </span>
+            <h3 className="mt-3 text-base font-bold uppercase tracking-wide text-foreground">Estamos confirmando tu pago</h3>
+          </div>
+          <div className="space-y-3 px-6 py-5">
+            <p className="text-center text-sm leading-relaxed text-foreground">{enVerificacion}</p>
+            <p className="rounded-xl border border-border/60 bg-muted/30 p-3 text-center text-xs leading-relaxed text-muted-foreground">
+              <strong className="font-semibold text-foreground">No vuelvas a pagar esta {producto} con tarjeta.</strong> Si el
+              banco ya hizo el cargo, pagar otra vez lo duplicaría.
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={comprobando}
+              onClick={() => void comprobarCobroPrevio(true)}
+              className="w-full rounded-2xl"
+            >
+              {comprobando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <RefreshCw className="mr-2 h-4 w-4" aria-hidden />}
+              Comprobar ahora
+            </Button>
+          </div>
         </div>
       </div>
     )

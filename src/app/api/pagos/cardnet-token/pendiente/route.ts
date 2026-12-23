@@ -3,6 +3,7 @@ import { getUser } from '@/lib/auth'
 import { paymentSessionLimiter, getClientIdentifier } from '@/lib/rate-limit'
 import { conEmpresa } from '@/lib/tenant'
 import { logErrorBd } from '@/lib/prisma-errors'
+import { customerIdGuardadoUtilizable } from '@/lib/payments/cardnet-customer-guardado'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,7 +71,7 @@ export async function GET(req: NextRequest) {
         })
         .catch(() => null)
     )
-    const customerId = fila?.cardnetCustomerId?.trim() || null
+    const customerId = customerIdGuardadoUtilizable(fila?.cardnetCustomerId)
     if (!customerId) return NextResponse.json({ pendiente: false })
 
     const { consultarClienteCardnet } = await import('@/lib/payments/cardnet-tokens')

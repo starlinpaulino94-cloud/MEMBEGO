@@ -15,15 +15,9 @@ export function filtrosPromociones(terminos: readonly string[], ahora: Date): Pr
   }
 }
 
-export function filtrosEmpresas(terminos: readonly string[]): Prisma.CompanyWhereInput {
-  return { ...EMPRESA_PUBLICA, OR: terminos.flatMap((term): Prisma.CompanyWhereInput[] => [
-    { name: { contains: term, mode: 'insensitive' } },
-    { description: { contains: term, mode: 'insensitive' } },
-    { type: { contains: term, mode: 'insensitive' } },
-    { ciudad: { contains: term, mode: 'insensitive' } },
-    { provincia: { contains: term, mode: 'insensitive' } },
-    { slug: { contains: term, mode: 'insensitive' } },
-  ]) }
+/** Las empresas que casan con el texto (`idsDeEmpresasPorTexto`), solo si están a la vista. */
+export function filtrosEmpresas(ids: readonly string[]): Prisma.CompanyWhereInput {
+  return { ...EMPRESA_PUBLICA, id: { in: [...ids] } }
 }
 
 export function textoExcursiones(terminos: readonly string[]): Prisma.ExcursionWhereInput[] {

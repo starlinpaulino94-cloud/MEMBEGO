@@ -19,6 +19,11 @@ import {
 import { crearIntento, confirmarIntento } from '@/modules/pagos/intentos'
 import { montoDeObjetivo, type ObjetivoPago } from '@/modules/pagos/cardnet3ds'
 import { cardnetDisponible } from '@/modules/pagos/cardnetTokenGate'
+import { customerIdGuardadoUtilizable } from '@/lib/payments/cardnet-customer-guardado'
+import { stablePurchaseId } from '@/modules/pagos/cardnetClientCore'
+import { MENSAJE_EN_VERIFICACION, cobroWebQuedoEnDuda } from '@/modules/pagos/cobroWebPolitica'
+import { marcarCobroWebEnDuda } from '@/modules/pagos/cobroWebDudosoStore'
+import { conciliarCobroWebEnDuda, revisarCobroWebPrevio } from '@/modules/pagos/cobroWebDudoso'
 
 /**
  * ORQUESTACIÓN DEL COBRO CON TARJETA HOSPEDADA (CardNET Tokenización).
@@ -44,8 +49,18 @@ export type CobroTokenResultado =
    * `exigeActivacionPrimero` en cardnet-tokens-core.ts.
    */
   | { estado: 'pendiente_activacion'; motivo: string; ultimos4: string | null }
+  /**
+   * NO SE SABE si el cobro salió: la pasarela no contestó (o ya hay un cobro de
+   * este producto sin cerrar). NO es un rechazo y la pantalla NO debe invitar a
+   * pagar de nuevo: el cobro se comprueba contra CardNET (`cobroWebDudoso.ts`).
+   */
+  | { estado: 'en_verificacion'; motivo: string }
   | { estado: 'rechazado'; motivo: string }
   | { estado: 'error'; motivo: string }
+
+/** Lo que lee quien ya pagó y todavía espera su producto. Tampoco invita a pagar otra vez. */
+const MENSAJE_PAGO_RECIBIDO =
+  'Ya recibimos tu pago y estamos activando tu compra. No pagues de nuevo. Si en unos minutos no la ves activa, escríbele al negocio.'
 
 /** ¿Puede esta empresa cobrar con tarjeta hospedada ahora mismo? */
 export async function puedeCobrarToken(companyId: string): Promise<boolean> {
@@ -71,6 +86,14 @@ export async function cobrarObjetivoConToken(input: {
   trxToken: string
   clienteIp: string
   userAgent?: string | null
+  /**
+   * CustomerId de CardNET al que pertenece el token, cuando quien llama ya lo
+   * verificó (el cobro por perfil). Viaja en el Purchase —como en la app— para
+   * que la compra quede a nombre de ese cliente y se pueda consultar después.
+   * El cobro con el token suelto del iframe no lo manda: no cambia lo que hoy
+   * funciona en producción.
+   */
+  customerId?: string | null
 }): Promise<CobroTokenResultado> {
   if (!getTokensConfig() || !(await puedeCobrarToken(input.objetivo.companyId))) {
     return { estado: 'error', motivo: 'El pago con tarjeta no está disponible.' }
@@ -79,10 +102,30 @@ export async function cobrarObjetivoConToken(input: {
     return { estado: 'error', motivo: 'No se recibió una tarjeta válida. Intenta de nuevo.' }
   }
 
+  // LA PUERTA. Antes de pedir dinero: ¿hay un cobro anterior de este mismo
+  // producto en curso, en duda o cobrado sin entregar? Va ANTES de calcular el
+  // monto: si CardNET acaba de confirmar el cobro anterior, el producto ya está
+  // entregado y «no hay nada que pagar» se leería como un rechazo.
+  const customerId = input.customerId?.trim() || null
+  const puerta = await revisarCobroWebPrevio(input.objetivo, { customerId })
+  if (puerta.paso === 'no_disponible') {
+    return { estado: 'error', motivo: 'No se pudo comprobar el estado de tu pago. Intenta de nuevo en un momento.' }
+  }
+  if (puerta.paso === 'en_verificacion') return { estado: 'en_verificacion', motivo: MENSAJE_EN_VERIFICACION }
+  if (puerta.paso === 'ya_cobrado') {
+    if (puerta.entregaPendiente) return { estado: 'en_verificacion', motivo: MENSAJE_PAGO_RECIBIDO }
+    return {
+      estado: 'aprobado',
+      compraId: input.objetivo.compraId ?? null,
+      membershipId: input.objetivo.membershipId ?? null,
+    }
+  }
+
   const monto = await montoDeObjetivo(input.objetivo)
   if (!monto.ok) return { estado: 'rechazado', motivo: monto.motivo }
   if (monto.pesos <= 0) return { estado: 'error', motivo: 'El monto a pagar no es válido.' }
 
+  const purchaseUniqueId = stablePurchaseId()
   const intento = await crearIntento({
     companyId: input.objetivo.companyId,
     clienteId: input.objetivo.clienteId,
@@ -95,26 +138,70 @@ export async function cobrarObjetivoConToken(input: {
     ipAddress: input.clienteIp,
     userAgent: input.userAgent ?? null,
     canal: 'WEB',
+    // Con este identificador se le puede preguntar a CardNET por ESTE cobro si
+    // la respuesta no llega. También es lo que distingue un cobro con token de
+    // los demás intentos web (ver `cobroWebDudosoStore.ts`).
+    cardnetUniqueId: purchaseUniqueId,
   })
 
-  let cobro
+  let cobro: Awaited<ReturnType<typeof cobrarConToken>> | null = null
   try {
     cobro = await cobrarConToken({
       trxToken: input.trxToken,
       pesos: monto.pesos,
       orden: intento.id,
       clienteIp: input.clienteIp,
+      purchaseUniqueId,
+      ...(customerId ? { customerId } : {}),
     })
   } catch (e) {
+    // La llamada reventó a medias: la petición pudo haber llegado a CardNET.
     logErrorBd('pagos:cardnet-token:cobrar', e, { intentoId: intento.id })
-    await confirmarIntento(intento.id, {
-      aprobada: false,
-      autorizacion: null,
-      motivo: 'No se pudo completar el pago. Intenta de nuevo.',
-      crudo: null,
-    })
-    return { estado: 'error', motivo: 'No se pudo completar el pago. Intenta de nuevo.' }
   }
+
+  // SIN RESPUESTA NO ES UN RECHAZO. Antes este final se guardaba como
+  // «rechazado» y la pantalla decía «intenta de nuevo»: si el banco sí había
+  // cobrado, el segundo intento era un segundo cargo. Ahora el intento queda en
+  // duda, se le pregunta a CardNET en el momento, y mientras no conteste claro
+  // no se vuelve a cobrar este producto (la puerta de arriba).
+  const httpDelCobro = cobro ? (cobro.crudo as Record<string, unknown>)._http : null
+  const enDuda =
+    !cobro ||
+    cobroWebQuedoEnDuda({
+      aprobada: cobro.aprobada,
+      requiereActivacion: cobro.requiereActivacion,
+      codigo: cobro.codigo,
+      httpStatus: typeof httpDelCobro === 'number' ? httpDelCobro : null,
+      crudo: cobro.crudo,
+    })
+  if (enDuda) {
+    const marcado = await marcarCobroWebEnDuda(input.objetivo.companyId, intento.id, cobro?.crudo ?? null)
+    if (!marcado) {
+      // No se pudo dejar constancia. El intento sigue `CREADO` y eso también
+      // bloquea otro cobro (ver `situacionDeIntentoPrevio`), pero hay que saberlo.
+      logErrorBd(
+        'pagos:cardnet-token:cobro-en-duda-sin-marcar',
+        new Error('Un cobro web quedó sin respuesta y no se pudo marcar en duda.'),
+        { intentoId: intento.id }
+      )
+    }
+    const conciliado = await conciliarCobroWebEnDuda(intento.id, { customerId }).catch((e) => {
+      logErrorBd('pagos:cardnet-token:conciliar', e, { intentoId: intento.id })
+      return 'sigue_dudosa' as const
+    })
+    if (conciliado === 'aprobada') {
+      return {
+        estado: 'aprobado',
+        compraId: input.objetivo.compraId ?? null,
+        membershipId: input.objetivo.membershipId ?? null,
+      }
+    }
+    if (conciliado === 'rechazada') {
+      return { estado: 'rechazado', motivo: 'La tarjeta fue rechazada.' }
+    }
+    return { estado: 'en_verificacion', motivo: MENSAJE_EN_VERIFICACION }
+  }
+  if (!cobro) return { estado: 'en_verificacion', motivo: MENSAJE_EN_VERIFICACION }
 
   const res = await confirmarIntento(intento.id, {
     aprobada: cobro.aprobada,
@@ -149,6 +236,32 @@ export async function cobrarObjetivoConToken(input: {
   return { estado: 'error', motivo: res.motivo }
 }
 
+/** Lo que la pantalla de pago necesita saber al abrirse sobre un cobro anterior de ese producto. */
+export type EstadoDeCobroPrevio =
+  | { estado: 'libre' }
+  | { estado: 'en_verificacion'; motivo: string }
+  | { estado: 'aprobado'; compraId: string | null; membershipId: string | null }
+
+/**
+ * ¿HAY UN COBRO ANTERIOR DE ESTE PRODUCTO SIN CERRAR? Lo pregunta la pantalla de
+ * pago al abrirse (y el botón «Comprobar ahora»), para no ofrecerle «Pagar» a
+ * quien tiene un cobro en verificación. Pasa por la MISMA puerta que el cobro:
+ * si el anterior está en duda, aquí es donde se le vuelve a preguntar a CardNET.
+ *
+ * No mueve dinero. Si la lectura falla contesta `libre`: la pantalla sigue como
+ * siempre y la puerta del cobro —que sí se cierra ante la duda— sigue ahí.
+ */
+export async function estadoDeCobroWebPrevio(objetivo: ObjetivoPago): Promise<EstadoDeCobroPrevio> {
+  if (!getTokensConfig()) return { estado: 'libre' }
+  const puerta = await revisarCobroWebPrevio(objetivo)
+  if (puerta.paso === 'en_verificacion') return { estado: 'en_verificacion', motivo: MENSAJE_EN_VERIFICACION }
+  if (puerta.paso === 'ya_cobrado') {
+    if (puerta.entregaPendiente) return { estado: 'en_verificacion', motivo: MENSAJE_PAGO_RECIBIDO }
+    return { estado: 'aprobado', compraId: objetivo.compraId ?? null, membershipId: objetivo.membershipId ?? null }
+  }
+  return { estado: 'libre' }
+}
+
 // ── Confirmación por perfil (camino oficial confirmado por CardNET) ─────────
 
 /** Referencias del perfil cobrado, por si el cliente pidió guardar la tarjeta. */
@@ -171,6 +284,8 @@ export type ConfirmacionPerfilResultado =
    * sondeo: seguir esperando no la va a habilitar sola.
    */
   | { estado: 'pendiente_activacion'; motivo: string; ultimos4: string | null }
+  /** El cobro quedó sin respuesta (o hay uno anterior sin cerrar): se está comprobando. Terminal para el sondeo. */
+  | { estado: 'en_verificacion'; motivo: string }
   | { estado: 'rechazado'; motivo: string }
   | { estado: 'error'; motivo: string }
 
@@ -276,7 +391,7 @@ export async function cobrarPendienteConPerfil(input: {
         })
         .catch(() => null)
     )
-    customerId = guardado?.cardnetCustomerId?.trim() || null
+    customerId = customerIdGuardadoUtilizable(guardado?.cardnetCustomerId)
     if (!customerId) return { estado: 'sin_tarjeta' }
     perfiles = (await consultarClienteCardnet(customerId)).perfiles
   }
@@ -308,6 +423,9 @@ export async function cobrarPendienteConPerfil(input: {
     trxToken: perfil.token,
     clienteIp: input.clienteIp,
     userAgent: input.userAgent,
+    // El token es de un perfil de ESTE Customer (verificado arriba por email o
+    // leído de la ficha): la compra viaja a su nombre, como en la app.
+    customerId,
   })
   if (res.estado === 'aprobado') {
     return {
@@ -343,6 +461,8 @@ export type ActivacionResultado =
     }
   /** Activó, pero el cobro posterior no aprobó (o no había qué cobrar). */
   | { estado: 'activada_sin_cobro'; motivo: string }
+  /** Activó, y el cobro posterior quedó sin respuesta: se está comprobando. No se invita a pagar otra vez. */
+  | { estado: 'en_verificacion'; motivo: string }
   /**
    * CardNET no aceptó el código. OJO: el manual da 3 intentos y al tercero
    * BORRA la tarjeta — el mensaje se lo advierte al cliente.
@@ -400,7 +520,7 @@ export async function activarTarjetaPendiente(input: {
         })
         .catch(() => null)
     )
-    customerId = guardado?.cardnetCustomerId?.trim() || null
+    customerId = customerIdGuardadoUtilizable(guardado?.cardnetCustomerId)
   }
   if (!customerId) {
     return { estado: 'sin_perfil', motivo: 'No se encontró la tarjeta a activar. Regístrala de nuevo.' }
@@ -452,6 +572,10 @@ export async function activarTarjetaPendiente(input: {
     }
     if (cobroDirecto.estado === 'sin_pendiente') {
       return { estado: 'activada_sin_cobro', motivo: 'Tu tarjeta ya estaba lista. No había ningún pago pendiente.' }
+    }
+    // El cobro quedó sin respuesta: NO es «intenta pagar de nuevo».
+    if (cobroDirecto.estado === 'en_verificacion') {
+      return { estado: 'en_verificacion', motivo: cobroDirecto.motivo }
     }
     return {
       estado: 'activada_sin_cobro',
@@ -598,6 +722,11 @@ export async function activarTarjetaPendiente(input: {
   }
   if (cobro.estado === 'sin_pendiente') {
     return { estado: 'activada_sin_cobro', motivo: 'Tu tarjeta quedó activa. No había ningún pago pendiente.' }
+  }
+  // La tarjeta se activó, pero el cobro quedó sin respuesta: se está comprobando.
+  // No puede salir como `activada_sin_cobro`, que le dice al cliente «toca pagar».
+  if (cobro.estado === 'en_verificacion') {
+    return { estado: 'en_verificacion', motivo: cobro.motivo }
   }
 
   /**

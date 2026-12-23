@@ -19,6 +19,7 @@ import { QRDisplay } from '@/components/qr/QRDisplay'
 import { CancelarCompraButton } from '@/components/cliente/CancelarCompraButton'
 import { ComprobantePagoForm } from '@/components/cliente/ComprobantePagoForm'
 import { OpcionesPago } from '@/components/membresia/OpcionesPago'
+import { ContinuarPagoEnEmpresa } from '@/components/membresia/ContinuarPagoEnEmpresa'
 import { SharePromocionMenu } from '@/components/public/SharePromocionMenu'
 import { compraEstadoUi, compraEstadoVisual } from '@/components/cliente/compra-estado'
 import { Button } from '@/components/ui/button'
@@ -179,6 +180,9 @@ export default async function MiCompraPage({
         .then((m) => m.disponibles.includes('CARDNET'))
         .catch(() => false)
     : false
+  // Las rutas de pago con tarjeta solo aceptan compras de la ficha activa: una de otro negocio se paga entrando en él.
+  // No decide de quién es la compra (eso ya se comprobó arriba, por persona).
+  const tarjetaEnOtroNegocio = tarjetaDisponible && user.metadata.clienteId !== compra.clienteId
   // La config pública (sin llave privada) solo se calcula si la tarjeta aplica.
   const tokensConfig = tarjetaDisponible ? getTokensPublicConfig() : null
 
@@ -369,12 +373,15 @@ export default async function MiCompraPage({
               </div>
             )}
 
+            {tarjetaEnOtroNegocio && (
+              <ContinuarPagoEnEmpresa objetivo={{ compraId: compra.id }} empresa={compra.company.name} />
+            )}
             <OpcionesPago
               objetivo={{ compraId: compra.id }}
               companyName={compra.company.name}
               transferencias={metodosPago}
               transferenciaDisponible={transferenciaActiva}
-              tarjetaDisponible={tarjetaDisponible}
+              tarjetaDisponible={tarjetaDisponible && !tarjetaEnOtroNegocio}
               comprobanteForm={
                 <ComprobantePagoForm
                   objetivo={{ compraId: compra.id }}

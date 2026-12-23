@@ -106,7 +106,9 @@ export default async function MisPromocionesPage() {
   const user = await requireRole('CLIENTE')
   // «No autorizado» era falso: quien acaba de registrarse está autorizado, solo
   // que aún no ha adquirido nada. Ver `SinEmpresaTodavia`.
-  if (!user.metadata.clienteId) {
+  // Por sus fichas y no por el negocio activo: se puede tener beneficios sin tener ninguno abierto.
+  const clienteIds = await misClienteIds(user.supabaseId)
+  if (clienteIds.length === 0) {
     return <SinEmpresaTodavia que="beneficios"
       detalle="Adquiere una recompensa de cualquier negocio y aparecerá aquí, lista para usar." />
   }
@@ -117,7 +119,6 @@ export default async function MisPromocionesPage() {
   // Filtrando por la ficha activa, una recompensa reclamada en otro negocio se
   // adquiría bien, se guardaba bien y no aparecía en ningún sitio: la persona
   // solo veía que no estaba. Ver `afiliacion.ts`.
-  const clienteIds = await misClienteIds(user.supabaseId)
 
   // `clienteIds` (fase 5): la lista de ofertas reclamadas también es de la
   // persona, no de una sola ficha.

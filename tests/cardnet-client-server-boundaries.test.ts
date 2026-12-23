@@ -45,6 +45,9 @@ interface Scenario {
   purchaseSearches: Row[]
   promotionResult: unknown
   promotionCalls: Array<{ readonly user: SessionUser; readonly promotionId: string }>
+  /** Lo que contesta la puerta de `cobroWebDudoso`. Sin fijar, deja pasar. */
+  puertaDeCobro?: { paso: 'libre' | 'en_verificacion' | 'no_disponible' } | { paso: 'ya_cobrado'; entregaPendiente: boolean }
+  gateChecks?: Row[]
 }
 
 const stub = pathToFileURL(path.resolve('tests/support/cardnet-service-stub.mjs')).href
@@ -56,6 +59,7 @@ const mocked = new Set([
   '@/modules/cliente/afiliacion', '@/modules/notificaciones/service', '@/modules/storage/comprobantes',
   '@/modules/membresia/vigencia', '@/lib/bienvenida', '@/modules/elegibilidad',
   '@/modules/elegibilidad/decidir', '@/modules/membresia/prorrateo', '@/modules/marketplace/cached',
+  '@/modules/pagos/cobroWebDudoso',
 ])
 registerHooks({
   resolve(specifier, context, next) {
@@ -245,6 +249,93 @@ test('a saved-card purchase charges only the owned active profile through the au
   assert.equal(s.chargeRequests[0]?.environment, 'Ecommerce_COF')
   assert.equal(typeof s.chargeRequests[0]?.purchaseUniqueId, 'string')
   assert.equal([...s.sessions.values()][0]?.estado, 'PURCHASE_PENDING')
+})
+
+test('a web charge still being verified blocks paying the same target again with a saved card', async () => {
+  // El cobro web de este producto se quedó sin respuesta de CardNET: pudo haber
+  // salido. Pagarlo otra vez con la tarjeta guardada (o desde la app) sería el
+  // doble cargo por otra puerta, así que no se crea sesión ni se cobra.
+  for (const [puertaDeCobro, status] of [
+    [{ paso: 'en_verificacion' }, 409],
+    [{ paso: 'ya_cobrado', entregaPendiente: true }, 409],
+    [{ paso: 'no_disponible' }, 503],
+  ] as const) {
+    const s = setup()
+    s.membership = membership()
+    const client = s.membership.cliente as Row
+    client.cardnetCustomerId = 'cardnet-customer-test'
+    s.savedCard = {
+      id: 'saved-card-1', companyId: 'qa-company', clienteId: 'qa-client',
+      customerId: 'cardnet-customer-test', paymentProfileId: 'profile-saved',
+      proveedorCuenta: 'CARDNET', activa: true, eliminacionPendiente: false,
+      vencMes: 12, vencAnio: new Date().getFullYear() + 1,
+    }
+    s.puertaDeCobro = puertaDeCobro
+    const api = await service()
+    const result = await api.iniciarSesionCardnet(new Request('http://localhost/session'), s.authUser, {
+      membershipId: 'membership-test', tarjetaGuardadaId: 'saved-card-1',
+    })
+    assert.equal(result.status, status)
+    assert.equal(s.chargeCalls, 0, 'no charge leaves while the previous one is unresolved')
+    assert.equal(s.intentCreates, 0)
+    assert.equal(s.sessions.size, 0)
+    assert.deepEqual(s.gateChecks?.map((g) => [g.companyId, g.clienteId, g.membershipId]), [['qa-company', 'qa-client', 'membership-test']])
+  }
+})
+
+test('a saved card is found when the client row stores the account-tagged CustomerId', async () => {
+  // The row keeps `<account>:<id>`; the saved card keeps the bare id. Compared
+  // raw they never matched, so the owner got 404 for their own card.
+  const { marcarCustomerIdConCuenta } = await import('../src/lib/payments/cardnet-tokens-core')
+  const previousKeys = {
+    publicKey: process.env.CARDNET_TOKENS_PUBLIC_KEY,
+    privateKey: process.env.CARDNET_TOKENS_PRIVATE_KEY,
+  }
+  process.env.CARDNET_TOKENS_PUBLIC_KEY = 'qa-public-saved-card'
+  process.env.CARDNET_TOKENS_PRIVATE_KEY = 'qa-private-saved-card'
+  try {
+    const s = setup()
+    s.membership = membership()
+    const client = s.membership.cliente as Row
+    client.cardnetCustomerId = marcarCustomerIdConCuenta(
+      'cardnet-customer-test', 'qa-public-saved-card', 'qa-private-saved-card'
+    )
+    s.savedCard = {
+      id: 'saved-card-1', companyId: 'qa-company', clienteId: 'qa-client',
+      customerId: 'cardnet-customer-test', paymentProfileId: 'profile-saved',
+      proveedorCuenta: 'CARDNET', activa: true, eliminacionPendiente: false,
+      vencMes: 12, vencAnio: new Date().getFullYear() + 1,
+    }
+    s.customerResponse = {
+      denegado: false, email: 'qa@example.test',
+      perfiles: [{ paymentProfileId: 'profile-saved', token: 'saved-profile-token', habilitado: true }],
+    }
+    const api = await service()
+    const result = await api.iniciarSesionCardnet(new Request('http://localhost/session'), s.authUser, {
+      membershipId: 'membership-test', tarjetaGuardadaId: 'saved-card-1',
+    })
+    assert.equal(result.status, 200)
+    assert.equal(s.chargeCalls, 1)
+    assert.equal(s.chargeRequests[0]?.token, 'saved-profile-token')
+
+    // Tagged with ANOTHER account: that Customer does not exist in this one.
+    const other = setup()
+    other.membership = membership()
+    ;(other.membership.cliente as Row).cardnetCustomerId = marcarCustomerIdConCuenta(
+      'cardnet-customer-test', 'another-public', 'another-private'
+    )
+    other.savedCard = { ...s.savedCard }
+    const rejected = await api.iniciarSesionCardnet(new Request('http://localhost/session'), other.authUser, {
+      membershipId: 'membership-test', tarjetaGuardadaId: 'saved-card-1',
+    })
+    assert.equal(rejected.status, 404)
+    assert.equal(other.chargeCalls, 0)
+  } finally {
+    if (previousKeys.publicKey === undefined) delete process.env.CARDNET_TOKENS_PUBLIC_KEY
+    else process.env.CARDNET_TOKENS_PUBLIC_KEY = previousKeys.publicKey
+    if (previousKeys.privateKey === undefined) delete process.env.CARDNET_TOKENS_PRIVATE_KEY
+    else process.env.CARDNET_TOKENS_PRIVATE_KEY = previousKeys.privateKey
+  }
 })
 
 test('an expired saved card is rejected before creating a payment session or charging', async () => {

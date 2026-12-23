@@ -8,7 +8,7 @@ import { calcularDescuentoBienvenida } from '@/lib/bienvenida'
 import { categoriaDeEmpresa, vehiculosDe } from '@/modules/elegibilidad'
 import { requisitosParaAccion, decidirPlan } from '@/modules/elegibilidad/decidir'
 import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
-import { getPlanesPublic } from '@/modules/marketplace/cached'
+import { EMPRESA_EN_VITRINA } from '@/modules/promociones/vigencia'
 import { arbitrarComprobanteContraCapturaCardnet } from '@/modules/pagos/cardnetClienteSesionStore'
 import type { SessionUser } from '@/types'
 
@@ -34,9 +34,16 @@ export async function solicitarMembresiaCliente(
     })
   )
   if (!planRef?.activo) return { error: 'Este plan ya no está disponible.' }
+  // De OTRA empresa solo se compra lo que está a la vista. Se pregunta por ESE plan: buscarlo en la primera página del
+  // catálogo dejaba sin poder comprarse todo lo que no cupiera en ella.
   if (planRef.companyId !== user.metadata.companyId) {
-    const planesVisibles = await getPlanesPublic({ limit: 60 })
-    if (!planesVisibles.some((plan) => plan.id === input.planId)) {
+    const aLaVista = await sinEmpresa('membresía: el plan de otra empresa debe estar a la vista', (tx) =>
+      tx.plan.findFirst({
+        where: { id: input.planId, activo: true, company: EMPRESA_EN_VITRINA },
+        select: { id: true },
+      })
+    )
+    if (!aLaVista) {
       return { error: 'Este plan ya no está disponible para solicitarse en línea.' }
     }
   }

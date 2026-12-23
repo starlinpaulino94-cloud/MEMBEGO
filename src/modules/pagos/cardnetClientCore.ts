@@ -231,3 +231,31 @@ export function matchingPurchases(
     )
   })
 }
+
+export type VeredictoDeCompra =
+  | { kind: 'approved'; authorization: string | null; fila: Record<string, unknown> }
+  | { kind: 'declined'; fila: Record<string, unknown> }
+  | { kind: 'unknown' }
+
+/**
+ * Qué dice CardNET de UN cobro, a partir de la respuesta de la consulta de
+ * compras. Pura. Solo da un veredicto si hay EXACTAMENTE una compra con esa
+ * orden, ese `UniqueID`, ese cliente y dentro de las fechas: con cero o con dos
+ * no se sabe cuál es, y se queda dudoso.
+ */
+export function veredictoDeCompra(
+  json: unknown,
+  esperado: { customerId: string; orderNumber: string; uniqueId: string; from: Date; to: Date }
+): VeredictoDeCompra {
+  const filas = purchaseList(json)
+  if (!filas) return { kind: 'unknown' }
+  const exactas = matchingPurchases(filas, esperado)
+  if (exactas.length !== 1) return { kind: 'unknown' }
+  const fila = exactas[0]
+  if (!fila || typeof fila !== 'object' || Array.isArray(fila)) return { kind: 'unknown' }
+  const registro = fila as Record<string, unknown>
+  const decision = purchaseDecision(200, registro)
+  if (decision.kind === 'approved') return { kind: 'approved', authorization: decision.authorization, fila: registro }
+  if (decision.kind === 'declined') return { kind: 'declined', fila: registro }
+  return { kind: 'unknown' }
+}

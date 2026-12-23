@@ -11,7 +11,12 @@ const MODULO = leer('src/modules/pagos/barrido-entregas.ts')
 
 test('la ruta exige el secreto del cron ANTES de barrer', () => {
   assert.ok(RUTA.indexOf('autorizarCron(req)') >= 0)
-  assert.ok(RUTA.indexOf('autorizarCron(req)') < RUTA.indexOf('barridoEntregasDePago()'))
+  // Ni consultar a la pasarela ni barrer: las dos cosas van DESPUÉS de comprobar el secreto.
+  for (const trabajo of ['conciliarCobrosWebEnDuda()', 'barridoEntregasDePago(']) {
+    const donde = RUTA.indexOf(`await ${trabajo}`)
+    assert.ok(donde >= 0, `la ruta ya no llama a ${trabajo}`)
+    assert.ok(RUTA.indexOf('autorizarCron(req)') < donde, `${trabajo} corre antes de autorizar`)
+  }
 })
 
 test('está en vercel.json con una programación DIARIA (el plan solo admite crons diarios: otra haría fallar el despliegue)', () => {

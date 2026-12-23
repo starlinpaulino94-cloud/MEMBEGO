@@ -215,8 +215,8 @@ export async function registrarCliente(
     // Placa ya registrada en OTRA cuenta → no se duplica el vehículo (§18).
     // Cross-empresa a propósito (la placa es identidad global) pero excluyendo
     // a la MISMA persona: quien se afilia a otra empresa con su propio carro
-    // no es un duplicado. Chequeo previo sin unique todavía (el constraint
-    // llega tras la auditoría de producción).
+    // no es un duplicado. La base lo garantiza aparte (disparador de placa);
+    // este chequeo existe para avisar antes de crear la cuenta.
     const placaAjena = await sinEmpresa(
       'registro: detectar placa duplicada (la placa es identidad global del vehículo)',
       (tx) =>

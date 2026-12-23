@@ -51,6 +51,11 @@ export interface CrearIntentoInput {
   userAgent?: string | null
   /** Por dónde entra el cobro: lo dice el comprobante. */
   canal?: CanalDeCobro | null
+  /**
+   * `UniqueID` con el que se le pide el cobro a CardNET. Con él se puede preguntar
+   * después por ESTE cobro si la respuesta no llega (`cobroWebDudoso.ts`).
+   */
+  cardnetUniqueId?: string | null
 }
 
 /**
@@ -79,6 +84,7 @@ export async function crearIntento(input: CrearIntentoInput) {
         ipAddress: input.ipAddress ?? null,
         userAgent: input.userAgent ?? null,
         canal: input.canal ?? null,
+        cardnetUniqueId: input.cardnetUniqueId ?? null,
       },
     })
   )

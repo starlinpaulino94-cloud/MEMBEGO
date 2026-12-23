@@ -13,6 +13,7 @@ import {
   type ResultadoDeAccion,
   type ResultadoDeLote,
 } from '@/modules/observabilidad/conciliacion-servicio'
+import { consultarCobroEnDuda, liberarCobroEnDuda } from '@/modules/observabilidad/conciliacion-cobro-en-duda'
 
 /**
  * Acciones de /admin/conciliacion, llamadas desde los botones de cada caso.
@@ -69,6 +70,16 @@ export async function cerrarSinEntregarAccion(intentoId: string, motivo: string,
 /** El id es el de la MEMBRESÍA (caso «sin venta en el libro y sin cobro de pasarela»), no el de un cobro. */
 export async function anularPagoNoRecibidoAccion(membershipId: string, nota: string): Promise<ResultadoDeAccion> {
   return ejecutar(membershipId, (companyId, idLimpio, actor) => anularPagoNoRecibido(companyId, idLimpio, actor, typeof nota === 'string' ? nota : ''))
+}
+
+/** Vuelve a preguntarle a la pasarela por un cobro web que se quedó sin respuesta. No cobra. */
+export async function consultarCobroEnDudaAccion(intentoId: string): Promise<ResultadoDeAccion> {
+  return ejecutar(intentoId, consultarCobroEnDuda)
+}
+
+/** Da por NO cobrado un cobro web en duda, con la nota de quien lo comprobó: el cliente puede volver a pagar. */
+export async function liberarCobroEnDudaAccion(intentoId: string, nota: string): Promise<ResultadoDeAccion> {
+  return ejecutar(intentoId, (companyId, idLimpio, actor) => liberarCobroEnDuda(companyId, idLimpio, actor, typeof nota === 'string' ? nota : ''))
 }
 
 /** Los periodos que la pantalla ofrece: el lote no acepta uno que la persona no haya podido ver. */

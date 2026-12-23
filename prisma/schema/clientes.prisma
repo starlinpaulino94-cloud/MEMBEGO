@@ -215,9 +215,7 @@ model Vehiculo {
   /// Onboarding v2 · identidad técnica del vehículo: `pais + placaNormalizada`
   /// (mayúsculas, solo A-Z0-9 — ver `modules/onboarding/vehiculo.ts`). Nullable
   /// a propósito: los vehículos históricos sin placa siguen siendo válidos
-  /// (regla de compatibilidad) y el backfill corre aparte. El UNIQUE llegará
-  /// en una fase posterior, cuando la auditoría (npm run auditar:placas)
-  /// confirme que no hay duplicados en producción.
+  /// (regla de compatibilidad) y el backfill corre aparte.
   placaNormalizada String?
   /// País de emisión de la placa (ISO 3166-1 alfa-2).
   pais             String   @default("DO")
@@ -245,12 +243,13 @@ model Vehiculo {
   // Onboarding v2 · membresías a las que este vehículo está asociado.
   membresias MembresiaVehiculo[]
 
-  // Identidad técnica del vehículo (§7): una placa = un vehículo. SEGURO
-  // sobre los datos históricos: sus filas tienen placaNormalizada NULL y en
-  // Postgres los NULL no chocan entre sí (NULLS DISTINCT) — el constraint
-  // solo aplica a capturas nuevas y al backfill (scripts/backfill-placas.mjs,
-  // que salta colisiones y las reporta en vez de reventar).
-  @@unique([pais, placaNormalizada])
+  // Identidad del vehículo: una placa es de UNA PERSONA. La misma persona la
+  // registra en cada empresa donde es cliente (una fila por ficha); que dos
+  // personas distintas la compartan lo impide el disparador de la migración
+  // 20261213_placa_por_persona. Las filas históricas sin placa normalizada
+  // quedan fuera de las dos reglas.
+  @@unique([clienteId, pais, placaNormalizada])
+  @@index([pais, placaNormalizada])
   @@index([clienteId])
   // Selector de vehículo del cliente (planes, checkout) y búsqueda del principal.
   @@index([clienteId, esPrincipal])
