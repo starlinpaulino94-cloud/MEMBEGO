@@ -6,6 +6,7 @@ import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
 import { rutaPublicaPromo } from '@/modules/promociones/slug'
 import { PromocionForm } from '@/components/admin/PromocionForm'
+import { audienciaDePromocion, opcionesDeAudiencia } from '@/modules/admin/audienciaPromocion'
 import { PageHeader } from '@/components/ui/page-header'
 import { SharePreviewCard } from '@/components/share/SharePreviewCard'
 
@@ -47,6 +48,8 @@ export default async function EditarPromocionPage({
     notFound()
   }
 
+  const [opciones, audiencia] = await Promise.all([opcionesDeAudiencia(promo.companyId), audienciaDePromocion(promo.companyId, promo.id)])
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -61,6 +64,8 @@ export default async function EditarPromocionPage({
       <PromocionForm
         existing={{ ...promo, precio: promo.precio != null ? Number(promo.precio) : null }}
         campanas={campanas}
+        opcionesAudiencia={opciones}
+        audienciaGuardada={audiencia}
         // La empresa de la PROMOCIÓN, no la de la sesión: el ámbito de la
         // página ya viene garantizado por `requireCompanyContext`, y aquí hace
         // falta un id real para construir la ruta de la imagen.

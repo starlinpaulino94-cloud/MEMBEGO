@@ -49,7 +49,9 @@ model Promocion {
   tags          String[] @default([])
 
   // F4.2: Promociones 2.0
-  visibilidad String   @default("publica") // "publica" (todo MembeGo) | "privada" (solo miembros)
+  visibilidad String   @default("publica") // "publica" (todo MembeGo) | "privada" (seguidores) | "exclusiva" (solo `audiencia`) | "desbloqueo"
+  // Exclusiva: a quién eligió el negocio. Sin filas, no la ve nadie.
+  audiencia   PromocionAudiencia[]
   maxCanjes   Int? // límite de canjes (null = ilimitado)
   campanaId   String?
   campana     Campana? @relation(fields: [campanaId], references: [id], onDelete: SetNull)
@@ -276,4 +278,29 @@ model Campana {
 
   @@index([companyId, activo])
   @@map("campanas")
+}
+
+/// A quién va dirigida una promoción EXCLUSIVA. Cada fila es una puerta: basta una para verla.
+///  · CLIENTE: esa ficha (elegida por nombre, o congelada desde un grupo — `grupo` dice cuál).
+///  · PLAN: quien tenga HOY membresía vigente de ese plan.
+///  · MIEMBROS: quien tenga HOY cualquier membresía vigente en el negocio.
+model PromocionAudiencia {
+  id          String    @id @default(cuid())
+  companyId   String
+  promocionId String
+  promocion   Promocion @relation(fields: [promocionId], references: [id], onDelete: Cascade)
+  tipo        String // "CLIENTE" | "PLAN" | "MIEMBROS"
+  clienteId   String?
+  cliente     Cliente?  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  planId      String?
+  plan        Plan?     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  /// null = elegida por nombre; "nuevos" | "inactivos" | "por_vencer" = entró por ese grupo, el día que se envió.
+  grupo       String?
+  createdAt   DateTime  @default(now())
+
+  @@index([promocionId])
+  @@index([clienteId])
+  @@index([planId])
+  @@index([companyId])
+  @@map("promocion_audiencia")
 }

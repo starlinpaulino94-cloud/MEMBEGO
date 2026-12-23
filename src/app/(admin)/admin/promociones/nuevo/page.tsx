@@ -5,6 +5,7 @@ import { ADMIN_ROLES } from '@/types'
 import { resolveCompanyId } from '@/lib/auth/company-context'
 import { promocionPrefill } from '@/modules/admin/plantillas'
 import { PromocionForm } from '@/components/admin/PromocionForm'
+import { opcionesDeAudiencia } from '@/modules/admin/audienciaPromocion'
 import { PageHeader } from '@/components/ui/page-header'
 import { LayoutTemplate } from 'lucide-react'
 
@@ -35,6 +36,8 @@ export default async function NuevaPromocionPage({
     )
     : []
 
+  const opciones = companyId ? await opcionesDeAudiencia(companyId) : null
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -45,7 +48,7 @@ export default async function NuevaPromocionPage({
           </Link>
         }
         title="Nueva promoción"
-        description="Se notificará automáticamente a tus seguidores al publicarla."
+        description="Al publicarla avisamos a quienes puedan verla."
       />
 
       {prefill && (
@@ -66,7 +69,7 @@ export default async function NuevaPromocionPage({
         </div>
       )}
 
-      <PromocionForm campanas={campanas} prefill={prefill ?? undefined} companyId={companyId} />
+      <PromocionForm campanas={campanas} prefill={prefill ?? undefined} companyId={companyId} opcionesAudiencia={opciones} />
     </div>
   )
 }

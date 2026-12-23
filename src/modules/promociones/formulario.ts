@@ -1,4 +1,5 @@
-import { esTipoValido, esVisibilidadValida } from '@/lib/promociones'
+import { esTipoValido, esVisibilidadValida, VISIBILIDAD_EXCLUSIVA } from '@/lib/promociones'
+import { audienciaVacia, leerAudiencia, type AudienciaElegida } from './audiencia-def'
 
 /**
  * LO QUE EL FORMULARIO DE UNA PROMOCIÓN ENVÍA, LEÍDO Y VALIDADO (auditoría admin · fase 7, tarea 7.2; 04 · F-01, F-05, F-10).
@@ -52,6 +53,7 @@ export type ErroresPromocion = Partial<
     | 'tipo'
     | 'descuento'
     | 'visibilidad'
+    | 'audiencia'
     | 'maxCanjes'
     | 'prioridad'
     | 'vigenciaDesde'
@@ -101,7 +103,8 @@ export interface ValoresPromocion {
 }
 
 export type ResultadoPromocion =
-  | { ok: true; data: DatosPromocion; share: TextosAlCompartir }
+  // `audiencia` va aparte de `data` (que se guarda tal cual en la fila): solo cuenta si la promoción es exclusiva.
+  | { ok: true; data: DatosPromocion; share: TextosAlCompartir; audiencia: AudienciaElegida }
   | { ok: false; error: string; campos: ErroresPromocion; valores: ValoresPromocion }
 
 const texto = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -176,6 +179,8 @@ export function leerPromocionDeFormulario(formData: FormData): ResultadoPromocio
   if (!descripcion) campos.descripcion = 'Escribe la descripción: las condiciones y detalles para el cliente.'
   if (!esTipoValido(tipo)) campos.tipo = 'Elige un tipo de promoción de la lista.'
   if (!esVisibilidadValida(visibilidad)) campos.visibilidad = 'Elige una visibilidad de la lista.'
+  const audiencia = leerAudiencia(formData)
+  if (visibilidad === VISIBILIDAD_EXCLUSIVA && audienciaVacia(audiencia)) campos.audiencia = 'Elige al menos una persona o un grupo.'
   if (descuento != null && (Number.isNaN(descuento) || descuento < 0)) campos.descuento = 'El descuento debe ser un número desde 0.'
   if (maxCanjes != null && (Number.isNaN(maxCanjes) || maxCanjes < 1)) campos.maxCanjes = 'El límite de canjes debe ser mayor a 0.'
   if (Number.isNaN(prioridad)) campos.prioridad = 'La prioridad debe ser un número.'
@@ -231,6 +236,7 @@ export function leerPromocionDeFormulario(formData: FormData): ResultadoPromocio
   return {
     ok: true,
     share: { shareTitulo, shareDescripcion },
+    audiencia,
     data: {
       titulo,
       descripcion,

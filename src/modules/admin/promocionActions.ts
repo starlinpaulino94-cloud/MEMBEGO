@@ -7,6 +7,9 @@ import { resolveCompanyId } from '@/lib/auth/company-context'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { slugDisponible } from '@/modules/promociones/slug'
 import { notificarSeguidoresEmpresa } from '@/modules/notificaciones/service'
+import { avisarAudiencia } from '@/modules/admin/audienciaAviso'
+import { guardarAudiencia, prepararAudiencia, type FilaDeAudiencia } from '@/modules/admin/audienciaPromocion'
+import { VISIBILIDAD_EXCLUSIVA } from '@/lib/promociones'
 import { leerPromocionDeFormulario, type ErroresPromocion, type ValoresPromocion } from '@/modules/promociones/formulario'
 import {
   syncCreate, syncUpdate, syncStatusChange, syncDelete, syncDuplicate,
@@ -22,6 +25,8 @@ export interface PromocionState {
   success?: boolean
   /** Al CREAR: el id de la promoción nueva, para ofrecer destacarla en el inicio. */
   promocionId?: string
+  /** Al guardar una EXCLUSIVA: a cuántas personas se avisó ahora. */
+  avisadas?: number
 }
 
 function toBridgeData(d: {
@@ -155,6 +160,15 @@ export async function crearPromocion(
   if (campanaError) return { error: campanaError, campos: { campanaId: campanaError } }
 
   try {
+    // Exclusiva: se comprueba a quién va ANTES de crear nada; una sin destinatarios no la vería nadie.
+    const exclusiva = parsed.data.visibilidad === VISIBILIDAD_EXCLUSIVA
+    let filas: FilaDeAudiencia[] = []
+    if (exclusiva) {
+      const audiencia = await prepararAudiencia(companyId, parsed.audiencia)
+      if (!audiencia.ok) return { error: audiencia.error, campos: { audiencia: audiencia.error } }
+      filas = audiencia.filas
+    }
+
     // Carrera posible: dos personas creando la misma promoción a la vez leen
     // los mismos slugs ocupados. El índice único es el árbitro; si choca, se
     // desempata con una marca de tiempo en vez de fallarle al usuario.
@@ -175,6 +189,7 @@ export async function crearPromocion(
           throw e
         })
     )
+    if (filas.length) await conEmpresa(companyId, (tx) => guardarAudiencia(tx, companyId, legacy.id, filas))
     await guardarShareConfig(legacy.id, companyId, parsed.share)
 
     await syncCreate(
@@ -183,6 +198,12 @@ export async function crearPromocion(
       user.metadata.dbUserId,
     )
 
+    // Una exclusiva solo la sabe quien fue elegido: avisar a los seguidores la delataría. Tampoco se ofrece destacarla.
+    if (exclusiva) {
+      const avisadas = await avisarAudiencia(companyId, legacy.id)
+      revalidatePromos()
+      return { success: true, avisadas }
+    }
     await notificarSeguidoresEmpresa(companyId, {
       tipo: 'PROMOCION_NUEVA',
       titulo: '¡Nueva promoción disponible!',
@@ -221,27 +242,38 @@ export async function actualizarPromocion(
     const campanaError = await validarCampana(parsed.data.campanaId, promo.companyId)
     if (campanaError) return { error: campanaError, campos: { campanaId: campanaError } }
 
+    const exclusiva = parsed.data.visibilidad === VISIBILIDAD_EXCLUSIVA
+    let filas: FilaDeAudiencia[] = []
+    if (exclusiva) {
+      const audiencia = await prepararAudiencia(promo.companyId, parsed.audiencia, id)
+      if (!audiencia.ok) return { error: audiencia.error, campos: { audiencia: audiencia.error } }
+      filas = audiencia.filas
+    }
+
     // El slug NO se recalcula con el título: solo se rellena si la promoción
     // viene de antes de los enlaces con nombre y aún no tiene uno.
     const slug = promo.slug
       ? undefined
       : await asignarSlug(promo.companyId, parsed.data.titulo)
 
-    await conEmpresa(promo.companyId, (tx) =>
-      tx.promocion.update({
+    // La fila y su audiencia van juntas: a medias, una exclusiva quedaría sin nadie o con los de antes.
+    await conEmpresa(promo.companyId, async (tx) => {
+      await tx.promocion.update({
         where: { id },
         data: { ...parsed.data, activo, ...(slug ? { slug } : {}) },
       })
-    )
+      await guardarAudiencia(tx, promo.companyId, id, filas)
+    })
     await guardarShareConfig(id, promo.companyId, parsed.share)
 
     await syncUpdate(id, promo.companyId, toBridgeData(parsed.data), user.metadata.dbUserId)
     if (activo !== promo.activo) {
       await syncStatusChange(id, promo.companyId, activo, promo.archivada ?? false, parsed.data.titulo, user.metadata.dbUserId)
     }
+    const avisadas = exclusiva && activo ? await avisarAudiencia(promo.companyId, id) : undefined
 
     revalidatePromos()
-    return { success: true }
+    return { success: true, avisadas }
   } catch (e) {
     console.error('[promocion]', e)
     return { error: 'Ocurrió un error. Intenta de nuevo.' }
@@ -297,6 +329,8 @@ export async function alternarPausaPromocion(
     )
 
     await syncStatusChange(id, promo.companyId, newActivo, promo.archivada ?? false, promo.titulo, user.metadata.dbUserId)
+    // Al publicar una copia (o reanudar) una exclusiva, avisa a quien aún no lo sabía.
+    if (newActivo) await avisarAudiencia(promo.companyId, id)
 
     revalidatePromos()
     return { success: true }
@@ -348,6 +382,16 @@ export async function duplicarPromocion(
         },
       })
     )
+
+    await conEmpresa(promo.companyId, async (tx) => {
+      const filas = await tx.promocionAudiencia.findMany({
+        where: { companyId: original.companyId, promocionId: original.id },
+        select: { tipo: true, clienteId: true, planId: true, grupo: true },
+      })
+      if (filas.length) {
+        await tx.promocionAudiencia.createMany({ data: filas.map((f) => ({ ...f, companyId: original.companyId, promocionId: copy.id })) })
+      }
+    })
 
     await syncDuplicate(
       id, copy.id, original.companyId,

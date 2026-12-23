@@ -1,4 +1,5 @@
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { promocionExclusivaPara } from '@/modules/promociones/exclusiva'
 import { membresiaVigente } from '@/modules/membresia/vigencia'
 import { promocionVigente, promocionesPublicasVigentes, EMPRESA_EN_VITRINA } from '@/modules/promociones/vigencia'
 import { categoriasVisibles } from './types'
@@ -360,6 +361,8 @@ export async function getClientePromociones(
             // esté publicado, y quien entró por el enlace de la empresa de
             // práctica es cliente de ella.
             company: { isActive: true },
+            // Las exclusivas, solo las suyas.
+            AND: [{ OR: [{ visibilidad: { not: 'exclusiva' } }, promocionExclusivaPara({ supabaseId })] }],
           },
           select: {
             id: true,
@@ -599,6 +602,7 @@ export async function getPromotionDetailBase(
  *  · privada (F4.2): solo un miembro de esa empresa.
  *  · solo por desbloqueo: la página solo existe para quien la tiene habilitada;
  *    para el resto es como si no existiera.
+ *  · exclusiva: solo quien el negocio eligió.
  * Ante un fallo de base de datos se niega: enseñar de más es peor que un 404.
  */
 export async function puedeVerPromocion(
@@ -619,7 +623,11 @@ export async function puedeVerPromocion(
         const { desbloqueoHabilitado } = await import('@/modules/desbloqueos/acceso')
         tieneDesbloqueo = (await desbloqueoHabilitado(tx, promocionId, ficha.id)) !== null
       }
-      return puedeVerSegunAcceso(base.acceso, { esMiembro: ficha !== null, tieneDesbloqueo })
+      const esElegido =
+        ficha !== null && base.acceso === 'exclusiva'
+          ? (await tx.promocion.count({ where: { id: promocionId, AND: [promocionExclusivaPara({ supabaseId })] } })) > 0
+          : false
+      return puedeVerSegunAcceso(base.acceso, { esMiembro: ficha !== null, tieneDesbloqueo, esElegido })
     })
   } catch (error) {
     console.error('[puedeVerPromocion] Error:', error)

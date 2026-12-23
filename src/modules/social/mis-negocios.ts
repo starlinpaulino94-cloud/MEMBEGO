@@ -1,4 +1,5 @@
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { promocionExclusivaPara } from '@/modules/promociones/exclusiva'
 import { promocionVigente } from '@/modules/promociones/vigencia'
 import { getMisEmpresas, type EmpresaSeguida } from './queries'
 import { estadoDeNegocio, type EstadoDeNegocio, type MembresiaDeNegocio } from './estado-de-negocio'
@@ -93,7 +94,15 @@ export async function getMisNegocios(dbUserId: string): Promise<NegocioEnMiLista
             ...promocionVigente(ahora),
             companyId: { in: ids },
             // Las «solo por desbloqueo» no se anuncian: las ve quien las tiene habilitadas.
-            AND: [{ OR: [{ visibilidad: 'publica' }, { companyId: { in: dondeSoyCliente }, visibilidad: { not: 'desbloqueo' } }] }],
+            AND: [
+              {
+                OR: [
+                  { visibilidad: 'publica' },
+                  { companyId: { in: dondeSoyCliente }, visibilidad: { notIn: ['desbloqueo', 'exclusiva'] } },
+                  ...(usuario ? [promocionExclusivaPara({ supabaseId: usuario.supabaseId })] : []),
+                ],
+              },
+            ],
           },
           _count: { _all: true },
         }),

@@ -320,6 +320,8 @@ export async function enviarTransferencia(
           // Anti-farmeo: los beneficios gratis (campaña/ruleta/bienvenida) no se
           // transfieren; solo compras con precio real.
           precioCongelado: { gt: 0 },
+          // Una exclusiva es personal: no se transfiere.
+          NOT: { promocion: { visibilidad: 'exclusiva' } },
         },
         select: { id: true, promocionId: true, promocion: { select: { titulo: true } } },
       })
@@ -715,7 +717,7 @@ export async function regalarPromocion(
         }),
       ])
     )
-    if (!promo) return { error: 'Promoción no encontrada.' }
+    if (!promo || promo.visibilidad === 'exclusiva') return { error: 'Promoción no encontrada.' }
     if (!destinatario) return { error: 'Destinatario no encontrado en este negocio.' }
 
     const precio = Number(promo.precio ?? 0)

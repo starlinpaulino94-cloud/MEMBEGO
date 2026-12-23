@@ -12,12 +12,13 @@
  * guarda `acceso` para saber si hace falta preguntar.
  */
 
-export type AccesoPromocion = 'publica' | 'privada' | 'desbloqueo'
+export type AccesoPromocion = 'publica' | 'privada' | 'exclusiva' | 'desbloqueo'
 
 /** Clasifica la visibilidad guardada. Lo desconocido se trata como público,
  *  igual que hacía el detalle antes de separar el permiso. */
 export function accesoDePromocion(visibilidad: string | null | undefined): AccesoPromocion {
   if (visibilidad === 'privada') return 'privada'
+  if (visibilidad === 'exclusiva') return 'exclusiva'
   if (visibilidad === 'desbloqueo') return 'desbloqueo'
   return 'publica'
 }
@@ -27,13 +28,15 @@ export function accesoDePromocion(visibilidad: string | null | undefined): Acces
  *  · pública: cualquiera.
  *  · privada: solo quien tiene ficha en la empresa.
  *  · solo por desbloqueo: quien tiene ficha Y un desbloqueo habilitado vigente.
+ *  · exclusiva: quien tiene ficha Y el negocio eligió.
  */
 export function puedeVerSegunAcceso(
   acceso: AccesoPromocion,
-  visitante: { esMiembro: boolean; tieneDesbloqueo: boolean }
+  visitante: { esMiembro: boolean; tieneDesbloqueo: boolean; esElegido?: boolean }
 ): boolean {
   if (acceso === 'publica') return true
   if (!visitante.esMiembro) return false
   if (acceso === 'privada') return true
+  if (acceso === 'exclusiva') return visitante.esElegido === true
   return visitante.tieneDesbloqueo
 }

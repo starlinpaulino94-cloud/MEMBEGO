@@ -17,7 +17,7 @@ import { Badge } from '@/components/ui/badge'
 import { DeletePromocionButton } from '@/components/admin/DeletePromocionButton'
 import { PromoControls } from '@/components/admin/PromoControls'
 import { CompartirOfertaButton } from '@/components/admin/CompartirOfertaButton'
-import { Gift, Plus, Pencil, Lock, Globe, Eye, Share2, Heart, LayoutTemplate, Unlock } from 'lucide-react'
+import { Gift, Plus, Pencil, Lock, Globe, Eye, Share2, Heart, LayoutTemplate, Unlock, UserCheck } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
 
@@ -68,14 +68,20 @@ function PromoCard({ p, showCompany }: { p: PromoRow; showCompany: boolean }) {
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
-                    p.visibilidad === 'privada'
-                      ? 'bg-muted text-muted-foreground'
-                      : 'bg-success-soft text-success-ink'
+                    p.visibilidad === 'publica' ? 'bg-success-soft text-success-ink' : 'bg-muted text-muted-foreground'
                   }`}
                 >
-                  {p.visibilidad === 'privada' ? (
+                  {p.visibilidad === 'exclusiva' ? (
+                    <>
+                      <UserCheck className="h-3 w-3" /> Exclusiva
+                    </>
+                  ) : p.visibilidad === 'privada' ? (
                     <>
                       <Lock className="h-3 w-3" /> Privada
+                    </>
+                  ) : p.visibilidad === 'desbloqueo' ? (
+                    <>
+                      <Lock className="h-3 w-3" /> Por desbloqueo
                     </>
                   ) : (
                     <>
@@ -131,7 +137,9 @@ function PromoCard({ p, showCompany }: { p: PromoRow; showCompany: boolean }) {
                     ? 'La promoción ya venció: el enlace no será visible.'
                     : p.visibilidad === 'privada'
                       ? 'Es privada: solo la verá quien siga tu negocio, con su sesión iniciada.'
-                      : null
+                      : p.visibilidad === 'exclusiva'
+                        ? 'Es exclusiva: el enlace solo le abre a las personas que elegiste, con su sesión iniciada.'
+                        : null
               }
             />
             <PromoControls

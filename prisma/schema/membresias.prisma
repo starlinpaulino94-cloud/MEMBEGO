@@ -84,6 +84,7 @@ model Plan {
   intentosCambioDePlan   PagoIntento[]         @relation("PagoIntentoPlanDestino")
   sesionesCambioDePlan   CardnetCaptureSession[] @relation("CapturaPlanDestino")
   preciosPorCategoria    PlanPrecioCategoria[]
+  audienciasPromocion    PromocionAudiencia[]
 
   @@index([companyId])
   @@map("plans")

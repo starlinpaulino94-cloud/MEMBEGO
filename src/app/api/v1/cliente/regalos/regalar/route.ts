@@ -124,7 +124,8 @@ async function regalarPromocion(input: {
       }),
     ])
   )
-  if (!promo) {
+  // Una exclusiva es personal: no se regala.
+  if (!promo || promo.visibilidad === 'exclusiva') {
     return NextResponse.json({ error: 'Promoción no encontrada.' }, { status: 400, headers: corsHeaders(request) })
   }
   if (!destinatario) {

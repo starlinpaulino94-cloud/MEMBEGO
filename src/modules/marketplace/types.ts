@@ -51,6 +51,8 @@ export interface PromotionPublic {
   shareCount: number
   tags: string[]
   isFeatured: boolean
+  /** Exclusiva y esta persona fue elegida. */
+  paraTi?: boolean
   company: {
     id: string
     name: string

@@ -1,4 +1,5 @@
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { promocionExclusivaPara } from '@/modules/promociones/exclusiva'
 import { formatDescuento } from '@/lib/promociones'
 import { resumenDePlan } from '@/modules/planes/resumen'
 import type { Prisma } from '@prisma/client'
@@ -147,8 +148,12 @@ export async function getPromocionesGuardadas(
   const guardadas = await sinEmpresa(
     'social: promociones guardadas del cliente cruzan empresas',
     (tx) =>
-      tx.promocionGuardada.findMany({
-        where: { userId: dbUserId },
+      tx.user.findUnique({ where: { id: dbUserId }, select: { supabaseId: true } }).then((u) => tx.promocionGuardada.findMany({
+        // Una exclusiva guardada deja de verse si el negocio le quita a esa persona.
+        where: {
+          userId: dbUserId,
+          OR: [{ promocion: { visibilidad: { not: 'exclusiva' } } }, ...(u ? [{ promocion: promocionExclusivaPara({ supabaseId: u.supabaseId }) }] : [])],
+        },
         orderBy: { createdAt: 'desc' },
         select: {
           promocion: {
@@ -174,7 +179,7 @@ export async function getPromocionesGuardadas(
             },
           },
         },
-      })
+      }))
   )
 
   return guardadas.map((g) => g.promocion) as PromotionPublic[]
@@ -213,6 +218,7 @@ const PROMO_SELECT = {
   createdAt: true,
   esComprable: true,
   precio: true,
+  visibilidad: true,
   usosPorCompra: true,
   beneficioVigenciaDias: true,
   beneficioVigenciaHasta: true,
@@ -236,10 +242,13 @@ function toPublicPromotion(
     limitePorCliente,
     maxCanjes,
     canjes,
+    visibilidad,
     ...rest
   } = promotion
   return {
     ...rest,
+    // Solo llegan aquí las exclusivas de quien mira: la marca es suya.
+    ...(visibilidad === 'exclusiva' ? { paraTi: true } : {}),
     descuento: rest.descuento == null ? null : Number(rest.descuento),
     venta: esComprable
       ? {
@@ -373,6 +382,7 @@ export async function getPromoFeed(dbUserId: string): Promise<PromoFeed> {
                         ...(miembroIds.length > 0
                           ? [{ visibilidad: 'privada', companyId: { in: miembroIds } }]
                           : []),
+                        ...(dbUser && miembroIds.length > 0 ? [promocionExclusivaPara({ supabaseId: dbUser.supabaseId })] : []),
                       ],
                     },
                   ],
@@ -643,6 +653,7 @@ export async function buscarEnMisEmpresas(
                 ...(miembroIds.length > 0
                   ? [{ visibilidad: 'privada', companyId: { in: miembroIds } }]
                   : []),
+                ...(dbUser && miembroIds.length > 0 ? [promocionExclusivaPara({ supabaseId: dbUser.supabaseId })] : []),
               ],
             },
             ...(texto
@@ -707,15 +718,20 @@ export async function getPromocionesDeEmpresaParaMi(
           // Sin ficha en este negocio, solo lo público. La comprobación se
           // hace arriba contra la base, no con un dato que venga de la vista.
           // Con ficha ve también las privadas, pero NUNCA las «solo por
-          // desbloqueo»: esas solo las ve quien las tiene habilitadas.
-          ...(ficha ? { visibilidad: { not: 'desbloqueo' } } : { visibilidad: 'publica' }),
+          // desbloqueo» (solo quien las tiene habilitadas) ni las exclusivas de otros.
+          AND: [
+            ficha && supabaseId
+              ? { OR: [{ visibilidad: { notIn: ['desbloqueo', 'exclusiva'] } }, promocionExclusivaPara({ supabaseId })] }
+              : { visibilidad: 'publica' },
+          ],
         },
         select: PROMO_SELECT,
         orderBy: [{ prioridad: 'desc' }, { isFeatured: 'desc' }, { publicadaEn: 'desc' }],
         take: limite,
       })
     })
-    return promotions.map(toPublicPromotion)
+    // Las suyas primero.
+    return promotions.map(toPublicPromotion).sort((a, b) => Number(b.paraTi ?? false) - Number(a.paraTi ?? false))
   } catch (e) {
     console.error('[social] getPromocionesDeEmpresaParaMi', e)
     return []
@@ -730,7 +746,7 @@ export async function contarOfertasReservadas(companyId: string): Promise<number
   try {
     return await conEmpresa(companyId, (tx) =>
       tx.promocion.count({
-        where: { ...promoDeMisEmpresas(new Date()), companyId, visibilidad: { notIn: ['publica', 'desbloqueo'] } },
+        where: { ...promoDeMisEmpresas(new Date()), companyId, visibilidad: 'privada' },
       })
     )
   } catch (e) {
