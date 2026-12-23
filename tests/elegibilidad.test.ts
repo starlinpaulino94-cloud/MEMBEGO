@@ -68,15 +68,23 @@ test('compra en car wash sin vehículos → VEHICLE_REQUIRED y redirección al o
   assert.equal(r.nextAction, 'START_VEHICLE_ONBOARDING')
 })
 
-test('compra en car wash con vehículo sin placa ni categoría → pide ambas', () => {
+test('compra en car wash con vehículo sin placa ni categoría → pide solo el tipo (decisión 0.2)', () => {
   const r = requisitosParaAccion({
     accion: 'COMPRAR_PLAN',
     categoria: 'CAR_WASH',
     vehiculos: [vehiculoHistorico],
   })
   assert.equal(r.canProceed, false)
-  assert.ok(r.missingRequirements.includes('LICENSE_PLATE_REQUIRED'))
-  assert.ok(r.missingRequirements.includes('VEHICLE_CATEGORY_REQUIRED'))
+  assert.deepEqual(r.missingRequirements, ['VEHICLE_CATEGORY_REQUIRED'])
+})
+
+test('decisión 0.2: con el tipo se compra el plan sin placa; una promoción sigue pidiendo las dos', () => {
+  const soloTipo: VehiculoInfo = { id: 'v3', placaNormalizada: null, tipoVehiculoId: 'suv', nivelTarifario: 3 }
+  const plan = requisitosParaAccion({ accion: 'COMPRAR_PLAN', categoria: 'CAR_WASH', vehiculos: [soloTipo] })
+  assert.equal(plan.canProceed, true)
+  const promo = requisitosParaAccion({ accion: 'ADQUIRIR_PROMOCION', categoria: 'CAR_WASH', vehiculos: [soloTipo] })
+  assert.equal(promo.canProceed, false)
+  assert.deepEqual(promo.missingRequirements, ['LICENSE_PLATE_REQUIRED'])
 })
 
 test('compra en car wash: basta UN vehículo completo aunque haya otros a medias', () => {

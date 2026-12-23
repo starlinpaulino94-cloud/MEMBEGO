@@ -1,6 +1,9 @@
 import 'server-only'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { vehiculoAutorizadoEnMembresia } from '@/modules/elegibilidad/decidir'
+import { categoriaDeEmpresa } from '@/modules/elegibilidad'
+import { sinPlaca } from '@/modules/membresia/placa'
+import { flujoRequiereVehiculo } from '@/modules/onboarding/flujos'
 import { emitirEventoEstrategia } from '@/modules/estrategias/eventos'
 import { crearTransaccionAplicada } from '@/lib/transactions'
 import { registrarHitoInvitacion } from '@/modules/invitaciones/hitosConversion'
@@ -85,6 +88,8 @@ export interface ContextoCanje {
 export type MotivoRechazo =
   | 'MEMBRESIA_NO_ENCONTRADA'
   | 'VEHICULO_NO_AUTORIZADO'
+  /** Membresía comprada solo con el tipo de vehículo: la placa se pone antes del primer lavado. */
+  | 'PLACA_REQUERIDA'
   | 'EMPRESA_AJENA'
   | 'SUCURSAL_NO_ENCONTRADA'
   | 'MEMBRESIA_NO_ACTIVA'
@@ -230,6 +235,18 @@ export async function ejecutarCanje(
     }
     if (membership.fechaVencimiento && membership.fechaVencimiento <= now) {
       return no('MEMBRESIA_VENCIDA', 'La membresía ha vencido.')
+    }
+
+    // Decisión 0.2: se compra con solo el tipo de vehículo y la placa se exige antes del PRIMER lavado. Quien ya lavaba no
+    // se toca, ni los negocios sin paso de vehículo.
+    const asociados = membership.vehiculos ?? []
+    if (asociados.length > 0 && asociados.every((mv) => sinPlaca(mv.vehiculo))) {
+      const [categoria, lavados] = await conEmpresa(membership.companyId, (tx) =>
+        Promise.all([categoriaDeEmpresa(tx, membership.companyId), tx.visit.count({ where: { membershipId } })])
+      )
+      if (flujoRequiereVehiculo(categoria) && lavados === 0) {
+        return no('PLACA_REQUERIDA', 'Falta la placa del vehículo. Guárdala antes del primer lavado.')
+      }
     }
 
     const ilimitado = membership.plan.esIlimitado

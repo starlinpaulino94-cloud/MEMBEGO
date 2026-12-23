@@ -22,6 +22,7 @@ import {
   type ConfirmState,
 } from '@/modules/visitas/actions'
 import { ComprobanteReceipt } from '@/components/scanner/ComprobanteReceipt'
+import { PonerPlaca } from '@/components/membresia/PonerPlaca'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -122,6 +123,10 @@ export function ConfirmVisit({
     cliente.vehiculosMembresia?.length === 1 ? cliente.vehiculosMembresia[0].id : ''
   )
   const [sucursalId, setSucursalId] = useState('')
+  // Comprada solo con el tipo de vehículo: la placa se guarda antes de poder confirmar el primer lavado.
+  const [placaGuardada, setPlacaGuardada] = useState(false)
+  const marcarPlacaGuardada = useCallback(() => setPlacaGuardada(true), [])
+  const pidePlaca = Boolean(cliente.faltaPlaca) && !placaGuardada
   /**
    * La acción, envuelta para que un fallo de RED no se pierda.
    *
@@ -381,6 +386,12 @@ export function ConfirmVisit({
             Escanear siguiente
           </Button>
         </div>
+      ) : pidePlaca ? (
+        <PonerPlaca
+          membershipId={cliente.membershipId ?? ''}
+          ayuda="Falta la placa de este vehículo. Escríbela antes del primer lavado."
+          alGuardar={marcarPlacaGuardada}
+        />
       ) : (
         <form action={formAction} className="space-y-4 rounded-xl border border-border/60 bg-muted/20 p-4">
           <input type="hidden" name="membershipId" value={cliente.membershipId ?? ''} />

@@ -5,6 +5,7 @@ import { getUser } from '@/lib/auth'
 import { getRequestMeta } from '@/lib/server-utils'
 import { qrScanLimiter } from '@/lib/rate-limit'
 import { SCANNER_ROLES } from '@/types'
+import { sinPlaca } from '@/modules/membresia/placa'
 import { getByQrUsado, isTransactionCodigo } from '@/lib/transactions'
 import {
   consultarTransaccionPorCodigo,
@@ -54,6 +55,8 @@ export interface ClienteLookup {
    * en las membresías anteriores al rediseño: nada cambia para ellas.
    */
   vehiculosMembresia: { id: string; label: string }[]
+  /** Comprada solo con el tipo de vehículo y sin lavados: hay que poner la placa antes de confirmar. */
+  faltaPlaca?: boolean
   puedeUsar: boolean
   mensaje?: string
   alertas: string[]
@@ -430,6 +433,12 @@ export async function buscarPorToken(token: string): Promise<LookupResult> {
       puedeUsar = true
     }
 
+    // La misma condición que aplica el canje (`ejecutarCanje`): aquí solo sirve para pedirla antes de confirmar.
+    const faltaPlaca =
+      (m.vehiculos ?? []).length > 0 &&
+      m.vehiculos.every((mv) => sinPlaca(mv.vehiculo)) &&
+      (await conEmpresa(membership.companyId, (tx) => tx.visit.count({ where: { membershipId: m.id } }))) === 0
+
     const alertas: string[] = []
     if (m.estado === 'ACTIVA') {
       if (m.fechaVencimiento) {
@@ -459,6 +468,7 @@ export async function buscarPorToken(token: string): Promise<LookupResult> {
         membershipId: m.id,
         qrTokenId: qr.id,
         planNombre: m.plan.nombre,
+        faltaPlaca,
         planBeneficios: m.plan.beneficios,
         estado: m.estado,
         esIlimitado: m.plan.esIlimitado ?? false,
