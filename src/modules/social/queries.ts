@@ -4,6 +4,7 @@ import { resumenDePlan } from '@/modules/planes/resumen'
 import type { Prisma } from '@prisma/client'
 import type { CompanyPublic, PromotionPublic } from '@/modules/marketplace/types'
 import { SIN_DEMO } from '@/modules/demo'
+import { promocionesPublicasVigentes } from '@/modules/promociones/vigencia'
 
 // ─── FASE 3: capa social — seguir empresas y guardar promociones ────────────
 
@@ -25,7 +26,6 @@ export interface EmpresaSeguida {
     logoUrl: string | null
     bannerUrl: string | null
     ciudad: string | null
-    activePromotionsCount: number
     createdAt?: Date | string | null
     averageRating?: number | string | Prisma.Decimal | null
   }
@@ -41,7 +41,6 @@ const EMPRESA_EN_MI_LISTA = {
   logoUrl: true,
   bannerUrl: true,
   ciudad: true,
-  activePromotionsCount: true,
   createdAt: true,
   averageRating: true,
 } as const
@@ -491,7 +490,7 @@ async function getEmpresasRecomendadas(
       googleMapsUrl: true,
       horario: true,
       totalMembersCount: true,
-      activePromotionsCount: true,
+      _count: { select: { promociones: promocionesPublicasVigentes() } },
       averageRating: true,
       isFeatured: true,
       createdAt: true,
@@ -560,8 +559,9 @@ async function getEmpresasRecomendadas(
       }
     )
 
-    return candidatas.map((c) => ({
+    return candidatas.map(({ _count, ...c }) => ({
       ...c,
+      activePromotionsCount: _count.promociones,
       categories: c.categories.map((cc) => cc.category.slug),
     })) as CompanyPublic[]
   } catch (e) {

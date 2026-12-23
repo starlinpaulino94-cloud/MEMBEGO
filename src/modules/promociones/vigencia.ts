@@ -60,3 +60,13 @@ export const EMPRESA_EN_VITRINA = {
   isActive: true,
   esDemo: false,
 } as const
+
+/**
+ * Para `_count` de una empresa: cuántas promociones PÚBLICAS tiene vigentes ahora.
+ *
+ * `Company.activePromotionsCount` es una columna que ningún código actualiza (siempre vale 0), así que
+ * las tarjetas decían «0 promociones activas» aunque las hubiera. Se cuenta al leer.
+ */
+export function promocionesPublicasVigentes(now: Date = new Date()) {
+  return { where: { ...promocionVigente(now), visibilidad: 'publica' } }
+}

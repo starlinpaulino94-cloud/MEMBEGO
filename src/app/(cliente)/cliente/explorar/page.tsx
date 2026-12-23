@@ -1,12 +1,14 @@
 import { AccionObtenerOferta } from '@/components/deals/AccionObtenerOferta'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { BadgePercent, Search, ShoppingBag, Store } from 'lucide-react'
+import { BadgePercent, Heart, Search, ShoppingBag, Store } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
 import { esMarcaUnica } from '@/modules/marketplace/marcaUnica'
-import { getCompaniesPublic, getCategoriesPublic, getCatalogoPublicoGlobal } from '@/modules/marketplace/cached'
+import { getCompaniesPublic, getCategoriesPublic, getCatalogoPublicoGlobal, getPromotionsPublic } from '@/modules/marketplace/cached'
 import { ofertasPublicas } from '@/modules/deals/publico'
-import { getSeguidasIds } from '@/modules/social/queries'
+import { getGuardadasIds, getSeguidasIds } from '@/modules/social/queries'
+import { PromotionCard } from '@/components/public/PromotionCard'
+import { SavePromoButton } from '@/components/cliente/SavePromoButton'
 import { normalizarBusqueda, normalizarPagina } from '@/modules/catalog/publico-nucleo'
 import { claveDeItem, indiceDeOfertas } from '@/modules/comercio/vitrina'
 import { ExplorarEmpresasList } from '@/components/cliente/ExplorarEmpresasList'
@@ -20,28 +22,29 @@ import { cn } from '@/lib/utils'
 export const dynamic = 'force-dynamic'
 
 export const metadata = {
-  title: 'Explorar',
-  description: 'Descubre negocios, productos, servicios y ofertas en Membego',
+  title: 'Marketplace',
+  description: 'Ofertas y negocios de Membego, para cualquiera',
 }
 
+/**
+ * El Marketplace tiene dos pestañas. Productos y servicios viven en la página de cada negocio; sus listas
+ * (`?ver=productos|servicios`) siguen respondiendo para «Ver todo» del inicio y del buscador, sin pestaña propia.
+ */
 type Vista = 'negocios' | 'productos' | 'servicios' | 'ofertas'
-const VISTAS: readonly { id: Vista; label: string; icon: typeof Store }[] = [
-  { id: 'negocios', label: 'Negocios', icon: Store },
-  { id: 'productos', label: 'Productos', icon: ShoppingBag },
-  { id: 'servicios', label: 'Servicios', icon: ShoppingBag },
+const VISTAS: readonly Vista[] = ['negocios', 'productos', 'servicios', 'ofertas']
+const PESTANAS: readonly { id: Vista; label: string; icon: typeof Store }[] = [
   { id: 'ofertas', label: 'Ofertas', icon: BadgePercent },
+  { id: 'negocios', label: 'Negocios', icon: Store },
 ]
 const POR_PAGINA = 24
 
 /**
- * EXPLORAR — el descubrimiento del marketplace dentro de la app.
+ * MARKETPLACE — lo que cualquier cuenta puede obtener, sin ser cliente de nadie.
  *
- * Antes era solo un directorio de negocios («Encuentra membresías»). Ahora es
- * la puerta a todo lo que se puede conseguir, con UNA taxonomía transversal
- * (las categorías de negocio) que navega por igual negocios, productos,
- * servicios y ofertas: elegir «Comida» filtra las pizzerías Y sus pizzas Y sus
- * ofertas. Los datos son las mismas proyecciones públicas de /catalogo y
- * /ofertas (sin stock exacto, sin costos), con las mismas tarjetas.
+ * Dos pestañas, OFERTAS (promociones y ofertas públicas) y NEGOCIOS, con UNA taxonomía transversal
+ * (las categorías de negocio): elegir «Comida» filtra las pizzerías Y sus ofertas. Lo de cada negocio
+ * (membresías, beneficios, promociones privadas, catálogo) está en su página. Los datos son las mismas
+ * proyecciones públicas de la vitrina (sin stock exacto, sin costos), con las mismas tarjetas.
  */
 export default async function ExplorarPage({
   searchParams,
@@ -50,7 +53,7 @@ export default async function ExplorarPage({
 }) {
   const user = await requireRole('CLIENTE')
   const params = await searchParams
-  const ver: Vista = VISTAS.some((v) => v.id === params.ver) ? (params.ver as Vista) : 'negocios'
+  const ver: Vista = VISTAS.includes(params.ver as Vista) ? (params.ver as Vista) : 'negocios'
 
   // Marca única: con UNA sola empresa publicada el directorio de negocios no
   // tiene sentido (se va directo a sus membresías); sus productos y ofertas sí.
@@ -86,13 +89,19 @@ export default async function ExplorarPage({
   let seguidas = new Set<string>()
   let items: Awaited<ReturnType<typeof getCatalogoPublicoGlobal>> = { items: [], hayMas: false }
   let ofertas: Awaited<ReturnType<typeof ofertasPublicas>> = []
+  let promociones: Awaited<ReturnType<typeof getPromotionsPublic>> = []
+  let guardadas = new Set<string>()
   if (ver === 'negocios') {
     ;[companies, seguidas] = await Promise.all([
       getCompaniesPublic({ search: search || undefined, category: category || undefined, limit: 100 }),
       getSeguidasIds(user.metadata.dbUserId),
     ])
   } else if (ver === 'ofertas') {
-    ofertas = await ofertasPublicas({ q: search || undefined, categoriaNegocio, limite: 48 })
+    ;[promociones, ofertas, guardadas] = await Promise.all([
+      getPromotionsPublic({ search: search || undefined, category: categoriaNegocio, limit: 48 }),
+      ofertasPublicas({ q: search || undefined, categoriaNegocio, limite: 48 }),
+      getGuardadasIds(user.metadata.dbUserId).catch(() => new Set<string>()),
+    ])
   } else {
     ;[items, ofertas] = await Promise.all([
       getCatalogoPublicoGlobal({
@@ -113,8 +122,8 @@ export default async function ExplorarPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Explorar"
-        description="Negocios, productos, servicios y ofertas cerca de ti. Pide, reserva u obtén tu oferta y canjéala con tu QR."
+        title={ver === 'productos' || ver === 'servicios' ? 'Productos y servicios' : 'Marketplace'}
+        description="Ofertas y negocios para cualquiera. Obtén una oferta o sigue un negocio."
       />
 
       {/* Buscador — método GET a propósito: la búsqueda queda en la URL, se
@@ -141,7 +150,7 @@ export default async function ExplorarPage({
       {/* Pestañas: qué estás explorando */}
       <nav aria-label="Qué explorar">
         <ul className="relative no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-          {VISTAS.map((v) => {
+          {PESTANAS.map((v) => {
             const activa = v.id === ver
             const Icon = v.icon
             return (
@@ -280,34 +289,49 @@ export default async function ExplorarPage({
         ))}
 
       {/* ── Ofertas ──────────────────────────────────────────────────────── */}
-      {ver === 'ofertas' &&
-        (ofertas.length === 0 ? (
-          <EmptyState
-            icon={BadgePercent}
-            title={search ? `Sin ofertas para «${search}»` : 'Por ahora no hay ofertas disponibles'}
-            description={filtrando ? 'Prueba con otra palabra o quita los filtros.' : 'Los negocios publican ofertas sobre sus productos y servicios; vuelve pronto.'}
-            action={
-              filtrando ? (
-                <Button asChild variant="outline">
-                  <Link href={href({ q: null, category: null })}>Quitar filtros</Link>
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : (
-          <>
-            <p className="text-small text-muted-foreground" role="status">
-              {ofertas.length} {ofertas.length === 1 ? 'oferta' : 'ofertas'}
-              {categoriaActiva ? ` en ${categoriaActiva.name}` : ''}
-              {search ? ` para «${search}»` : ''}
-            </p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-              {ofertas.map((o) => (
-                <TarjetaOferta key={o.id} oferta={o} espacio="app" accion={<AccionObtenerOferta oferta={o} retorno={href({})} />} />
-              ))}
-            </div>
-          </>
-        ))}
+      {ver === 'ofertas' && (
+        <>
+          {/* Lo guardado y lo privado de sus negocios no es del Marketplace: tiene su propia lista. */}
+          <Button asChild variant="outline">
+            <Link href="/cliente/promociones">
+              <Heart aria-hidden /> Guardadas y de tus negocios
+            </Link>
+          </Button>
+          {promociones.length + ofertas.length === 0 ? (
+            <EmptyState
+              icon={BadgePercent}
+              title={search ? `Sin ofertas para «${search}»` : 'Por ahora no hay ofertas disponibles'}
+              description={filtrando ? 'Prueba con otra palabra o quita los filtros.' : 'Los negocios van publicando sus ofertas; vuelve pronto.'}
+              action={
+                filtrando ? (
+                  <Button asChild variant="outline">
+                    <Link href={href({ q: null, category: null })}>Quitar filtros</Link>
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <>
+              <p className="text-small text-muted-foreground" role="status">
+                {promociones.length + ofertas.length} {promociones.length + ofertas.length === 1 ? 'oferta' : 'ofertas'}
+                {categoriaActiva ? ` en ${categoriaActiva.name}` : ''}
+                {search ? ` para «${search}»` : ''}
+              </p>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                {promociones.map((p) => (
+                  <div key={p.id} className="relative">
+                    <PromotionCard promotion={p} hrefBase="/cliente/promociones" esquinaLibre />
+                    <SavePromoButton promocionId={p.id} guardada={guardadas.has(p.id)} />
+                  </div>
+                ))}
+                {ofertas.map((o) => (
+                  <TarjetaOferta key={o.id} oferta={o} espacio="app" accion={<AccionObtenerOferta oferta={o} retorno={href({})} />} />
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      )}
     </div>
   )
 }

@@ -199,7 +199,6 @@ export default async function PromocionesDisponiblesPage({
   return (
     <div>
       <PageHeader
-        eyebrow="Beneficios"
         title="Ofertas para ti"
         description="Lo de tus empresas favoritas primero. Todo canjeable con tu QR."
         action={

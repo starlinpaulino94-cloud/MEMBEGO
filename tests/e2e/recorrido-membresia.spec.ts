@@ -86,3 +86,29 @@ test('registrarse por el enlace de un carwash son dos pasos y solo pide el tipo 
   await expect(page.locator('#marca, #modelo, #anio, #color, #placa')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /crear mi cuenta/i })).toBeVisible()
 })
+
+test('la barra separa el Marketplace de Mis negocios, y cada negocio se abre desde su fila', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(!SESION_LOCAL_DISPONIBLE, 'requiere sesiones firmadas localmente (docs/PRUEBAS-E2E.md)')
+  const e = await empresa('barra', 'restaurante')
+  const usuario = await entrarSinFicha(context, baseURL!)
+  await prismaDeArnes().companyFollow.create({ data: { userId: usuario.id, companyId: e.companyId } })
+  // En el teléfono es la barra de abajo; en escritorio, la fila de pestañas.
+  const barra = page.getByRole('navigation', { name: /Navegación principal|Secciones/ })
+
+  await page.goto('/cliente/inicio')
+  await barra.getByRole('link', { name: 'Marketplace' }).click()
+  await expect(page).toHaveURL(/\/cliente\/explorar\?ver=ofertas$/)
+  const pestanas = page.getByRole('navigation', { name: 'Qué explorar' })
+  await expect(pestanas.getByRole('link')).toHaveText(['Ofertas', 'Negocios'])
+
+  await barra.getByRole('link', { name: 'Mis negocios' }).click()
+  await expect(page.getByRole('heading', { name: 'Mis negocios' })).toBeVisible()
+  const fila = page.getByRole('link', { name: new RegExp(`Recorrido barra ${SUFIJO}`) })
+  await expect(fila).toContainText('La sigues · planes desde')
+  await fila.click()
+  await expect(page).toHaveURL(new RegExp(`/cliente/empresas/${e.slug}$`))
+})

@@ -1,7 +1,7 @@
 /**
  * Contrato retail del cliente (F1 · Stitch S01–S04).
  *
- * Destinos fijos (Inicio · Cuenta · Mi QR · Beneficios · Menú), carcasa propia
+ * Destinos fijos (Inicio · Marketplace · Mi QR · Mis negocios · Menú), carcasa propia
  * del cliente, Inter y azules comerciales en ámbito .retail. AppShell quedó
  * para el personal, sin dock inferior.
  *
@@ -21,22 +21,22 @@ const RAIZ = join(__dirname, '..')
 const leer = (r: string) => readFileSync(join(RAIZ, r), 'utf8')
 
 test('la navegación del cliente es una lista fija, en su orden', () => {
-  // Eran cuatro; «Beneficios» se sumó con el rediseño del Inicio. Lo que esta
-  // prueba protege no es el número: es que la lista sea la MISMA para todas las
+  // Fase 3 · tarjeta 3.1: el Marketplace (lo de todos) y «Mis negocios» (lo propio) sustituyen a
+  // «Cuenta» y «Beneficios». Lo que esta prueba protege es que la lista sea la MISMA para todas las
   // empresas y en todos los tamaños, y que nadie la reordene sin querer.
   assert.deepEqual(
     DESTINOS_CLIENTE.map((d) => d.href),
     [
       '/cliente/inicio',
-      '/cliente/perfil',
+      '/cliente/explorar?ver=ofertas',
       '/cliente/qr',
-      '/cliente/promociones',
+      '/cliente/empresas',
       '/cliente/menu',
     ]
   )
   assert.deepEqual(
     DESTINOS_CLIENTE.map((d) => d.label),
-    ['Inicio', 'Cuenta', 'Mi QR', 'Beneficios', 'Menú']
+    ['Inicio', 'Marketplace', 'Mi QR', 'Mis negocios', 'Menú']
   )
 })
 
@@ -44,7 +44,7 @@ test('cada destino apunta a una pantalla que existe', () => {
   // Un destino sin página es un enlace a un 404 en la barra principal de la
   // app. Se comprueba contra el árbol de rutas, no contra una lista a mano.
   for (const d of DESTINOS_CLIENTE) {
-    const ruta = d.href.replace(/^\//, '')
+    const ruta = d.href.split('?')[0]!.replace(/^\//, '')
     assert.ok(
       existsSync(join(RAIZ, 'src', 'app', '(cliente)', ruta, 'page.tsx')),
       `«${d.label}» apunta a ${d.href} y ahí no hay pantalla`
@@ -53,16 +53,19 @@ test('cada destino apunta a una pantalla que existe', () => {
 })
 
 test('una ruta que cuelga de un destino lo marca activo; una parecida no', () => {
-  const cuenta = DESTINOS_CLIENTE[1]
-  const qr = DESTINOS_CLIENTE[2]
-  assert.ok(cuenta && qr)
-  assert.equal(esDestinoActivo('/cliente/perfil', cuenta), true)
-  assert.equal(esDestinoActivo('/cliente/pagos/abc', cuenta), true, 'Pagos vive bajo Cuenta.')
+  const [inicio, market, qr, negocios, menu] = DESTINOS_CLIENTE
+  assert.ok(inicio && market && qr && negocios && menu)
+  assert.equal(esDestinoActivo('/cliente/explorar', market), true, 'La consulta del enlace no cuenta.')
+  assert.equal(esDestinoActivo('/cliente/promociones/abc', market), true, 'Los enlaces de antes siguen teniendo pestaña.')
+  assert.equal(esDestinoActivo('/cliente/empresas/mi-negocio', negocios), true)
+  assert.equal(esDestinoActivo('/cliente/perfil', menu), true, '«Cuenta» vive dentro de Menú.')
+  assert.equal(esDestinoActivo('/cliente/pagos/abc', menu), true)
   assert.equal(esDestinoActivo('/mis-membresias', qr), true, 'La wallet vive bajo Mi QR.')
   // `/cliente/perfilado` NO es `/cliente/perfil`: el prefijo se compara por
   // segmento, no por texto, o media app se marcaría activa a la vez.
-  assert.equal(esDestinoActivo('/cliente/perfilado', cuenta), false)
-  assert.equal(esDestinoActivo('/cliente/inicio', cuenta), false)
+  assert.equal(esDestinoActivo('/cliente/perfilado', menu), false)
+  assert.equal(esDestinoActivo('/cliente/ofertas-membego', market), false)
+  assert.equal(esDestinoActivo('/cliente/inicio', menu), false)
 })
 
 test('dock y pestañas leen la misma lista, y el dock no vuelve a ser variable', () => {
@@ -101,12 +104,14 @@ test('CustomerShell: header, ubicación, pestañas y dock', () => {
   assert.match(src, /action="\/cliente\/buscar"/)
   assert.match(src, /href="\/cliente\/cerca"/)
   // El círculo de perfil SALIÓ de la cabecera (2026-10-30): solo quedan buscador,
-  // campana y carrito. El perfil sigue alcanzable desde «Cuenta» en el dock.
-  assert.doesNotMatch(src, /href="\/cliente\/perfil"/, 'el avatar volvió a la cabecera: sobra, «Cuenta» ya está en el dock')
-  assert.ok(
-    DESTINOS_CLIENTE.some((d) => d.href === '/cliente/perfil'),
-    'Cuenta desapareció del dock y tampoco está en la cabecera: no hay forma de llegar al perfil'
+  // campana y carrito. El perfil sigue alcanzable desde «Menú» → «Mi cuenta».
+  assert.doesNotMatch(src, /href="\/cliente\/perfil"/, 'el avatar volvió a la cabecera: sobra, «Mi cuenta» está en Menú')
+  assert.match(
+    leer('src/app/(cliente)/cliente/menu/page.tsx'),
+    /href: '\/cliente\/perfil', label: 'Mi cuenta'/,
+    'Sin la fila en Menú no hay forma de llegar al perfil.'
   )
+  assert.ok(DESTINOS_CLIENTE.some((d) => d.href === '/cliente/menu'))
   // El atajo al escáner SALIÓ de la cabecera con el rediseño del Inicio, y no
   // se perdió: «Mi QR» es uno de los destinos del dock, que se alcanza desde
   // cualquier pantalla. Lo que hay que vigilar es eso —que siga alcanzable—, no

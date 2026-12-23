@@ -12,8 +12,8 @@ import { ExcursionCarritoWrapper } from '@/components/excursiones/ExcursionCarri
  * Carcasa retail del cliente (contrato Stitch S01–S04).
  *
  * Cabecera en degradado con buscador + campana + carrito, barra contextual de
- * ubicación, columna de contenido y dock inferior de 4 destinos fijos. En
- * escritorio los mismos 4 destinos se presentan como fila de pestañas; el
+ * ubicación, columna de contenido y dock inferior de 5 destinos fijos. En
+ * escritorio los mismos 5 destinos se presentan como fila de pestañas; el
  * vocabulario y el orden no cambian entre dispositivos ni empresas.
  */
 export function CustomerShell({
@@ -47,7 +47,7 @@ export function CustomerShell({
     <ExcursionCarritoWrapper>
       {/* Cabecera del rediseño violeta (Stitch «amazon style»): buscador en
           píldora blanca, campana (→ novedades) y carrito sobre el degradado;
-          el perfil se alcanza desde «Cuenta» en el dock, no hay avatar aquí;
+          el perfil se alcanza desde «Menú» → «Mi cuenta», no hay avatar aquí;
           debajo, la píldora oscura de ubicación. El micrófono es decorativo
           (el diseño lo trae; dictar no existe todavía).
 

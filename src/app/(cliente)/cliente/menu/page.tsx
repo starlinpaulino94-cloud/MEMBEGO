@@ -1,9 +1,7 @@
 import Link from 'next/link'
 import {
   LayoutGrid,
-  Store,
   WalletCards,
-  Percent,
   CalendarDays,
   Ticket,
   ReceiptText,
@@ -18,6 +16,7 @@ import {
   CarFront,
   Newspaper,
   Users,
+  UserRound,
   SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react'
@@ -38,9 +37,9 @@ interface Fila {
 
 /** Directorio completo de la app (contrato Stitch S03). */
 const FILAS: Fila[] = [
+  { href: '/cliente/perfil', label: 'Mi cuenta', icon: UserRound, seccion: 'Mi cuenta' },
   { href: '/cliente/planes', label: 'Planes y precios', icon: Crown, seccion: 'Ahorrar' },
   { href: '/mis-membresias', label: 'Membresías activas y disponibles', icon: WalletCards, seccion: 'Ahorrar' },
-  { href: '/cliente/promociones', label: 'Catálogo de beneficios y descuentos', icon: Percent, seccion: 'Ahorrar' },
   { href: '/cliente/regalos', label: 'Regalos y gift cards', icon: Gift, seccion: 'Ahorrar' },
   { href: '/cliente/ruleta', label: 'Ruleta de premios', icon: Dices, seccion: 'Ahorrar' },
   { href: '/cliente/invita-y-gana', label: 'Invita y gana recompensas', icon: Users, seccion: 'Ahorrar' },
@@ -49,7 +48,6 @@ const FILAS: Fila[] = [
   { href: '/cliente/mis-excursiones', label: 'Mis excursiones y boletos', icon: Ticket, seccion: 'Mis cosas' },
   { href: '/cliente/historial', label: 'Historial de visitas y canjes', icon: ReceiptText, seccion: 'Mis cosas' },
   { href: '/cliente/pagos', label: 'Mis pagos y facturación', icon: WalletCards, seccion: 'Mis cosas' },
-  { href: '/cliente/empresas', label: 'Empresas y negocios cercanos', icon: Store, seccion: 'Descubrir' },
   { href: '/cliente/novedades', label: 'Novedades y avisos', icon: Newspaper, seccion: 'Descubrir' },
   { href: '/cliente/intereses', label: 'Elegir intereses', icon: SlidersHorizontal, seccion: 'Descubrir' },
   { href: '/cliente/ayuda', label: 'Servicio de atención al cliente y soporte', icon: LifeBuoy, seccion: 'Ayuda' },

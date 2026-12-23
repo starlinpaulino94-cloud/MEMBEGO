@@ -1,25 +1,25 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { DESTINOS_CLIENTE_NATIVE } from '../apps/client/src/components/layout/destinos-cliente'
-import { DESTINOS_CLIENTE } from '../src/components/layout/destinos-cliente'
 
 /**
- * La app nativa expone LOS MISMOS cinco destinos del cliente que la web: ni uno más, ni
- * uno menos, y cada uno apunta a la misma ruta web. El ORDEN de las pestañas sí puede
- * diferir entre plataformas (la nativa pone Beneficios en segundo lugar desde `4e01131`,
- * la web pone Cuenta): es una decisión de cada barra, no del contrato de destinos.
+ * LA APP NATIVA VA POR DETRÁS DE LA WEB, A PROPÓSITO Y HASTA NUEVO AVISO.
+ *
+ * La web cambió su barra (Inicio · Marketplace · Mi QR · Mis negocios · Menú) con capturas aprobadas
+ * (Fase 3 · tarjeta 3.1). Igualar la app Expo depende de la decisión 0.5 (si entra en el lanzamiento).
+ * Mientras tanto se exige lo que no puede romperse: sus cinco destinos no cambian sin querer y cada uno
+ * sigue apuntando a una pantalla web que existe. Al rehacer la app, vuelve la igualdad con la web.
  */
-test('native shell exposes the same five customer destinations as Next', () => {
+test('native shell keeps its five destinations, each backed by an existing web page', () => {
   assert.deepEqual(
     DESTINOS_CLIENTE_NATIVE.map((destination) => destination.label).sort(),
     ['Inicio', 'Cuenta', 'Mi QR', 'Beneficios', 'Menú'].sort()
   )
   assert.equal(DESTINOS_CLIENTE_NATIVE.length, 5)
-  assert.deepEqual(
-    DESTINOS_CLIENTE_NATIVE.map((d) => [d.label, d.webHref]).sort(),
-    DESTINOS_CLIENTE.map((d) => [d.label, d.href]).sort(),
-    'cada destino nativo apunta a la misma ruta web que su homólogo'
-  )
+  for (const d of DESTINOS_CLIENTE_NATIVE) {
+    assert.ok(existsSync(`src/app/(cliente)${d.webHref}/page.tsx`), `${d.label}: ${d.webHref} no tiene pantalla web`)
+  }
 })
 
 test('benefits keeps the client web route identity', () => {

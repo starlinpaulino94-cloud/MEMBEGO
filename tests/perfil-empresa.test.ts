@@ -125,12 +125,12 @@ test('dejar de seguir no borra la relación comercial', () => {
   assert.match(fn, /sigo: true/)
   assert.match(fn, /esCliente: true/)
 
-  const lista = leer('src/components/cliente/MisEmpresasList.tsx')
-  assert.match(lista, /Eres cliente/, 'La tarjeta debe decir qué relación es.')
+  // La fila dice qué relación hay y lleva a la página del negocio, que es donde se sigue o se deja de seguir.
+  assert.match(leer('src/modules/social/estado-de-negocio.ts'), /Eres cliente/, 'La fila debe decir qué relación es.')
+  assert.match(leer('src/components/cliente/MisNegociosList.tsx'), /href=\{`\/cliente\/empresas\/\$\{company\.slug\}`\}/)
   assert.match(
-    lista,
-    /sigo \? 'Dejar de seguir' : 'Seguir'/,
-    'A un negocio del que se es cliente sin seguirlo hay que ofrecerle seguir, ' +
-      'no echarlo de la lista.'
+    leer('src/app/(cliente)/cliente/empresas/[companySlug]/page.tsx'),
+    /ranuraSeguir=\{<FollowButton/,
+    'Sin el botón en la página del negocio, no habría dónde seguir ni dejar de seguir.'
   )
 })

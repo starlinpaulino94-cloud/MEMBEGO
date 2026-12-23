@@ -1,6 +1,6 @@
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { membresiaVigente } from '@/modules/membresia/vigencia'
-import { promocionVigente, EMPRESA_EN_VITRINA } from '@/modules/promociones/vigencia'
+import { promocionVigente, promocionesPublicasVigentes, EMPRESA_EN_VITRINA } from '@/modules/promociones/vigencia'
 import { categoriasVisibles } from './types'
 import { idsDeEmpresasPorTexto } from '@/modules/busqueda/empresas-por-texto'
 import { accesoDePromocion, puedeVerSegunAcceso, type AccesoPromocion } from './acceso-promocion'
@@ -78,7 +78,7 @@ export async function getCompaniesPublic(filters: MarketplaceFilters = {}): Prom
           googleMapsUrl: true,
           horario: true,
           totalMembersCount: true,
-          activePromotionsCount: true,
+          _count: { select: { promociones: promocionesPublicasVigentes() } },
           averageRating: true,
           isFeatured: true,
           createdAt: true,
@@ -114,8 +114,9 @@ export async function getCompaniesPublic(filters: MarketplaceFilters = {}): Prom
       })
     )
 
-    return companies.map((c) => ({
+    return companies.map(({ _count, ...c }) => ({
       ...c,
+      activePromotionsCount: _count.promociones,
       // Decimal fuera del borde: crudo tiene .toFixed, pero tras el viaje por
       // unstable_cache se vuelve string y revienta en la primera pantalla que
       // formatee. Por eso el fallo era intermitente: la carga sin caché
@@ -163,7 +164,7 @@ export async function getCompanyPublic(companySlug: string): Promise<CompanyPubl
           googleMapsUrl: true,
           horario: true,
           totalMembersCount: true,
-          activePromotionsCount: true,
+          _count: { select: { promociones: promocionesPublicasVigentes() } },
           averageRating: true,
           isFeatured: true,
           isPublished: true,
@@ -183,8 +184,10 @@ export async function getCompanyPublic(companySlug: string): Promise<CompanyPubl
 
     if (!company || !company.isPublished || !company.isActive) return null
 
+    const { _count, ...ficha } = company
     return {
-      ...company,
+      ...ficha,
+      activePromotionsCount: _count.promociones,
       // Mismo borde que en la lista: nunca un Decimal hacia la caché.
       averageRating: company.averageRating != null ? Number(company.averageRating) : null,
       categories: company.categories.map((c) => c.category.slug),
@@ -872,10 +875,9 @@ export async function getCompanyStats(companySlug: string): Promise<CompanyStats
         where: { slug: companySlug },
         select: {
           totalMembersCount: true,
-          activePromotionsCount: true,
           averageRating: true,
           // Conteo en la BD; antes se traían todas las filas de ratings.
-          _count: { select: { ratings: true } },
+          _count: { select: { ratings: true, promociones: promocionesPublicasVigentes() } },
         },
       })
     )
@@ -884,7 +886,7 @@ export async function getCompanyStats(companySlug: string): Promise<CompanyStats
 
     return {
       totalMembers: company.totalMembersCount,
-      activePromotions: company.activePromotionsCount,
+      activePromotions: company._count.promociones,
       averageRating: company.averageRating ? Number(company.averageRating) : null,
       totalRatings: company._count.ratings,
     }
