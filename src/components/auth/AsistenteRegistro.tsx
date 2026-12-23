@@ -3,7 +3,7 @@
 import { avisoAlRegistrarse } from '@/modules/social/aviso'
 import { rutaDeExcursiones } from '@/modules/comercio/rutas'
 import { destinoParaRol } from '@/lib/auth/destino-seguro'
-import { useActionState, useEffect, useMemo, useRef, useState, startTransition } from 'react'
+import { useActionState, useEffect, useRef, useState, startTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Car, Check, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -13,8 +13,6 @@ import {
   registrarCuentaGeneral,
   type RegistroState,
 } from '@/modules/registro/actions'
-import { validarAnio, validarPlaca, normalizarPlaca } from '@/modules/onboarding/vehiculo'
-import { buscarMarcas, COLORES_FRECUENTES } from '@/modules/onboarding/marcas'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
@@ -50,7 +48,7 @@ export interface TipoVehiculoOpcion {
   iconoUrl: string | null
 }
 
-type PasoId = 'cuenta' | 'vehiculo' | 'confirmar'
+type PasoId = 'cuenta' | 'confirmar'
 
 interface Datos {
   nombre: string
@@ -59,11 +57,6 @@ interface Datos {
   ubicacion: UbicacionSeleccionada
   geoConsentMarketing: string
   tipoVehiculoId: string
-  marca: string
-  modelo: string
-  anio: string
-  color: string
-  placa: string
 }
 
 const DATOS_VACIOS: Datos = {
@@ -73,19 +66,10 @@ const DATOS_VACIOS: Datos = {
   ubicacion: UBICACION_SELECCIONADA_VACIA,
   geoConsentMarketing: '',
   tipoVehiculoId: '',
-  marca: '',
-  modelo: '',
-  anio: '',
-  color: '',
-  placa: '',
 }
 
 const TITULOS: Record<PasoId, { titulo: string; ayuda?: string }> = {
   cuenta: { titulo: 'Crea tu cuenta', ayuda: 'Tu correo será tu usuario para entrar.' },
-  vehiculo: {
-    titulo: 'Tu vehículo',
-    ayuda: 'Con la placa identificamos tu vehículo al llegar.',
-  },
   confirmar: { titulo: 'Revisa y confirma' },
 }
 
@@ -129,14 +113,9 @@ export function AsistenteRegistro({
   const accion = modo === 'empresa' ? registrarCliente : registrarCuentaGeneral
   const [state, dispatch, pending] = useActionState(accion, initial)
 
-  const pasos = useMemo<PasoId[]>(
-    () => [
-      'cuenta',
-      ...(requiereVehiculo ? (['vehiculo'] as PasoId[]) : []),
-      'confirmar',
-    ],
-    [requiereVehiculo]
-  )
+  // Dos pasos como máximo: en un negocio de vehículos, el tipo se elige en la misma pantalla en la que se confirma.
+  const pasos: PasoId[] = ['cuenta', 'confirmar']
+  const pideTipo = requiereVehiculo && tiposVehiculo.length > 0
 
   const [idx, setIdx] = useState(0)
   const [datos, setDatos] = useState<Datos>(DATOS_VACIOS)
@@ -225,18 +204,6 @@ export function AsistenteRegistro({
         if ((d.telefono.match(/\d/g)?.length ?? 0) < 7)
           return 'Escribe un teléfono válido, por ejemplo 809-555-0000.'
         return null
-      case 'vehiculo': {
-        // Sin categorías configuradas no se puede exigir una (la página ya
-        // omite el paso en ese caso; esto es defensa extra).
-        if (tiposVehiculo.length > 0 && !d.tipoVehiculoId) return 'Elige la categoría de tu vehículo.'
-        if (!d.marca.trim()) return 'Indica la marca (o escríbela si no aparece).'
-        if (!d.modelo.trim()) return 'Indica el modelo de tu vehículo.'
-        const a = validarAnio(d.anio)
-        if (!a.ok) return a.error!
-        if (!d.color.trim()) return 'Indica el color de tu vehículo.'
-        const pl = validarPlaca(d.placa)
-        return pl.ok ? null : pl.error!
-      }
       case 'confirmar':
         return null
     }
@@ -262,6 +229,10 @@ export function AsistenteRegistro({
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (pending || redirecting) return
+    if (pideTipo && !datos.tipoVehiculoId) {
+      setError('Elige el tipo de tu vehículo.')
+      return
+    }
     const form = new FormData(e.currentTarget) // términos, marketing, seguir, canal
     form.set('companySlug', companySlug)
     form.set('nombre', datos.nombre)
@@ -283,17 +254,10 @@ export function AsistenteRegistro({
     form.set('geoConsentMarketing', datos.geoConsentMarketing === 'on' ? 'on' : 'off')
     if (refCode) form.set('refCode', refCode)
     if (glCode) form.set('glCode', glCode)
+    form.set('flujoV2', '1')
     if (requiereVehiculo) {
-      form.set('flujoV2', '1')
       form.set('tipoVehiculoId', datos.tipoVehiculoId)
-      form.set('marca', datos.marca)
-      form.set('modelo', datos.modelo)
-      form.set('anio', datos.anio)
-      form.set('color', datos.color)
-      form.set('placa', datos.placa)
       form.set('pais', 'DO')
-    } else {
-      form.set('flujoV2', '1')
     }
     credsRef.current = { email: datos.email.trim().toLowerCase(), password }
     startTransition(() => dispatch(form))
@@ -310,8 +274,6 @@ export function AsistenteRegistro({
    */
   const primerNombre = datos.nombre.trim().split(/\s+/)[0] ?? ''
   const saludo: string | null = null
-  const tipoElegido = tiposVehiculo.find((tv) => tv.id === datos.tipoVehiculoId)
-  const sugerenciasMarca = buscarMarcas(datos.marca)
   const estiloPrimario = colorPrimario ? { backgroundColor: colorPrimario } : undefined
 
   const campo = (
@@ -416,125 +378,6 @@ export function AsistenteRegistro({
                 </div>
               )}
 
-              {paso === 'vehiculo' && (
-                <div className="space-y-5">
-                  {tiposVehiculo.length > 0 && (
-                    <fieldset className="space-y-2">
-                      <legend className="text-sm font-medium">Tipo de vehículo</legend>
-                      <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Categoría del vehículo">
-                        {tiposVehiculo.map((tv) => {
-                          const activo = datos.tipoVehiculoId === tv.id
-                          return (
-                            <button
-                              key={tv.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={activo}
-                              onClick={() => {
-                                setError(null)
-                                setDatos((d) => ({ ...d, tipoVehiculoId: tv.id }))
-                              }}
-                              className={`rounded-xl border p-3 text-left transition ${
-                                activo
-                                  ? 'border-primary bg-primary/15 ring-2 ring-primary'
-                                  : 'border-border bg-card hover:border-primary/40 hover:bg-muted/60'
-                              }`}
-                            >
-                              {tv.iconoUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img src={tv.iconoUrl} alt="" className="mb-1.5 h-7 w-7 object-contain" />
-                              ) : (
-                                <Car className="mb-1.5 h-6 w-6 text-muted-foreground" aria-hidden />
-                              )}
-                              <p className="flex items-center justify-between font-semibold">
-                                {tv.nombre}
-                                {activo && <Check className="h-4 w-4 text-primary" aria-hidden />}
-                              </p>
-                              {tv.descripcion && <p className="mt-0.5 text-caption">{tv.descripcion}</p>}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </fieldset>
-                  )}
-
-                  <div className="space-y-2">
-                    <Label htmlFor="marca">Marca</Label>
-                    {campo('marca', { placeholder: 'Busca o escribe la marca', autoFocus: false, autoComplete: 'off' })}
-                    {datos.marca.trim() && !sugerenciasMarca.includes(datos.marca) && (
-                      <div className="flex flex-wrap gap-2" aria-label="Marcas sugeridas">
-                        {sugerenciasMarca.slice(0, 8).map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => {
-                              setError(null)
-                              setDatos((d) => ({ ...d, marca: m }))
-                            }}
-                            className="rounded-full border border-border bg-card px-3 py-1.5 text-sm transition hover:border-primary/40 hover:bg-muted/60"
-                          >
-                            {m}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-[1fr_6.5rem] gap-3">
-                    <div className="space-y-2">
-                      <Label htmlFor="modelo">Modelo</Label>
-                      {campo('modelo', {
-                        placeholder: datos.marca ? `Modelo de tu ${datos.marca}` : 'Modelo',
-                        autoFocus: false,
-                      })}
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="anio">Año</Label>
-                      {campo('anio', {
-                        type: 'number',
-                        placeholder: String(new Date().getFullYear()),
-                        inputMode: 'numeric',
-                        autoFocus: false,
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="color">Color</Label>
-                    {campo('color', { placeholder: 'Color del vehículo', autoFocus: false })}
-                    <div className="flex flex-wrap gap-2" aria-label="Colores frecuentes">
-                      {COLORES_FRECUENTES.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => {
-                            setError(null)
-                            setDatos((d) => ({ ...d, color: c }))
-                          }}
-                          className={`rounded-full border px-3 py-1.5 text-sm transition ${
-                            datos.color === c
-                              ? 'border-primary bg-primary/20'
-                              : 'border-border bg-card hover:border-primary/40 hover:bg-muted/60'
-                          }`}
-                        >
-                          {c}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="placa">Placa</Label>
-                    {campo('placa', { placeholder: 'A123456', autoComplete: 'off', autoFocus: false })}
-                    {datos.placa.trim() && normalizarPlaca(datos.placa) !== datos.placa.trim() && (
-                      <p className="text-caption">
-                        Se guardará como <span className="font-mono">{normalizarPlaca(datos.placa)}</span>.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-
               <div className="flex items-center gap-3">
                 {idx > 0 && (
                   <Button
@@ -597,15 +440,50 @@ export function AsistenteRegistro({
                 {resumenUbicacion(datos.ubicacion) && (
                   <Resumen etiqueta="Ubicación" valor={resumenUbicacion(datos.ubicacion)} />
                 )}
-                {requiereVehiculo && (
-                  <>
-                    <Resumen etiqueta="Vehículo" valor={`${datos.marca} ${datos.modelo} ${datos.anio}`} />
-                    <Resumen etiqueta="Categoría" valor={tipoElegido?.nombre ?? '—'} />
-                    <Resumen etiqueta="Color" valor={datos.color} />
-                    <Resumen etiqueta="Placa" valor={normalizarPlaca(datos.placa)} />
-                  </>
-                )}
               </dl>
+
+              {pideTipo && (
+                <div className="space-y-2">
+                  <fieldset className="space-y-2">
+                                        <legend className="text-sm font-medium">¿Qué tipo de vehículo tienes?</legend>
+                                        <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Categoría del vehículo">
+                                          {tiposVehiculo.map((tv) => {
+                                            const activo = datos.tipoVehiculoId === tv.id
+                                            return (
+                                              <button
+                                                key={tv.id}
+                                                type="button"
+                                                role="radio"
+                                                aria-checked={activo}
+                                                onClick={() => {
+                                                  setError(null)
+                                                  setDatos((d) => ({ ...d, tipoVehiculoId: tv.id }))
+                                                }}
+                                                className={`rounded-xl border p-3 text-left transition ${
+                                                  activo
+                                                    ? 'border-primary bg-primary/15 ring-2 ring-primary'
+                                                    : 'border-border bg-card hover:border-primary/40 hover:bg-muted/60'
+                                                }`}
+                                              >
+                                                {tv.iconoUrl ? (
+                                                  // eslint-disable-next-line @next/next/no-img-element
+                                                  <img src={tv.iconoUrl} alt="" className="mb-1.5 h-7 w-7 object-contain" />
+                                                ) : (
+                                                  <Car className="mb-1.5 h-6 w-6 text-muted-foreground" aria-hidden />
+                                                )}
+                                                <p className="flex items-center justify-between font-semibold">
+                                                  {tv.nombre}
+                                                  {activo && <Check className="h-4 w-4 text-primary" aria-hidden />}
+                                                </p>
+                                                {tv.descripcion && <p className="mt-0.5 text-caption">{tv.descripcion}</p>}
+                                              </button>
+                                            )
+                                          })}
+                                        </div>
+                                      </fieldset>
+                  <p className="text-caption">La placa te la pediremos antes de tu primer lavado.</p>
+                </div>
+              )}
 
               {!refCode && <ComoNosConociste />}
 

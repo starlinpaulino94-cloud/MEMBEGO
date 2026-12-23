@@ -20,7 +20,7 @@ import { anotarFallo, clasificarErrorPrisma } from '@/lib/prisma-errors'
 import { primerErrorZod } from '@/lib/validacion'
 import { capturarErrorInesperado } from '@/lib/sentry'
 import { registroSchema } from '@/modules/registro/schema'
-import { validarVehiculoNuevo, normalizarPlaca } from '@/modules/registro/vehiculo-nuevo'
+import { validarVehiculoDeRegistro, normalizarPlaca } from '@/modules/registro/vehiculo-nuevo'
 import { capacidadesDeEmpresa } from '@/modules/capacidades/catalogo'
 import { flujoRequiereVehiculo } from '@/modules/onboarding/flujos'
 import { PAIS_PLACA_DEFECTO } from '@/modules/onboarding/vehiculo'
@@ -191,9 +191,14 @@ export async function registrarCliente(
     capacidadesDeEmpresa(company).categoriaExplicita
   )
   const companyIdVerificado = company.id
-  let vehiculoV2: import('@/modules/registro/vehiculo-nuevo').VehiculoNuevoValidado | null = null
+  let vehiculoV2: ReturnType<typeof validarVehiculoDeRegistro> extends infer R
+    ? R extends { ok: true; vehiculo: infer V }
+      ? V | null
+      : never
+    : never = null
   if (flujoV2 === '1' && requiereVehiculo) {
-    const r = validarVehiculoNuevo({ tipoVehiculoId, marca, modelo, anioRaw, color, placa, pais })
+    // Basta el tipo (decisión 0.2); la placa, si llega, se valida y no puede ser de otra persona.
+    const r = validarVehiculoDeRegistro({ tipoVehiculoId, marca, modelo, anioRaw, color, placa, pais })
     if (!r.ok) return { error: r.error }
     vehiculoV2 = r.vehiculo
 
@@ -214,18 +219,17 @@ export async function registrarCliente(
     // a la MISMA persona: quien se afilia a otra empresa con su propio carro
     // no es un duplicado. La base lo garantiza aparte (disparador de placa);
     // este chequeo existe para avisar antes de crear la cuenta.
-    const placaAjena = await sinEmpresa(
-      'registro: detectar placa duplicada (la placa es identidad global del vehículo)',
-      (tx) =>
-        tx.vehiculo.findFirst({
-          where: {
-            pais: r.vehiculo.pais,
-            placaNormalizada: r.vehiculo.placaNormalizada,
-            cliente: { email: { not: email } },
-          },
-          select: { id: true },
-        })
-    ).catch(() => null)
+    const { placaNormalizada } = r.vehiculo
+    const placaAjena = placaNormalizada
+      ? await sinEmpresa(
+          'registro: detectar placa duplicada (la placa es identidad global del vehículo)',
+          (tx) =>
+            tx.vehiculo.findFirst({
+              where: { pais: r.vehiculo.pais, placaNormalizada, cliente: { email: { not: email } } },
+              select: { id: true },
+            })
+        ).catch(() => null)
+      : null
     if (placaAjena) {
       return {
         error:
