@@ -116,7 +116,9 @@ jobs:
 
   esquema:
     name: Esquema de base de datos
-    runs-on: ubuntu-latest
+    # Fijada a 24.04, como el recorrido E2E: `ubuntu-latest` pasó a 26.04, que no trae PostgreSQL 16, y la acción caía a
+    # descargar la imagen del espejo, con una cuota compartida que se agota («Data limit exceeded») antes de probar nada.
+    runs-on: ubuntu-24.04
 
     # PostgreSQL de verdad, y no el `DATABASE_URL` de relleno del resto de los
     # trabajos: `migrate diff --from-migrations` necesita una base SOMBRA donde
