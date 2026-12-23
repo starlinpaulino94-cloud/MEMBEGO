@@ -85,6 +85,8 @@ export interface CompanyProfileProps {
   sucursales?: SucursalPublic[]
   /** Sucursal activa (viene de `?sucursal=` en el mapa). Su ficha se resalta. */
   sucursalActiva?: SucursalPublic | null
+  /** La compra de un plan desde su tarjeta. Solo la pone la app: la landing no importa operaciones. */
+  accionDePlan?: (planId: string, destacado: boolean) => React.ReactNode
   /** CTA de la sección de planes resuelto por elegibilidad (null = informativo). */
   planesCta?: CtaPlanes | null
   /** Ruta de regreso del detalle de promoción (se añade como `?retorno=`). */
@@ -157,6 +159,7 @@ export function CompanyProfile({
   backHref,
   backLabel,
   ctaSlot,
+  accionDePlan,
   relacionSlot,
   excursiones = [],
   catalogo = [],
@@ -505,7 +508,10 @@ export function CompanyProfile({
                       </ul>
                     )}
 
-                    {planCtaHref && (
+                    {/* La app pone su «Obtener» (compra aquí mismo); la landing no opera y lleva al registro. */}
+                    {accionDePlan ? (
+                      <div className="mt-6">{accionDePlan(plan.id, featured)}</div>
+                    ) : planCtaHref && (
                       <Link
                         href={planCtaHref}
                         className={`mt-6 inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-label-lg transition-colors duration-fast ${

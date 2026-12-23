@@ -117,7 +117,7 @@ export default async function PlanesPage({
           },
           company: {
             select: {
-              id: true, name: true, moneda: true, idioma: true,
+              id: true, name: true, slug: true, moneda: true, idioma: true,
               bienvenidaActiva: true, bienvenidaTipo: true, bienvenidaValor: true,
             },
           },
@@ -333,11 +333,11 @@ export default async function PlanesPage({
            vacía (esto no es CSS). El asistente lo resuelve y regresa aquí. */
         <EmptyState
           icon={Car}
-          title="Los planes y precios dependen de la categoría de tu vehículo"
-          description="Regístralo en una pantalla y vuelve aquí."
+          title="Los planes y precios dependen de tu tipo de vehículo"
+          description="Elige un plan en la página del negocio y dinos tu tipo con un toque."
           action={
             <Button asChild>
-              <Link href={vehiculoNext}>Registrar mi vehículo</Link>
+              <Link href={`/cliente/empresas/${cliente.company.slug}#membresias`}>Ver los planes</Link>
             </Button>
           }
         />
