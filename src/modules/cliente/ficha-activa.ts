@@ -10,7 +10,7 @@ import type { SessionUser } from '@/types'
  * las rutas de pago con tarjeta solo aceptan compras de la ficha activa. Adquirir una recompensa NO cambia de negocio
  * (ver `afiliacion.ts`).
  *
- * @returns `false` si la ficha no es suya o la cuenta no se pudo actualizar.
+ * @returns `false` si la ficha no es suya o la cuenta no se pudo actualizar. No lanza.
  */
 export async function activarFichaDeCliente(user: SessionUser, clienteId: string): Promise<boolean> {
   const [ficha, cuenta] = await sinEmpresa('cliente: la ficha a activar y mi cuenta', (tx) =>
@@ -25,14 +25,20 @@ export async function activarFichaDeCliente(user: SessionUser, clienteId: string
   if (!ficha) return false
   if (ficha.id === user.metadata.clienteId && ficha.companyId === user.metadata.companyId) return true
 
-  const { error } = await createAdminClient().auth.admin.updateUserById(user.supabaseId, {
-    app_metadata: {
-      role: 'CLIENTE',
-      dbUserId: cuenta?.id ?? user.metadata.dbUserId,
-      clienteId: ficha.id,
-      companyId: ficha.companyId,
-    },
-  })
-  if (error) console.error('[cliente] no se pudo activar la ficha:', error.message)
-  return !error
+  // Nunca lanza: quien llama ya guardó lo suyo (una compra), y no poder cambiar de negocio no puede convertirlo en error.
+  try {
+    const { error } = await createAdminClient().auth.admin.updateUserById(user.supabaseId, {
+      app_metadata: {
+        role: 'CLIENTE',
+        dbUserId: cuenta?.id ?? user.metadata.dbUserId,
+        clienteId: ficha.id,
+        companyId: ficha.companyId,
+      },
+    })
+    if (error) console.error('[cliente] no se pudo activar la ficha:', error.message)
+    return !error
+  } catch (e) {
+    console.error('[cliente] no se pudo activar la ficha:', e)
+    return false
+  }
 }

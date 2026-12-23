@@ -53,8 +53,8 @@ async function membresia(etiqueta: string, vehiculo: { placa?: string; placaNorm
 const lavar = (m: { membershipId: string; companyId: string }) =>
   ejecutarCanje(
     { origen: 'PANEL', dbUserId: null, nombre: 'Empleado', companyId: m.companyId },
-    { membershipId: m.membershipId, servicio: 'Lavado básico' },
-    { ipAddress: undefined, userAgent: undefined, iniciadoEn: Date.now() }
+    { membershipId: m.membershipId, servicio: 'Lavado básico', vehiculoId: null, notas: null, sucursalId: null, qrTokenId: null },
+    { ipAddress: null, userAgent: null, iniciadoEn: Date.now() }
   )
 
 const saldo = async (id: string) =>

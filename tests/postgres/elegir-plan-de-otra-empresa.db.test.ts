@@ -157,7 +157,7 @@ test('carwash sin vehículo: pide el tipo con su precio sin crear nada; con un t
   assert.equal(await prisma.cliente.count({ where: { supabaseId: ana.supabaseId } }), 1)
 
   const r = await obtener({ planId: otra.planId, tipoVehiculoId: otra.tipoVehiculoId })
-  assert.ok(r.membershipId, r.error)
+  assert.ok(r.membershipId, r.error ?? 'no devolvió la compra')
   const carros = await prisma.vehiculo.findMany({ where: { cliente: { supabaseId: ana.supabaseId } } })
   assert.equal(carros.length, 1)
   assert.equal(carros[0].placa, null)
@@ -176,7 +176,7 @@ test('quien ya tiene carro en otro carwash lo reutiliza: solo elige el tipo, con
   const original = await prisma.vehiculo.findUniqueOrThrow({ where: { id: mio.id } })
 
   const r = await obtener({ planId: otra.planId, tipoVehiculoId: otra.tipoVehiculoId, reusarVehiculoId: mio.id })
-  assert.ok(r.membershipId, r.error)
+  assert.ok(r.membershipId, r.error ?? 'no devolvió la compra')
 
   const [copia] = await prisma.vehiculo.findMany({
     where: { cliente: { supabaseId: ana.supabaseId, companyId: otra.companyId } },
