@@ -52,6 +52,22 @@ async function seguirYUnirse(userId: string, companyId: string): Promise<{ error
   return 'error' in alta ? { error: alta.error } : null
 }
 
+/**
+ * Para quien seguía un negocio ANTES de que seguir significara unirse: sigue sin ficha. No se le crea en silencio (la
+ * empresa pasaría a ver sus datos sin haberlo aceptado): lo pide con un botón.
+ */
+export async function unirseASeguidaDirecto(userId: string, companyId: string): Promise<SocialResult> {
+  try {
+    const fallo = await seguirYUnirse(userId, companyId)
+    if (fallo) return fallo
+    refrescarSeguimiento()
+    return { following: true }
+  } catch (e) {
+    console.error('[social] unirseASeguidaDirecto', e)
+    return { error: 'No se pudo completar. Intenta de nuevo.' }
+  }
+}
+
 /** Seguir / dejar de seguir una empresa con userId explícito (BFF y actions). */
 export async function toggleSeguirEmpresaDirecto(
   userId: string,

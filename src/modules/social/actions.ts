@@ -3,7 +3,12 @@
 import { revalidatePath } from 'next/cache'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { getUser } from '@/lib/auth'
-import { toggleFavoritaEmpresaDirecto, toggleSeguirEmpresaDirecto, type SocialResult } from './directo'
+import {
+  toggleFavoritaEmpresaDirecto,
+  toggleSeguirEmpresaDirecto,
+  unirseASeguidaDirecto,
+  type SocialResult,
+} from './directo'
 
 // ─── FASE 3: capa social — acciones de seguir/favorita/guardar ──────────────
 
@@ -59,6 +64,15 @@ export async function toggleSeguirEmpresa(
     return { error: 'Inicia sesión como cliente para seguir empresas.' }
   }
   return toggleSeguirEmpresaDirecto(user.metadata.dbUserId, companyId)
+}
+
+/** Unirse a un negocio que ya seguía sin ser cliente (Server Action). */
+export async function unirmeANegocio(companyId: string): Promise<SocialResult> {
+  const user = await getUser()
+  if (!user?.metadata.dbUserId || user.metadata.role !== 'CLIENTE') {
+    return { error: 'Inicia sesión como cliente.' }
+  }
+  return unirseASeguidaDirecto(user.metadata.dbUserId, companyId)
 }
 
 /** Marcar / desmarcar una empresa seguida como favorita (Server Action). */

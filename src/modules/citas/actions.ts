@@ -18,7 +18,7 @@ import {
   type HorarioSemanal,
 } from '@/modules/citas/disponibilidad'
 import { ESTADOS_ACTIVOS, getAgendaConfig } from '@/modules/citas/queries'
-import { misClienteIds } from '@/modules/cliente/afiliacion'
+import { fichaEnEmpresa, misClienteIds } from '@/modules/cliente/afiliacion'
 import { llevarCitaAGoogle, quitarCitaDeGoogle } from '@/modules/citas/googleAgenda'
 import { emitirCitaCanceladaAlBus } from '@/modules/citas/cancelacion'
 import { anotarFallo } from '@/lib/prisma-errors'
@@ -47,14 +47,17 @@ export async function reservarCita(
 ): Promise<CitaActionState> {
   try {
     const user = await getUser()
-    if (!user || user.metadata.role !== 'CLIENTE' || !user.metadata.clienteId) {
+    if (!user || user.metadata.role !== 'CLIENTE') {
       return { error: 'No autorizado.' }
     }
+    // Quien reserva desde la página de un negocio lo dice (`empresaId`), aunque no sea el activo de su sesión. La ficha
+    // se busca con SU identidad: del formulario solo llega qué negocio, nunca qué cliente.
+    const empresaPedida = String(formData.get('empresaId') ?? '').trim()
     // A un const: dentro del closure de sinEmpresa/conEmpresa, TS pierde el
-    // estrechamiento de user.metadata.clienteId (la función podría llamarse
-    // después), y `string | null` rompe el `where` — que a su vez colapsa el
+    // estrechamiento, y `string | null` rompe el `where` — que a su vez colapsa el
     // tipo del select y esconde la relación `company`.
-    const clienteId = user.metadata.clienteId
+    const clienteId = empresaPedida ? await fichaEnEmpresa(user.supabaseId, empresaPedida) : user.metadata.clienteId
+    if (!clienteId) return { error: 'No autorizado.' }
     if (!(await formSubmitLimiter(`cita:${clienteId}`))) {
       return { error: 'Demasiados intentos. Espera un momento.' }
     }

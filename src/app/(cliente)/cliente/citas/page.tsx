@@ -1,5 +1,8 @@
 import Link from 'next/link'
-import { conEmpresa, conEmpresaOTodas } from '@/lib/tenant'
+import { notFound } from 'next/navigation'
+import { UnirseAlNegocio } from '@/components/cliente/UnirseAlNegocio'
+import { getSeguidasIds } from '@/modules/social/queries'
+import { conEmpresa, conEmpresaOTodas, sinEmpresa } from '@/lib/tenant'
 import { ArrowLeft, CalendarDays, CalendarX2, Clock } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
 import {
@@ -15,7 +18,7 @@ import { CitaEstadoBadge } from '@/components/citas/CitaEstadoBadge'
 import { EmptyState } from '@/components/system/EmptyState'
 import { cn, safeInternalPath } from '@/lib/utils'
 import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
-import { misClienteIds } from '@/modules/cliente/afiliacion'
+import { fichaEnEmpresa, misClienteIds } from '@/modules/cliente/afiliacion'
 
 export const dynamic = 'force-dynamic'
 export const metadata = {
@@ -38,14 +41,48 @@ const idiomaDe = (c: CitaConEmpresa) => c.company.idioma ?? 'es-DO'
 export default async function CitasClientePage({
   searchParams,
 }: {
-  searchParams: Promise<{ fecha?: string; compra?: string; retorno?: string }>
+  searchParams: Promise<{ fecha?: string; compra?: string; retorno?: string; empresa?: string }>
 }) {
   const user = await requireRole('CLIENTE')
-  const { fecha, compra, retorno: retornoParam } = await searchParams
+  const { fecha, compra, retorno: retornoParam, empresa } = await searchParams
   // Fase 4 · contexto de ubicación: quien agendó desde el mapa puede volver al
   // detalle de la empresa (sanitizado contra open redirect).
   const retorno = safeInternalPath(retornoParam, '/cliente/mis-promociones')
   const retornoParamQs = retornoParam ? `&retorno=${encodeURIComponent(retorno)}` : ''
+
+  // `?empresa=` es quien llega desde la página de un negocio: se reserva en ESE, sea o no el activo de su sesión.
+  const pedida = empresa
+    ? await sinEmpresa('citas: el negocio desde cuya página se reserva', (tx) =>
+        tx.company.findUnique({ where: { slug: empresa }, select: { id: true, name: true, slug: true, isActive: true } })
+      )
+    : null
+  if (empresa && !pedida?.isActive) notFound()
+  const fichaPedida = pedida ? await fichaEnEmpresa(user.supabaseId, pedida.id) : null
+  const empresaQs = pedida ? `&empresa=${pedida.slug}` : ''
+
+  // Sin ficha en ese negocio no hay agenda que abrir: primero se une, con su botón y su aviso.
+  if (pedida && !fichaPedida) {
+    const sigo = (await getSeguidasIds(user.metadata.dbUserId)).has(pedida.id)
+    return (
+      <main className="container max-w-3xl space-y-4 py-8">
+        {retornoParam && (
+          <Link href={retorno} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="h-4 w-4" /> Volver
+          </Link>
+        )}
+        <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Reserva en {pedida.name}</h1>
+        <p className="text-muted-foreground">
+          {sigo ? 'Para reservar, únete a sus clientes.' : 'Para reservar, síguelo.'}
+        </p>
+        <UnirseAlNegocio
+          companyId={pedida.id}
+          companyName={pedida.name}
+          sigo={sigo}
+          redirectTo={`/cliente/citas?empresa=${pedida.slug}`}
+        />
+      </main>
+    )
+  }
 
   // ANTES decía «Tu cuenta no está completamente configurada». Ese mensaje
   // se escribió para una sesión ROTA; desde que un cliente puede existir sin
@@ -53,16 +90,16 @@ export default async function CitasClientePage({
   // alguien que su cuenta está mal y que llame a soporte, cuando lo único
   // que pasa es que aún no se ha unido a ningún negocio, es mandarlo a
   // resolver un problema que no tiene.
-  if (!user.metadata.clienteId) {
+  if (!fichaPedida && !user.metadata.clienteId) {
     return <SinEmpresaTodavia que="citas" detalle="Podrás agendar cuando te unas a un negocio que ofrezca reservas." />
   }
 
-  // El narrowing del `if (!user.metadata.clienteId)` de arriba NO sobrevive al
-  // closure: dentro de la función vuelve a ser `string | null`. Se extrae aquí.
-  const clienteId = user.metadata.clienteId
+  // El narrowing del `if` de arriba NO sobrevive al closure: dentro de la función
+  // vuelve a ser `string | null`. Se extrae aquí.
+  const clienteId = (fichaPedida ?? user.metadata.clienteId)!
   const cliente = await conEmpresaOTodas(
-    user.metadata.companyId,
-    'citas del cliente: su ficha y sus vehículos son de su empresa activa',
+    pedida?.id ?? user.metadata.companyId,
+    'citas del cliente: su ficha y sus vehículos son de la empresa en la que reserva',
     (tx) =>
       tx.cliente.findUnique({
         where: { id: clienteId },
@@ -89,8 +126,8 @@ export default async function CitasClientePage({
    * DOS MITADES QUE NO SON LA MISMA COSA.
    *
    * RESERVAR es con un negocio concreto: horarios, turnos libres, vehículos y
-   * zona horaria son SUYOS. Esa mitad sigue anclada a la empresa activa, y así
-   * debe ser — no se agenda «en general».
+   * zona horaria son SUYOS. Esa mitad va anclada a un negocio —el de `?empresa=`
+   * o, sin él, el activo—: no se agenda «en general».
    *
    * MIS CITAS es de la persona: si tiene turno en dos negocios, los dos son
    * suyos y los dos tienen que aparecer. Antes se listaban solo las de la ficha
@@ -204,7 +241,7 @@ export default async function CitasClientePage({
             {diasAbiertos.map((d) => (
               <Link
                 key={d.ymd}
-                href={`/cliente/citas?fecha=${d.ymd}${compraParam}${retornoParamQs}`}
+                href={`/cliente/citas?fecha=${d.ymd}${compraParam}${retornoParamQs}${empresaQs}`}
                 aria-current={d.ymd === fechaSel ? 'date' : undefined}
                 className={cn(
                   'shrink-0 rounded-xl border px-3.5 py-2 text-sm font-semibold capitalize transition',
@@ -229,6 +266,7 @@ export default async function CitasClientePage({
               limiteDiaAlcanzado={disponibilidad.limiteDiaAlcanzado}
               notas={cfg.notas}
               compraId={compraCanje?.id ?? null}
+              empresaId={pedida?.id}
               compraTitulo={compraCanje?.promocion?.titulo ?? null}
             />
           )}

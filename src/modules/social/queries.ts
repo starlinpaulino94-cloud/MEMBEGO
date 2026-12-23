@@ -722,6 +722,23 @@ export async function getPromocionesDeEmpresaParaMi(
   }
 }
 
+/**
+ * Cuántas ofertas reserva un negocio a sus clientes: las que verá quien aún no lo es cuando se una. Solo la CANTIDAD
+ * (decisión del dueño, 23-12-2026): ni título ni foto de algo que el negocio marcó como privado.
+ */
+export async function contarOfertasReservadas(companyId: string): Promise<number> {
+  try {
+    return await conEmpresa(companyId, (tx) =>
+      tx.promocion.count({
+        where: { ...promoDeMisEmpresas(new Date()), companyId, visibilidad: { notIn: ['publica', 'desbloqueo'] } },
+      })
+    )
+  } catch (e) {
+    console.error('[social] contarOfertasReservadas', e)
+    return 0
+  }
+}
+
 // ─── F3.4: Audiencia de la empresa ───────────────────────────────────────────
 
 export interface AudienciaStats {

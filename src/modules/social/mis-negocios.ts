@@ -1,4 +1,4 @@
-import { sinEmpresa } from '@/lib/tenant'
+import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { promocionVigente } from '@/modules/promociones/vigencia'
 import { getMisEmpresas, type EmpresaSeguida } from './queries'
 import { estadoDeNegocio, type EstadoDeNegocio, type MembresiaDeNegocio } from './estado-de-negocio'
@@ -7,6 +7,55 @@ export interface NegocioEnMiLista extends EmpresaSeguida {
   estado: EstadoDeNegocio
   /** Promociones vigentes que ESTA persona puede ver allí (las privadas solo si es cliente). */
   ofertasParaMi: number
+}
+
+const SELECT_MEMBRESIA = {
+  companyId: true,
+  estado: true,
+  fechaVencimiento: true,
+  lavadosRestantes: true,
+  lavadosBonoRestantes: true,
+  plan: { select: { nombre: true, esIlimitado: true, lavadosIncluidos: true } },
+} as const
+
+const aMembresia = (m: {
+  estado: string
+  fechaVencimiento: Date | null
+  lavadosRestantes: number
+  lavadosBonoRestantes: number
+  plan: MembresiaDeNegocio['plan']
+}): MembresiaDeNegocio => ({
+  estado: m.estado,
+  fechaVencimiento: m.fechaVencimiento,
+  usosRestantes: m.lavadosRestantes + m.lavadosBonoRestantes,
+  plan: m.plan,
+})
+
+/**
+ * El estado de la persona en UN negocio, con el mismo texto que su fila en «Mis negocios». `null` si no lo sigue ni es
+ * cliente: ahí no hay relación que contar.
+ */
+export async function getEstadoEnNegocio(p: {
+  supabaseId: string
+  companyId: string
+  sigo: boolean
+  esCliente: boolean
+}): Promise<EstadoDeNegocio | null> {
+  if (!p.sigo && !p.esCliente) return null
+  const [membresias, plan] = await conEmpresa(p.companyId, (tx) =>
+    Promise.all([
+      tx.membership.findMany({
+        where: { companyId: p.companyId, cliente: { supabaseId: p.supabaseId }, estado: { not: 'CANCELADA' } },
+        orderBy: { createdAt: 'desc' },
+        select: SELECT_MEMBRESIA,
+      }),
+      tx.plan.findFirst({ where: { companyId: p.companyId, activo: true }, orderBy: { precio: 'asc' }, select: { precio: true } }),
+    ])
+  )
+  return estadoDeNegocio(
+    { membresias: membresias.map(aMembresia), sigo: p.sigo, planesDesde: plan ? Number(plan.precio) : null },
+    new Date()
+  )
 }
 
 /** «Mis negocios»: los de `getMisEmpresas`, cada uno con el estado de la persona en él. */
@@ -30,14 +79,7 @@ export async function getMisNegocios(dbUserId: string): Promise<NegocioEnMiLista
                 estado: { not: 'CANCELADA' },
               },
               orderBy: { createdAt: 'desc' },
-              select: {
-                companyId: true,
-                estado: true,
-                fechaVencimiento: true,
-                lavadosRestantes: true,
-                lavadosBonoRestantes: true,
-                plan: { select: { nombre: true, esIlimitado: true, lavadosIncluidos: true } },
-              },
+              select: SELECT_MEMBRESIA,
             })
           : [],
         tx.plan.findMany({
@@ -63,12 +105,7 @@ export async function getMisNegocios(dbUserId: string): Promise<NegocioEnMiLista
   const porEmpresa = new Map<string, MembresiaDeNegocio[]>()
   for (const m of membresias) {
     const lista = porEmpresa.get(m.companyId) ?? []
-    lista.push({
-      estado: m.estado,
-      fechaVencimiento: m.fechaVencimiento,
-      usosRestantes: m.lavadosRestantes + m.lavadosBonoRestantes,
-      plan: m.plan,
-    })
+    lista.push(aMembresia(m))
     porEmpresa.set(m.companyId, lista)
   }
   // Vienen de menor a mayor precio: el primero de cada empresa es el «desde».
