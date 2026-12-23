@@ -1,5 +1,6 @@
 'use server'
 
+import { promocionesPublicasVigentes } from '@/modules/promociones/vigencia'
 import { rutaDeExcursiones } from '@/modules/comercio/rutas'
 import { terminosBusqueda } from '@/modules/busqueda/sinonimos'
 import { filtrosPromociones, filtrosEmpresas, textoExcursiones } from '@/modules/busqueda/filtros'
@@ -433,7 +434,7 @@ export async function buscarUnificado(
             bannerUrl: true,
             ciudad: true,
             totalMembersCount: true,
-            activePromotionsCount: true,
+            _count: { select: { promociones: promocionesPublicasVigentes() } },
             isFeatured: true,
             // OJO: los campos de `Plan` están en español (nombre/precio/
             // activo), no en inglés como los de `Company`. El esquema mezcla
@@ -461,7 +462,7 @@ export async function buscarUnificado(
       ciudad: c.ciudad,
       descripcion: c.description,
       totalMembersCount: c.totalMembersCount,
-      activePromotionsCount: c.activePromotionsCount,
+      activePromotionsCount: c._count.promociones,
       isFeatured: c.isFeatured,
       desdePlan: c.plans[0] ? { nombre: c.plans[0].nombre, precio: Number(c.plans[0].precio) } : null,
     }))

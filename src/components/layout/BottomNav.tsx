@@ -4,9 +4,9 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   Home,
-  User,
+  Store,
+  Heart,
   QrCode,
-  Sparkles,
   Menu,
   type LucideIcon,
 } from 'lucide-react'
@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { DESTINOS_CLIENTE, esDestinoActivo } from './destinos-cliente'
 
 /**
- * MOB · Navegación inferior del cliente — 4 destinos fijos (contrato Stitch).
+ * MOB · Navegación inferior del cliente — 5 destinos fijos (contrato Stitch).
  *
  * La lista y la regla de «cuál está activo» viven en `destinos-cliente`, junto
  * con las pestañas de escritorio: son la misma navegación en dos formatos y no
@@ -23,16 +23,16 @@ import { DESTINOS_CLIENTE, esDestinoActivo } from './destinos-cliente'
  * «Mi QR» es la acción central elevada (`docs/MOBILE_FIRST.md:14-29`):
  * mostrar el código en el local es la acción nº 1, así que su icono vive en
  * un botón circular con el gradiente de marca (`grad-vibe-cta`), glow y ring,
- * más alto que el resto. Los otros tres destinos no cambian.
+ * más alto que el resto. Los otros cuatro destinos no cambian.
  *
  * El alto sale de `--dock-inferior`, la MISMA variable con la que el shell
  * calcula el hueco que le reserva al contenido (ver `globals.css`).
  */
 const ICONOS: Record<string, LucideIcon> = {
   '/cliente/inicio': Home,
-  '/cliente/perfil': User,
+  '/cliente/explorar?ver=ofertas': Store,
   '/cliente/qr': QrCode,
-  '/cliente/promociones': Sparkles,
+  '/cliente/empresas': Heart,
   '/cliente/menu': Menu,
 }
 

@@ -1,21 +1,23 @@
 import Link from 'next/link'
 import { Store, AlertCircle, Search } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
-import { getMisEmpresas } from '@/modules/social/queries'
-import { MisEmpresasList } from '@/components/cliente/MisEmpresasList'
+import { getMisNegocios } from '@/modules/social/mis-negocios'
+import { MisNegociosList } from '@/components/cliente/MisNegociosList'
 import { EmptyState } from '@/components/system/EmptyState'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 
 export const dynamic = 'force-dynamic'
 
-export default async function MisEmpresasPage() {
+export const metadata = { title: 'Mis negocios' }
+
+export default async function MisNegociosPage() {
   const user = await requireRole('CLIENTE')
 
-  let empresas: Awaited<ReturnType<typeof getMisEmpresas>> = []
+  let negocios: Awaited<ReturnType<typeof getMisNegocios>> = []
   let loadError = false
   try {
-    empresas = await getMisEmpresas(user.metadata.dbUserId)
+    negocios = await getMisNegocios(user.metadata.dbUserId)
   } catch (e) {
     loadError = true
     console.error('[cliente-empresas]', e)
@@ -24,12 +26,12 @@ export default async function MisEmpresasPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Mis empresas"
-        description="Donde eres cliente y las que sigues. Sus promociones y novedades te llegan solas."
+        title="Mis negocios"
+        description="Tus membresías y beneficios, negocio por negocio."
         action={
           <Button asChild variant="outline">
-            <Link href="/cliente/explorar">
-              <Search aria-hidden /> Descubrir empresas
+            <Link href="/cliente/explorar?ver=negocios">
+              <Search aria-hidden /> Buscar más en el Marketplace
             </Link>
           </Button>
         }
@@ -38,7 +40,7 @@ export default async function MisEmpresasPage() {
       {loadError ? (
         <EmptyState
           icon={AlertCircle}
-          title="No pudimos cargar tus empresas"
+          title="No pudimos cargar tus negocios"
           description="Hubo un problema de conexión. Vuelve a intentarlo en unos segundos."
           action={
             <Button asChild variant="outline">
@@ -46,19 +48,19 @@ export default async function MisEmpresasPage() {
             </Button>
           }
         />
-      ) : empresas.length === 0 ? (
+      ) : negocios.length === 0 ? (
         <EmptyState
           icon={Store}
           title="Todavía no tienes negocios"
           description="Aquí aparecerán los negocios donde eres cliente y los que sigas para recibir sus promociones."
           action={
             <Button asChild size="lg">
-              <Link href="/cliente/explorar">Explorar empresas</Link>
+              <Link href="/cliente/explorar?ver=negocios">Buscar en el Marketplace</Link>
             </Button>
           }
         />
       ) : (
-        <MisEmpresasList empresas={empresas} />
+        <MisNegociosList negocios={negocios} />
       )}
     </div>
   )
