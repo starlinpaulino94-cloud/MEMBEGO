@@ -130,7 +130,7 @@ function PromoCard({ p, showCompany }: { p: PromoRow; showCompany: boolean }) {
                   : p.vigenciaHasta && new Date(p.vigenciaHasta) < new Date()
                     ? 'La promoción ya venció: el enlace no será visible.'
                     : p.visibilidad === 'privada'
-                      ? 'Es privada: solo la verán clientes de tu empresa con sesión iniciada.'
+                      ? 'Es privada: solo la verá quien siga tu negocio, con su sesión iniciada.'
                       : null
               }
             />

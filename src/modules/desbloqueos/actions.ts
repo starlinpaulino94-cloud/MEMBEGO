@@ -94,7 +94,7 @@ export async function crearRegla(_prev: ReglaState, formData: FormData): Promise
         if (destino.visibilidad === 'privada') {
           return {
             error:
-              'Esa promoción es privada (solo miembros). Cámbiale la visibilidad o elige otra: no se pueden combinar.',
+              'Esa promoción es privada (solo quienes siguen tu negocio). Cámbiale la visibilidad o elige otra: no se pueden combinar.',
           }
         }
         if (
