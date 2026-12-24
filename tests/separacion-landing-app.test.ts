@@ -317,11 +317,11 @@ test('el cierre transitivo no da falsos positivos: una tarjeta que solo presenta
 })
 
 test('el cierre transitivo SÍ ve una operación escondida detrás de otros componentes', () => {
-  // Control del detector. El inicio de la app llega al botón de obtener oferta pasando por dos componentes
-  // que NO operan (InicioRetail y VibeComercio): si el recorrido solo mirara imports directos, no lo vería.
-  const desdeElInicio = operacionesAlcanzablesDesde(['src/app/(cliente)/cliente/inicio/page.tsx'])
-  const cadena = desdeElInicio.get('src/components/deals/AccionObtenerOferta.tsx')
-  assert.ok(cadena, 'el inicio de la app debe alcanzar AccionObtenerOferta')
+  // Control del detector. La búsqueda de la app llega a una acción de servidor pasando por un componente
+  // que presenta: si el recorrido solo mirara imports directos, no la vería.
+  const desdeBuscar = operacionesAlcanzablesDesde(['src/app/(cliente)/cliente/buscar/page.tsx'])
+  const cadena = desdeBuscar.get('src/modules/social/actions.ts')
+  assert.ok(cadena, 'la búsqueda de la app debe alcanzar las acciones de guardar')
   assert.ok(cadena.length >= 3, `debe llegar por intermediarios, no por un import directo: ${cadena.join(' → ')}`)
   // La ficha de la app llega a su bloque de compra.
   const desdeLaFicha = operacionesAlcanzablesDesde(['src/app/(cliente)/cliente/empresas/[companySlug]/catalogo/[itemSlug]/page.tsx'])

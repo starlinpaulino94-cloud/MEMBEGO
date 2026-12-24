@@ -3,6 +3,9 @@ import { Store } from 'lucide-react'
 import { Fragment, type ReactNode } from 'react'
 import type { TipoBloque } from '@/modules/home/esquema'
 import type { InicioVista } from '@/modules/home/vista'
+import { tarjetasCortas } from '@/modules/home/tarjetas-cortas'
+import type { OfertaPublica } from '@/modules/deals/publico-nucleo'
+import { VibeComercio } from './VibeComercio'
 import { VibeCategorias } from './VibeCategorias'
 import { VibeHero } from './VibeHero'
 import { VibeRelacionado } from './VibeRelacionado'
@@ -15,45 +18,33 @@ function assertNever(value: never): never {
 }
 
 /**
- * REDISEÑO VIOLETA (Stitch «amazon style» enriquecido):
+ * Qué pinta cada bloque de los que la empresa compone:
  *
- * - CATEGORIAS → chips violeta (solo las píldoras, van arriba del todo).
- * - HERO → héroe a foto completa con asomo + Novedades y promociones debajo.
- * - DESTACADAS → scroll horizontal de empresas (híbrido mis empresas + destacadas) con botón "Ver más".
- * - MEMBRESIAS → «Membresías recomendadas para ti» con badges contextuales.
- * - EXPERIENCIAS → cabecera de excursiones + tarjeta «Ofertas Relámpago» con timer.
+ * - HERO → banners grandes.
+ * - CATEGORIAS → tarjetas pequeñas (tu negocio, la mejor oferta y categorías).
+ * - DESTACADAS → negocios en círculos.
+ * - MEMBRESIAS → planes en lista.
+ * - EXPERIENCIAS → excursiones y relámpago.
+ *
+ * «Ofertas para ti» y «Con descuento hoy» no son bloques: van detrás de la
+ * cabecera de banners y tarjetas.
  */
-function renderBlock(tipo: TipoBloque, data: InicioVista): ReactNode {
+function renderBlock(tipo: TipoBloque, data: InicioVista, ofertas: readonly OfertaPublica[]): ReactNode {
   switch (tipo) {
     case 'CABECERA':
       return null
     case 'HERO':
-      return (
-        <>
-          <VibeHero heroes={data.heroes} categoriaActiva={data.categoriaActiva} />
-          {data.promocionesNovedades ? (
-            <VibePromocionesNovedades
-              promociones={data.promocionesNovedades}
-              categoriaActiva={data.categoriaActiva}
-            />
-          ) : null}
-        </>
-      )
+      return <VibeHero heroes={data.heroes} categoriaActiva={data.categoriaActiva} />
     case 'CATEGORIAS':
       return (
         <VibeCategorias
           categorias={data.categorias}
           categoriaActiva={data.categoriaActiva}
+          atajos={data.categoriaActiva ? [] : tarjetasCortas(data.empresasScroll, ofertas)}
         />
       )
     case 'DESTACADAS':
-      return (
-        <VibeEmpresasScroll
-          empresas={data.empresasScroll}
-          total={data.empresasTotal}
-          categoriaActiva={data.categoriaActiva}
-        />
-      )
+      return <VibeEmpresasScroll empresas={data.empresasScroll} categoriaActiva={data.categoriaActiva} />
     case 'MEMBRESIAS':
       return (
         <VibeRelacionado
@@ -71,11 +62,14 @@ function renderBlock(tipo: TipoBloque, data: InicioVista): ReactNode {
   }
 }
 
+/** Los banners abren la pantalla y las tarjetas pequeñas van justo debajo. */
+const CABEZA: readonly TipoBloque[] = ['HERO', 'CATEGORIAS']
+
 /**
  * La mitad COMERCIAL del Inicio: los bloques que la empresa compone y
- * publica, en el mapa del rediseño violeta.
+ * publica, en el orden del diseño aprobado (2026-12-24).
  */
-export function InicioComercial({ data }: { data: InicioVista }) {
+export function InicioComercial({ data, ofertas = [] }: { data: InicioVista; ofertas?: readonly OfertaPublica[] }) {
   const sinContenidoEnCategoria =
     Boolean(data.categoriaActiva) &&
     data.empresasScroll.length === 0 &&
@@ -86,11 +80,18 @@ export function InicioComercial({ data }: { data: InicioVista }) {
   const categoriaNombre =
     data.categorias.find((c) => c.slug === data.categoriaActiva)?.name ?? data.categoriaActiva
 
+  const pintar = (tipo: TipoBloque) => <Fragment key={tipo}>{renderBlock(tipo, data, ofertas)}</Fragment>
+
   return (
     <>
-      {data.bloques.map((tipo) => (
-        <Fragment key={tipo}>{renderBlock(tipo, data)}</Fragment>
-      ))}
+      {CABEZA.filter((t) => data.bloques.includes(t)).map(pintar)}
+
+      {data.bloques.includes('HERO') ? (
+        <VibePromocionesNovedades promociones={data.promocionesNovedades} categoriaActiva={data.categoriaActiva} />
+      ) : null}
+      <VibeComercio ofertas={ofertas} />
+
+      {data.bloques.filter((t) => !CABEZA.includes(t)).map(pintar)}
 
       {sinContenidoEnCategoria && (
         <div className="mx-4 my-8 rounded-2xl border border-dashed border-vibe-borde bg-card/60 p-8 text-center">

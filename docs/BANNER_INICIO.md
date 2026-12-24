@@ -53,9 +53,9 @@ más reciente a lo más viejo, con la imagen y el color de cada pieza.
 5. Los banners a medida de la pestaña «Inicio» van siempre primero.
 
 **La plantilla se elige sola** (`plantillaAutomatica`): promoción con arte
-propio → Solo imagen; sin arte, Descuento con sello o Titular arriba; producto
-o servicio → Precio grande; oferta → Antes y ahora; membresía → Membresía; lo que
-vence en menos de 72 h → Cuenta atrás. La empresa puede cambiarla por pieza.
+propio → Solo imagen; todo lo demás → Titular arriba, sin pie, con el descuento
+o el precio y el negocio bajo el título (Inicio limpio, aprobado 2026-12-24). La
+empresa puede elegir cualquier otra por pieza y entonces sale con su pie.
 Una plantilla que pide lo que falta (fotos, precio, fecha) cae a la más parecida
 (`formatoRealizable`): nunca se pinta un hueco.
 

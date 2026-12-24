@@ -101,19 +101,16 @@ test('ordenarNovedades respeta el límite y no cambia el original', () => {
   assert.deepEqual(base, copia)
 })
 
-test('la plantilla se elige sola por reglas', () => {
+test('la plantilla automática es limpia: el arte propio solo, lo demás con el título arriba', () => {
   const p = (o: Parameters<typeof plantillaAutomatica>[0]) => plantillaAutomatica(o)
   assert.equal(p({ origen: 'PROMOCION', tieneImagen: true }), 'SOLO_IMAGEN', 'arte propio: no se le pone nada encima')
-  assert.equal(p({ origen: 'PROMOCION', tieneImagen: false, tieneDescuento: true }), 'DESCUENTO_SELLO')
   assert.equal(p({ origen: 'PROMOCION', tieneImagen: false }), 'TITULAR_ARRIBA')
-  assert.equal(p({ origen: 'PROMOCION', tieneImagen: true, horasParaVencer: 20 }), 'CUENTA_ATRAS', 'por vencer gana')
-  assert.equal(p({ origen: 'PROMOCION', tieneImagen: true, horasParaVencer: 24 * 10 }), 'SOLO_IMAGEN')
-  assert.equal(p({ origen: 'CATALOGO', tieneImagen: true }), 'PRECIO_GRANDE')
-  assert.equal(p({ origen: 'OFERTA', tieneImagen: true }), 'ANTES_AHORA')
-  assert.equal(p({ origen: 'OFERTA', tieneImagen: true, horasParaVencer: 5 }), 'CUENTA_ATRAS')
-  assert.equal(p({ origen: 'PLAN', tieneImagen: false }), 'MEMBRESIA')
+  for (const origen of ['CATALOGO', 'OFERTA', 'PLAN'] as const) {
+    assert.equal(p({ origen, tieneImagen: true }), 'TITULAR_ARRIBA', origen)
+    assert.equal(p({ origen, tieneImagen: false }), 'TITULAR_ARRIBA', origen)
+  }
   // Una plantilla elegida a mano gana a la automática.
-  assert.equal(plantillaDePieza(pieza({ id: 'z' }), { ...SIN_AJUSTE, plantilla: 'TEXTO_ENCIMA' }, AHORA), 'TEXTO_ENCIMA')
+  assert.equal(plantillaDePieza(pieza({ id: 'z' }), { ...SIN_AJUSTE, plantilla: 'TEXTO_ENCIMA' }), 'TEXTO_ENCIMA')
 })
 
 test('las plantillas que ofrece una pieza son las que caben en ella', () => {
@@ -267,4 +264,16 @@ test('cada pieza automática se edita donde se creó', () => {
   assert.equal(rutaDeEdicionDePieza('CATALOGO', 'a1'), '/admin/catalogo/a1')
   assert.equal(rutaDeEdicionDePieza('OFERTA', 'a1'), '/admin/ofertas/a1')
   assert.equal(rutaDeEdicionDePieza('PLAN', 'a1'), '/admin/planes/a1/editar')
+})
+
+test('sin plantilla elegida la tarjeta sale sin pie y con precio y negocio bajo el título', () => {
+  const p = pieza({ id: 'limpia', precio: 'RD$380.00', descuento: null })
+  const automatica = heroDePieza(p, 'TITULAR_ARRIBA', SIN_AJUSTE)
+  assert.equal(automatica.mostrarPie, false)
+  assert.equal(automatica.subtitulo, `RD$380.00 · ${p.empresa.nombre}`)
+  assert.ok(automatica.colorPanel === 'CELESTE' || automatica.colorPanel === 'LAVANDA')
+  // Lo que la empresa elige a mano se respeta como antes.
+  const elegida = heroDePieza(p, 'TITULAR_ARRIBA', { ...SIN_AJUSTE, plantilla: 'TITULAR_ARRIBA' })
+  assert.equal(elegida.mostrarPie, true)
+  assert.equal(elegida.subtitulo, p.subtitulo)
 })

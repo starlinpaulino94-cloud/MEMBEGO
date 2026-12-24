@@ -720,12 +720,12 @@ test.describe('navegación y alta de vehículo (todo 24)', () => {
   test('navegación: una tarjeta de plan de inicio enlaza dentro de /cliente/', async ({ page }) => {
     await page.goto('/cliente/inicio', { waitUntil: 'domcontentloaded' })
 
-    const seccion = page.locator('section[aria-labelledby="vibe-relacionado"]')
-    const tarjetas = seccion.locator('a:has(h4)')
+    const seccion = page.locator('section[aria-labelledby="inicio-membresias"]')
+    const tarjetas = seccion.locator('a[href^="/cliente/planes"]')
     // La sección se pinta tras el stream de la RSC: esperar antes de contar,
     // o el conteo sale 0 y el caso se salta sin motivo real.
     await page
-      .locator('#vibe-relacionado')
+      .locator('#inicio-membresias')
       .waitFor({ state: 'attached', timeout: 25_000 })
       .catch(() => {})
     const total = await tarjetas.count()

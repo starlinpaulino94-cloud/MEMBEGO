@@ -225,14 +225,14 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await expect(p.getByRole('form', { name: 'Hacer un pedido' })).toHaveCount(0)
     expect((await p.content()).includes('"onHand"')).toBe(false)
 
-    // Dentro de la app: Explorar → Productos y Ofertas; y el inicio con «Ofertas destacadas».
+    // Dentro de la app: Explorar → Productos y Ofertas; y el inicio con «Con descuento hoy».
     await entrarComo(ctx, 'pedidosCliente', BASE)
     await p.goto(`/cliente/explorar?ver=productos&q=${encodeURIComponent(sufijo)}`)
     await expect(p.getByRole('link', { name: new RegExp(PRODUCTO) })).toBeVisible()
     await p.goto(`/cliente/explorar?ver=ofertas&q=${encodeURIComponent(sufijo)}`)
     await expect(p.getByRole('article', { name: PROMO })).toBeVisible()
     await p.goto('/cliente/inicio')
-    await expect(p.getByRole('heading', { name: 'Ofertas destacadas' })).toBeVisible()
+    await expect(p.getByRole('heading', { name: 'Con descuento hoy' })).toBeVisible()
     await ctx.close()
   })
 
