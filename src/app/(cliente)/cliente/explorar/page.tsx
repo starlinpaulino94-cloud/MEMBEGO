@@ -1,9 +1,7 @@
 import { AccionObtenerOferta } from '@/components/deals/AccionObtenerOferta'
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
 import { BadgePercent, Heart, Search, ShoppingBag, Store } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
-import { esMarcaUnica } from '@/modules/marketplace/marcaUnica'
 import { getCompaniesPublic, getCategoriesPublic, getCatalogoPublicoGlobal, getPromotionsPublic } from '@/modules/marketplace/cached'
 import { ofertasPublicas } from '@/modules/deals/publico'
 import { getGuardadasIds, getSeguidasIds } from '@/modules/social/queries'
@@ -54,10 +52,6 @@ export default async function ExplorarPage({
   const user = await requireRole('CLIENTE')
   const params = await searchParams
   const ver: Vista = VISTAS.includes(params.ver as Vista) ? (params.ver as Vista) : 'negocios'
-
-  // Marca única: con UNA sola empresa publicada el directorio de negocios no
-  // tiene sentido (se va directo a sus membresías); sus productos y ofertas sí.
-  if (ver === 'negocios' && (await esMarcaUnica())) redirect('/cliente/planes')
 
   const search = typeof params.q === 'string' ? params.q.trim().slice(0, 80) : ''
   const category = typeof params.category === 'string' ? params.category.slice(0, 80) : ''

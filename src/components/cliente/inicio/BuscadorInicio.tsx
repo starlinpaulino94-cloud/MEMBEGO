@@ -15,10 +15,7 @@ export interface CategoriaChip {
  * Buscador y categorías del Home del cliente.
  *
  * SOLO SE MONTA EN MODO MULTI-MARCA. En marca única no hay nada que buscar
- * —hay un negocio, y sus planes y ofertas ya están listados— y además
- * `/cliente/explorar` redirige a `/cliente/planes`, así que el buscador
- * llevaría a una pantalla que no responde a lo que se escribió. Un buscador
- * sin destino es peor que no tenerlo: promete algo que no cumple.
+ * —hay un negocio, y sus planes y ofertas ya están listados—.
  *
  * Es cliente por el input controlado; las categorías van como enlaces para
  * que funcionen sin JavaScript y se puedan abrir en otra pestaña.
