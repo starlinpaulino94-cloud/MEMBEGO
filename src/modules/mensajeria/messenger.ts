@@ -6,7 +6,7 @@ import { llamarGraph } from '@/modules/connect/meta/graph'
 import { paginaParaEnviar } from '@/modules/connect/meta/paginas'
 import type { EventoMetaFila } from '@/modules/connect/meta/webhookDispatcher'
 import { resolverContacto } from '@/modules/mensajeria/contactos'
-import { leerEntranteMensajeria, ventanaAbierta, vistaPrevia, type Canal } from '@/modules/mensajeria/nucleo'
+import { EntranteRepetido, leerEntranteMensajeria, ventanaAbierta, vistaPrevia, type Canal } from '@/modules/mensajeria/nucleo'
 
 /**
  * MESSENGER E INSTAGRAM · entrantes y salientes (Meta · Fases 3 y 4).
@@ -37,7 +37,7 @@ export async function registrarEntranteMensajeria(ev: EventoMetaFila): Promise<s
 
   const contacto = await resolverContacto({ companyId: ev.companyId, canal, idExterno: m.de })
 
-  const hecho = await conEmpresa(ev.companyId, async (tx) => {
+  const conversacionId = await conEmpresa(ev.companyId, async (tx) => {
     const conversacion = await tx.conversacion.upsert({
       where: { companyId_activoId_contactoId: { companyId: ev.companyId, activoId: ev.activoId!, contactoId: contacto.id } },
       create: {
@@ -65,9 +65,9 @@ export async function registrarEntranteMensajeria(ev: EventoMetaFila): Promise<s
         },
       })
     }
-    try {
-      await tx.mensaje.create({
-        data: {
+    const alta = await tx.mensaje.createMany({
+      data: [
+        {
           companyId: ev.companyId,
           conversacionId: conversacion.id,
           canal,
@@ -80,34 +80,33 @@ export async function registrarEntranteMensajeria(ev: EventoMetaFila): Promise<s
           contextoIdExterno: m.contextoIdExterno,
           timestamp: m.timestamp,
         },
-      })
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        await tx.conversacion.update({ where: { id: conversacion.id }, data: { noLeidos: { decrement: 1 } } })
-        return { r: 'duplicado', conversacionId: conversacion.id }
-      }
-      throw e
-    }
-    return { r: `entrante ${m.tipo}`, conversacionId: conversacion.id }
+      ],
+      skipDuplicates: true,
+    })
+    // Ya lo teníamos: se deshace todo lo de arriba.
+    if (alta.count === 0) throw new EntranteRepetido()
+    return conversacion.id
+  }).catch((e) => {
+    if (e instanceof EntranteRepetido) return null
+    throw e
   })
+  if (conversacionId === null) return 'duplicado'
 
   // Ya guardado: el prospecto y las automatizaciones (nunca lanza). Meta no
   // manda el nombre en `messaging`: el contacto se llama por su rótulo.
-  if (hecho.r.startsWith('entrante')) {
-    const { trasEntrante } = await import('@/modules/mensajeria/trasEntrante')
-    await trasEntrante({
-      companyId: ev.companyId,
-      canal,
-      conversacionId: hecho.conversacionId,
-      contacto,
-      nombre: null,
-      telefono: null,
-      tipo: m.tipo,
-      texto: m.texto,
-      timestamp: m.timestamp,
-    })
-  }
-  return hecho.r
+  const { trasEntrante } = await import('@/modules/mensajeria/trasEntrante')
+  await trasEntrante({
+    companyId: ev.companyId,
+    canal,
+    conversacionId,
+    contacto,
+    nombre: null,
+    telefono: null,
+    tipo: m.tipo,
+    texto: m.texto,
+    timestamp: m.timestamp,
+  })
+  return `entrante ${m.tipo}`
 }
 
 /**

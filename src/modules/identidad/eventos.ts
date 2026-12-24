@@ -1,7 +1,7 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { getDiditSecretosDeWebhook } from '@/lib/env'
-import { anotarFallo, esViolacionUnica } from '@/lib/prisma-errors'
+import { anotarFallo } from '@/lib/prisma-errors'
 import { sinEmpresa } from '@/lib/tenant'
 import {
   ErrorDeIdentidad,
@@ -121,33 +121,18 @@ async function nombraOtraSesion(aviso: AvisoDeProveedor): Promise<boolean> {
 
 async function registrarEvento(proveedor: string, aviso: AvisoDeProveedor, payloadHash: string): Promise<{ id: string; nuevo: boolean; estado: string }> {
   return sinEmpresa('identidad: la bandeja de avisos del proveedor es de la plataforma', async (tx) => {
-    const existente = await tx.identidadEventoExterno.findUnique({
+    // Dos entregas simultáneas del mismo aviso: gana una, la otra lo lee. La inserción NO puede fallar por duplicado
+    // (`skipDuplicates` es ON CONFLICT DO NOTHING): en PostgreSQL un choque de unicidad aborta la transacción entera y
+    // la lectura que viene después fallaría, respondiendo 500 a un aviso que ya estaba guardado.
+    const alta = await tx.identidadEventoExterno.createMany({
+      data: [{ proveedor, eventoExternoId: aviso.eventoId, tipo: aviso.tipo, estadoExterno: aviso.estado, intentoId: aviso.intentoId, payloadHash }],
+      skipDuplicates: true,
+    })
+    const fila = await tx.identidadEventoExterno.findUniqueOrThrow({
       where: { proveedor_eventoExternoId_tipo: { proveedor, eventoExternoId: aviso.eventoId, tipo: aviso.tipo } },
       select: { id: true, estado: true },
     })
-    if (existente) return { id: existente.id, nuevo: false, estado: existente.estado }
-    try {
-      const creado = await tx.identidadEventoExterno.create({
-        data: {
-          proveedor,
-          eventoExternoId: aviso.eventoId,
-          tipo: aviso.tipo,
-          estadoExterno: aviso.estado,
-          intentoId: aviso.intentoId,
-          payloadHash,
-        },
-        select: { id: true, estado: true },
-      })
-      return { id: creado.id, nuevo: true, estado: creado.estado }
-    } catch (e) {
-      // Dos entregas simultáneas del mismo aviso: gana una, la otra lo lee.
-      if (!esViolacionUnica(e)) throw e
-      const otro = await tx.identidadEventoExterno.findUniqueOrThrow({
-        where: { proveedor_eventoExternoId_tipo: { proveedor, eventoExternoId: aviso.eventoId, tipo: aviso.tipo } },
-        select: { id: true, estado: true },
-      })
-      return { id: otro.id, nuevo: false, estado: otro.estado }
-    }
+    return { id: fila.id, nuevo: alta.count === 1, estado: fila.estado }
   })
 }
 

@@ -88,7 +88,9 @@ test('esquema y migración: un prospecto por contacto, aditivo, con RLS', () => 
 test('tras cada entrante: prospecto y evento, después de guardar y sin poder romper el webhook', () => {
   for (const f of ['src/modules/mensajeria/entrantes.ts', 'src/modules/mensajeria/messenger.ts']) {
     const src = codigo(f)
-    assert.ok(src.indexOf("hecho.r.startsWith('entrante')") > src.indexOf('tx.mensaje.create('), `${f}: se avisa antes de guardar`)
+    const guardar = src.indexOf('tx.mensaje.createMany(')
+    const corteDelRepetido = src.indexOf("return 'duplicado'")
+    assert.ok(guardar > -1 && corteDelRepetido > guardar && src.indexOf('await trasEntrante(') > corteDelRepetido, `${f}: se avisa antes de guardar o de descartar el repetido`)
     assert.match(src, /await trasEntrante\(\{/)
   }
   const tras = codigo('src/modules/mensajeria/trasEntrante.ts')

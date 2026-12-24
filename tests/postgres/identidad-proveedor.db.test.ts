@@ -54,6 +54,7 @@ import {
 import { Circuito } from '../../src/modules/identidad/proveedor/circuito'
 import { ErrorDeProveedor } from '../../src/modules/identidad/proveedor/contrato'
 import { crearProveedorDidit } from '../../src/modules/identidad/proveedor/didit'
+import { conEscriturasRetenidas, exigirCumplidas } from './_helpers/choque'
 import { DiditFalso, crearAvisoFirmado } from './_helpers/didit-falso'
 
 const sufijo = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -454,6 +455,17 @@ test('5b · SEIS ENTREGAS SIMULTÁNEAS del mismo aviso: una fila, una verificaci
   assert.equal((await asientos(p.id, 'IDENTIDAD_VERIFICACION_APROBADA')).length, 1)
   assert.equal((await asientos(p.id, 'IDENTIDAD_SESION_PURGADA')).length, 1, 'se anota una sola vez aunque el proveedor reciba más de un borrado')
   assert.ok(dd.sesiones.get(s.id)?.borrada)
+})
+
+test('5b2 · DOS ENTREGAS QUE CHOCAN AL GUARDAR el aviso: la que pierde también recibe 200, no un 500', async () => {
+  const { p, intentoId } = await conSesion('choque')
+  const a = avisoFirmado(dd.aprobar(intentoId))
+  // 5b solo provoca este choque a veces; aquí se fuerza.
+  const entregas = await conEscriturasRetenidas('identidad_eventos_externos', 2, () => [recibir(a), recibir(a)])
+  assert.deepEqual(exigirCumplidas(entregas).map((r) => r.status), [200, 200])
+  assert.equal(await prisma.identidadEventoExterno.count({ where: { eventoExternoId: a.cuerpo.event_id } }), 1)
+  assert.equal((await verifDe(p.id))?.estado, 'verificada')
+  assert.equal((await asientos(p.id, 'IDENTIDAD_VERIFICACION_APROBADA')).length, 1)
 })
 
 test('5c · un aviso PENDIENTE que el proveedor reenvía se reprocesa (si el primero se perdió a medio camino)', async () => {
