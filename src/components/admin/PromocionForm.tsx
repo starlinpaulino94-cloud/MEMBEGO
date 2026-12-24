@@ -9,6 +9,8 @@ import { crearPromocion, actualizarPromocion, type PromocionState } from '@/modu
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { PromocionCampos, type CampanaOpcion } from '@/components/admin/PromocionCampos'
+import { AUDIENCIA_NADIE, type AudienciaEnPantalla } from '@/components/admin/QuienLaVe'
+import type { OpcionesDeAudiencia } from '@/modules/promociones/audiencia-def'
 import type { ValoresPromocion } from '@/modules/promociones/formulario'
 
 interface Existing {
@@ -120,6 +122,8 @@ export function PromocionForm({
   prefill,
   campanas = [],
   companyId,
+  opcionesAudiencia = null,
+  audienciaGuardada = AUDIENCIA_NADIE,
 }: {
   existing?: Existing
   prefill?: PromocionPrefillValues
@@ -130,6 +134,9 @@ export function PromocionForm({
    * empresa—; al crear, la empresa activa de la sesión, que puede ser `null`.
    */
   companyId: string | null
+  /** Cuántas personas hay en cada grupo, para elegir una promoción exclusiva. */
+  opcionesAudiencia?: OpcionesDeAudiencia | null
+  audienciaGuardada?: AudienciaEnPantalla
 }) {
   const router = useRouter()
   const modo = existing ? 'editar' : 'crear'
@@ -142,20 +149,32 @@ export function PromocionForm({
   const [tipo, setTipo] = useState(inicial.tipo)
   const [esComprable, setEsComprable] = useState(inicial.esComprable)
   const [activo, setActivo] = useState(inicial.activo)
+  const [visibilidad, setVisibilidad] = useState(inicial.visibilidad)
+  const [audiencia, setAudiencia] = useState(audienciaGuardada)
 
   // Al CREAR, antes de volver a la lista se pregunta si se destaca en el inicio.
   const [destacar, setDestacar] = useState<string | null>(null)
   useEffect(() => {
     if (state.success) {
-      toast.success(existing ? 'Promoción actualizada.' : 'Promoción publicada. Tus seguidores fueron notificados.')
-      if (!existing && state.promocionId) {
+      const hecho = existing ? 'Promoción actualizada.' : 'Promoción publicada.'
+      const aviso =
+        state.avisadas !== undefined
+          ? state.avisadas > 0
+            ? ` Avisamos a ${state.avisadas} ${state.avisadas === 1 ? 'persona' : 'personas'}.`
+            : ''
+          : existing
+            ? ''
+            : ' Tus seguidores fueron notificados.'
+      toast.success(hecho + aviso)
+      // Solo una pública puede ir al inicio del Marketplace.
+      if (!existing && state.promocionId && visibilidad === 'publica') {
         setDestacar(state.promocionId)
         return
       }
       router.push('/admin/promociones')
       router.refresh()
     }
-  }, [state.success, state.promocionId, existing, router])
+  }, [state.success, state.promocionId, state.avisadas, visibilidad, existing, router])
 
   // Foco al primer error: quien navega con teclado o lector de pantalla cae donde tiene que corregir.
   useEffect(() => {
@@ -188,6 +207,11 @@ export function PromocionForm({
           onEsComprable={setEsComprable}
           activo={activo}
           onActivo={setActivo}
+          visibilidad={visibilidad}
+          onVisibilidad={setVisibilidad}
+          audiencia={audiencia}
+          onAudiencia={setAudiencia}
+          opcionesAudiencia={opcionesAudiencia}
         />
       </div>
 

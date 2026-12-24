@@ -85,11 +85,16 @@ function Arte({
         </span>
       )}
 
-      {promotion.descuento && !isExpired ? (
-        <span className="absolute left-2 top-2 rounded-full bg-foreground/85 px-2.5 py-1 text-label-lg text-background">
-          {formatDescuento(promotion.descuento, promotion.tipo)}
-        </span>
-      ) : null}
+      <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
+        {promotion.paraTi && !isExpired ? (
+          <span className="rounded-full bg-primary px-2.5 py-1 text-label-lg text-primary-foreground">Para ti</span>
+        ) : null}
+        {promotion.descuento && !isExpired ? (
+          <span className="rounded-full bg-foreground/85 px-2.5 py-1 text-label-lg text-background">
+            {formatDescuento(promotion.descuento, promotion.tipo)}
+          </span>
+        ) : null}
+      </span>
 
       <span
         className={`absolute right-2 flex flex-col items-end gap-1 ${esquinaLibre ? 'top-12' : 'top-2'}`}

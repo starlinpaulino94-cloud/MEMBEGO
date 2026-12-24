@@ -1,4 +1,5 @@
 import 'server-only'
+import { promocionExclusivaPara } from '@/modules/promociones/exclusiva'
 import type { SessionUser } from '@/types'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { getRequestMeta } from '@/lib/server-utils'
@@ -78,6 +79,16 @@ export async function adquirirPromocion(
     if (!desbloqueo) {
       return { error: 'Esta promoción se desbloquea cumpliendo otra. Aún no la tienes habilitada.' }
     }
+  }
+
+  // Exclusiva: solo quien el negocio eligió. A los demás se les contesta como si no existiera.
+  if (
+    promo.visibilidad === 'exclusiva' &&
+    !(await conEmpresa(promo.companyId, (tx) =>
+      tx.promocion.count({ where: { id: promo.id, AND: [promocionExclusivaPara({ supabaseId: user.supabaseId })] } })
+    ))
+  ) {
+    return { error: 'Promoción no encontrada.' }
   }
 
   // Privada = para quienes siguen el negocio (son sus clientes). No pide membresía. A quien aún no lo sigue no se

@@ -168,24 +168,24 @@ const pinta = (props: Omit<Partial<Parameters<typeof PromocionCampos>[0]>, 'valo
 }
 const control = (html: string, name: string) => html.match(new RegExp(`<(?:input|select|textarea|button)[^>]*name="${name}"[^>]*>`))?.[0] ?? ''
 
-test('a la vista hay TRES secciones —Qué ofreces, Cuándo y Cuánto— y las opciones avanzadas van aparte', () => {
+test('a la vista están Qué ofreces, Cuándo, Cuánto y Quién la ve; las opciones avanzadas van aparte', () => {
   const html = pinta()
-  for (const titulo of ['Qué ofreces', 'Cuándo', 'Cuánto']) assert.match(html, new RegExp(`<legend class="sr-only">${titulo}</legend>`), titulo)
+  for (const titulo of ['Qué ofreces', 'Cuándo', 'Cuánto', 'Quién la ve']) assert.match(html, new RegExp(`<legend class="sr-only">${titulo}</legend>`), titulo)
   assert.match(html, /<summary[^>]*>\s*Opciones avanzadas/)
   // Lo avanzado existe, pero dentro del plegable.
   const avanzadas = html.slice(html.indexOf('<details'))
-  for (const nombre of ['codigo', 'maxCanjes', 'prioridad', 'shareTitulo', 'shareDescripcion', 'visibilidad']) {
+  for (const nombre of ['codigo', 'maxCanjes', 'prioridad', 'shareTitulo', 'shareDescripcion']) {
     assert.ok(control(avanzadas, nombre), `${nombre} debería estar en «Opciones avanzadas»`)
     assert.ok(!control(html.slice(0, html.indexOf('<details')), nombre), `${nombre} no debería estar a la vista`)
   }
   // Y lo esencial, a la vista.
   const visible = html.slice(0, html.indexOf('<details'))
-  for (const nombre of ['tipo', 'titulo', 'descripcion', 'vigenciaDesde', 'vigenciaHasta']) assert.ok(control(visible, nombre), `${nombre} debería estar a la vista`)
+  for (const nombre of ['tipo', 'titulo', 'descripcion', 'vigenciaDesde', 'vigenciaHasta', 'visibilidad']) assert.ok(control(visible, nombre), `${nombre} debería estar a la vista`)
 })
 
 test('«Opciones avanzadas» está cerrada, y se abre sola si ya tiene contenido o un error ahí dentro', () => {
   assert.doesNotMatch(pinta(), /<details[^>]*open/)
-  for (const valores of [{ codigo: 'BIENVENIDA25' }, { maxCanjes: '50' }, { prioridad: '3' }, { shareTitulo: 'x' }, { visibilidad: 'privada' }, { campanaId: 'c1' }]) {
+  for (const valores of [{ codigo: 'BIENVENIDA25' }, { maxCanjes: '50' }, { prioridad: '3' }, { shareTitulo: 'x' }, { campanaId: 'c1' }]) {
     assert.match(pinta({ valores }), /<details[^>]*open/, JSON.stringify(valores))
   }
   assert.match(pinta({ errores: { maxCanjes: 'El límite de canjes debe ser mayor a 0.' } }), /<details[^>]*open/)
@@ -199,7 +199,7 @@ test('«Opciones avanzadas» está cerrada, y se abre sola si ya tiene contenido
 
 test('cada campo tiene su etiqueta enlazada, y nada lleva asterisco', () => {
   const html = pinta({ campanas: [{ id: 'c1', nombre: 'Verano' }] })
-  for (const id of ['tipo', 'titulo', 'descripcion', 'vigenciaDesde', 'vigenciaHasta', 'codigo', 'maxCanjes', 'prioridad', 'visibilidad', 'campanaId', 'shareTitulo', 'shareDescripcion']) {
+  for (const id of ['tipo', 'titulo', 'descripcion', 'vigenciaDesde', 'vigenciaHasta', 'codigo', 'maxCanjes', 'prioridad', 'campanaId', 'shareTitulo', 'shareDescripcion']) {
     assert.match(html, new RegExp(`<label for="${id}"`), `${id} sin su etiqueta`)
     assert.match(html, new RegExp(`id="${id}"`), `${id} sin su control`)
   }
@@ -261,6 +261,34 @@ test('«Promoción activa» y su campo oculto solo existen al editar, y dicen lo
 test('la campaña solo se ofrece si hay campañas', () => {
   assert.doesNotMatch(pinta(), /name="campanaId"/)
   assert.match(pinta({ campanas: [{ id: 'c1', nombre: 'Verano' }] }), /name="campanaId"/)
+})
+
+test('quién la ve: cuatro radios, y los grupos solo en «Exclusiva»', () => {
+  const html = pinta()
+  assert.equal((html.match(/name="visibilidad"/g) ?? []).length, 4)
+  assert.match(control(html, 'visibilidad'), /value="publica"/)
+  assert.doesNotMatch(html, /buscarPersona/)
+
+  const opciones = { activos: 4, planes: [{ id: 'p1', nombre: 'Brillo', personas: 1 }], grupos: { nuevos: 2, inactivos: 3, por_vencer: 0 } }
+  const exclusiva = pinta({
+    valores: { visibilidad: 'exclusiva' },
+    opcionesAudiencia: opciones,
+    audiencia: { activos: false, planIds: ['p1'], grupos: ['inactivos'], personas: [{ id: 'c9', nombre: 'Rosa', dato: '809' }] },
+  })
+  for (const texto of ['Con membresía activa', 'Del plan «Brillo»', 'Sin visitas en 30 días', '1 persona', '3 personas', 'Rosa']) assert.ok(exclusiva.includes(texto), texto)
+  // Lo elegido viaja al servidor.
+  assert.match(exclusiva, /<input type="hidden" name="audienciaPlan" value="p1"/)
+  assert.match(exclusiva, /<input type="hidden" name="audienciaGrupo" value="inactivos"/)
+  assert.match(exclusiva, /<input type="hidden" name="audienciaCliente" value="c9"/)
+})
+
+test('una exclusiva sin nadie elegido no se publica', () => {
+  const nadie = leerPromocionDeFormulario(formulario({ ...VALIDO, visibilidad: 'exclusiva' }))
+  assert.ok(!nadie.ok)
+  if (!nadie.ok) assert.deepEqual(Object.keys(nadie.campos), ['audiencia'])
+  const alguien = leerPromocionDeFormulario(formulario({ ...VALIDO, visibilidad: 'exclusiva', audienciaCliente: ['c1', 'c1'], audienciaGrupo: ['inactivos', 'todos'] }))
+  assert.ok(alguien.ok)
+  if (alguien.ok) assert.deepEqual(alguien.audiencia, { activos: false, planIds: [], grupos: ['inactivos'], clienteIds: ['c1'] })
 })
 
 // ── El cableado ──────────────────────────────────────────────────────────────

@@ -1,3 +1,5 @@
+import { QuienLaVe, type AudienciaEnPantalla } from '@/components/admin/QuienLaVe'
+import type { OpcionesDeAudiencia } from '@/modules/promociones/audiencia-def'
 import { Campo } from '@/components/ui/campo'
 import { FormSection } from '@/components/ui/form-section'
 import { Input } from '@/components/ui/input'
@@ -6,7 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PromoImagenUpload } from '@/components/admin/PromoImagenUpload'
-import { PROMO_TIPOS, PROMO_VISIBILIDADES, TIPOS_CON_MONTO, TIPOS_CON_PORCENTAJE } from '@/lib/promociones'
+import { PROMO_TIPOS, TIPOS_CON_MONTO, TIPOS_CON_PORCENTAJE } from '@/lib/promociones'
 import { FORMATOS } from '@/lib/imagen/formatos'
 import type { ErroresPromocion, ValoresPromocion } from '@/modules/promociones/formulario'
 
@@ -48,7 +50,6 @@ export function avanzadasConContenido(v: ValoresPromocion, errores: ErroresPromo
     (v.prioridad.trim() !== '' && v.prioridad.trim() !== '0') ||
     v.shareTitulo.trim() !== '' ||
     v.shareDescripcion.trim() !== '' ||
-    v.visibilidad !== 'publica' ||
     v.campanaId !== 'none' ||
     (v.esComprable &&
       (v.limitePorCliente.trim() !== '' ||
@@ -77,6 +78,11 @@ export function PromocionCampos({
   onEsComprable,
   activo,
   onActivo,
+  visibilidad,
+  onVisibilidad,
+  audiencia,
+  onAudiencia,
+  opcionesAudiencia,
 }: {
   modo: 'crear' | 'editar'
   promocionId?: string | null
@@ -92,6 +98,12 @@ export function PromocionCampos({
   onEsComprable?: (v: boolean) => void
   activo: boolean
   onActivo?: (v: boolean) => void
+  /** Quién la ve: controlado por el formulario. Sin ellos se pinta lo guardado en `valores`. */
+  visibilidad?: string
+  onVisibilidad?: (v: string) => void
+  audiencia?: AudienciaEnPantalla
+  onAudiencia?: (a: AudienciaEnPantalla) => void
+  opcionesAudiencia?: OpcionesDeAudiencia | null
 }) {
   const pidePorcentaje = TIPOS_CON_PORCENTAJE.includes(tipo)
   const pideMonto = TIPOS_CON_MONTO.includes(tipo)
@@ -201,10 +213,22 @@ export function PromocionCampos({
         )}
       </FormSection>
 
+      <QuienLaVe
+        visibilidad={visibilidad ?? valores.visibilidad}
+        onVisibilidad={onVisibilidad}
+        audiencia={audiencia}
+        onAudiencia={onAudiencia}
+        opciones={opcionesAudiencia}
+        companyId={companyId}
+        promocionId={promocionId}
+        error={errores.audiencia}
+        errorVisibilidad={errores.visibilidad}
+      />
+
       <details open={avanzadasConContenido(v, errores)} className="rounded-xl border border-border px-5 py-4">
         <summary className="cursor-pointer text-small font-medium text-foreground">
           Opciones avanzadas
-          <span className="ml-2 font-normal text-muted-foreground">Código, límites, texto al compartir, visibilidad y campaña</span>
+          <span className="ml-2 font-normal text-muted-foreground">Código, límites, texto al compartir y campaña</span>
         </summary>
 
         <div className="mt-5 space-y-8">
@@ -299,30 +323,8 @@ export function PromocionCampos({
             </Campo>
           </FormSection>
 
-          <FormSection title="Alcance" description="Quién la ve y a qué campaña pertenece.">
-            <Campo
-              id="visibilidad"
-              etiqueta="Visibilidad"
-              ayuda="Las privadas las ve y las obtiene quien sigue tu negocio, con o sin membresía; no aparecen en el Marketplace."
-              error={errores.visibilidad}
-            >
-              {(control) => (
-                <Select name="visibilidad" defaultValue={valores.visibilidad}>
-                  <SelectTrigger {...control}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PROMO_VISIBILIDADES.map((o) => (
-                      <SelectItem key={o.value} value={o.value}>
-                        {o.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </Campo>
-
-            {campanas.length > 0 && (
+          {campanas.length > 0 && (
+          <FormSection title="Alcance" description="A qué campaña pertenece.">
               <Campo id="campanaId" etiqueta="Campaña" opcional ayuda="Agrupa esta promoción bajo una campaña para medirla en conjunto." error={errores.campanaId}>
                 {(control) => (
                   <Select name="campanaId" defaultValue={valores.campanaId}>
@@ -340,8 +342,8 @@ export function PromocionCampos({
                   </Select>
                 )}
               </Campo>
-            )}
           </FormSection>
+          )}
         </div>
       </details>
     </>

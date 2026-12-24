@@ -91,10 +91,10 @@ export async function crearRegla(_prev: ReglaState, formData: FormData): Promise
               'Para habilitarla, la promoción tiene que estar a la venta (aunque sea gratis). Actívalo en su ficha, o usa «entregar».',
           }
         }
-        if (destino.visibilidad === 'privada') {
+        if (destino.visibilidad === 'privada' || destino.visibilidad === 'exclusiva') {
           return {
             error:
-              'Esa promoción es privada (solo quienes siguen tu negocio). Cámbiale la visibilidad o elige otra: no se pueden combinar.',
+              'Esa promoción es privada o exclusiva. Cámbiale a quién va dirigida o elige otra: no se pueden combinar.',
           }
         }
         if (

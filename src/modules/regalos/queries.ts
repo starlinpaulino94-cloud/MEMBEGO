@@ -342,6 +342,8 @@ export async function getOpcionesRegalo(companyId: string): Promise<OpcionRegalo
           companyId,
           activo: true,
           archivada: false,
+          // Una exclusiva es personal: no se regala.
+          visibilidad: { not: 'exclusiva' },
           precio: { gt: 0 },
           vigenciaDesde: { lte: now },
           OR: [{ vigenciaHasta: null }, { vigenciaHasta: { gte: now } }],
@@ -403,6 +405,7 @@ export async function getFuentesTransferencia(
             usosRestantes: { gt: 0 },
             promocionId: { not: null },
             precioCongelado: { gt: 0 },
+            NOT: { promocion: { visibilidad: 'exclusiva' } },
           },
           select: {
             id: true,

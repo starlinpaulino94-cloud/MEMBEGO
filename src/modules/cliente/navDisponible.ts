@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache'
+import { promocionExclusivaPara } from '@/modules/promociones/exclusiva'
 import { conEmpresa } from '@/lib/tenant'
 import { getGrowthConfig } from '@/modules/growth/config'
 import {
@@ -75,6 +76,8 @@ export async function getNavOcultoCliente(
             vigenciaDesde: { lte: now },
             OR: [{ vigenciaHasta: null }, { vigenciaHasta: { gte: now } }],
             company: { isActive: true },
+            // Una exclusiva de otra persona no abre el menú de Promociones.
+            AND: [{ OR: [{ visibilidad: { not: 'exclusiva' } }, promocionExclusivaPara({ id: clienteId })] }],
           },
         }),
         // Mis beneficios: compras de promociones del cliente (cualquier estado).

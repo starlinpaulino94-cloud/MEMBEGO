@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { conEmpresa, type Tx } from '@/lib/tenant'
 import { membresiaVigente } from '@/modules/membresia/vigencia'
 import type { ConteoSegmentos, SegmentoValue } from '@/modules/admin/segmentos-def'
@@ -24,6 +25,20 @@ async function userIdsDeClientes(tx: Tx, supabaseIds: string[]): Promise<string[
   return users.map((u) => u.id)
 }
 
+/** Qué fichas entran hoy en cada uno de estos grupos. Lo usan los avisos y las promociones exclusivas. */
+export function filtroDeGrupo(grupo: 'nuevos' | 'inactivos' | 'por_vencer', ahora: Date = new Date()): Prisma.ClienteWhereInput {
+  const hace30dias = new Date(ahora.getTime() - 30 * 24 * 60 * 60 * 1000)
+  const en7dias = new Date(ahora.getTime() + 7 * 24 * 60 * 60 * 1000)
+  switch (grupo) {
+    case 'nuevos':
+      return { createdAt: { gte: hace30dias } }
+    case 'inactivos':
+      return { visits: { none: { fechaVisita: { gte: hace30dias } } } }
+    case 'por_vencer':
+      return { memberships: { some: { estado: 'ACTIVA', fechaVencimiento: { gte: ahora, lte: en7dias } } } }
+  }
+}
+
 /** Resuelve los userIds destinatarios de un segmento para una empresa. */
 export async function resolverSegmento(
   companyId: string,
@@ -31,8 +46,6 @@ export async function resolverSegmento(
   planId?: string
 ): Promise<string[]> {
   return conEmpresa(companyId, async (tx) => {
-    const hace30dias = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
-    const en7dias = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
     const ahora = new Date()
 
     switch (segmento) {
@@ -60,34 +73,11 @@ export async function resolverSegmento(
         })
         return userIdsDeClientes(tx, rows.map((r) => r.supabaseId))
       }
-      case 'por_vencer': {
-        const rows = await tx.cliente.findMany({
-          where: {
-            companyId,
-            memberships: {
-              some: {
-                estado: 'ACTIVA',
-                fechaVencimiento: { gte: ahora, lte: en7dias },
-              },
-            },
-          },
-          select: { supabaseId: true },
-        })
-        return userIdsDeClientes(tx, rows.map((r) => r.supabaseId))
-      }
-      case 'nuevos': {
-        const rows = await tx.cliente.findMany({
-          where: { companyId, createdAt: { gte: hace30dias } },
-          select: { supabaseId: true },
-        })
-        return userIdsDeClientes(tx, rows.map((r) => r.supabaseId))
-      }
+      case 'por_vencer':
+      case 'nuevos':
       case 'inactivos': {
         const rows = await tx.cliente.findMany({
-          where: {
-            companyId,
-            visits: { none: { fechaVisita: { gte: hace30dias } } },
-          },
+          where: { companyId, ...filtroDeGrupo(segmento, ahora) },
           select: { supabaseId: true },
         })
         return userIdsDeClientes(tx, rows.map((r) => r.supabaseId))

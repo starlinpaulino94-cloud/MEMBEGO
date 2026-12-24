@@ -38,7 +38,8 @@ export async function GET(req: NextRequest) {
 
   const promociones = await conEmpresa(auth.companyId, (tx) =>
     tx.promocion.findMany({
-      where: { companyId: auth.companyId, archivada: false },
+      // Las exclusivas no salen: quien integra esto puede publicarlo.
+      where: { companyId: auth.companyId, archivada: false, visibilidad: { not: 'exclusiva' } },
       select: {
         id: true,
         titulo: true,
