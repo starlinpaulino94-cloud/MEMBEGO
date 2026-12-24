@@ -109,9 +109,9 @@ function candidatoPagoPendiente(
     tipo: 'PAGO_PENDIENTE',
     urgencia: 'media',
     eyebrow: '💳 Un paso para activar',
-    titulo: `Tu plan ${pagoPendiente.planNombre} te espera`,
-    descripcion: 'Completa el pago (transferencia o en sucursal) y actívalo hoy mismo.',
-    ctaTexto: 'Completar pago',
+    titulo: `Te falta pagar tu ${/^plan\b/i.test(pagoPendiente.planNombre) ? '' : 'plan '}${pagoPendiente.planNombre}`,
+    descripcion: 'Completa el pago y actívalo hoy.',
+    ctaTexto: 'Pagar',
     ctaHref: `/membresia/${pagoPendiente.membresiaId}`,
     tono: 'premium',
   }

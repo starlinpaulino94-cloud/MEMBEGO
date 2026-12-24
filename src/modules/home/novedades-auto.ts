@@ -337,7 +337,7 @@ export async function filasDeCarrusel(companyId: string, ahora = new Date()): Pr
       else if (!estaVigente(pieza, ajuste, ahora)) motivoFuera = 'ANTIGUO'
       else motivoFuera = 'LLENO'
     }
-    return { pieza, ajuste, plantilla: plantillaDePieza(pieza, ajuste, ahora), enCarrusel, motivoFuera }
+    return { pieza, ajuste, plantilla: plantillaDePieza(pieza, ajuste), enCarrusel, motivoFuera }
   })
   return filas.sort((a, b) => {
     if (a.enCarrusel !== b.enCarrusel) return a.enCarrusel ? -1 : 1

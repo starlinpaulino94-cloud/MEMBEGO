@@ -233,7 +233,8 @@ const nextConfig: NextConfig = {
             key: 'Permissions-Policy',
             // geolocation=(self): el selector de ubicación del perfil ofrece
             // "usar mi ubicación" (opcional). camera=(self) para el scanner QR.
-            value: 'geolocation=(self), microphone=(), camera=(self), payment=()',
+            // microphone=(self): el micrófono del buscador del cliente (búsqueda hablando).
+            value: 'geolocation=(self), microphone=(self), camera=(self), payment=()',
           },
         ],
       },

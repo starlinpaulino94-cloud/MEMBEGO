@@ -16,6 +16,7 @@ import {
   colorDeFondo,
   esNovedadVigente,
   ordenarNovedades,
+  panelAutomatico,
   plantillaAutomatica,
   type FormatoBanner,
   type OrigenBanner,
@@ -68,21 +69,9 @@ export interface AjusteBanner {
 
 export const SIN_AJUSTE: AjusteBanner = { plantilla: null, fijado: false, oculto: false, orden: 0, colorDominante: null }
 
-export function horasParaVencer(vence: Date | null, ahora: Date): number | null {
-  return vence ? (vence.getTime() - ahora.getTime()) / 3_600_000 : null
-}
-
 /** La plantilla que lleva la pieza: la que la empresa eligió, o la automática. */
-export function plantillaDePieza(p: PiezaBanner, ajuste: AjusteBanner, ahora: Date): FormatoBanner {
-  return (
-    ajuste.plantilla ??
-    plantillaAutomatica({
-      origen: p.origen,
-      tieneImagen: !!p.imagen,
-      tieneDescuento: !!p.descuento,
-      horasParaVencer: horasParaVencer(p.vence, ahora),
-    })
-  )
+export function plantillaDePieza(p: PiezaBanner, ajuste: AjusteBanner): FormatoBanner {
+  return ajuste.plantilla ?? plantillaAutomatica({ origen: p.origen, tieneImagen: !!p.imagen })
 }
 
 export function aOrdenable(p: PiezaBanner, ajuste: AjusteBanner): PiezaOrdenable & { readonly pieza: PiezaBanner } {
@@ -107,6 +96,9 @@ export function estaVigente(p: PiezaBanner, ajuste: AjusteBanner, ahora: Date): 
  * La tarjeta de una pieza. El fondo de las plantillas con panel de color es el
  * dominante de la foto, si no el de marca, si no el del rubro; el texto se
  * pinta claro u oscuro según ese fondo (`textoSobre`, en la tarjeta).
+ *
+ * Sin plantilla elegida por la empresa, la tarjeta sale limpia: bajo el título
+ * va el descuento o el precio y el negocio, y no hay pie con botón.
  */
 export function heroDePieza(p: PiezaBanner, plantilla: FormatoBanner, ajuste: AjusteBanner): HeroInicio {
   const rubro = p.empresa.rubro
@@ -123,9 +115,12 @@ export function heroDePieza(p: PiezaBanner, plantilla: FormatoBanner, ajuste: Aj
           : rubro
             ? RUBRO_BANNER[rubro].etiquetaNuevo
             : 'Nuevo'
+  const automatica = ajuste.plantilla === null
   return {
     titulo: p.titulo,
-    subtitulo: p.subtitulo,
+    subtitulo:
+      automatica && plantilla === 'TITULAR_ARRIBA' ? [p.descuento ?? p.precio, p.empresa.nombre].filter(Boolean).join(' · ') : p.subtitulo,
+    colorPanel: automatica ? panelAutomatico(p.clave) : undefined,
     empresa: p.empresa.nombre,
     ciudad: null,
     imagen: p.imagen,
@@ -138,7 +133,7 @@ export function heroDePieza(p: PiezaBanner, plantilla: FormatoBanner, ajuste: Aj
     precio: p.precio,
     etiqueta,
     formato: plantilla,
-    mostrarPie: true,
+    mostrarPie: !automatica,
     precioAntes: p.precioAntes,
     vence: p.vence ? p.vence.toISOString() : null,
     imagenes: p.imagenes,
@@ -177,7 +172,7 @@ export function armarCola(
     if (!o.fijado && n >= maxPorEmpresa) continue
     porEmpresa.set(o.pieza.companyId, n + 1)
     const ajuste = ajustes.get(o.clave) ?? SIN_AJUSTE
-    elegidas.push({ pieza: o.pieza, plantilla: plantillaDePieza(o.pieza, ajuste, ahora), ajuste })
+    elegidas.push({ pieza: o.pieza, plantilla: plantillaDePieza(o.pieza, ajuste), ajuste })
     if (elegidas.length >= limite) break
   }
   return elegidas
