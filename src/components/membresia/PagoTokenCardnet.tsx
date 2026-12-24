@@ -10,6 +10,7 @@ import {
   textoSeguroWidget,
   imagenSeguraWidget,
   esMensajeCapturaCardnetConfiable,
+  situacionDeLaVentana,
 } from '@/lib/payments/cardnet-widget'
 import { normalizarCodigoActivacion } from '@/lib/payments/cardnet-tokens-core'
 import { Button } from '@/components/ui/button'
@@ -263,6 +264,8 @@ export function PagoTokenCardnet({
   const customerIdRef = useRef<string | null>(null)
   // Sesión pre-creada en segundo plano para que el clic abra al instante.
   const sesionRef = useRef<SesionCaptura | null>(null)
+  // Cuándo se le pidió al widget abrir la ventana: desde ahí corre el plazo para que aparezca.
+  const ventanaPedidaRef = useRef<number | null>(null)
   const capturaActivaRef = useRef<SesionCaptura | null>(null)
   // Último payload de tokenCreated: de aquí salen las referencias para guardar.
   const tokenDataRef = useRef<unknown>(null)
@@ -481,6 +484,9 @@ export function PagoTokenCardnet({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
+        // La función del servidor muere a los 60 s; sin plazo propio, una red que se queda muda dejaba el botón
+        // girando para siempre. Aquí no se mueve dinero, así que cortar es seguro.
+        signal: AbortSignal.timeout(65_000),
       })
       const data = (await resp.json().catch(() => ({}))) as {
         ok?: boolean
@@ -831,21 +837,43 @@ export function PagoTokenCardnet({
   // que probablemente hay una tarjeta nueva. El registro del proveedor puede
   // tardar unos segundos, así que se consulta varias veces antes de rendirse.
   // Si no aparece nada, se libera la pantalla: sin tarjeta nueva NO hubo cobro.
+  // Y si la ventana nunca llega a aparecer, también se libera (ver
+  // `situacionDeLaVentana`).
   useEffect(() => {
     if (estado !== 'capturando') return
     let ventanaVista = false
     let cancelado = false
     const chequeo = setInterval(() => {
-      const f = document.querySelector<HTMLIFrameElement>(
-        'iframe[src*="gtp-seglan"], iframe[src*="cardnet"]'
-      )
-      const visible = Boolean(f) && (f as HTMLIFrameElement).getBoundingClientRect().width > 10
-      if (visible) {
+      // Cualquiera que se vea, no solo la primera: un marco oculto del widget
+      // delante del bueno haría creer que la ventana no está.
+      const visible = Array.from(
+        document.querySelectorAll<HTMLIFrameElement>('iframe[src*="gtp-seglan"], iframe[src*="cardnet"]')
+      ).some((f) => f.getBoundingClientRect().width > 10)
+      const pedida = ventanaPedidaRef.current
+      const situacion = situacionDeLaVentana({
+        visible,
+        vistaAntes: ventanaVista,
+        desdeQueSePidioMs: pedida === null ? null : Date.now() - pedida,
+      })
+      if (situacion === 'abierta') {
         ventanaVista = true
         return
       }
-      if (!ventanaVista) return // todavía no terminó de abrir
+      if (situacion === 'esperando') return
       clearInterval(chequeo)
+      if (situacion === 'no_abrio') {
+        rastro('[pago] la ventana no llegó a abrirse')
+        // El widget pudo dejar su fondo puesto sin ventana dentro.
+        try {
+          window.PWCheckout?.Iframe?.Close?.()
+        } catch {
+          // No había nada que cerrar.
+        }
+        setTipoError('otro')
+        setEstado('error')
+        setMensaje('La ventana de pago no abrió. Intenta de nuevo; si vuelve a pasar, recarga la página.')
+        return
+      }
       void (async () => {
         for (let intento = 0; intento < 5; intento++) {
           await new Promise((r) => setTimeout(r, 2500))
@@ -925,6 +953,7 @@ export function PagoTokenCardnet({
       return
     }
     capturaActivaRef.current = null
+    ventanaPedidaRef.current = null
     setEstado('capturando')
     setMensaje(null)
     setTipoError('otro')
@@ -974,10 +1003,16 @@ export function PagoTokenCardnet({
     blindarCierre(sdk)
     const url = `${sesion.captureUrl}?key=${encodeURIComponent(sesion.publicKey)}&session_id=${encodeURIComponent(sesion.uniqueId)}`
     const abrir = sdk.OpenIframeCustom ?? sdk.OpenIframe
-    if (abrir) abrir(url, sesion.uniqueId)
-    else {
+    const noSePudoAbrir = () => {
       setEstado('error')
       setMensaje('No se pudo abrir la ventana de pago. Recarga la página e intenta de nuevo.')
+    }
+    if (!abrir) return noSePudoAbrir()
+    ventanaPedidaRef.current = Date.now()
+    try {
+      abrir(url, sesion.uniqueId)
+    } catch {
+      noSePudoAbrir()
     }
   }, [pedirSesion, companyName, logoUrl, montoTexto])
 
