@@ -27,8 +27,8 @@ export interface EmpresaPrincipal {
 
 /**
  * true mientras el marketplace tenga UNA sola empresa publicada (modo marca
- * única). Las pantallas multi-empresa (explorar, etc.) se saltan solas y
- * reaparecen automáticamente cuando entre la segunda empresa.
+ * única). Sirve para no invitar a «explorar» cuando hay un solo negocio; el
+ * Marketplace no depende de esto y nunca salta a otra pantalla.
  */
 export const esMarcaUnica = unstable_cache(
   async (): Promise<boolean> => {

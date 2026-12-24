@@ -162,9 +162,14 @@ test('el inicio no manda a un catálogo vacío a quien no tiene empresa', () => 
 })
 
 test('con empresa, el primer paso depende de si hay marketplace que explorar', () => {
-  // Marca única: `/cliente/explorar` redirige a planes, así que no es destino.
+  // Marca única: con un solo negocio no hay nada que comparar, así que el primer paso son sus planes.
   assert.equal(primerPaso({ companyId: 'c1', marcaUnica: true }).href, '/cliente/planes')
   assert.equal(primerPaso({ companyId: 'c1', marcaUnica: false }).href, '/cliente/explorar')
+})
+
+test('el Marketplace no salta a los planes, haya uno o muchos negocios', () => {
+  const pagina = readFileSync('src/app/(cliente)/cliente/explorar/page.tsx', 'utf8')
+  assert.doesNotMatch(pagina, /redirect\(|esMarcaUnica/, 'La pestaña «Negocios» muestra los que haya, aunque sea uno: no cambia de pantalla por su cuenta.')
 })
 
 test('cada primer paso se anuncia con la etiqueta de lo que va a encontrar', () => {
