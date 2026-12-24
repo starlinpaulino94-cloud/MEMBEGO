@@ -64,6 +64,24 @@ function blindarCierre(sdk: PWCheckoutSDK) {
   iframeObj.Close = seguro
 }
 
+/**
+ * EL WIDGET DEJA SU VENTANA 10 SEGUNDOS EN PANTALLA DESPUÉS DE ACEPTAR LA TARJETA (su `HandleToken` hace
+ * `setTimeout(Iframe.Close, 10000)`). En ese rato la ventana ya no responde y tapa el «Procesando pago…» y hasta el
+ * resultado: se veía como un portal frisado. La app móvil no lo sufre porque sale de la página en cuanto tiene el token.
+ *
+ * Se OCULTA, no se cierra: su cierre programado no se puede cancelar, y cerrarla nosotros dejaría ese temporizador
+ * apuntando a la siguiente ventana. Devuelve `true` si había ventana.
+ */
+function apartarVentanaDelWidget(): boolean {
+  const fondo = document.getElementById('custom_modal')
+  if (!fondo) return false
+  fondo.style.display = 'none'
+  return true
+}
+
+/** Lo que tarda el widget en cerrar su ventana tras el token, con margen. */
+const CIERRE_DEL_WIDGET_MS = 10_500
+
 declare global {
   interface Window {
     PWCheckout?: PWCheckoutSDK
@@ -266,6 +284,8 @@ export function PagoTokenCardnet({
   const sesionRef = useRef<SesionCaptura | null>(null)
   // Cuándo se le pidió al widget abrir la ventana: desde ahí corre el plazo para que aparezca.
   const ventanaPedidaRef = useRef<number | null>(null)
+  // Hasta cuándo queda pendiente el cierre programado del widget: antes de eso no se abre otra ventana.
+  const cierreDelWidgetRef = useRef(0)
   const capturaActivaRef = useRef<SesionCaptura | null>(null)
   // Último payload de tokenCreated: de aquí salen las referencias para guardar.
   const tokenDataRef = useRef<unknown>(null)
@@ -322,6 +342,11 @@ export function PagoTokenCardnet({
     async (trxToken: string) => {
       if (cobrandoRef.current) return
       cobrandoRef.current = true
+      if (apartarVentanaDelWidget()) cierreDelWidgetRef.current = Date.now() + CIERRE_DEL_WIDGET_MS
+      // El widget deja el token en el campo oculto aunque ya lo haya entregado por su aviso. Si se queda ahí, el
+      // siguiente intento lo lee al abrir la ventana y vuelve a enviar un token que ya se usó.
+      const campoToken = document.querySelector<HTMLInputElement>(`#${FORM_ID} input[name="PWToken"]`)
+      if (campoToken) campoToken.value = ''
       setEstado('cobrando')
       setMensaje(null)
       // Cada intento empieza sin veredicto. Si no se limpiara, el «no se te
@@ -893,6 +918,15 @@ export function PagoTokenCardnet({
     }
   }, [estado, confirmarEnServidor])
 
+  // El widget pregunta por el token cada 1 s solo mientras ve actividad en ESTA página; lo que se teclea dentro de su
+  // marco no cuenta, así que iba espaciando hasta 5 s y la ventana parecía no hacer nada al enviar la tarjeta. Este
+  // latido (un `keypress` sin tecla, que es lo que escucha) lo mantiene preguntando cada segundo.
+  useEffect(() => {
+    if (estado !== 'capturando') return
+    const latido = setInterval(() => window.dispatchEvent(new Event('keypress')), 800)
+    return () => clearInterval(latido)
+  }, [estado])
+
   // La ventana del proveedor a veces se dibuja más alta que la pantalla y el
   // botón de pagar queda fuera de alcance (sin scroll). Mientras está abierta,
   // se le impone un tamaño que quepa en el viewport y se habilita su scroll
@@ -976,6 +1010,10 @@ export function PagoTokenCardnet({
     conteoAntesRef.current = sesion.conteoPerfiles
     customerIdRef.current = sesion.customerId
     capturaActivaRef.current = sesion
+
+    // Si la ventana anterior aún tiene su cierre programado, se espera: ese cierre se llevaría por delante la nueva.
+    const faltaCierre = cierreDelWidgetRef.current - Date.now()
+    if (faltaCierre > 0) await new Promise((r) => setTimeout(r, faltaCierre))
 
     // Los textos van SANEADOS: el widget los arrastra a la URL de la ventana
     // de captura sin escaparlos, y un `&` —como el de «CARTOWN Wash &
