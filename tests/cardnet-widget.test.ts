@@ -5,6 +5,8 @@ import {
   refsGuardado,
   CLAVES_TOKEN,
   esMensajeCapturaCardnetConfiable,
+  situacionDeLaVentana,
+  ESPERA_MAXIMA_VENTANA_MS,
 } from '../src/lib/payments/cardnet-widget'
 import { urlsTokens } from '../src/lib/payments/cardnet-tokens-core'
 
@@ -176,4 +178,19 @@ test('solo acepta mensajes del iframe activo de captura CardNET', () => {
     ),
     false
   )
+})
+
+test('la ventana que nunca aparece deja de esperarse al cumplirse el plazo', () => {
+  const sinVerse = { visible: false, vistaAntes: false }
+  assert.equal(situacionDeLaVentana({ ...sinVerse, desdeQueSePidioMs: ESPERA_MAXIMA_VENTANA_MS - 1 }), 'esperando')
+  assert.equal(situacionDeLaVentana({ ...sinVerse, desdeQueSePidioMs: ESPERA_MAXIMA_VENTANA_MS }), 'no_abrio')
+})
+
+test('mientras la sesión sigue en camino no corre el plazo de la ventana', () => {
+  assert.equal(situacionDeLaVentana({ visible: false, vistaAntes: false, desdeQueSePidioMs: null }), 'esperando')
+})
+
+test('una ventana que se vio y desapareció está cerrada, por mucho que haya estado abierta', () => {
+  assert.equal(situacionDeLaVentana({ visible: true, vistaAntes: true, desdeQueSePidioMs: 600_000 }), 'abierta')
+  assert.equal(situacionDeLaVentana({ visible: false, vistaAntes: true, desdeQueSePidioMs: 600_000 }), 'cerrada')
 })
