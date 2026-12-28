@@ -83,7 +83,7 @@ export async function vistaDeDestacar(
   if (!pieza) return { ok: false, error: 'Esto todavía no se ve en el marketplace, así que no se puede destacar.' }
   const ajuste = (await leerAjustes([ctx.companyId])).get(pieza.clave) ?? SIN_AJUSTE
   const ahora = new Date()
-  const plantilla = plantillaDePieza(pieza, ajuste, ahora)
+  const plantilla = plantillaDePieza(pieza, ajuste)
   const disponibles = plantillasDisponibles({ origen: pieza.origen, nImagenes: pieza.imagenes.length, vence: !!pieza.vence })
   return {
     ok: true,

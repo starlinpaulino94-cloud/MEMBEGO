@@ -67,7 +67,7 @@ test('toda lista de tarjetas arranca en dos columnas (nunca una sola) en el móv
 test('los carriles del inicio usan tarjetas angostas, para que se vea más de una a la vez', () => {
   const src = leer('src/components/cliente/inicio/VibeComercio.tsx')
   const anchos = [...src.matchAll(/className="w-(\d+) shrink-0 sm:w-(\d+)"/g)].map((m) => ({ movil: Number(m[1]), sm: Number(m[2]) }))
-  assert.equal(anchos.length, 2, 'un carril de ofertas y uno de productos')
+  assert.equal(anchos.length, 1, 'un solo carril: el de ofertas con descuento')
   for (const a of anchos) {
     assert.ok(a.movil <= 44, `w-${a.movil} (${a.movil / 4} rem) es demasiado ancha para el móvil: ocuparía más de la mitad de la pantalla`)
     assert.ok(a.sm <= 56, `w-${a.sm} es demasiado ancha para escritorio`)

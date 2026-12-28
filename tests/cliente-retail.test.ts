@@ -209,11 +209,14 @@ test('las capacidades del Inicio anterior siguen teniendo dónde vivir', () => {
     // El motor de experiencias habla por el POPUP: su héroe se retiró del
     // Inicio por decisión del usuario (2026-09-10).
     ['motor de experiencias (aviso)', /PopupInteligente/],
-    ['onboarding', /OnboardingClienteFirstVisit/],
     ['invitación (referidos)', /VibeReferidos/],
   ] as const) {
     assert.match(src, marca, `Se perdió la capacidad: ${capacidad}.`)
   }
+  // «Primeros pasos» salió del Inicio (el dueño no quiere nada pendiente fijo
+  // ahí, 2026-12-24) y vive en el Menú.
+  assert.match(leer('src/app/(cliente)/cliente/menu/page.tsx'), /OnboardingClienteFirstVisit/, 'Se perdió la capacidad: onboarding.')
+  assert.doesNotMatch(src, /Onboarding/, 'El Inicio no lleva pasos pendientes fijos.')
   // La WALLET vive en su pantalla (rediseño violeta: el Inicio ya no la trae).
   assert.match(
     leer('src/app/(cliente)/mis-membresias/page.tsx'),

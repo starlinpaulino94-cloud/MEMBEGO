@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { IconoCarrito } from '@/components/checkout/IconoCarrito'
-import { Search, MapPin, ChevronDown, Bell, Mic } from 'lucide-react'
+import { Search, MapPin, ChevronDown, Bell } from 'lucide-react'
+import { BotonVoz } from '@/components/layout/BotonVoz'
 import { BottomNav } from '@/components/layout/BottomNav'
 import { TabsEscritorio } from '@/components/layout/TabsEscritorio'
 import { BannerDemo } from '@/components/system/BannerDemo'
@@ -45,29 +46,23 @@ export function CustomerShell({
     // El proveedor del carrito de excursiones envuelve TODA la carcasa (no solo el contenido): el icono del carrito del
     // encabezado necesita leerlo para contar las excursiones junto con los productos.
     <ExcursionCarritoWrapper>
-      {/* Cabecera del rediseño violeta (Stitch «amazon style»): buscador en
-          píldora blanca, campana (→ novedades) y carrito sobre el degradado;
-          el perfil se alcanza desde «Menú» → «Mi cuenta», no hay avatar aquí;
-          debajo, la píldora oscura de ubicación. El micrófono es decorativo
-          (el diseño lo trae; dictar no existe todavía).
+      {/* Cabecera clara (aprobada 2026-12-24): los colores de la marca en tono
+          suave que se funden con la página, buscador blanco con micrófono,
+          campana y carrito sueltos, y la ubicación en una píldora clara. El
+          perfil se alcanza desde «Menú» → «Mi cuenta», no hay avatar aquí; el
+          escáner tampoco: «Mi QR» ya está en la barra de abajo.
 
-          El atajo al escáner ya no está aquí: «Mi QR» es uno de los destinos
-          del dock, y repetirlo en la cabecera gastaba el sitio de una acción
-          que ya se alcanza desde abajo en cualquier pantalla.
-
-          Las píldoras son blancas en los DOS temas, no `bg-card`: van sobre un
-          degradado de marca que no cambia con el tema, así que una superficie
-          que sí cambiara se volvería casi negra sobre violeta. Por eso su texto
-          es fijo (`text-vibe-deep`) y no un token del tema. */}
+          El degradado es claro en los DOS temas, así que el texto va con color
+          fijo (`text-vibe-deep`) y no con un token del tema. */}
       <div className="sticky top-0 z-30">
-        <div className="grad-vibe-header px-4 pb-2.5 pt-3">
-          <div className="mx-auto flex w-full max-w-md items-center gap-2 md:max-w-3xl lg:max-w-7xl">
+        <div className="grad-vibe-suave px-3.5 pb-3 pt-3">
+          <div className="mx-auto flex w-full max-w-md items-center gap-1 md:max-w-3xl lg:max-w-7xl">
             <form
               action="/cliente/buscar"
               role="search"
-              className="relative flex h-11 min-w-0 flex-1 items-center rounded-full border border-white bg-white pl-4 pr-2 shadow-sm"
+              className="relative mr-1 flex h-12 min-w-0 flex-1 items-center rounded-full border border-vibe-chip bg-white pl-4 pr-1.5 shadow-sm"
             >
-              <Search className="h-4 w-4 shrink-0 text-vibe-deep" aria-hidden />
+              <Search className="h-5 w-5 shrink-0 text-vibe-deep" aria-hidden />
               <label htmlFor="buscador-membego" className="sr-only">
                 Buscar en MembeGo
               </label>
@@ -76,14 +71,12 @@ export function CustomerShell({
                 name="q"
                 type="search"
                 autoComplete="off"
-                placeholder="Buscar beneficios, membresías…"
-                // La píldora del buscador es BLANCA en los dos temas —va sobre
-                // el degradado de marca, como la campana y el carrito—, así que
-                // su texto tiene que ser fijo también. Con `text-foreground` el
-                // tema oscuro lo pintaba claro sobre blanco: invisible.
-                className="h-full w-full min-w-0 bg-transparent px-2 text-sm text-vibe-deep outline-none placeholder:text-vibe-deep/60"
+                placeholder="Buscar en MembeGo"
+                // La píldora es BLANCA en los dos temas, así que su texto es fijo:
+                // con `text-foreground` el tema oscuro lo pintaba claro sobre blanco.
+                className="h-full w-full min-w-0 bg-transparent px-2 text-base text-vibe-deep outline-none placeholder:text-sm placeholder:text-vibe-deep/70 [&::-webkit-search-cancel-button]:appearance-none"
               />
-              <Mic className="h-4 w-4 shrink-0 text-vibe-deep" aria-hidden />
+              <BotonVoz inputId="buscador-membego" />
             </form>
             <Link
               href="/cliente/novedades"
@@ -95,10 +88,10 @@ export function CustomerShell({
                   ? `Tus avisos y novedades (${avisosSinLeer} sin leer)`
                   : 'Tus avisos y novedades'
               }
-              className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white bg-white text-vibe-deep outline-none shadow-sm transition-colors duration-fast hover:bg-vibe-niebla focus-visible:ring-2 focus-visible:ring-white active:scale-95"
+              className="relative flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-vibe-deep outline-none focus-visible:ring-2 focus-visible:ring-vibe-violet active:scale-95"
               data-testid="campana-avisos"
             >
-              <Bell className="h-5 w-5" aria-hidden />
+              <Bell className="h-6 w-6" aria-hidden />
               {avisosSinLeer > 0 && (
                 // 18px de alto para que el texto quepa a 12px, que es el suelo
                 // del sistema: a 10px se lee mal justo donde importa.
@@ -106,7 +99,7 @@ export function CustomerShell({
                 // no, el lector la anuncia dos veces—.
                 <span
                   aria-hidden
-                  className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[12px] font-bold leading-none text-white"
+                  className="absolute right-0 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[12px] font-bold leading-none text-white"
                   data-testid="campana-sin-leer"
                 >
                   {avisosSinLeer > 9 ? '9+' : avisosSinLeer}
@@ -117,16 +110,13 @@ export function CustomerShell({
           </div>
           <Link
             href="/cliente/cerca"
-            className="mx-auto mt-2 flex h-9 w-full max-w-md items-center gap-1.5 rounded-full border border-white/15 bg-black/20 px-3.5 outline-none backdrop-blur transition-colors duration-fast hover:bg-black/30 focus-visible:ring-2 focus-visible:ring-white md:max-w-3xl lg:max-w-7xl"
+            className="mx-auto mt-2.5 flex h-10 w-full max-w-md items-center gap-2 rounded-full bg-white/70 px-3.5 text-vibe-deep outline-none transition-colors duration-fast hover:bg-white focus-visible:ring-2 focus-visible:ring-vibe-violet md:max-w-3xl lg:max-w-7xl"
           >
-            <MapPin className="h-4 w-4 shrink-0 text-vibe-sky" aria-hidden />
-            <span className="min-w-0 flex-1 truncate text-label-sm font-bold text-white">
-              {zonaLabel ? `Explorar cerca de ${zonaLabel}` : 'Explorar cerca de ti'} · Actualizar ubicación
+            <MapPin className="h-5 w-5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">
+              {zonaLabel ? `Cerca de ${zonaLabel} - Actualizar ubicación` : 'Elegir mi ubicación'}
             </span>
-            <span className="flex shrink-0 items-center gap-0.5 text-label-sm font-bold text-vibe-aqua">
-              Cambiar
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-            </span>
+            <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
           </Link>
         </div>
         <TabsEscritorio />
@@ -135,7 +125,7 @@ export function CustomerShell({
       {demoNombre && <BannerDemo nombreEmpresa={demoNombre} />}
       <main className="con-dock-inferior mx-auto w-full max-w-md px-4 py-4 md:max-w-3xl lg:max-w-7xl lg:px-6">
         {/* Avisos fuera de la app (Web Push): se ofrece una vez dentro, no al aterrizar. */}
-        <NotificacionesPush />
+        <NotificacionesPush flotante />
         {children}
       </main>
 

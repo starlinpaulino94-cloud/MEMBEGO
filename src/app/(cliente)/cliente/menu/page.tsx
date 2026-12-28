@@ -24,6 +24,9 @@ import { requireRole } from '@/lib/auth/guards'
 import { getCategoriesPublic } from '@/modules/marketplace/cached'
 import { getNavOcultoClienteCached } from '@/modules/cliente/navDisponible'
 import { getClientePerfil } from '@/modules/cliente/queries'
+import { getOnboardingCliente } from '@/modules/social/queries'
+import { OnboardingClienteFirstVisit } from '@/components/cliente/OnboardingClienteFirstVisit'
+import { cookies } from 'next/headers'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Menú' }
@@ -66,6 +69,13 @@ export default async function MenuPage() {
       ? getClientePerfil(user.metadata.clienteId).catch(() => null)
       : Promise.resolve(null),
   ])
+  // «Primeros pasos»: antes salía en el Inicio; el Inicio ya no lleva nada
+  // pendiente fijo (2026-12-24). Se puede posponer desde la propia tarjeta.
+  const pospuesto = (await cookies()).has('membego_onboarding_seen')
+  const onboarding =
+    !pospuesto && user.metadata.dbUserId
+      ? await getOnboardingCliente(user.metadata.dbUserId, user.supabaseId).catch(() => null)
+      : null
   const oculto = new Set(ocultas)
   const filas = FILAS.filter((f) => !oculto.has(f.href))
   // Las ocultas ya salieron en el filtro: una sección vacía no se renderiza.
@@ -82,6 +92,12 @@ export default async function MenuPage() {
       <h1 className="px-1 text-[22px] font-bold tracking-tight text-foreground">
         Explora Membego
       </h1>
+
+      {onboarding ? (
+        <section aria-label="Primeros pasos">
+          <OnboardingClienteFirstVisit onboarding={onboarding} />
+        </section>
+      ) : null}
 
       <details className="group overflow-hidden rounded-xl border border-border bg-card">
         <summary className="flex cursor-pointer list-none items-center gap-3 p-4 outline-none transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary [&::-webkit-details-marker]:hidden">

@@ -212,3 +212,29 @@ export function esMensajeCapturaCardnetConfiable(
     return false
   }
 }
+
+/** Cuánto se espera a que la ventana de CardNET aparezca en pantalla antes de darla por no abierta. */
+export const ESPERA_MAXIMA_VENTANA_MS = 20_000
+
+/**
+ * Qué pasa con la ventana de CardNET en este instante.
+ *
+ *  - `abierta`: se ve.
+ *  - `cerrada`: se vio y ya no está — hay que preguntar al servidor si quedó una tarjeta.
+ *  - `no_abrio`: se le pidió al widget que abriera y pasado el plazo no apareció nada.
+ *  - `esperando`: todavía puede aparecer (o aún no se le pidió abrir: la sesión sigue en camino).
+ *
+ * Antes solo existían las tres situaciones de «todavía no», «abierta» y «cerrada»: una ventana que nunca llegaba a
+ * dibujarse dejaba la pantalla cargando para siempre, con el botón de pagar deshabilitado.
+ */
+export function situacionDeLaVentana(input: {
+  readonly visible: boolean
+  readonly vistaAntes: boolean
+  /** Milisegundos desde que se le pidió al widget abrir, o `null` si todavía no se le pidió. */
+  readonly desdeQueSePidioMs: number | null
+}): 'abierta' | 'cerrada' | 'no_abrio' | 'esperando' {
+  if (input.visible) return 'abierta'
+  if (input.vistaAntes) return 'cerrada'
+  if (input.desdeQueSePidioMs !== null && input.desdeQueSePidioMs >= ESPERA_MAXIMA_VENTANA_MS) return 'no_abrio'
+  return 'esperando'
+}

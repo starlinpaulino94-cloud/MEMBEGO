@@ -150,9 +150,6 @@ export const MAX_POR_EMPRESA = 3
 /** Un producto, servicio o plan es «novedad» este tiempo; después sale solo (salvo fijado). */
 export const DIAS_NOVEDAD = 30
 
-/** Una promoción u oferta que vence en menos de esto pide la cuenta atrás. */
-export const HORAS_CUENTA_ATRAS = 72
-
 /** Las plantillas que se le pueden poner a mano a una pieza de cada origen. */
 export const PLANTILLAS_POR_ORIGEN: Record<OrigenBanner, readonly FormatoBanner[]> = {
   PROMOCION: ['SOLO_IMAGEN', 'DESCUENTO_SELLO', 'TITULAR_ARRIBA', 'TEXTO_ENCIMA', 'CUENTA_ATRAS', 'COLLAGE', 'TRES_EN_UNO'],
@@ -181,37 +178,28 @@ export function plantillasDisponibles(pieza: {
 }
 
 /**
- * La plantilla que se elige SOLA para una pieza, por reglas y sin preguntar:
+ * La plantilla que lleva una pieza si la empresa no decidió otra. El Inicio es
+ * limpio (aprobado 2026-12-24): título arriba y foto debajo, sin botones ni
+ * sellos encima.
  *
  *  · Promoción con arte propio → Solo imagen: el arte de marketing suele traer
- *    su texto, y ponerle más encima es amontonar. Sin arte → Descuento con
- *    sello si tiene descuento, si no Titular arriba. Si vence en menos de
- *    72 h, Cuenta atrás gana.
- *  · Producto o servicio → Precio grande: una foto de producto rara vez trae
- *    texto, y el precio es lo que se mira.
- *  · Oferta → Antes y ahora (o Cuenta atrás si está por vencer).
- *  · Membresía → Membresía.
+ *    su texto, y ponerle más encima es amontonar.
+ *  · Todo lo demás → Titular arriba.
+ *
+ * Las otras plantillas siguen ahí para quien las quiera elegir por pieza.
  */
 export function plantillaAutomatica(pieza: {
   readonly origen: OrigenBanner
   readonly tieneImagen: boolean
-  readonly tieneDescuento?: boolean
-  /** Horas hasta que venza; null = no vence. */
-  readonly horasParaVencer?: number | null
 }): FormatoBanner {
-  const porVencer = pieza.horasParaVencer != null && pieza.horasParaVencer > 0 && pieza.horasParaVencer <= HORAS_CUENTA_ATRAS
-  switch (pieza.origen) {
-    case 'PROMOCION':
-      if (porVencer) return 'CUENTA_ATRAS'
-      if (pieza.tieneImagen) return 'SOLO_IMAGEN'
-      return pieza.tieneDescuento ? 'DESCUENTO_SELLO' : 'TITULAR_ARRIBA'
-    case 'CATALOGO':
-      return 'PRECIO_GRANDE'
-    case 'OFERTA':
-      return porVencer ? 'CUENTA_ATRAS' : 'ANTES_AHORA'
-    case 'PLAN':
-      return 'MEMBRESIA'
-  }
+  return pieza.origen === 'PROMOCION' && pieza.tieneImagen ? 'SOLO_IMAGEN' : 'TITULAR_ARRIBA'
+}
+
+/** El panel de un titular automático: alterna entre los dos tonos de la marca, siempre el mismo para la misma pieza. */
+export function panelAutomatico(clave: string): ColorPanel {
+  let suma = 0
+  for (let i = 0; i < clave.length; i++) suma += clave.charCodeAt(i)
+  return suma % 2 === 0 ? 'CELESTE' : 'LAVANDA'
 }
 
 /** Lo que el editor sabe de cada pieza para ordenarla; es lo que `ordenarNovedades` recibe. */

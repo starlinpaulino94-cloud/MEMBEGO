@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { useNotificacionesPush } from '@/hooks/use-notificaciones-push'
 import { pushSoportado, sincronizarPush } from '@/lib/pwa/push-cliente'
 import { mostrarGuiaInstalacion, useInstalacion } from '@/lib/pwa/instalacion'
+import { AvisoFlotante, CLASE_BOTON_AVISO } from '@/components/system/AvisoFlotante'
 
 /**
  * «ACTIVA LAS NOTIFICACIONES» · el aviso dentro de la app, para quien ya entró.
@@ -14,6 +15,10 @@ import { mostrarGuiaInstalacion, useInstalacion } from '@/lib/pwa/instalacion'
  * permiso del navegador SOLO desde el botón: pedirlo nada más cargar es la
  * forma de que la gente lo bloquee para siempre, y un permiso bloqueado no se
  * puede volver a pedir desde la web.
+ *
+ * Con `flotante` (la app del cliente) no ocupa sitio en la pantalla: sale
+ * flotando un rato después de entrar y se quita solo. Cerrarlo lo calla una
+ * semana; dejarlo pasar, solo hasta la próxima vez que se abra la app.
  *
  * Además, cada vez que se monta vuelve a poner la suscripción (si la hay) a
  * nombre de la sesión actual: así un teléfono compartido no sigue avisando a
@@ -31,7 +36,21 @@ function descartadoRecientemente(): boolean {
   }
 }
 
-export function NotificacionesPush() {
+/** Primero se deja ver la pantalla (y el aviso de la cuenta, que dura 6 s). */
+const ESPERA_FLOTANTE_MS = 9000
+const DURACION_FLOTANTE_MS = 10000
+const CLAVE_YA_VISTO = 'membego:push:visto'
+
+function vistoEnEstaSesion(): boolean {
+  try {
+    return sessionStorage.getItem(CLAVE_YA_VISTO) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function NotificacionesPush({ flotante = false }: { flotante?: boolean }) {
+  const [listo, setListo] = useState(!flotante)
   const { estado, ocupado, activar } = useNotificacionesPush()
   const { esIOS, instalada, esNavegadorSinInstalacionEnIOS } = useInstalacion()
   // Leer localStorage en el inicializador no desincroniza la hidratación:
@@ -44,7 +63,13 @@ export function NotificacionesPush() {
     void sincronizarPush()
   }, [])
 
-  if (oculto || estado === null) return null
+  useEffect(() => {
+    if (!flotante || vistoEnEstaSesion()) return
+    const id = window.setTimeout(() => setListo(true), ESPERA_FLOTANTE_MS)
+    return () => window.clearTimeout(id)
+  }, [flotante])
+
+  if (oculto || !listo || estado === null) return null
 
   // iPhone en Safari (sin instalar): el navegador no deja suscribirse hasta que
   // MembeGo esté en la pantalla de inicio. Se explica, en vez de callar.
@@ -77,6 +102,46 @@ export function NotificacionesPush() {
     } else {
       toast.error('No pudimos activar las notificaciones. Inténtalo de nuevo.')
     }
+  }
+
+  if (flotante) {
+    const dejarPasar = () => {
+      try {
+        sessionStorage.setItem(CLAVE_YA_VISTO, '1')
+      } catch {
+        // Sin almacenamiento: volverá a salir.
+      }
+      setOculto(true)
+    }
+    return (
+      <AvisoFlotante
+        duracionMs={DURACION_FLOTANTE_MS}
+        onCerrar={dejarPasar}
+        etiqueta="Activar notificaciones"
+        testId="aviso-push"
+        className="grad-vibe text-white"
+      >
+        <BellRing className="h-6 w-6 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1 text-sm font-medium leading-snug">
+          {iosSinInstalar ? 'Instala MembeGo para recibir tus avisos.' : 'Recibe tus avisos aunque no tengas la app abierta.'}
+        </span>
+        <button
+          type="button"
+          onClick={
+            iosSinInstalar
+              ? () => {
+                  mostrarGuiaInstalacion()
+                  setOculto(true)
+                }
+              : encender
+          }
+          disabled={ocupado}
+          className={CLASE_BOTON_AVISO}
+        >
+          {iosSinInstalar ? 'Ver cómo' : ocupado ? 'Activando…' : 'Activar'}
+        </button>
+      </AvisoFlotante>
+    )
   }
 
   return (

@@ -994,59 +994,52 @@
   .grad-vibe {
     background: linear-gradient(90deg, #7c3aed 0%, #2563eb 100%);
   }
+  /* La cabecera del cliente: los mismos tonos de `grad-vibe-header` en suave,
+     fundidos con la página. Lleva texto oscuro fijo. */
+  .grad-vibe-suave {
+    background:
+      linear-gradient(180deg, transparent 58%, var(--card) 100%),
+      linear-gradient(135deg, #a58be6 0%, #b79cf7 35%, #9db9f8 70%, #93deea 100%);
+  }
+  .dark .grad-vibe-suave {
+    background: linear-gradient(135deg, #a58be6 0%, #b79cf7 35%, #9db9f8 70%, #93deea 100%);
+  }
+  /* La barra que se va vaciando en un aviso flotante. Es adorno: el tiempo lo
+     lleva el componente. */
+  .aviso-cuenta {
+    background: var(--color-vibe-aqua);
+    transform-origin: left;
+    animation-name: aviso-cuenta;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+  @keyframes aviso-cuenta {
+    to { transform: scaleX(0); }
+  }
   .grad-vibe-cta {
     background: linear-gradient(90deg, #7c3aed 0%, #2563eb 60%, #06b6d4 100%);
   }
   .grad-vibe-cyan {
     background: linear-gradient(90deg, #06b6d4 0%, #2563eb 100%);
   }
-  /* ── VIBE · los seis colores de las fichas de categoría del Inicio.
-     Estaban escritos como clases sueltas de la paleta de Tailwind
-     (`from-amber-500 to-orange-500`…), que NO cambian con el tema: en modo
-     oscuro se veían exactamente igual que en claro, y la guardia de deuda de
-     diseño las contaba una a una.
-
-     Aquí conservan el color EXACTO —son los mismos valores oklch que emite
-     Tailwind para esas clases, copiados del CSS compilado, no reconstruidos de
-     memoria—, así que la pantalla se ve igual que antes. La diferencia es que
-     ahora tienen un solo sitio donde darles una variante oscura el día que el
-     violeta del Inicio la tenga.
-
-     La primera ficha no está aquí: usa `grad-vibe`, que ya existía. */
+  /* ── VIBE · los tintes de las tarjetas de categoría del Inicio.
+     Son los colores de la marca (violeta, azul y cian) en suave, con texto
+     oscuro encima. Cada categoría lleva el suyo según su slug
+     (`categorias-color.ts`). La ficha «Todos» usa `grad-vibe`. */
   .grad-categoria-1 {
-    background-image: linear-gradient(
-      to right,
-      oklch(76.9% 0.188 70.08),
-      oklch(70.5% 0.213 47.604)
-    );
+    background-image: linear-gradient(160deg, #ede9fe, #ddd6fe);
   }
   .grad-categoria-2 {
-    background-image: linear-gradient(
-      to right,
-      oklch(69.6% 0.17 162.48),
-      oklch(70.4% 0.14 182.503)
-    );
+    background-image: linear-gradient(160deg, #e0f2fe, #bae6fd);
   }
   .grad-categoria-3 {
-    background-image: linear-gradient(
-      to right,
-      oklch(71.5% 0.143 215.221),
-      oklch(68.5% 0.169 237.323)
-    );
+    background-image: linear-gradient(160deg, #cffafe, #a5f3fc);
   }
   .grad-categoria-4 {
-    background-image: linear-gradient(
-      to right,
-      oklch(58.5% 0.233 277.117),
-      oklch(62.3% 0.214 259.815)
-    );
+    background-image: linear-gradient(160deg, #e0e7ff, #c7d2fe);
   }
   .grad-categoria-5 {
-    background-image: linear-gradient(
-      to right,
-      oklch(65.6% 0.241 354.308),
-      oklch(64.5% 0.246 16.439)
-    );
+    background-image: linear-gradient(160deg, #dbeafe, #bfdbfe);
   }
 
   .grad-vibe-noche {

@@ -16,7 +16,7 @@ import { getHomePublicada } from './composicion'
 import { HeroSlide, Segmentacion, TIPOS_BLOQUE, type TipoBloque } from './esquema'
 import { admiteAudienciaHome } from './audiencia'
 import { heroPublico } from './hero-publico'
-import { MAX_CARRUSEL, combinarHeroes } from './banner-formatos'
+import { MAX_CARRUSEL, combinarHeroes, panelAutomatico } from './banner-formatos'
 import { getHeroesAutomaticos } from './novedades-auto'
 import { seleccionarNovedadesHero } from './novedades'
 import { contextoHeroPorDefecto, duracionLegible, hechosDeEmpresas, totalesVitrina } from './vitrina'
@@ -253,7 +253,11 @@ async function heroesPorDefecto(
 
     return {
       titulo: p.titulo,
-      subtitulo: p.descripcion,
+      // Limpia, como las automáticas: descuento o precio y negocio bajo el título.
+      subtitulo: [descuento ?? precio, compName].filter(Boolean).join(' · '),
+      formato: 'TITULAR_ARRIBA' as const,
+      colorPanel: panelAutomatico(String(p.id)),
+      mostrarPie: false,
       empresa: compName,
       ciudad: ctx?.ciudad ?? p.company?.ciudad ?? null,
       imagen: p.imagenUrl ?? compLogo ?? null,
@@ -265,11 +269,6 @@ async function heroesPorDefecto(
       descuento,
       precio,
       etiqueta: descuento ? 'Oferta destacada' : 'Novedad destacada',
-      // Automático: no hay nadie que haya decidido el formato, así que se
-      // queda el de siempre. Quien quiera la imagen limpia configura el banner
-      // en Personalizar inicio y elige «Solo imagen».
-      formato: 'TEXTO_ENCIMA' as const,
-      mostrarPie: false,
     }
   })
 }
