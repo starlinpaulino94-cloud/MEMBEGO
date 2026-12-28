@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import type { AdminSection } from '@/lib/auth/permissions'
 import {
@@ -61,7 +61,7 @@ async function leerEmpresa(companyId: string): Promise<EmpresaParaCapacidades> {
   }
 }
 
-export const getCapacidadesEmpresa = unstable_cache(
+export const getCapacidadesEmpresa = cacheProtegida(
   async (companyId: string): Promise<CapacidadesEmpresa> => {
     const empresa = await leerEmpresa(companyId)
     const { categoria, activas } = capacidadesDeEmpresa(empresa)
@@ -89,7 +89,7 @@ export async function tieneCapacidad(
   }
 }
 
-const leerCapacidadesDeVarias = unstable_cache(
+const leerCapacidadesDeVarias = cacheProtegida(
   async (companyIds: string[]) => {
     const filas = await sinEmpresa('capacidades: varias empresas de una lectura pública', (tx) =>
       tx.company.findMany({

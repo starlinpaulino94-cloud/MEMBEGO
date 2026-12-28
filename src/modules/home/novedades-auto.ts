@@ -1,4 +1,4 @@
-import { leerConCacheProtegida } from '@/lib/cache-revalidacion'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { sinEmpresa } from '@/lib/tenant'
 import { getSupabaseUrl } from '@/lib/env'
 import { formatDescuento } from '@/lib/promociones'
@@ -351,11 +351,11 @@ export async function filasDeCarrusel(companyId: string, ahora = new Date()): Pr
  * Con caché de 2 minutos y el tag del marketplace: lo que se publica o se
  * ajusta lo invalida (`revalidateTag(MARKETPLACE_TAG)`). El inicio la pide
  * después de pintar la cáscara: por eso la revalidación va protegida
- * (`leerConCacheProtegida`).
+ * (`cacheProtegida`).
  */
 export async function getHeroesAutomaticos(espacio: Espacio): Promise<HeroInicio[]> {
-  return leerConCacheProtegida(() => heroesAutomaticosSinCache(espacio), ['home-novedades-auto', espacio], {
+  return cacheProtegida(() => heroesAutomaticosSinCache(espacio), ['home-novedades-auto', espacio], {
     revalidate: 120,
     tags: [MARKETPLACE_TAG],
-  })
+  })()
 }

@@ -116,7 +116,7 @@ export async function getClienteAllMemberships(
   }
 }
 
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { misClienteIds } from '@/modules/cliente/afiliacion'
 import { etiquetaDeCobroConTarjeta, esCanalDeCobro } from '@/modules/pagos/comprobante-tarjeta'
 import { armarReciboDePago, type ReciboDePago } from '@/modules/pagos/recibo-cliente'
@@ -127,7 +127,7 @@ import { armarReciboDePago, type ReciboDePago } from '@/modules/pagos/recibo-cli
  * select explícito (un include completo de `company` convierte cualquier
  * columna sin migrar en un fallo por clic).
  */
-export const getClienteCompaniesCached = unstable_cache(
+export const getClienteCompaniesCached = cacheProtegida(
   async (supabaseId: string) =>
     sinEmpresa('cliente: mis empresas (cuentas cross-tenant)', (tx) =>
       tx.cliente.findMany({

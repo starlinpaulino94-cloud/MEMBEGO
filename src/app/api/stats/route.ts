@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { membresiaVigente } from '@/modules/membresia/vigencia'
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { sinEmpresa, type Tx } from '@/lib/tenant'
 import { MARKETPLACE_TAG } from '@/modules/marketplace/cached'
 
@@ -68,7 +68,7 @@ async function filasAproximadas(tx: Tx, tabla: string): Promise<number> {
   }
 }
 
-const leerStats = unstable_cache(
+const leerStats = cacheProtegida(
   async (): Promise<StatsPublicas> => {
     return sinEmpresa('stats-publicas', async (tx) => {
       const [empresas, membresiasActivas, clientes, visitas] = await Promise.all([

@@ -17,26 +17,42 @@ import { after } from 'next/server'
  * `after()` con la promesa la registra en `waitUntil` en el momento en que
  * nace. La respuesta no espera nada más; solo la función sigue viva.
  *
- * `claves` tiene que identificar la lectura: el envoltorio es el mismo texto
- * para todas, así que la función ya no las distingue en la clave de caché.
+ * Se usa igual que `unstable_cache`, y es la ÚNICA forma de cachear en `src/`
+ * (lo vigila `tests/cache-revalidacion.test.ts`). Una diferencia: la función
+ * que ve Next es la del envoltorio, igual para todas las lecturas, así que
+ * `claves` tiene que ser propia de cada una. Los argumentos de la llamada
+ * siguen entrando en la clave.
  */
-export async function leerConCacheProtegida<T>(
-  leer: () => Promise<T>,
+export function cacheProtegida<A extends unknown[], T>(
+  leer: (...args: A) => Promise<T>,
   claves: string[],
-  opciones: { revalidate: number; tags: string[] },
-): Promise<T> {
-  let enCurso: Promise<T> | undefined
-  const valor = await unstable_cache(
-    () => {
-      enCurso = leer()
-      return enCurso
-    },
-    claves,
-    opciones,
-  )()
-  // Solo hay `enCurso` si hubo que leer. El fallo ya lo registra Next.
-  if (enCurso) after(enCurso.then(ignorar, ignorar))
-  return valor
+  opciones: { revalidate: number; tags?: string[] },
+): (...args: A) => Promise<T> {
+  return async (...args: A) => {
+    let enCurso: Promise<T> | undefined
+    const valor = await unstable_cache(
+      (...a: A) => {
+        enCurso = leer(...a)
+        return enCurso
+      },
+      claves,
+      opciones,
+    )(...args)
+    // Solo hay `enCurso` si hubo que leer.
+    if (enCurso) mantenerViva(enCurso)
+    return valor
+  }
+}
+
+function mantenerViva(lectura: Promise<unknown>): void {
+  // El fallo de la lectura ya lo registra Next.
+  const terminada = lectura.then(ignorar, ignorar)
+  try {
+    after(terminada)
+  } catch {
+    // Fuera de una petición (scripts, pruebas) no hay a quién avisar, y eso no
+    // puede tumbar una lectura que ya salió bien.
+  }
 }
 
 function ignorar(): void {}

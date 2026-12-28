@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { promocionExclusivaPara } from '@/modules/promociones/exclusiva'
 import { conEmpresa } from '@/lib/tenant'
 import { getGrowthConfig } from '@/modules/growth/config'
@@ -192,7 +192,7 @@ export async function getNavOcultoCliente(
  * negocio publica una promo, el módulo aparece en el menú a los pocos minutos;
  * las rutas siguen accesibles por URL desde el instante cero).
  */
-export const getNavOcultoClienteCached = unstable_cache(
+export const getNavOcultoClienteCached = cacheProtegida(
   async (clienteId: string | null | undefined, companyId: string | null | undefined) =>
     getNavOcultoCliente(clienteId, companyId),
   ['nav-oculto-cliente'],
