@@ -1,5 +1,5 @@
 import { unstable_cache } from 'next/cache'
-import { conEmpresa } from '@/lib/tenant'
+import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import type { AdminSection } from '@/lib/auth/permissions'
 import {
   CAPACIDAD_DE_SECCION,
@@ -87,6 +87,40 @@ export async function tieneCapacidad(
   } catch {
     return false
   }
+}
+
+const leerCapacidadesDeVarias = unstable_cache(
+  async (companyIds: string[]) => {
+    const filas = await sinEmpresa('capacidades: varias empresas de una lectura pública', (tx) =>
+      tx.company.findMany({
+        where: { id: { in: companyIds } },
+        select: { id: true, type: true, tipoNegocioCodigo: true, capacidades: true },
+      })
+    )
+    return filas.map((f) => ({ id: f.id, activas: [...capacidadesDeEmpresa(f).activas] }))
+  },
+  ['capacidades-varias-empresas'],
+  { revalidate: 300, tags: [CAPACIDADES_TAG] }
+)
+
+/**
+ * De estas empresas, las que tienen TODAS las capacidades pedidas, con UNA
+ * lectura para todas.
+ *
+ * Para las listas que cruzan empresas. Preguntar `tieneCapacidad` una a una
+ * sale gratis con la caché caliente, pero dentro de otra `unstable_cache` Next
+ * NO usa la caché anidada: cada pregunta era una transacción propia, y la
+ * cola del inicio repetía cuatro veces la misma ficha por empresa.
+ *
+ * Lanza si la base falla; quien lista no enseña nada (fail-closed).
+ */
+export async function empresasConCapacidades(
+  companyIds: readonly string[],
+  capacidades: readonly Capacidad[]
+): Promise<Set<string>> {
+  if (companyIds.length === 0) return new Set()
+  const filas = await leerCapacidadesDeVarias([...new Set(companyIds)].sort())
+  return new Set(filas.filter((f) => capacidades.every((c) => f.activas.includes(c))).map((f) => f.id))
 }
 
 /**

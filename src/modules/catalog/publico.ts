@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { sinEmpresa } from '@/lib/tenant'
-import { tieneCapacidad } from '@/modules/capacidades/resolver'
+import { empresasConCapacidades, tieneCapacidad } from '@/modules/capacidades/resolver'
 import { urlImagenCatalogo } from './formato'
 import {
   aDetallePublico,
@@ -253,8 +253,7 @@ export async function novedadesDeCatalogo(limite = 30): Promise<NovedadDeCatalog
         select: { companyId: true },
       })
     )
-    const permitidas: string[] = []
-    for (const { companyId } of candidatas) if (await empresaPublicaCatalogo(companyId)) permitidas.push(companyId)
+    const permitidas = [...(await empresasConCapacidades(candidatas.map((c) => c.companyId), ['CATALOGO_UNIFICADO']))]
     if (permitidas.length === 0) return []
     const filas = await sinEmpresa('marketplace: novedades del catálogo', (tx) =>
       tx.catalogItem.findMany({

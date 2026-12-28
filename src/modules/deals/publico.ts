@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client'
 import { sinEmpresa } from '@/lib/tenant'
 import { puedeCrearCampanas } from '@/modules/billing/domain'
 import { normalizarCapacidades } from '@/modules/catalog/domain'
-import { tieneCapacidad } from '@/modules/capacidades/resolver'
+import { empresasConCapacidades, tieneCapacidad } from '@/modules/capacidades/resolver'
 import { aOfertaPublica, type OfertaPublica } from './publico-nucleo'
 
 /**
@@ -24,6 +24,9 @@ export async function empresaOfreceOfertas(companyId: string): Promise<boolean> 
   ])
   return deals && catalogo && pedidos
 }
+
+/** Las mismas tres, para preguntar por muchas empresas a la vez en la lista. */
+const CAPACIDADES_DE_OFERTAS = ['DEALS_MARKETPLACE', 'CATALOGO_UNIFICADO', 'PEDIDOS_MEMBEGO'] as const
 
 const INCLUDE_PUBLICO = Prisma.validator<Prisma.DealInclude>()({
   variant: {
@@ -107,15 +110,14 @@ export async function ofertasPublicas(q: ConsultaDeOfertasPublicas = {}, ahora =
     )
     if (filas.length === 0) return []
     const empresas = [...new Set(filas.map((f) => f.companyId))]
-    const [permitidas, cuentas] = await Promise.all([
-      Promise.all(empresas.map(async (id) => [id, await empresaOfreceOfertas(id)] as const)),
+    const [habilitadas, cuentas] = await Promise.all([
+      empresasConCapacidades(empresas, CAPACIDADES_DE_OFERTAS),
       sinEmpresa('ofertas: cuentas Membego de las empresas con ofertas', (tx) => tx.merchantBillingConfig.findMany({ where: { companyId: { in: empresas } }, select: { companyId: true, status: true } })),
     ])
-    const habilitada = new Map(permitidas)
     const suspendida = new Set(cuentas.filter((c) => !puedeCrearCampanas(c.status)).map((c) => c.companyId))
     const out: OfertaPublica[] = []
     for (const f of filas) {
-      if (!habilitada.get(f.companyId) || suspendida.has(f.companyId)) continue
+      if (!habilitadas.has(f.companyId) || suspendida.has(f.companyId)) continue
       if (!normalizarCapacidades(f.variant.item.type, f.variant.item.capabilities).availableMarketplace) continue
       const o = aOfertaPublica(f)
       if (o) out.push(o)

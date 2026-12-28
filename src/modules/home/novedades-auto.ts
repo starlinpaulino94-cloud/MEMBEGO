@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache'
+import { leerConCacheProtegida } from '@/lib/cache-revalidacion'
 import { sinEmpresa } from '@/lib/tenant'
 import { getSupabaseUrl } from '@/lib/env'
 import { formatDescuento } from '@/lib/promociones'
@@ -349,12 +349,13 @@ export async function filasDeCarrusel(companyId: string, ahora = new Date()): Pr
 
 /**
  * Con caché de 2 minutos y el tag del marketplace: lo que se publica o se
- * ajusta lo invalida (`revalidateTag(MARKETPLACE_TAG)`).
+ * ajusta lo invalida (`revalidateTag(MARKETPLACE_TAG)`). El inicio la pide
+ * después de pintar la cáscara: por eso la revalidación va protegida
+ * (`leerConCacheProtegida`).
  */
 export async function getHeroesAutomaticos(espacio: Espacio): Promise<HeroInicio[]> {
-  const fn = unstable_cache(() => heroesAutomaticosSinCache(espacio), ['home-novedades-auto', espacio], {
+  return leerConCacheProtegida(() => heroesAutomaticosSinCache(espacio), ['home-novedades-auto', espacio], {
     revalidate: 120,
     tags: [MARKETPLACE_TAG],
   })
-  return fn()
 }
