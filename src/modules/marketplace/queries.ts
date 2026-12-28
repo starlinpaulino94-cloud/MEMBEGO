@@ -131,7 +131,7 @@ export async function getCompaniesPublic(filters: MarketplaceFilters = {}): Prom
     })) as unknown as CompanyPublic[]
   } catch (error) {
     console.error('[getCompaniesPublic] Error:', error)
-    return []
+    throw error
   }
 }
 
@@ -195,7 +195,7 @@ export async function getCompanyPublic(companySlug: string): Promise<CompanyPubl
     } as CompanyPublic
   } catch (error) {
     console.error('[getCompanyPublic] Error:', error)
-    return null
+    throw error
   }
 }
 
@@ -322,7 +322,7 @@ export async function getPromotionsPublic(filters: PromotionFilters = {}): Promi
     })
   } catch (error) {
     console.error('[getPromotionsPublic] Error:', error)
-    return []
+    throw error
   }
 }
 
@@ -475,7 +475,7 @@ export async function getFeaturedPromotions(limit: number = 6): Promise<Promotio
     }) as PromotionPublic[]
   } catch (error) {
     console.error('[getFeaturedPromotions] Error:', error)
-    return []
+    throw error
   }
 }
 
@@ -592,7 +592,7 @@ export async function getPromotionDetailBase(
     })
   } catch (error) {
     console.error('[getPromotionDetail] Error:', error)
-    return null
+    throw error
   }
 }
 
@@ -655,7 +655,7 @@ export async function getPromotionDetail(
   claveOId: string,
   visitante?: { supabaseId: string | null }
 ): Promise<PromotionPublic | null> {
-  const base = await getPromotionDetailBase(claveOId)
+  const base = await getPromotionDetailBase(claveOId).catch(() => null)
   if (!base) return null
   if (base.acceso !== 'publica') {
     const supabaseId = visitante ? visitante.supabaseId : await supabaseIdDeLaSesion()
@@ -870,7 +870,7 @@ export async function getCategoriesPublic(): Promise<CategoryPublic[]> {
     ) as CategoryPublic[]
   } catch (error) {
     console.error('[getCategoriesPublic] Error:', error)
-    return []
+    throw error
   }
 }
 
@@ -900,7 +900,7 @@ export async function getCompanyStats(companySlug: string): Promise<CompanyStats
     }
   } catch (error) {
     console.error('[getCompanyStats] Error:', error)
-    return null
+    throw error
   }
 }
 
@@ -961,7 +961,7 @@ export async function getPlatformStats(): Promise<PlatformStats> {
     }
   } catch (error) {
     console.error('[getPlatformStats] Error:', error)
-    return { empresas: 0, membresiasActivas: 0, promocionesVigentes: 0, ciudades: 0 }
+    throw error
   }
 }
 
@@ -1076,7 +1076,7 @@ export async function getPlanesPublic(
     }))
   } catch (error) {
     console.error('[getPlanesPublic] Error:', error)
-    return []
+    throw error
   }
 }
 
@@ -1304,6 +1304,6 @@ export async function getResenasEmpresa(companyId: string): Promise<ResenasEmpre
     })
   } catch (error) {
     console.error('[getResenasEmpresa] Error:', error)
-    return { promedio: null, total: 0, comentarios: [] }
+    throw error
   }
 }

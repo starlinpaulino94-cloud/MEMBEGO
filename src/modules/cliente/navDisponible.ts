@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { promocionExclusivaPara } from '@/modules/promociones/exclusiva'
 import { conEmpresa } from '@/lib/tenant'
 import { getGrowthConfig } from '@/modules/growth/config'
@@ -179,8 +179,7 @@ export async function getNavOcultoCliente(
     return ocultas
   } catch (e) {
     console.error('[navDisponible]', e)
-    // Ante un fallo, no ocultamos nada (mejor mostrar de más que romper el menú).
-    return []
+    throw e
   }
 }
 
@@ -192,11 +191,12 @@ export async function getNavOcultoCliente(
  * negocio publica una promo, el módulo aparece en el menú a los pocos minutos;
  * las rutas siguen accesibles por URL desde el instante cero).
  */
-export const getNavOcultoClienteCached = unstable_cache(
+export const getNavOcultoClienteCached = cacheProtegida(
   async (clienteId: string | null | undefined, companyId: string | null | undefined) =>
     getNavOcultoCliente(clienteId, companyId),
   ['nav-oculto-cliente'],
   // Con el tag de capacidades: cuando alguien fuerza un módulo en el panel, el
   // cambio se ve en el menú al instante y no dentro de cinco minutos.
-  { revalidate: 300, tags: [CAPACIDADES_TAG, NAV_CLIENTE_TAG] }
+  // Ante un fallo, no ocultamos nada (mejor mostrar de más que romper el menú).
+  { revalidate: 300, tags: [CAPACIDADES_TAG, NAV_CLIENTE_TAG], siFalla: () => [] }
 )

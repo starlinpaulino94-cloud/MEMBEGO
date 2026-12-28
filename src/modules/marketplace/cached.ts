@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import type { CompanyPublic, PromotionPublic } from '@/modules/marketplace/types'
 import * as q from '@/modules/marketplace/queries'
 import { catalogoDeEmpresasRelacionadas, catalogoPublicoDeEmpresa, catalogoPublicoGlobal, itemCatalogoPublico, itemsPublicosPorIds, type FiltrosDescubrimiento } from '@/modules/catalog/publico'
@@ -15,6 +15,8 @@ import type { MarketplaceFilters, PromotionFilters } from '@/modules/marketplace
  * - TTLs: catálogo/detalle 120 s · destacadas 300 s · categorías 1 h ·
  *   stats 10 min. Además, el tag `marketplace` permite invalidar al instante
  *   desde las mutaciones del panel (revalidateTag) — sin esperar el TTL.
+ * - Las lecturas de `queries.ts` y `catalog/publico.ts` LANZAN si la base
+ *   falla; lo que se enseña entonces lo dice `siFalla`, aquí, y no se guarda.
  * - `unstable_cache` serializa a JSON: las fechas vuelven como string en un
  *   HIT. Los "revividores" las reconstruyen para que los tipos (`Date`)
  *   sigan siendo verdad tanto en hit como en miss.
@@ -50,19 +52,19 @@ function revivePromotion(p: PromotionPublic): PromotionPublic {
 export async function getCompaniesPublic(
   filters: MarketplaceFilters = {}
 ): Promise<CompanyPublic[]> {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => q.getCompaniesPublic(filters),
     ['mk-companies', JSON.stringify(filters)],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return (await fn()).map(reviveCompany)
 }
 
 export async function getCompanyPublic(companySlug: string): Promise<CompanyPublic | null> {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => q.getCompanyPublic(companySlug),
     ['mk-company', companySlug],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => null }
   )
   const c = await fn()
   return c ? reviveCompany(c) : null
@@ -71,10 +73,10 @@ export async function getCompanyPublic(companySlug: string): Promise<CompanyPubl
 export async function getPromotionsPublic(
   filters: PromotionFilters = {}
 ): Promise<PromotionPublic[]> {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => q.getPromotionsPublic(filters),
     ['mk-promotions', JSON.stringify(filters)],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return (await fn()).map(revivePromotion)
 }
@@ -97,10 +99,10 @@ export async function getPromotionDetail(
   promotionId: string,
   visitante?: { supabaseId: string | null }
 ): Promise<PromotionPublic | null> {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => q.getPromotionDetailBase(promotionId),
     ['mk-promotion-base', promotionId],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => null }
   )
   const base = await fn()
   if (!base) return null
@@ -112,28 +114,28 @@ export async function getPromotionDetail(
 }
 
 export async function getFeaturedPromotions(limit = 6): Promise<PromotionPublic[]> {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => q.getFeaturedPromotions(limit),
     ['mk-featured-promos', String(limit)],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return (await fn()).map(revivePromotion)
 }
 
 export async function getFeaturedCompanies(limit = 6): Promise<CompanyPublic[]> {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => q.getFeaturedCompanies(limit),
     ['mk-featured-companies', String(limit)],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return (await fn()).map(reviveCompany)
 }
 
 export async function getRecentCompanies(limit = 6): Promise<CompanyPublic[]> {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => q.getRecentCompanies(limit),
     ['mk-recent-companies', String(limit)],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return (await fn()).map(reviveCompany)
 }
@@ -146,44 +148,44 @@ export async function getRecentCompanies(limit = 6): Promise<CompanyPublic[]> {
 export async function getPlanesPublic(
   filtros: { search?: string; category?: string; limit?: number } = {}
 ) {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => q.getPlanesPublic(filtros),
     ['mk-planes', JSON.stringify(filtros)],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return fn()
 }
 
 export const getCategoriesPublic =
   process.env.NODE_ENV === 'development'
-    ? () => q.getCategoriesPublic()
-    : unstable_cache(
+    ? () => q.getCategoriesPublic().catch(() => [])
+    : cacheProtegida(
         () => q.getCategoriesPublic(),
         ['mk-categories'],
-        { revalidate: 3600, tags: [MARKETPLACE_TAG] }
+        { revalidate: 3600, tags: [MARKETPLACE_TAG], siFalla: () => [] }
       )
 
 /** Stats de plataforma para la landing: números — 10 min. */
-export const getPlatformStats = unstable_cache(
+export const getPlatformStats = cacheProtegida(
   () => q.getPlatformStats(),
   ['mk-platform-stats'],
-  { revalidate: 600, tags: [MARKETPLACE_TAG] }
+  { revalidate: 600, tags: [MARKETPLACE_TAG], siFalla: () => ({ empresas: 0, membresiasActivas: 0, promocionesVigentes: 0, ciudades: 0 }) }
 )
 
 export async function getResenasEmpresa(companyId: string) {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => q.getResenasEmpresa(companyId),
     ['mk-resenas', companyId],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => ({ promedio: null, total: 0, comentarios: [] }) }
   )
   return fn()
 }
 
 export async function getCompanyStats(companySlug: string) {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => q.getCompanyStats(companySlug),
     ['mk-company-stats', companySlug],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => null }
   )
   return fn()
 }
@@ -208,39 +210,39 @@ export type { PlatformStats } from '@/modules/marketplace/queries'
  * panel invalida el tag al publicar, pausar o editar (ver `catalog/actions.ts`).
  */
 export async function getCatalogoPublicoDeEmpresa(companyId: string, limite = 24) {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => catalogoPublicoDeEmpresa(companyId, limite),
     ['mk-catalogo-empresa', companyId, String(limite)],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return fn()
 }
 
 /** Los ítems de una colección de banner (por ids), en orden. Mismo tag que la vitrina. */
 export async function getItemsPublicosPorIds(companyId: string, ids: readonly string[]) {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => itemsPublicosPorIds(companyId, ids),
     ['mk-catalogo-coleccion', companyId, ids.join(',')],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return fn()
 }
 
 /** Lo que venden las empresas relacionadas con una (misma categoría de negocio). */
 export async function getCatalogoDeEmpresasRelacionadas(companyId: string, limite = 12) {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => catalogoDeEmpresasRelacionadas(companyId, limite),
     ['mk-catalogo-relacionadas', companyId, String(limite)],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return fn()
 }
 
 export async function getCatalogoPublicoGlobal(filtros: FiltrosDescubrimiento = {}) {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => catalogoPublicoGlobal(filtros),
     ['mk-catalogo-global', JSON.stringify(filtros)],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => ({ items: [], hayMas: false }) }
   )
   return fn()
 }
@@ -253,10 +255,10 @@ export async function getCatalogoPublicoGlobal(filtros: FiltrosDescubrimiento = 
  * TTL y el mismo tag, y publicar el ítem lo invalida.
  */
 export async function getItemCatalogoPublico(companySlug: string, itemSlug: string) {
-  const fn = unstable_cache(
+  const fn = cacheProtegida(
     () => itemCatalogoPublico(companySlug, itemSlug),
     ['mk-catalogo-item', companySlug, itemSlug],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => null }
   )
   return fn()
 }

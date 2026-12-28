@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { inicioDeHoy } from '@/modules/empresas/hoy'
 import { COLAS_TICKET } from '@/lib/soporte'
@@ -46,7 +46,7 @@ export type BadgesNavegacion = Partial<Record<ClaveBadge, number>>
 const REVALIDAR = 60
 
 /** Tickets con la pelota en el lado del negocio, en ESTA empresa. */
-const ticketsDeEmpresa = unstable_cache(
+const ticketsDeEmpresa = cacheProtegida(
   async (companyId: string): Promise<number> =>
     conEmpresa(companyId, (tx) =>
       tx.supportTicket.count({
@@ -58,7 +58,7 @@ const ticketsDeEmpresa = unstable_cache(
 )
 
 /** Tickets pendientes en TODA la plataforma (superadmin). */
-const ticketsDePlataforma = unstable_cache(
+const ticketsDePlataforma = cacheProtegida(
   async (): Promise<number> =>
     sinEmpresa('insignia del menú: tickets pendientes de toda la plataforma', (tx) =>
       tx.supportTicket.count({ where: { estado: { in: [...COLAS_TICKET.pendientes] } } })
@@ -68,7 +68,7 @@ const ticketsDePlataforma = unstable_cache(
 )
 
 /** Solicitudes de alta que nadie ha resuelto todavía (superadmin). */
-const solicitudesSinResolver = unstable_cache(
+const solicitudesSinResolver = cacheProtegida(
   async (): Promise<number> =>
     sinEmpresa('insignia del menú: solicitudes de alta sin resolver', (tx) =>
       tx.solicitudEmpresa.count({ where: { estado: { in: ['NUEVA', 'EN_REVISION'] } } })
@@ -84,7 +84,7 @@ const solicitudesSinResolver = unstable_cache(
  * en silencio y se descubría cuando un satélite llamaba para decir que no
  * recibía eventos.
  */
-const trabajosMuertos = unstable_cache(
+const trabajosMuertos = cacheProtegida(
   async (): Promise<number> =>
     sinEmpresa('insignia del menú: trabajos muertos de la cola', (tx) =>
       tx.trabajoMuerto.count({ where: { estado: 'PENDIENTE' } })
@@ -97,7 +97,7 @@ const trabajosMuertos = unstable_cache(
  * Planes activos de la empresa: el «Membresías · 8» del diseño. Un count por
  * columna indexada; con la caché de 60 s, su coste no lo paga cada menú.
  */
-const planesActivos = unstable_cache(
+const planesActivos = cacheProtegida(
   async (companyId: string): Promise<number> =>
     conEmpresa(companyId, (tx) => tx.plan.count({ where: { companyId, activo: true } })),
   ['nav-badge-planes-activos'],
@@ -111,7 +111,7 @@ const planesActivos = unstable_cache(
  * en Vercel es UTC: a las 8 de la noche en Santo Domingo el menú ya contaba el
  * día siguiente y dos pantallas daban números distintos (auditoría · D-03).
  */
-const canjesDeHoy = unstable_cache(
+const canjesDeHoy = cacheProtegida(
   async (companyId: string): Promise<number> => {
     const hoy = await inicioDeHoy(companyId)
     return conEmpresa(companyId, (tx) =>

@@ -71,7 +71,7 @@ test('la caché guarda solo los datos; el permiso se decide fuera', () => {
   const src = fuente('src', 'modules', 'marketplace', 'cached.ts')
   const i = src.indexOf('export async function getPromotionDetail(')
   const cuerpo = src.slice(i, src.indexOf('\nexport async function', i + 10))
-  assert.match(cuerpo, /unstable_cache\(\s*\(\) => q\.getPromotionDetailBase\(promotionId\)/)
+  assert.match(cuerpo, /cacheProtegida\(\s*\(\) => q\.getPromotionDetailBase\(promotionId\)/)
   assert.doesNotMatch(cuerpo, /q\.getPromotionDetail\(/)
   // La clave cambió con la forma de lo guardado: la caché sobrevive al despliegue.
   assert.match(cuerpo, /'mk-promotion-base'/)

@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { conEmpresa } from '@/lib/tenant'
 import { resolverUmbrales, type UmbralesRetencion } from '@/modules/riesgo/semaforo'
 
@@ -15,7 +15,7 @@ import { resolverUmbrales, type UmbralesRetencion } from '@/modules/riesgo/semaf
  */
 export const UMBRALES_TAG = 'retencion-umbrales'
 
-export const getUmbralesRetencion = unstable_cache(
+export const getUmbralesRetencion = cacheProtegida(
   async (companyId: string): Promise<UmbralesRetencion> => {
     try {
       const empresa = await conEmpresa(companyId, (tx) =>
@@ -27,9 +27,9 @@ export const getUmbralesRetencion = unstable_cache(
       return resolverUmbrales(empresa?.retencionConfig ?? null)
     } catch (e) {
       console.error('[retencion/umbrales]', e)
-      return resolverUmbrales(null)
+      throw e
     }
   },
   ['retencion-umbrales'],
-  { revalidate: 300, tags: [UMBRALES_TAG] }
+  { revalidate: 300, tags: [UMBRALES_TAG], siFalla: () => resolverUmbrales(null) }
 )

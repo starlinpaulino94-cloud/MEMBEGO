@@ -80,6 +80,9 @@ test('reclamar: exige sesión de CLIENTE, deduce la empresa de la oferta y compr
 test('la empresa «ofrece ofertas» solo con las tres capacidades (ofertas, catálogo y pedidos)', () => {
   const pub = limpio('src/modules/deals/publico.ts')
   for (const c of ['DEALS_MARKETPLACE', 'CATALOGO_UNIFICADO', 'PEDIDOS_MEMBEGO']) assert.match(pub, new RegExp(`tieneCapacidad\\(companyId, '${c}'\\)`))
+  // La lista pública pregunta por lote: las mismas tres, todas exigidas.
+  assert.match(pub, /CAPACIDADES_DE_OFERTAS = \['DEALS_MARKETPLACE', 'CATALOGO_UNIFICADO', 'PEDIDOS_MEMBEGO'\]/)
+  assert.match(pub, /empresasConCapacidades\(empresas, CAPACIDADES_DE_OFERTAS\)/)
 })
 
 test('el menú, el mapa de capacidades del menú y el catálogo conocen DEALS_MARKETPLACE', () => {

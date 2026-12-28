@@ -1,11 +1,11 @@
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { sinEmpresa } from '@/lib/tenant'
 import { getSupabaseUrl } from '@/lib/env'
 import { formatDescuento } from '@/lib/promociones'
 import { formatearPrecio } from '@/modules/catalog/formato'
 import { novedadesDeCatalogo } from '@/modules/catalog/publico'
 import { capacidadesDeEmpresa, type CategoriaNegocio } from '@/modules/capacidades/catalogo'
-import { ofertasPublicas } from '@/modules/deals/publico'
+import { leerOfertasPublicas } from '@/modules/deals/publico'
 import { rutaDeItem, rutaDePlan, type Espacio } from '@/modules/comercio/rutas'
 import { MARKETPLACE_TAG } from '@/modules/marketplace/cached'
 import { FORMATOS_BANNER, esHex, type FormatoBanner, type OrigenBanner } from './banner-formatos'
@@ -89,9 +89,19 @@ function precioPlan(precio: number, vigenciaDias: number): string {
   return `${formatearPrecio(precio, 'DOP')} / ${vigenciaDias} días`
 }
 
-/** Todas las piezas públicas vigentes, sin ajustes aplicados todavía. */
-export async function leerPiezasPublicas(espacio: Espacio, ahora = new Date()): Promise<PiezaBanner[]> {
+/**
+ * Todas las piezas públicas vigentes, sin ajustes aplicados todavía.
+ *
+ * El panel se conforma con los orígenes que respondan. Lo que se va a guardar
+ * en caché (`paraGuardar`) no: media cola guardada pisaría la entera.
+ */
+export async function leerPiezasPublicas(
+  espacio: Espacio,
+  ahora = new Date(),
+  { paraGuardar = false } = {},
+): Promise<PiezaBanner[]> {
   const piezas: PiezaBanner[] = []
+  const origen = <T>(lectura: Promise<T[]>) => (paraGuardar ? lectura : lectura.catch((): T[] => []))
 
   const [promos, planes, novedadesCatalogo, ofertas] = await Promise.all([
     sinEmpresa('banners: promociones públicas vigentes', (tx) =>
@@ -124,8 +134,8 @@ export async function leerPiezasPublicas(espacio: Espacio, ahora = new Date()): 
         },
       })
     ),
-    novedadesDeCatalogo(LECTURA_POR_ORIGEN),
-    ofertasPublicas({ limite: LECTURA_POR_ORIGEN }, ahora),
+    origen(novedadesDeCatalogo(LECTURA_POR_ORIGEN)),
+    origen(leerOfertasPublicas({ limite: LECTURA_POR_ORIGEN }, ahora)),
   ])
 
   // Una sola lectura de las empresas dueñas, por id y por slug (las ofertas solo traen el slug).
@@ -298,7 +308,7 @@ async function completarColores(
 
 /** La cola ya ordenada, con tope por empresa y tope total. */
 export async function heroesAutomaticosSinCache(espacio: Espacio, ahora = new Date()): Promise<HeroInicio[]> {
-  const piezas = await leerPiezasPublicas(espacio, ahora)
+  const piezas = await leerPiezasPublicas(espacio, ahora, { paraGuardar: true })
   if (piezas.length === 0) return []
   const ajustes = await leerAjustes([...new Set(piezas.map((p) => p.companyId))])
   const elegidas = armarCola(piezas, ajustes, ahora)
@@ -349,12 +359,13 @@ export async function filasDeCarrusel(companyId: string, ahora = new Date()): Pr
 
 /**
  * Con caché de 2 minutos y el tag del marketplace: lo que se publica o se
- * ajusta lo invalida (`revalidateTag(MARKETPLACE_TAG)`).
+ * ajusta lo invalida (`revalidateTag(MARKETPLACE_TAG)`). El inicio la pide
+ * después de pintar la cáscara: por eso la revalidación va protegida
+ * (`cacheProtegida`).
  */
 export async function getHeroesAutomaticos(espacio: Espacio): Promise<HeroInicio[]> {
-  const fn = unstable_cache(() => heroesAutomaticosSinCache(espacio), ['home-novedades-auto', espacio], {
+  return cacheProtegida(() => heroesAutomaticosSinCache(espacio), ['home-novedades-auto', espacio], {
     revalidate: 120,
     tags: [MARKETPLACE_TAG],
-  })
-  return fn()
+  })()
 }

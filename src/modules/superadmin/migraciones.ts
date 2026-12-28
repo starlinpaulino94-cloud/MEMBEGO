@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { sinEmpresa } from '@/lib/tenant'
 
 /**
@@ -251,15 +251,15 @@ async function leerFaltantes(): Promise<MigracionPendiente[]> {
  * dato caliente. Ante cualquier error devuelve lista vacía — este chequeo
  * jamás debe impedir que el superadmin entre a su panel.
  */
-export const getMigracionesPendientes = unstable_cache(
+export const getMigracionesPendientes = cacheProtegida(
   async (): Promise<MigracionPendiente[]> => {
     try {
       return await leerFaltantes()
     } catch (e) {
       console.error('[migraciones] verificación:', e)
-      return []
+      throw e
     }
   },
   ['migraciones-pendientes'],
-  { revalidate: 600, tags: ['migraciones'] }
+  { revalidate: 600, tags: ['migraciones'], siFalla: () => [] }
 )

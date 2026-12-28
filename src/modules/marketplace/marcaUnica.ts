@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { sinEmpresa } from '@/lib/tenant'
 import { MARKETPLACE_TAG } from '@/modules/marketplace/cached'
 import { SIN_DEMO } from '@/modules/demo'
@@ -30,7 +30,7 @@ export interface EmpresaPrincipal {
  * única). Sirve para no invitar a «explorar» cuando hay un solo negocio; el
  * Marketplace no depende de esto y nunca salta a otra pantalla.
  */
-export const esMarcaUnica = unstable_cache(
+export const esMarcaUnica = cacheProtegida(
   async (): Promise<boolean> => {
     try {
       // Sin las de práctica: crear una empresa de entrenamiento no puede
@@ -44,14 +44,14 @@ export const esMarcaUnica = unstable_cache(
       return total <= 1
     } catch (e) {
       console.error('[marcaUnica] count', e)
-      return false
+      throw e
     }
   },
   ['marca-unica'],
-  { revalidate: 300, tags: [MARKETPLACE_TAG] }
+  { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => false }
 )
 
-export const getEmpresaPrincipal = unstable_cache(
+export const getEmpresaPrincipal = cacheProtegida(
   async (): Promise<EmpresaPrincipal | null> => {
     try {
       const company = await sinEmpresa('marketplace: vitrina pública', (tx) =>
@@ -75,9 +75,9 @@ export const getEmpresaPrincipal = unstable_cache(
       return company
     } catch (e) {
       console.error('[marcaUnica]', e)
-      return null
+      throw e
     }
   },
   ['empresa-principal'],
-  { revalidate: 300, tags: [MARKETPLACE_TAG] }
+  { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => null }
 )

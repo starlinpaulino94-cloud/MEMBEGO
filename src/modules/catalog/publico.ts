@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { sinEmpresa } from '@/lib/tenant'
-import { tieneCapacidad } from '@/modules/capacidades/resolver'
+import { empresasConCapacidades } from '@/modules/capacidades/resolver'
 import { urlImagenCatalogo } from './formato'
 import {
   aDetallePublico,
@@ -87,9 +87,17 @@ const INCLUIR = {
 
 export const MAX_ITEMS_PUBLICOS = 48
 
-/** ¿Esta empresa publica catálogo? (capacidad, fail-closed). */
-export async function empresaPublicaCatalogo(companyId: string): Promise<boolean> {
-  return tieneCapacidad(companyId, 'CATALOGO_UNIFICADO')
+/**
+ * De estas empresas, las que publican catálogo. LANZA si no puede saberlo: un
+ * «no» inventado por un fallo se guardaría en la caché de la vitrina.
+ */
+function conCatalogo(companyIds: readonly string[]): Promise<Set<string>> {
+  return empresasConCapacidades(companyIds, ['CATALOGO_UNIFICADO'])
+}
+
+/** ¿Esta empresa publica catálogo? */
+async function empresaPublicaCatalogo(companyId: string): Promise<boolean> {
+  return (await conCatalogo([companyId])).has(companyId)
 }
 
 /** Vitrina de UNA empresa. Vacía si no tiene la capacidad. */
@@ -107,7 +115,7 @@ export async function catalogoPublicoDeEmpresa(companyId: string, limite = 24): 
     return filas.map(aResumenPublico).filter((x): x is ItemPublicoResumen => !!x)
   } catch (e) {
     console.error('[catalogoPublicoDeEmpresa]', e)
-    return []
+    throw e
   }
 }
 
@@ -126,7 +134,7 @@ export async function itemCatalogoPublico(companySlug: string, itemSlug: string)
     return aDetallePublico(fila)
   } catch (e) {
     console.error('[itemCatalogoPublico]', e)
-    return null
+    throw e
   }
 }
 
@@ -154,7 +162,7 @@ export async function itemsPublicosPorIds(companyId: string, ids: readonly strin
       .filter((x): x is ItemPublicoResumen => !!x)
   } catch (e) {
     console.error('[itemsPublicosPorIds]', e)
-    return []
+    throw e
   }
 }
 
@@ -189,8 +197,8 @@ export async function catalogoDeEmpresasRelacionadas(companyId: string, limite =
           take: 24,
         })
       )
-      const permitidas: string[] = []
-      for (const { companyId: id } of candidatas) if (await empresaPublicaCatalogo(id)) permitidas.push(id)
+      const habilitadas = await conCatalogo(candidatas.map((c) => c.companyId))
+      const permitidas = candidatas.map((c) => c.companyId).filter((id) => habilitadas.has(id))
       if (permitidas.length === 0) continue
       const filas = await sinEmpresa('marketplace: catálogo de empresas relacionadas', (tx) =>
         tx.catalogItem.findMany({
@@ -223,7 +231,7 @@ export async function catalogoDeEmpresasRelacionadas(companyId: string, limite =
     return []
   } catch (e) {
     console.error('[catalogoDeEmpresasRelacionadas]', e)
-    return []
+    throw e
   }
 }
 
@@ -253,8 +261,7 @@ export async function novedadesDeCatalogo(limite = 30): Promise<NovedadDeCatalog
         select: { companyId: true },
       })
     )
-    const permitidas: string[] = []
-    for (const { companyId } of candidatas) if (await empresaPublicaCatalogo(companyId)) permitidas.push(companyId)
+    const permitidas = [...(await conCatalogo(candidatas.map((c) => c.companyId)))]
     if (permitidas.length === 0) return []
     const filas = await sinEmpresa('marketplace: novedades del catálogo', (tx) =>
       tx.catalogItem.findMany({
@@ -278,7 +285,7 @@ export async function novedadesDeCatalogo(limite = 30): Promise<NovedadDeCatalog
     return salida
   } catch (e) {
     console.error('[novedadesDeCatalogo]', e)
-    return []
+    throw e
   }
 }
 
@@ -320,8 +327,7 @@ export async function catalogoPublicoGlobal(f: FiltrosDescubrimiento = {}): Prom
         select: { companyId: true },
       })
     )
-    const permitidas: string[] = []
-    for (const { companyId } of candidatas) if (await empresaPublicaCatalogo(companyId)) permitidas.push(companyId)
+    const permitidas = [...(await conCatalogo(candidatas.map((c) => c.companyId)))]
     if (permitidas.length === 0) return { items: [], hayMas: false }
 
     const filas = await sinEmpresa('marketplace: descubrimiento de catálogo', (tx) =>
@@ -346,6 +352,6 @@ export async function catalogoPublicoGlobal(f: FiltrosDescubrimiento = {}): Prom
     return { items, hayMas: filas.length > limite }
   } catch (e) {
     console.error('[catalogoPublicoGlobal]', e)
-    return { items: [], hayMas: false }
+    throw e
   }
 }

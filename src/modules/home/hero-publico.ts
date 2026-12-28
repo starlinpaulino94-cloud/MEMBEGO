@@ -14,7 +14,7 @@ export async function heroPublico(companyId: string, slide: HeroSlide, espacio: 
   // del pool mientras la primera sigue ocupada. Solo los ítems que HOY son
   // públicos: si alguno se pausó, la colección sigue con los demás; si no queda
   // ninguno, el banner no se enseña.
-  const coleccion = slide.ctaDestino.tipo === 'catalogo' ? await itemsPublicosPorIds(companyId, slide.itemIds) : []
+  const coleccion = slide.ctaDestino.tipo === 'catalogo' ? await itemsPublicosPorIds(companyId, slide.itemIds).catch(() => []) : []
   if (slide.ctaDestino.tipo === 'catalogo' && coleccion.length === 0) return null
   return conEmpresa(companyId, async (tx) => {
     const empresa = await tx.company.findFirst({

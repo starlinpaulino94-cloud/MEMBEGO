@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { sinEmpresa } from '@/lib/tenant'
 import { formatPrice } from '@/lib/format'
 import { MARKETPLACE_TAG } from '@/modules/marketplace/cached'
@@ -88,7 +88,7 @@ export function duracionLegible(minutos: number | null | undefined): string | nu
  * Van cacheados diez minutos, con la etiqueta del marketplace: cambian cuando
  * se publica una empresa o un plan, no en cada visita al Inicio.
  */
-export const totalesVitrina = unstable_cache(
+export const totalesVitrina = cacheProtegida(
   async (): Promise<{ empresas: number; planes: number }> =>
     sinEmpresa('inicio: totales de la vitrina', (tx) =>
       Promise.all([
@@ -100,10 +100,9 @@ export const totalesVitrina = unstable_cache(
           },
         }),
       ])
-    ).then(([empresas, planes]) => ({ empresas, planes }))
-      .catch(() => ({ empresas: 0, planes: 0 })),
+    ).then(([empresas, planes]) => ({ empresas, planes })),
   ['home-totales-vitrina'],
-  { revalidate: 600, tags: [MARKETPLACE_TAG] }
+  { revalidate: 600, tags: [MARKETPLACE_TAG], siFalla: () => ({ empresas: 0, planes: 0 }) }
 )
 
 /**
