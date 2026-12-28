@@ -161,9 +161,9 @@ export async function agregarVehiculoCliente(
  * que viene preseleccionado al comprar. Nada más. NO cambia el precio de
  * ninguna membresía:
  *
- *  · Lo ya comprado no se re-tarifa. Renovar cobra `membership.plan.precio`
- *    (modules/pagos/activacion.ts) sin mirar el vehículo, así que marcar otro
- *    principal no puede encarecerle a nadie lo que ya tiene.
+ *  · Lo ya comprado no se re-tarifa. Renovar cobra la tarifa del vehículo
+ *    ASOCIADO a la membresía (modules/membresia/precio.ts), no la del
+ *    principal, así que marcar otro no encarece a nadie lo que ya tiene.
  *  · En una compra NUEVA el precio sigue al vehículo que el cliente elige en
  *    el selector de `PlanesGrid`, que viaja como `vehiculoId` hasta el cobro.
  *    Ser principal solo decide cuál viene marcado de entrada; cambiar la

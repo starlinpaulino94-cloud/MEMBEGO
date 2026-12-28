@@ -10,6 +10,7 @@ import {
   whereTransferencias,
 } from './colas'
 import { ventanaDe, type Cola } from './colasMezcla'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 /**
  * LAS CONSULTAS DE LAS COLAS DE PAGO (auditoría admin · fase 5, tarea 5.2).
@@ -46,13 +47,15 @@ export const leerTransferencias = (tx: Tx, companyId: string, pag: Paginacion) =
         descuentoBienvenida: true,
         fechaInicio: true,
         cliente: { select: CLIENTE },
-        plan: { select: { nombre: true, precio: true } },
+        plan: { select: { nombre: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+        vehiculos: VEHICULOS_PROTEGIDOS,
         metodoPago: { select: { nombre: true } },
       },
       orderBy: { updatedAt: 'desc' },
       skip: pag.saltar,
       take: pag.tomar,
     })
+    .then((filas) => filas.map((m) => conPrecioDeSuVehiculo(m)))
     .catch(cae('pendientes'))
 
 /** Cambios de plan solicitados sobre una membresía que sigue activa. */
@@ -67,13 +70,15 @@ export const leerCambios = (tx: Tx, companyId: string, pag: Paginacion) =>
         comprobanteUrl: true,
         comprobanteNota: true,
         cliente: { select: CLIENTE },
-        plan: { select: { nombre: true } },
-        planSolicitado: { select: { nombre: true, precio: true } },
+        plan: { select: { nombre: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+        planSolicitado: { select: { nombre: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+        vehiculos: VEHICULOS_PROTEGIDOS,
       },
       orderBy: { updatedAt: 'desc' },
       skip: pag.saltar,
       take: pag.tomar,
     })
+    .then((filas) => filas.map((m) => conPrecioDeSuVehiculo(m)))
     .catch(cae('cambios'))
 
 /** Fase E5: compras de promociones esperando validación del pago. */
@@ -121,11 +126,13 @@ export const leerSucursalMembresias = (tx: Tx, companyId: string, pag: Paginacio
         sucursalPago: { select: { nombre: true } },
         metodoPago: { select: { nombre: true, tipo: true } },
         cliente: { select: CLIENTE_CONTACTO },
-        plan: { select: { nombre: true, precio: true } },
+        plan: { select: { nombre: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+        vehiculos: VEHICULOS_PROTEGIDOS,
       },
       orderBy: { updatedAt: 'asc' },
       take: ventanaDe(pag),
     })
+    .then((filas) => filas.map((m) => conPrecioDeSuVehiculo(m)))
     .catch(cae('sucursal membresías'))
 
 export const leerSucursalCompras = (tx: Tx, companyId: string, pag: Paginacion) =>
@@ -170,11 +177,13 @@ export const leerSeguimientoMembresias = (tx: Tx, companyId: string, pag: Pagina
         rechazadoReason: true,
         metodoPago: { select: { tipo: true } },
         cliente: { select: CLIENTE_CONTACTO },
-        plan: { select: { nombre: true, precio: true } },
+        plan: { select: { nombre: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+        vehiculos: VEHICULOS_PROTEGIDOS,
       },
       orderBy: { updatedAt: 'asc' },
       take: ventanaDe(pag),
     })
+    .then((filas) => filas.map((m) => conPrecioDeSuVehiculo(m)))
     .catch(cae('seguimiento membresías'))
 
 export const leerSeguimientoCompras = (tx: Tx, companyId: string, pag: Paginacion) =>

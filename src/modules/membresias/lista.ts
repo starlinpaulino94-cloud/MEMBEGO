@@ -5,6 +5,7 @@ import { sinEmpresa } from '@/lib/tenant'
 import { membresiaVigente, membresiaCaducada } from '@/modules/membresia/vigencia'
 import type { FiltroMembresias } from './filtros'
 import { normalizarBusqueda } from '@/modules/busqueda/normalizar'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, precioDelPlan } from '@/modules/membresia/precio'
 
 /**
  * EL PUESTO DE MANDO DE MEMBRESÍAS, LEÍDO DE UNA VEZ.
@@ -154,10 +155,12 @@ export async function listarMembresias(
               // que poder decir cuáles se reponen y cuáles se conservan.
               lavadosBonoRestantes: true,
               clienteId: true,
+              vehiculos: VEHICULOS_PROTEGIDOS,
               plan: {
                 select: {
                   nombre: true,
                   precio: true,
+                  preciosPorCategoria: TARIFAS_DEL_PLAN,
                   esIlimitado: true,
                   lavadosIncluidos: true,
                   vigenciaDias: true,
@@ -219,7 +222,7 @@ export async function listarMembresias(
         empresaNombre: m.cliente.company.name,
         empresaEsDemo: m.cliente.company.esDemo,
         planNombre: m.plan.nombre,
-        planPrecio: Number(m.plan.precio),
+        planPrecio: precioDelPlan(m.plan, m.vehiculos),
         planEsIlimitado: m.plan.esIlimitado,
         planLavadosIncluidos: m.plan.esIlimitado ? null : m.plan.lavadosIncluidos,
         planVigenciaDias: m.plan.vigenciaDias ?? 30,

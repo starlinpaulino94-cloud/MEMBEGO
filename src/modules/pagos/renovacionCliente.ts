@@ -8,6 +8,7 @@ import {
 } from '@/modules/pagos/consentimientos'
 import type { ContextoConsentimiento } from '@/modules/pagos/consentimientosCore'
 import type { TarjetaDePantalla } from '@/modules/pagos/renovacionFormato'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 /**
  * LO QUE EL CLIENTE HACE CON LA RENOVACIÓN AUTOMÁTICA DE SU MEMBRESÍA.
@@ -70,9 +71,10 @@ export async function activarRenovacion(input: {
         estado: true,
         canceladaAlVencimiento: true,
         planIdSolicitado: true,
-        plan: { select: { precio: true } },
+        plan: { select: { precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+        vehiculos: VEHICULOS_PROTEGIDOS,
       },
-    })
+    }).then((m) => m && conPrecioDeSuVehiculo(m))
     if (!membresia) return 'membresia_no_encontrada' as const
     if (membresia.estado !== 'ACTIVA') return 'membresia_no_activa' as const
     if (membresia.canceladaAlVencimiento) return 'cancelacion_programada' as const

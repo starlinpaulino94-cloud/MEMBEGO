@@ -16,6 +16,7 @@ import {
 import { sinTarjeta, mensajeParaCliente } from '@/lib/payments/cardnet-core'
 import { crearIntento, marcarRedirigido, confirmarIntento } from '@/modules/pagos/intentos'
 import { resolverCobroMembresia } from '@/modules/pagos/membresiaCobrable'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 /**
  * ORQUESTACIÓN DEL COBRO CON TARJETA (CardNET 3DS).
@@ -105,8 +106,8 @@ export async function montoDeObjetivo(obj: ObjetivoPago): Promise<MontoObjetivo>
       (tx) =>
         tx.membership.findUnique({
           where: { id: membershipId },
-          include: { plan: true, planSolicitado: true, cliente: true },
-        })
+          include: { plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } }, planSolicitado: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } }, cliente: true, vehiculos: VEHICULOS_PROTEGIDOS },
+        }).then((m) => m && conPrecioDeSuVehiculo(m))
     ).catch(() => null)
     if (!m || m.cliente.companyId !== obj.companyId || m.clienteId !== obj.clienteId) {
       return { ok: false, motivo: NO_ENCONTRADO }

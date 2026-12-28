@@ -38,6 +38,7 @@ import { FacturaPrintDialog } from '@/components/facturas/FacturaPrintDialog'
 import { semaforoDeFila } from '@/modules/riesgo/clasificar'
 import { getUmbralesRetencion } from '@/modules/riesgo/umbrales'
 import type { MembershipEstado } from '@/types'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 export const dynamic = 'force-dynamic'
 
@@ -90,7 +91,8 @@ export default async function ClienteDetailPage({
         vehiculos: true,
         memberships: {
           include: {
-            plan: true,
+            plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } },
+            vehiculos: VEHICULOS_PROTEGIDOS,
             metodoPago: true,
             qrTokens: { where: { activo: true }, orderBy: { createdAt: 'desc' }, take: 1 },
           },
@@ -168,7 +170,7 @@ export default async function ClienteDetailPage({
     console.error('[admin-cliente-detail] planes', e)
   }
 
-  const membership = cliente.memberships[0]
+  const membership = cliente.memberships[0] && conPrecioDeSuVehiculo(cliente.memberships[0])
   const token = membership?.qrTokens[0]?.token ?? cliente.qrTokens[0]?.token
   const puedeEmitirQr =
     !token &&

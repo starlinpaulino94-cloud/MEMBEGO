@@ -37,6 +37,7 @@ import { esperaPagoInicial } from '@/modules/membresia/esperaPago'
 import { periodoDelPlan } from '@/modules/pagos/consentimientosCore'
 import { cargarPanelDeRenovacion } from '@/modules/pagos/renovacionPuerta'
 import { renovacionVisible } from '@/modules/pagos/renovacionFormato'
+import { TARIFAS_DEL_PLAN, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 export const metadata = {
   title: 'Detalles de Membresía',
@@ -109,12 +110,12 @@ export default async function MembershipDetail({
         cliente: {
           include: { company: true },
         },
-        plan: true,
-        planSolicitado: true,
+        plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } },
+        planSolicitado: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } },
         metodoPago: { select: { tipo: true } },
-        vehiculos: { select: { vehiculo: { select: { placa: true, placaNormalizada: true } } } },
+        vehiculos: { select: { vehiculo: { select: { placa: true, placaNormalizada: true, tipoVehiculoId: true } } } },
       },
-      })
+      }).then((m) => m && conPrecioDeSuVehiculo(m))
     )
   } catch (error) {
     console.error('[membresia-detail] Error loading membership:', error)

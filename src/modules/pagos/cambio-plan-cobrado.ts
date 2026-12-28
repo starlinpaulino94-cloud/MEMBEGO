@@ -7,6 +7,7 @@ import { datosDeCambioDePlan } from '@/modules/membresia/cambio-plan-aplicar'
 import { crearNotificacion } from '@/modules/notificaciones/service'
 import { CAMBIO_DE_PLAN_PAGADO } from '@/modules/observabilidad/conciliacion-entrega'
 import { RECLAMO_PERDIDO } from '@/modules/pagos/renovacion-extension'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo, planParaVehiculo } from '@/modules/membresia/precio'
 
 /**
  * LA ENTREGA DE UN CAMBIO DE PLAN PAGADO CON TARJETA: aplicar el plan que el cliente pagó.
@@ -52,13 +53,15 @@ export async function aplicarCambioDePlanCobrado(input: {
 
       const m = await tx.membership.findUnique({
         where: { id: cobro.membershipId },
-        include: { plan: true, cliente: { select: { supabaseId: true } } },
-      })
+        include: { plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } }, cliente: { select: { supabaseId: true } }, vehiculos: VEHICULOS_PROTEGIDOS },
+      }).then((m) => m && conPrecioDeSuVehiculo(m))
       // La membresía debe seguir ACTIVA y seguir pidiendo exactamente el plan que se pagó.
       if (!m || m.companyId !== companyId || m.estado !== 'ACTIVA' || m.planIdSolicitado !== cobro.planDestinoId) {
         throw new Error(PEDIDO_CAMBIO)
       }
-      const nuevoPlan = await tx.plan.findFirst({ where: { id: cobro.planDestinoId, companyId } })
+      const nuevoPlan = await tx.plan
+        .findFirst({ where: { id: cobro.planDestinoId, companyId }, include: { preciosPorCategoria: TARIFAS_DEL_PLAN } })
+        .then((p) => p && planParaVehiculo(p, m.vehiculos))
       if (!nuevoPlan) throw new Error(PEDIDO_CAMBIO)
 
       const reclamo = await tx.pagoIntento.updateMany({

@@ -9,6 +9,7 @@ import {
 } from '@/modules/pagos/metodosDisponibles'
 import { getTokensPublicConfig } from '@/lib/payments/cardnet-tokens'
 import { esperaPagoInicial } from './esperaPago'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 /**
  * Todo lo que la pantalla de pago necesita, ya listo para la hoja de compra.
@@ -70,10 +71,11 @@ export async function cargarPagoEnHoja(membershipId: string): Promise<PagoEnHoja
           where: { id: membershipId },
           include: {
             cliente: { include: { company: true } },
-            plan: true,
+            plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } },
+            vehiculos: VEHICULOS_PROTEGIDOS,
             metodoPago: { select: { tipo: true } },
           },
-        })
+        }).then((m) => m && conPrecioDeSuVehiculo(m))
     )
     // Propiedad por PERSONA, como en `/membresia/[id]`: la compra puede ser de cualquiera de sus negocios.
     if (!membership || membership.cliente.supabaseId !== user.supabaseId) {
@@ -88,7 +90,7 @@ export async function cargarPagoEnHoja(membershipId: string): Promise<PagoEnHoja
     const companyId = membership.cliente.companyId
     const company = membership.cliente.company
     const descuento = Number(membership.descuentoBienvenida ?? 0)
-    const total = Math.max(0, Number(membership.plan.precio ?? 0) - descuento)
+    const total = Math.max(0, membership.plan.precio - descuento)
 
     const comprometidaConTransferencia =
       membership.metodoPago?.tipo === 'TRANSFERENCIA' || membership.comprobanteUrl != null
@@ -124,7 +126,7 @@ export async function cargarPagoEnHoja(membershipId: string): Promise<PagoEnHoja
       companyName: company.name,
       logoUrl: company.logoUrl ?? null,
       planNombre: membership.plan.nombre,
-      precioTexto: formatMoney(Number(membership.plan.precio ?? 0), company),
+      precioTexto: formatMoney(membership.plan.precio, company),
       descuentoTexto: descuento > 0 ? formatMoney(descuento, company) : null,
       totalTexto: formatMoney(total, company),
       montoTexto: formatPrice(total, company),

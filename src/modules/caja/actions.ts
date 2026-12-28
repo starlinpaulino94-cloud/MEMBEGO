@@ -28,6 +28,7 @@ import {
   movimientoCajaSchema,
   cobrarOrdenSchema,
 } from '@/modules/caja/schema'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 /**
  * Caja (POS) · acciones del turno: abrir, cerrar (con arqueo) y cobrar.
@@ -434,10 +435,11 @@ export async function cobrarOrden(
         where: { id: ordenId, cliente: { companyId: auth.companyId } },
         include: {
           cliente: { select: { id: true, nombre: true, supabaseId: true } },
-          plan: { select: { nombre: true, precio: true, vigenciaDias: true } },
-          planSolicitado: { select: { nombre: true, precio: true } },
+          plan: { select: { nombre: true, precio: true, vigenciaDias: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+          planSolicitado: { select: { nombre: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+          vehiculos: VEHICULOS_PROTEGIDOS,
         },
-      })
+      }).then((m) => m && conPrecioDeSuVehiculo(m))
     )
     if (!m) return { error: 'Orden no encontrada.' }
     const esCambio = m.estado === 'ACTIVA' && m.planIdSolicitado != null

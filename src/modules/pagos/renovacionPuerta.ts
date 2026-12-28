@@ -20,6 +20,7 @@ import {
   type EstadoRenovacion,
 } from '@/modules/pagos/renovacionCliente'
 import { renovacionVisible, type TarjetaDePantalla } from '@/modules/pagos/renovacionFormato'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 /**
  * LA PUERTA DE LA RENOVACIÓN AUTOMÁTICA, compartida por todas las superficies.
@@ -236,7 +237,8 @@ export async function renovacionParaLaApp(
           fechaVencimiento: true,
           planIdSolicitado: true,
           canceladaAlVencimiento: true,
-          plan: { select: { precio: true, vigenciaDias: true } },
+          plan: { select: { precio: true, vigenciaDias: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+          vehiculos: VEHICULOS_PROTEGIDOS,
           cliente: {
             select: {
               id: true,
@@ -245,7 +247,7 @@ export async function renovacionParaLaApp(
             },
           },
         },
-      })
+      }).then((m) => m && conPrecioDeSuVehiculo(m))
     )
     if (!m) return { ok: false, error: 'Membresía no encontrada.', estado: 404 }
     if (m.cliente.supabaseId !== quien.supabaseId && m.cliente.id !== quien.clienteId) {

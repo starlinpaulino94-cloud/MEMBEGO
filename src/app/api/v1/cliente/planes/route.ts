@@ -3,6 +3,7 @@ import { getApiClientUser, corsHeaders, handleCorsPreflight } from '@/lib/auth/a
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { getPlanesPublic, getCategoriesPublic } from '@/modules/marketplace/cached'
 import { planesElegibles } from '@/modules/elegibilidad'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, precioDelPlan, planParaVehiculo } from '@/modules/membresia/precio'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,7 +43,8 @@ export async function GET(request: Request) {
             planId: true,
             planIdSolicitado: true,
             cliente: { select: { supabaseId: true, nombre: true } },
-            plan: { select: { id: true, nombre: true, precio: true, vigenciaDias: true } },
+            plan: { select: { id: true, nombre: true, precio: true, vigenciaDias: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+            vehiculos: VEHICULOS_PROTEGIDOS,
             planSolicitado: { select: { id: true, nombre: true } },
           },
         })
@@ -77,14 +79,17 @@ export async function GET(request: Request) {
       const preciosBase = await conEmpresa(membership.companyId, (tx) =>
         tx.plan.findMany({
           where: { id: { in: resultado.planes.map((plan) => plan.id) } },
-          select: { id: true, precio: true, color: true },
+          select: { id: true, precio: true, color: true, preciosPorCategoria: TARIFAS_DEL_PLAN },
         })
       )
-      const precioById = new Map(preciosBase.map((plan) => [plan.id, { precio: Number(plan.precio), color: plan.color }]))
+      const precioById = new Map(
+        preciosBase.map((plan) => [plan.id, { precio: Number(plan.precio), suyo: precioDelPlan(plan, membership.vehiculos), color: plan.color }])
+      )
       const planes = resultado.planes.map((plan) => ({
         id: plan.id,
         nombre: plan.nombre,
-        precio: plan.decision.precio,
+        // Un cambio de plan conserva su vehículo: se enseña lo mismo que cobrará el servidor.
+        precio: precioById.get(plan.id)?.suyo ?? plan.decision.precio,
         precioBase: precioById.get(plan.id)?.precio ?? plan.decision.precio,
         color: precioById.get(plan.id)?.color ?? null,
         esIlimitado: plan.esIlimitado,
@@ -117,10 +122,7 @@ export async function GET(request: Request) {
             estado: membership.estado,
             planId: membership.plan.id,
             planIdSolicitado: membership.planIdSolicitado,
-            plan: {
-              ...membership.plan,
-              precio: Number(membership.plan.precio),
-            },
+            plan: planParaVehiculo(membership.plan, membership.vehiculos),
             planSolicitado: membership.planSolicitado,
           },
         },
