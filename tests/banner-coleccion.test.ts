@@ -87,7 +87,7 @@ test('«relacionadas» = misma categoría de negocio, sin la propia empresa; cae
   assert.match(fn, /companyId: \{ not: companyId \}/)
   assert.match(fn, /categories: \{ some: \{ categoryId: \{ in: categorias \} \} \}/)
   assert.match(fn, /ciudad: empresa\.ciudad/)
-  assert.match(fn, /empresaPublicaCatalogo\(id\)/)
+  assert.match(fn, /conCatalogo\(candidatas\.map\(/)
 })
 
 test('al guardar, cada ítem de la colección debe ser de la empresa y estar activo', () => {

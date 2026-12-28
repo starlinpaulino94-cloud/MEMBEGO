@@ -112,11 +112,11 @@ test('las tres lecturas públicas comprueban la capacidad de la empresa', () => 
   for (const fn of ['catalogoPublicoDeEmpresa', 'itemCatalogoPublico', 'catalogoPublicoGlobal']) {
     const desde = publico.indexOf(`export async function ${fn}`)
     const cuerpo = publico.slice(desde, publico.indexOf('\n}\n', desde))
-    assert.match(cuerpo, /empresaPublicaCatalogo\(/, `${fn} no comprueba la capacidad`)
+    assert.match(cuerpo, /empresaPublicaCatalogo\(|conCatalogo\(/, `${fn} no comprueba la capacidad`)
     assert.match(cuerpo, /itemVisible\(/, `${fn} no filtra por ítem visible`)
     assert.match(cuerpo, /EMPRESA_VISIBLE/, `${fn} no filtra por empresa visible`)
   }
-  assert.match(publico, /tieneCapacidad\(companyId, 'CATALOGO_UNIFICADO'\)/)
+  assert.match(publico, /empresasConCapacidades\(companyIds, \['CATALOGO_UNIFICADO'\]\)/)
 })
 
 test('el descubrimiento filtra por las empresas permitidas ANTES de paginar (sin huecos ni ítems de empresas apagadas)', () => {

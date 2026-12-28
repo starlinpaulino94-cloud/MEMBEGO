@@ -54,25 +54,32 @@ async function leerEmpresa(companyId: string): Promise<EmpresaParaCapacidades> {
     }
   } catch {
     // Columna aún sin migrar: solo el type (paquete base de la categoría).
+    // Si esto también falla, se lanza: no es una respuesta que guardar.
     const c = await conEmpresa(companyId, (tx) =>
       tx.company.findUnique({ where: { id: companyId }, select: { type: true } })
-    ).catch(() => null)
+    )
     return { type: c?.type ?? null, tipoNegocioCodigo: null, capacidades: null }
   }
 }
 
+function resumenDeCapacidades(empresa: EmpresaParaCapacidades): CapacidadesEmpresa {
+  const { categoria, activas } = capacidadesDeEmpresa(empresa)
+  return {
+    categoria,
+    activas: [...activas],
+    navegacionV2: activas.has('NAVEGACION_V2'),
+  }
+}
+
 export const getCapacidadesEmpresa = cacheProtegida(
-  async (companyId: string): Promise<CapacidadesEmpresa> => {
-    const empresa = await leerEmpresa(companyId)
-    const { categoria, activas } = capacidadesDeEmpresa(empresa)
-    return {
-      categoria,
-      activas: [...activas],
-      navegacionV2: activas.has('NAVEGACION_V2'),
-    }
-  },
+  async (companyId: string): Promise<CapacidadesEmpresa> => resumenDeCapacidades(await leerEmpresa(companyId)),
   ['capacidades-empresa'],
-  { revalidate: 300, tags: [CAPACIDADES_TAG] }
+  {
+    revalidate: 300,
+    tags: [CAPACIDADES_TAG],
+    // Sin la ficha, lo mismo que una empresa sin tipo conocido. No se guarda.
+    siFalla: () => resumenDeCapacidades({ type: null, tipoNegocioCodigo: null, capacidades: null }),
+  }
 )
 
 /** ¿La empresa tiene esta capacidad encendida? Fail-closed ante cualquier error. */

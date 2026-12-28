@@ -140,7 +140,7 @@ export default async function PlanDetalleClientePage({
   const precio = planElegible?.decision.precio ?? Number(planBase.precio)
 
   // 4. Reseñas de la empresa (rating promedio).
-  const resenas = await getResenasEmpresa(companyId)
+  const resenas = await getResenasEmpresa(companyId).catch(() => ({ promedio: null, total: 0, comentarios: [] }))
 
   // 5. Determinar el estado de relación.
   const membership = relacion.membership

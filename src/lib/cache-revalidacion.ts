@@ -22,22 +22,35 @@ import { after } from 'next/server'
  * que ve Next es la del envoltorio, igual para todas las lecturas, así que
  * `claves` tiene que ser propia de cada una. Los argumentos de la llamada
  * siguen entrando en la clave.
+ *
+ * UN FALLO NUNCA SE GUARDA. `leer` tiene que LANZAR cuando no pudo leer: si
+ * atrapa el error y devuelve una lista vacía, esa lista se guarda como buena y
+ * pisa lo que había. Con `leer` lanzando, una revalidación fallida conserva lo
+ * anterior; y cuando no hay nada guardado se responde `siFalla()`, sin
+ * guardarlo. Sin `siFalla`, el error llega a quien pidió la lectura.
  */
 export function cacheProtegida<A extends unknown[], T>(
   leer: (...args: A) => Promise<T>,
   claves: string[],
-  opciones: { revalidate: number; tags?: string[] },
+  { siFalla, ...opciones }: { revalidate: number; tags?: string[]; siFalla?: () => T },
 ): (...args: A) => Promise<T> {
   return async (...args: A) => {
     let enCurso: Promise<T> | undefined
-    const valor = await unstable_cache(
-      (...a: A) => {
-        enCurso = leer(...a)
-        return enCurso
-      },
-      claves,
-      opciones,
-    )(...args)
+    let valor: T
+    try {
+      valor = await unstable_cache(
+        (...a: A) => {
+          enCurso = (async () => leer(...a))()
+          return enCurso
+        },
+        claves,
+        opciones,
+      )(...args)
+    } catch (error) {
+      // La reserva es solo para un fallo de la lectura: sin `enCurso`, el error es de Next.
+      if (!siFalla || !enCurso) throw error
+      return siFalla()
+    }
     // Solo hay `enCurso` si hubo que leer.
     if (enCurso) mantenerViva(enCurso)
     return valor

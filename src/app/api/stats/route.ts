@@ -56,24 +56,20 @@ interface StatsPublicas {
  * contador de portada sobra.
  */
 async function filasAproximadas(tx: Tx, tabla: string): Promise<number> {
-  try {
-    const filas = await tx.$queryRaw<{ n: number }[]>`
-      SELECT GREATEST(reltuples, 0)::bigint::int AS n
-      FROM pg_class
-      WHERE oid = to_regclass(${`public.${tabla}`})
-    `
-    return filas[0]?.n ?? 0
-  } catch {
-    return 0
-  }
+  const filas = await tx.$queryRaw<{ n: number }[]>`
+    SELECT GREATEST(reltuples, 0)::bigint::int AS n
+    FROM pg_class
+    WHERE oid = to_regclass(${`public.${tabla}`})
+  `
+  return filas[0]?.n ?? 0
 }
 
 const leerStats = cacheProtegida(
   async (): Promise<StatsPublicas> => {
     return sinEmpresa('stats-publicas', async (tx) => {
       const [empresas, membresiasActivas, clientes, visitas] = await Promise.all([
-        tx.company.count({ where: { isActive: true, esDemo: false } }).catch(() => 0),
-        tx.membership.count({ where: membresiaVigente() }).catch(() => 0),
+        tx.company.count({ where: { isActive: true, esDemo: false } }),
+        tx.membership.count({ where: membresiaVigente() }),
         // Con el `tx` de esta transacción: antes cada una abría la suya, y eran
         // dos conexiones nuevas pedidas desde dentro de una ya abierta.
         filasAproximadas(tx, 'clientes'),

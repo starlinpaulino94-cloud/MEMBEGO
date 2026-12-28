@@ -27,9 +27,9 @@ export const getUmbralesRetencion = cacheProtegida(
       return resolverUmbrales(empresa?.retencionConfig ?? null)
     } catch (e) {
       console.error('[retencion/umbrales]', e)
-      return resolverUmbrales(null)
+      throw e
     }
   },
   ['retencion-umbrales'],
-  { revalidate: 300, tags: [UMBRALES_TAG] }
+  { revalidate: 300, tags: [UMBRALES_TAG], siFalla: () => resolverUmbrales(null) }
 )

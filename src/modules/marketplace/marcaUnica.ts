@@ -44,11 +44,11 @@ export const esMarcaUnica = cacheProtegida(
       return total <= 1
     } catch (e) {
       console.error('[marcaUnica] count', e)
-      return false
+      throw e
     }
   },
   ['marca-unica'],
-  { revalidate: 300, tags: [MARKETPLACE_TAG] }
+  { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => false }
 )
 
 export const getEmpresaPrincipal = cacheProtegida(
@@ -75,9 +75,9 @@ export const getEmpresaPrincipal = cacheProtegida(
       return company
     } catch (e) {
       console.error('[marcaUnica]', e)
-      return null
+      throw e
     }
   },
   ['empresa-principal'],
-  { revalidate: 300, tags: [MARKETPLACE_TAG] }
+  { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => null }
 )

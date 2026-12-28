@@ -15,6 +15,8 @@ import type { MarketplaceFilters, PromotionFilters } from '@/modules/marketplace
  * - TTLs: catálogo/detalle 120 s · destacadas 300 s · categorías 1 h ·
  *   stats 10 min. Además, el tag `marketplace` permite invalidar al instante
  *   desde las mutaciones del panel (revalidateTag) — sin esperar el TTL.
+ * - Las lecturas de `queries.ts` y `catalog/publico.ts` LANZAN si la base
+ *   falla; lo que se enseña entonces lo dice `siFalla`, aquí, y no se guarda.
  * - `unstable_cache` serializa a JSON: las fechas vuelven como string en un
  *   HIT. Los "revividores" las reconstruyen para que los tipos (`Date`)
  *   sigan siendo verdad tanto en hit como en miss.
@@ -53,7 +55,7 @@ export async function getCompaniesPublic(
   const fn = cacheProtegida(
     () => q.getCompaniesPublic(filters),
     ['mk-companies', JSON.stringify(filters)],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return (await fn()).map(reviveCompany)
 }
@@ -62,7 +64,7 @@ export async function getCompanyPublic(companySlug: string): Promise<CompanyPubl
   const fn = cacheProtegida(
     () => q.getCompanyPublic(companySlug),
     ['mk-company', companySlug],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => null }
   )
   const c = await fn()
   return c ? reviveCompany(c) : null
@@ -74,7 +76,7 @@ export async function getPromotionsPublic(
   const fn = cacheProtegida(
     () => q.getPromotionsPublic(filters),
     ['mk-promotions', JSON.stringify(filters)],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return (await fn()).map(revivePromotion)
 }
@@ -100,7 +102,7 @@ export async function getPromotionDetail(
   const fn = cacheProtegida(
     () => q.getPromotionDetailBase(promotionId),
     ['mk-promotion-base', promotionId],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => null }
   )
   const base = await fn()
   if (!base) return null
@@ -115,7 +117,7 @@ export async function getFeaturedPromotions(limit = 6): Promise<PromotionPublic[
   const fn = cacheProtegida(
     () => q.getFeaturedPromotions(limit),
     ['mk-featured-promos', String(limit)],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return (await fn()).map(revivePromotion)
 }
@@ -124,7 +126,7 @@ export async function getFeaturedCompanies(limit = 6): Promise<CompanyPublic[]> 
   const fn = cacheProtegida(
     () => q.getFeaturedCompanies(limit),
     ['mk-featured-companies', String(limit)],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return (await fn()).map(reviveCompany)
 }
@@ -133,7 +135,7 @@ export async function getRecentCompanies(limit = 6): Promise<CompanyPublic[]> {
   const fn = cacheProtegida(
     () => q.getRecentCompanies(limit),
     ['mk-recent-companies', String(limit)],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return (await fn()).map(reviveCompany)
 }
@@ -149,32 +151,32 @@ export async function getPlanesPublic(
   const fn = cacheProtegida(
     () => q.getPlanesPublic(filtros),
     ['mk-planes', JSON.stringify(filtros)],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return fn()
 }
 
 export const getCategoriesPublic =
   process.env.NODE_ENV === 'development'
-    ? () => q.getCategoriesPublic()
+    ? () => q.getCategoriesPublic().catch(() => [])
     : cacheProtegida(
         () => q.getCategoriesPublic(),
         ['mk-categories'],
-        { revalidate: 3600, tags: [MARKETPLACE_TAG] }
+        { revalidate: 3600, tags: [MARKETPLACE_TAG], siFalla: () => [] }
       )
 
 /** Stats de plataforma para la landing: números — 10 min. */
 export const getPlatformStats = cacheProtegida(
   () => q.getPlatformStats(),
   ['mk-platform-stats'],
-  { revalidate: 600, tags: [MARKETPLACE_TAG] }
+  { revalidate: 600, tags: [MARKETPLACE_TAG], siFalla: () => ({ empresas: 0, membresiasActivas: 0, promocionesVigentes: 0, ciudades: 0 }) }
 )
 
 export async function getResenasEmpresa(companyId: string) {
   const fn = cacheProtegida(
     () => q.getResenasEmpresa(companyId),
     ['mk-resenas', companyId],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => ({ promedio: null, total: 0, comentarios: [] }) }
   )
   return fn()
 }
@@ -183,7 +185,7 @@ export async function getCompanyStats(companySlug: string) {
   const fn = cacheProtegida(
     () => q.getCompanyStats(companySlug),
     ['mk-company-stats', companySlug],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => null }
   )
   return fn()
 }
@@ -211,7 +213,7 @@ export async function getCatalogoPublicoDeEmpresa(companyId: string, limite = 24
   const fn = cacheProtegida(
     () => catalogoPublicoDeEmpresa(companyId, limite),
     ['mk-catalogo-empresa', companyId, String(limite)],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return fn()
 }
@@ -221,7 +223,7 @@ export async function getItemsPublicosPorIds(companyId: string, ids: readonly st
   const fn = cacheProtegida(
     () => itemsPublicosPorIds(companyId, ids),
     ['mk-catalogo-coleccion', companyId, ids.join(',')],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return fn()
 }
@@ -231,7 +233,7 @@ export async function getCatalogoDeEmpresasRelacionadas(companyId: string, limit
   const fn = cacheProtegida(
     () => catalogoDeEmpresasRelacionadas(companyId, limite),
     ['mk-catalogo-relacionadas', companyId, String(limite)],
-    { revalidate: 300, tags: [MARKETPLACE_TAG] }
+    { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => [] }
   )
   return fn()
 }
@@ -240,7 +242,7 @@ export async function getCatalogoPublicoGlobal(filtros: FiltrosDescubrimiento = 
   const fn = cacheProtegida(
     () => catalogoPublicoGlobal(filtros),
     ['mk-catalogo-global', JSON.stringify(filtros)],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => ({ items: [], hayMas: false }) }
   )
   return fn()
 }
@@ -256,7 +258,7 @@ export async function getItemCatalogoPublico(companySlug: string, itemSlug: stri
   const fn = cacheProtegida(
     () => itemCatalogoPublico(companySlug, itemSlug),
     ['mk-catalogo-item', companySlug, itemSlug],
-    { revalidate: 120, tags: [MARKETPLACE_TAG] }
+    { revalidate: 120, tags: [MARKETPLACE_TAG], siFalla: () => null }
   )
   return fn()
 }

@@ -59,8 +59,16 @@ export interface ConsultaDeOfertasPublicas {
   categoriaNegocio?: string
 }
 
-/** Las ofertas que se pueden reclamar ahora, las más recientes primero. */
-export async function ofertasPublicas(q: ConsultaDeOfertasPublicas = {}, ahora = new Date()): Promise<OfertaPublica[]> {
+/** Las ofertas que se pueden reclamar ahora, las más recientes primero. Fail-closed. */
+export function ofertasPublicas(q: ConsultaDeOfertasPublicas = {}, ahora = new Date()): Promise<OfertaPublica[]> {
+  return leerOfertasPublicas(q, ahora).catch(() => [])
+}
+
+/**
+ * La misma lista, pero LANZA si la base falla: para quien la guarda en caché,
+ * que no puede confundir un fallo con «no hay ofertas».
+ */
+export async function leerOfertasPublicas(q: ConsultaDeOfertasPublicas = {}, ahora = new Date()): Promise<OfertaPublica[]> {
   const limite = Math.min(Math.max(Math.trunc(q.limite ?? 24), 1), 60)
   try {
     const filas = await sinEmpresa('ofertas: lista pública', (tx) =>
@@ -126,6 +134,6 @@ export async function ofertasPublicas(q: ConsultaDeOfertasPublicas = {}, ahora =
     return out
   } catch (e) {
     console.error('[ofertasPublicas]', e)
-    return []
+    throw e
   }
 }

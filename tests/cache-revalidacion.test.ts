@@ -9,7 +9,7 @@
  */
 import './sin-server-only'
 import 'next/dist/server/node-environment-baseline'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,7 +17,7 @@ import { workAsyncStorage } from 'next/dist/server/app-render/work-async-storage
 import { workUnitAsyncStorage } from 'next/dist/server/app-render/work-unit-async-storage.external'
 import { AfterContext } from 'next/dist/server/after/after-context'
 import { cacheProtegida } from '../src/lib/cache-revalidacion'
-import { getHeroesAutomaticos } from '../src/modules/home/novedades-auto'
+import { getHeroesAutomaticos, leerPiezasPublicas } from '../src/modules/home/novedades-auto'
 import * as vitrina from '../src/modules/marketplace/cached'
 import { esMarcaUnica, getEmpresaPrincipal } from '../src/modules/marketplace/marcaUnica'
 import { empresasConCapacidades, getCapacidadesEmpresa } from '../src/modules/capacidades/resolver'
@@ -26,6 +26,10 @@ import { getClienteCompaniesCached } from '../src/modules/cliente/queries'
 import { getNavOcultoClienteCached } from '../src/modules/cliente/navDisponible'
 import { totalesVitrina } from '../src/modules/home/vitrina'
 import { getMigracionesPendientes } from '../src/modules/superadmin/migraciones'
+import { getUmbralesRetencion } from '../src/modules/riesgo/umbrales'
+import { resolverUmbrales } from '../src/modules/riesgo/semaforo'
+import { capacidadesDeEmpresa } from '../src/modules/capacidades/catalogo'
+import { GET as estadisticas } from '../src/app/api/stats/route'
 
 // Nunca una base de verdad: las revalidaciones deben fallar rápido aquí.
 process.env.DATABASE_URL = 'postgresql://nadie:nadie@127.0.0.1:1/ninguna'
@@ -107,14 +111,6 @@ test('con la caché fresca no se lee nada ni se alarga la petición', async () =
   assert.equal(entregadas.length, 0)
 })
 
-test('la cola automática del inicio revalida protegida', async (t) => {
-  t.mock.method(console, 'error', () => {})
-  const { valor, entregadas } = await enPeticion({ isStale: true, valor: [] }, () => getHeroesAutomaticos('app'))
-  assert.deepEqual(valor, [])
-  assert.equal(entregadas.length, 1)
-  await Promise.all(entregadas)
-})
-
 test('los argumentos llegan a la lectura y forman parte de la clave', async () => {
   const leidas: string[] = []
   const leer = cacheProtegida(async (id: string) => void leidas.push(id), ['por-id'], OPCIONES)
@@ -123,6 +119,16 @@ test('los argumentos llegan a la lectura y forman parte de la clave', async () =
   await Promise.all([...a.entregadas, ...b.entregadas])
   assert.deepEqual(leidas, ['empresa-a', 'empresa-b'])
   assert.notEqual(a.pedidas[0], b.pedidas[0], 'dos empresas compartirían la misma entrada de caché')
+})
+
+test('si la lectura falla sin nada guardado, se sirve la reserva y no se guarda', async () => {
+  const leer = cacheProtegida(async (): Promise<string> => Promise.reject(new Error('sin base')), ['reserva'], {
+    ...OPCIONES,
+    siFalla: () => 'reserva',
+  })
+  const { valor, guardadas } = await enPeticion(null, leer)
+  assert.equal(valor, 'reserva')
+  assert.deepEqual(guardadas, [])
 })
 
 test('donde no se puede avisar a la plataforma, la lectura se sirve igual', async () => {
@@ -142,47 +148,132 @@ test('donde no se puede avisar a la plataforma, la lectura se sirve igual', asyn
   }
 })
 
+const SIN_CAPACIDADES_LEIDAS = capacidadesDeEmpresa({ type: null, tipoNegocioCodigo: null, capacidades: null })
+/** La lectura no tiene nada que devolver: el fallo llega a quien la pidió. */
+const LANZA = Symbol('lanza')
+
 /**
- * Cada lectura cacheada que va a la base, con lo que habría guardado. Las que
- * dieron P2028 en producción están entre ellas.
+ * Cada lectura cacheada que va a la base: lo que habría guardado, cómo se pide y
+ * qué recibe quien la pide si la base falla y no había nada guardado.
  */
-const LECTURAS: [string, unknown, () => Promise<unknown>][] = [
-  ['getCompaniesPublic', [], () => vitrina.getCompaniesPublic()],
-  ['getCompanyPublic', null, () => vitrina.getCompanyPublic('x')],
-  ['getPromotionsPublic', [], () => vitrina.getPromotionsPublic()],
-  ['getPromotionDetail', null, () => vitrina.getPromotionDetail('x')],
-  ['getFeaturedPromotions', [], () => vitrina.getFeaturedPromotions()],
-  ['getFeaturedCompanies', [], () => vitrina.getFeaturedCompanies()],
-  ['getRecentCompanies', [], () => vitrina.getRecentCompanies()],
-  ['getPlanesPublic', [], () => vitrina.getPlanesPublic()],
-  ['getCategoriesPublic', [], () => vitrina.getCategoriesPublic()],
-  ['getPlatformStats', {}, () => vitrina.getPlatformStats()],
-  ['getResenasEmpresa', {}, () => vitrina.getResenasEmpresa('x')],
-  ['getCompanyStats', null, () => vitrina.getCompanyStats('x')],
-  ['getCatalogoPublicoDeEmpresa', [], () => vitrina.getCatalogoPublicoDeEmpresa('x')],
-  ['getItemsPublicosPorIds', [], () => vitrina.getItemsPublicosPorIds('x', ['y'])],
-  ['getCatalogoDeEmpresasRelacionadas', [], () => vitrina.getCatalogoDeEmpresasRelacionadas('x')],
-  ['getCatalogoPublicoGlobal', {}, () => vitrina.getCatalogoPublicoGlobal()],
-  ['getItemCatalogoPublico', null, () => vitrina.getItemCatalogoPublico('x', 'y')],
-  ['esMarcaUnica', false, () => esMarcaUnica()],
-  ['getEmpresaPrincipal', null, () => getEmpresaPrincipal()],
-  ['getCapacidadesEmpresa', { activas: [] }, () => getCapacidadesEmpresa('x')],
-  ['empresasConCapacidades', [], () => empresasConCapacidades(['x'], [])],
-  ['getClienteCompaniesCached', [], () => getClienteCompaniesCached('x')],
-  ['getNavOcultoClienteCached', [], () => getNavOcultoClienteCached('x', 'y')],
-  ['totalesVitrina', {}, () => totalesVitrina()],
-  ['getMigracionesPendientes', [], () => getMigracionesPendientes()],
+const LECTURAS: [string, unknown, () => Promise<unknown>, unknown][] = [
+  ['getCompaniesPublic', [], () => vitrina.getCompaniesPublic(), []],
+  ['getCompanyPublic', null, () => vitrina.getCompanyPublic('x'), null],
+  ['getPromotionsPublic', [], () => vitrina.getPromotionsPublic(), []],
+  ['getPromotionDetail', null, () => vitrina.getPromotionDetail('x'), null],
+  ['getFeaturedPromotions', [], () => vitrina.getFeaturedPromotions(), []],
+  ['getFeaturedCompanies', [], () => vitrina.getFeaturedCompanies(), []],
+  ['getRecentCompanies', [], () => vitrina.getRecentCompanies(), []],
+  ['getPlanesPublic', [], () => vitrina.getPlanesPublic(), []],
+  ['getCategoriesPublic', [], () => vitrina.getCategoriesPublic(), []],
+  [
+    'getPlatformStats',
+    {},
+    () => vitrina.getPlatformStats(),
+    { empresas: 0, membresiasActivas: 0, promocionesVigentes: 0, ciudades: 0 },
+  ],
+  ['getResenasEmpresa', {}, () => vitrina.getResenasEmpresa('x'), { promedio: null, total: 0, comentarios: [] }],
+  ['getCompanyStats', null, () => vitrina.getCompanyStats('x'), null],
+  ['getCatalogoPublicoDeEmpresa', [], () => vitrina.getCatalogoPublicoDeEmpresa('x'), []],
+  ['getItemsPublicosPorIds', [], () => vitrina.getItemsPublicosPorIds('x', ['y']), []],
+  ['getCatalogoDeEmpresasRelacionadas', [], () => vitrina.getCatalogoDeEmpresasRelacionadas('x'), []],
+  ['getCatalogoPublicoGlobal', {}, () => vitrina.getCatalogoPublicoGlobal(), { items: [], hayMas: false }],
+  ['getItemCatalogoPublico', null, () => vitrina.getItemCatalogoPublico('x', 'y'), null],
+  ['esMarcaUnica', false, () => esMarcaUnica(), false],
+  ['getEmpresaPrincipal', null, () => getEmpresaPrincipal(), null],
+  [
+    'getCapacidadesEmpresa',
+    { activas: [] },
+    () => getCapacidadesEmpresa('x'),
+    {
+      categoria: SIN_CAPACIDADES_LEIDAS.categoria,
+      activas: [...SIN_CAPACIDADES_LEIDAS.activas],
+      navegacionV2: SIN_CAPACIDADES_LEIDAS.activas.has('NAVEGACION_V2'),
+    },
+  ],
+  ['empresasConCapacidades', [], () => empresasConCapacidades(['x'], []), LANZA],
+  ['getClienteCompaniesCached', [], () => getClienteCompaniesCached('x'), LANZA],
+  ['getNavOcultoClienteCached', [], () => getNavOcultoClienteCached('x', 'y'), []],
+  ['totalesVitrina', {}, () => totalesVitrina(), { empresas: 0, planes: 0 }],
+  ['getMigracionesPendientes', [], () => getMigracionesPendientes(), []],
+  ['getUmbralesRetencion', {}, () => getUmbralesRetencion('x'), resolverUmbrales(null)],
+  ['getHeroesAutomaticos', [], () => getHeroesAutomaticos('app'), LANZA],
+  [
+    '/api/stats',
+    {},
+    async () => (await estadisticas()).json(),
+    { empresas: 0, clientes: 0, membresiasActivas: 0, visitas: 0 },
+  ],
 ]
 
-for (const [nombre, guardado, leer] of LECTURAS) {
-  test(`${nombre}: la revalidación llega a waitUntil`, async (t) => {
-    t.mock.method(console, 'error', () => {})
-    t.mock.method(console, 'warn', () => {})
-    const { entregadas } = await enPeticion({ isStale: true, valor: guardado }, leer)
+function callar(t: TestContext) {
+  t.mock.method(console, 'error', () => {})
+  t.mock.method(console, 'warn', () => {})
+}
+
+for (const [nombre, guardado, leer, siFalla] of LECTURAS) {
+  test(`${nombre}: una revalidación que falla llega a waitUntil y deja lo que había`, async (t) => {
+    callar(t)
+    const { entregadas, guardadas } = await enPeticion({ isStale: true, valor: guardado }, leer)
     assert.equal(entregadas.length, 1)
     await Promise.all(entregadas)
+    assert.deepEqual(guardadas, [], 'el fallo pisó lo que había en la caché')
+  })
+
+  test(`${nombre}: sin nada guardado, el fallo no entra en la caché`, async (t) => {
+    callar(t)
+    const pedir = () => enPeticion(null, leer)
+    if (siFalla === LANZA) return void (await assert.rejects(pedir))
+    const { valor, guardadas } = await pedir()
+    assert.deepEqual(guardadas, [], 'la respuesta de un fallo quedó guardada como buena')
+    assert.deepEqual(valor, siFalla)
   })
 }
+
+/**
+ * Un Prisma que responde vacío a todo menos a `modelo.operación`, que falla: lo
+ * normal en producción no es la base caída, es UNA consulta sin conexión libre.
+ */
+function prismaConUnFallo(t: TestContext, falla: string) {
+  const global_ = globalThis as { prisma?: unknown }
+  const antes = global_.prisma
+  const modelo = (nombre: string) =>
+    new Proxy(
+      {},
+      {
+        get: (_, op: string) => async () => {
+          if (`${nombre}.${op}` === falla) throw new Error('sin conexión libre')
+          if (op === 'findMany') return nombre === 'catalogItem' || nombre === 'deal' ? [{ companyId: 'e' }] : []
+          return op === 'count' ? 0 : null
+        },
+      },
+    )
+  const tx = new Proxy({}, { get: (_, n: string) => (n.startsWith('$') ? async () => [] : modelo(n)) })
+  global_.prisma = { $transaction: async (fn: (tx: unknown) => unknown) => fn(tx) }
+  t.after(() => void (global_.prisma = antes))
+}
+
+test('vitrina de una empresa: si falla solo la capacidad, no se guarda «sin catálogo»', async (t) => {
+  callar(t)
+  prismaConUnFallo(t, 'company.findMany')
+  const { valor, guardadas } = await enPeticion(null, () => vitrina.getCatalogoPublicoDeEmpresa('e'))
+  assert.deepEqual(valor, [])
+  assert.deepEqual(guardadas, [])
+})
+
+for (const falla of ['deal.findMany', 'catalogItem.findMany']) {
+  test(`carrusel del inicio: si falla solo ${falla}, no se guarda a medias`, async (t) => {
+    callar(t)
+    prismaConUnFallo(t, falla)
+    await assert.rejects(() => enPeticion(null, () => getHeroesAutomaticos('app')), /sin conexión libre/)
+  })
+}
+
+test('el panel del carrusel, que no se guarda, sigue con los orígenes que respondan', async (t) => {
+  callar(t)
+  prismaConUnFallo(t, 'deal.findMany')
+  assert.deepEqual(await leerPiezasPublicas('app'), [])
+})
 
 test('los contadores del menú revalidan protegidos, los cinco', async (t) => {
   t.mock.method(console, 'error', () => {})

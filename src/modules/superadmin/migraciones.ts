@@ -257,9 +257,9 @@ export const getMigracionesPendientes = cacheProtegida(
       return await leerFaltantes()
     } catch (e) {
       console.error('[migraciones] verificación:', e)
-      return []
+      throw e
     }
   },
   ['migraciones-pendientes'],
-  { revalidate: 600, tags: ['migraciones'] }
+  { revalidate: 600, tags: ['migraciones'], siFalla: () => [] }
 )

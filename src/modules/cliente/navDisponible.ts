@@ -179,8 +179,7 @@ export async function getNavOcultoCliente(
     return ocultas
   } catch (e) {
     console.error('[navDisponible]', e)
-    // Ante un fallo, no ocultamos nada (mejor mostrar de más que romper el menú).
-    return []
+    throw e
   }
 }
 
@@ -198,5 +197,6 @@ export const getNavOcultoClienteCached = cacheProtegida(
   ['nav-oculto-cliente'],
   // Con el tag de capacidades: cuando alguien fuerza un módulo en el panel, el
   // cambio se ve en el menú al instante y no dentro de cinco minutos.
-  { revalidate: 300, tags: [CAPACIDADES_TAG, NAV_CLIENTE_TAG] }
+  // Ante un fallo, no ocultamos nada (mejor mostrar de más que romper el menú).
+  { revalidate: 300, tags: [CAPACIDADES_TAG, NAV_CLIENTE_TAG], siFalla: () => [] }
 )

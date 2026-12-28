@@ -100,10 +100,9 @@ export const totalesVitrina = cacheProtegida(
           },
         }),
       ])
-    ).then(([empresas, planes]) => ({ empresas, planes }))
-      .catch(() => ({ empresas: 0, planes: 0 })),
+    ).then(([empresas, planes]) => ({ empresas, planes })),
   ['home-totales-vitrina'],
-  { revalidate: 600, tags: [MARKETPLACE_TAG] }
+  { revalidate: 600, tags: [MARKETPLACE_TAG], siFalla: () => ({ empresas: 0, planes: 0 }) }
 )
 
 /**
