@@ -255,7 +255,7 @@ test('puerta 35 · solo el cambio de plan lleva plan destino; una activación o 
 
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
 const EMAIL = process.env.E2E_CLIENTE_EMAIL ?? 'cliente@membego.com'
-const PASSWORD = process.env.E2E_CLIENTE_PASSWORD ?? 'cliente123'
+const PASSWORD = process.env.E2E_CLIENTE_PASSWORD ?? process.env.SEED_PASSWORD ?? ''
 const MARCADOR_TARJETA = 'membego_pago_form'
 const TEXTO_OPCION_TARJETA = 'Paga ahora con tu tarjeta'
 

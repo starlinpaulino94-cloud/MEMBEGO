@@ -83,6 +83,11 @@ download/
 test/
 prompt/
 
+# --- Archivos sueltos en la raíz (no son del proyecto) ---
+*.rpmsg
+/*.zip
+/ChatGPT Image*
+
 # --- Certificados ---
 *.pem
 

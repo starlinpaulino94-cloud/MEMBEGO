@@ -23,7 +23,7 @@ import path from 'node:path'
 
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
 const EMAIL = process.env.E2E_CLIENTE_EMAIL ?? 'cliente@membego.com'
-const PASSWORD = process.env.E2E_CLIENTE_PASSWORD ?? 'cliente123'
+const PASSWORD = process.env.E2E_CLIENTE_PASSWORD ?? process.env.SEED_PASSWORD ?? ''
 
 const AUTH_STATE = path.resolve('playwright/.auth/cliente-flujos.json')
 const AUTH_META = path.resolve('playwright/.auth/cliente-flujos.login.json')

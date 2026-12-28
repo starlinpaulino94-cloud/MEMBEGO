@@ -13,7 +13,23 @@ import { normalizarPlaca, PAIS_PLACA_DEFECTO } from '@/modules/onboarding/vehicu
  * login y los guards funcionen de inmediato.
  *
  * Se ejecuta con `bun run db:seed` (tsx prisma/seed.ts → runSeed).
+ *
+ * La contraseña de las cuentas de prueba NO está en el código (el repositorio
+ * puede leerse desde fuera): la pone quien siembra, en `SEED_PASSWORD`. Volver a
+ * sembrar con otro valor cambia la contraseña de esas cuentas.
  */
+
+const LARGO_MINIMO_CONTRASENA = 12
+
+export function contrasenaDeSeed(): string {
+  const valor = process.env.SEED_PASSWORD ?? ''
+  if (valor.length < LARGO_MINIMO_CONTRASENA) {
+    throw new Error(
+      `Define SEED_PASSWORD (mínimo ${LARGO_MINIMO_CONTRASENA} caracteres): es la contraseña de las cuentas de prueba.`
+    )
+  }
+  return valor
+}
 
 function createAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -32,7 +48,6 @@ type SeedRole = 'SUPERADMIN' | 'ADMIN_EMPRESA' | 'EMPLEADO' | 'CLIENTE'
 
 interface SeedUser {
   email: string
-  password: string
   nombre: string
   role: SeedRole
   companySlug: string | null
@@ -48,35 +63,30 @@ interface SeedUser {
 const SEED_USERS: SeedUser[] = [
   {
     email: 'superadmin@membego.com',
-    password: 'admin123',
     nombre: 'Super Admin',
     role: 'SUPERADMIN',
     companySlug: null,
   },
   {
     email: 'admin.cartown@membego.com',
-    password: 'admin123',
     nombre: 'Carlos Lavado',
     role: 'ADMIN_EMPRESA',
     companySlug: 'cartown',
   },
   {
     email: 'admin.tonis@membego.com',
-    password: 'admin123',
     nombre: 'María Sabor',
     role: 'ADMIN_EMPRESA',
     companySlug: 'tonis',
   },
   {
     email: 'empleado.cartown@membego.com',
-    password: 'admin123',
     nombre: 'Juan Esponja',
     role: 'EMPLEADO',
     companySlug: 'cartown',
   },
   {
     email: 'cliente@membego.com',
-    password: 'cliente123',
     nombre: 'Pedro Cliente',
     role: 'CLIENTE',
     companySlug: 'cartown',
@@ -129,6 +139,8 @@ export interface SeedResult {
 }
 
 export async function runSeed(): Promise<SeedResult> {
+  // Antes de escribir nada: sin contraseña no se siembra.
+  const password = contrasenaDeSeed()
   const supabaseAdmin = createAdminClient()
   const details: string[] = []
   let plansCount = 0
@@ -256,7 +268,7 @@ export async function runSeed(): Promise<SeedResult> {
 
   // 2. Usuarios
   for (const u of SEED_USERS) {
-    const supabaseId = await upsertAuthUser(supabaseAdmin, u)
+    const supabaseId = await upsertAuthUser(supabaseAdmin, { ...u, password })
     const companyId = u.companySlug
       ? companiesBySlug[u.companySlug]?.id ?? null
       : null
