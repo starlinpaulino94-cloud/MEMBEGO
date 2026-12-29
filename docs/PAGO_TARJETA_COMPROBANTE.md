@@ -34,7 +34,7 @@ activar ⇒ atascado real).
 | 2 | Registrar la venta (`SALE`, método `TARJETA`, canal app/web/renovación) justo después de entregar; idempotente y autorreparable; bitácora `PAGO_APROBADO` con método, canal e intento | ✅ (`tests/postgres/pagos-venta-tarjeta.db.test.ts`; H1 y H4 invertidos) |
 | 3 | Comprobante visible e imprimible: Facturas/Registros con filtro «Tarjeta», ficha del cliente, caja («cobros en línea del día», fuera del arqueo), cuadre y cierre, recibo para el cliente (app, web y BFF) | ✅ (pruebas PG, unitarias y E2E; ver abajo) |
 | 4 | Conciliación accionable: lista de casos por hallazgo, «Generar comprobante», «Reintentar entrega», «Marcar entregada» (con nota), cajas abiertas que llevan a su caja; la regla de entrega distingue «cliente esperando» de «registro sin cerrar» y mira `FALLIDA`/`PROCESANDO` atascados | ✅ (H5, H6 y H7 invertidos; ver abajo) |
-| 5 | Cron diario `/api/cron/entregas-pago`: reintenta entregas, repara comprobantes recientes y avisa a los administradores | ✅ (ver abajo) |
+| 5 | Cron `/api/cron/entregas-pago` (cada 30 min): reintenta entregas, repara comprobantes recientes y avisa a los administradores | ✅ (ver abajo) |
 | 6 | Comprobantes retroactivos como **acción explícita en lote** (nunca automática), SQL de diagnóstico de producción y cierre | ✅ (ver abajo) |
 
 ## Fase 2: cómo queda registrada la venta
@@ -151,12 +151,12 @@ efectivo contado: lleva a la caja, donde se hace.
 
 ## Fase 5: el cron de entregas
 
-`GET /api/cron/entregas-pago` (CRON_SECRET, diario a las 12:30 UTC = 08:30 hora de Santo Domingo, `vercel.json`) es la red de
+`GET /api/cron/entregas-pago` (CRON_SECRET, cada 30 minutos, `schedules` de `vercel.json`) es la red de
 seguridad de un cobro con tarjeta. Hace tres cosas, ninguna recobra dinero, y todo es idempotente:
 
 1. **Reintenta la entrega** de los clientes que pagaron y siguen sin su producto (`reintentarEntrega`, la misma función de siempre,
    que reclama el cobro con un candado: correrlo a la vez que un clic de la conciliación no activa dos veces). Solo cobros de los
-   últimos 7 días, hasta 5 reintentos (cuenta también los manuales) y con espera creciente (15 min, 30 min, 1 h… hasta un día).
+   últimos 7 días, hasta 5 reintentos (cuenta también los manuales) y con espera creciente (15 min, 1 h, 4 h, 16 h… hasta un día).
    Nunca insiste para siempre y nunca toca un cobro viejo que debe mirar una persona. Si entrega, deja un asiento en la bitácora
    con `origen: 'AUTOMATICO'`.
 2. **Repara los comprobantes que faltan** de cobros ya entregados y recientes (14 días), **solo los que ya nacen con canal**: no
@@ -167,11 +167,10 @@ seguridad de un cobro con tarjeta. Hace tres cosas, ninguna recobra dinero, y to
 Tiene presupuesto de tiempo (45 s) y tope de 50 reintentos por pasada; si no alcanza lo dice (`incompleto`) y la siguiente pasada
 sigue. Las reglas (`barrido-entregas-reglas.ts`) son puras y están probadas aparte.
 
-**Frecuencia.** La programación es diaria porque el proyecto documenta que el plan solo admite crons diarios (una programación más
-frecuente haría fallar el despliegue; una prueba estática lo vigila). Un cliente que no recibe su producto espera como mucho hasta el
-siguiente barrido **si ninguna otra vía lo reintenta antes** (el retorno del navegador, el webhook y el botón de la conciliación sí
-lo hacen al momento). Con un plan que admita más frecuencia basta subirla en `vercel.json`: el barrido respeta su espaciado y su
-aviso es uno por día.
+**Frecuencia.** Corre cada 30 minutos mediante `schedules` de `vercel.json` (Vercel Schedules). Los `crons` del plan actual solo
+admiten una vez al día; `schedules` admite como mucho una cada 15 minutos, con un margen de hasta 15 minutos sobre la hora. Una
+entrega fallida se reintenta así en menos de una hora. Solo corre en el despliegue de producción: en las vistas previas nace
+apagado. El retorno del navegador, el webhook y el botón de la conciliación siguen reintentando al momento.
 
 ## Fase 6: ponerse al día con los pagos anteriores y verificar en producción
 

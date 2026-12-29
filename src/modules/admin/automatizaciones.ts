@@ -3,6 +3,10 @@ import { membresiaVigente } from '@/modules/membresia/vigencia'
 import { getUmbralesRetencion } from '@/modules/riesgo/umbrales'
 import { puedeCobrarToken } from '@/modules/pagos/cardnetToken'
 import { enviarPushNotificaciones, type NotificacionPush } from '@/modules/notificaciones/push'
+import { encolarEmail } from '@/modules/jobs/emisiones'
+import { armarCorreo } from '@/modules/pagos/correoAvisoRenovacion'
+import { anotarFallo } from '@/lib/prisma-errors'
+import { appUrl } from '@/lib/site'
 
 // F4.7: motor de automatizaciones. Reglas basadas en tiempo que generan
 // notificaciones a clientes. Sin tablas nuevas: la deduplicación usa un
@@ -88,6 +92,8 @@ export async function ejecutarAutomatizacionesEmpresa(
   // verdad: si no, el aviso de renovación no sale y se quedarían sin recordatorio.
   const renuevaSola = await puedeCobrarToken(companyId).catch(() => false)
   const notificationsPush: NotificacionPush[] = []
+  // El vencimiento sale además por correo (tarjeta 8.4): casi nadie tiene push y la campana solo la ve quien entra.
+  const correos: CorreoPorVencer[] = []
 
   const resultado = await conEmpresa(companyId, async (tx) => {
     const now = new Date()
@@ -98,7 +104,7 @@ export async function ejecutarAutomatizacionesEmpresa(
 
     const company = await tx.company.findUnique({
       where: { id: companyId },
-      select: { name: true },
+      select: { name: true, logoUrl: true },
     })
     if (!company) return { cumpleanos: 0, porVencer: 0, inactivos: 0, vigilancia: 0 }
 
@@ -158,11 +164,12 @@ export async function ejecutarAutomatizacionesEmpresa(
       select: {
         id: true,
         fechaVencimiento: true,
-        cliente: { select: { supabaseId: true } },
+        cliente: { select: { supabaseId: true, email: true } },
       },
     })
     if (proximasAVencer.length > 0) {
       const usuarios = await mapaUserIds(tx, proximasAVencer.map((m) => m.cliente.supabaseId))
+      const porAviso = new Map<string, Omit<CorreoPorVencer, 'href' | 'mensaje'>>()
       porVencer = await notificarLote(
         tx,
         proximasAVencer.flatMap((m) => {
@@ -172,16 +179,26 @@ export async function ejecutarAutomatizacionesEmpresa(
             m.fechaVencimiento
           )
           const marca = m.fechaVencimiento.toISOString().slice(0, 10)
+          const href = `/cliente/pagos?auto=vence-${m.id}-${marca}`
+          const para = m.cliente.email?.trim()
+          if (para) {
+            porAviso.set(`${userId}|${href}`, { para, fecha: fechaStr, empresa: company.name, logoUrl: company.logoUrl })
+          }
           return [{
             userId,
             tipo: 'MEMBRESIA_POR_VENCER' as const,
             titulo: 'Tu membresía está por vencer',
             mensaje: `Tu membresía en ${company.name} vence el ${fechaStr}. Renuévala para no perder tus beneficios.`,
-            href: `/cliente/pagos?auto=vence-${m.id}-${marca}`,
+            href,
           }]
         }),
         notificationsPush,
       )
+      // Solo los avisos recién creados: así el correo tampoco se repite.
+      for (const n of notificationsPush) {
+        const datos = porAviso.get(`${n.userId}|${n.href}`)
+        if (datos && n.href) correos.push({ ...datos, mensaje: n.mensaje, href: n.href })
+      }
     }
 
     // ── Regla 3: sin visitas en 30 días → incentivo (una vez al mes) ──────────
@@ -270,7 +287,43 @@ export async function ejecutarAutomatizacionesEmpresa(
   })
 
   await enviarPushNotificaciones(notificationsPush)
+  await enviarCorreosPorVencer(companyId, correos)
   return resultado
+}
+
+interface CorreoPorVencer {
+  para: string
+  fecha: string
+  empresa: string
+  logoUrl: string | null
+  mensaje: string
+  href: string
+}
+
+/**
+ * Uno a uno, para no pasar el tope de envíos por segundo del proveedor. Un correo que falla se anota y no tumba el
+ * resto: el aviso ya quedó en la campana.
+ */
+async function enviarCorreosPorVencer(companyId: string, correos: CorreoPorVencer[]): Promise<void> {
+  for (const c of correos) {
+    const asunto = `Tu membresía en ${c.empresa} vence el ${c.fecha}`
+    const { html, text } = armarCorreo(
+      {
+        tipoNotificacion: 'MEMBRESIA_POR_VENCER',
+        titulo: 'Tu membresía está por vencer',
+        mensaje: c.mensaje,
+        asunto,
+        parrafos: [`Tu membresía en ${c.empresa} vence el ${c.fecha}.`, 'Renuévala para no perder tus beneficios.'],
+        boton: 'Renovar membresía',
+        href: c.href,
+        tono: 'alerta',
+      },
+      { empresa: c.empresa, logoUrl: c.logoUrl, urlBase: appUrl() },
+    )
+    await encolarEmail({ to: c.para, subject: asunto, html, text, companyId }).catch(
+      anotarFallo('automatizaciones:correo-por-vencer', { companyId })
+    )
+  }
 }
 
 export interface RepartoAutomatizaciones {

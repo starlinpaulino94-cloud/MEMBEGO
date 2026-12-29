@@ -318,7 +318,7 @@ async function serieDiaria(
   // JavaScript obligaría a traer una fila por canje, y `AT TIME ZONE` es lo que
   // evita que un lavado de las nueve de la noche caiga en el día siguiente.
   const filas = await tx.$queryRaw<{ dia: string; descontado: boolean; total: bigint }[]>`
-    SELECT to_char(("fechaVisita" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+    SELECT to_char(("fechaVisita" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
            "descontado",
            count(*) AS total
       FROM "visits"

@@ -17,7 +17,10 @@ export const VENTANA_REINTENTO_DIAS = 7
 /** Tope de reintentos automáticos de un mismo cobro. Contados por `fulfillmentIntentos`, que también suma los manuales. */
 export const MAX_REINTENTOS_AUTOMATICOS = 5
 
-/** Espera tras el primer reintento fallido; se duplica con cada uno (15 min, 30 min, 1 h, 2 h…), con tope de un día. */
+/**
+ * Espera tras el primer reintento fallido; se cuadruplica con cada uno (15 min, 1 h, 4 h, 16 h), con tope de un día. El cron
+ * corre cada media hora: con pasos más cortos los cinco reintentos se gastarían en una tarde y una caída larga los agotaría.
+ */
 export const ESPERA_BASE_MS = 15 * 60_000
 export const ESPERA_MAX_MS = 24 * 3_600_000
 
@@ -32,7 +35,7 @@ const DIA_MS = 86_400_000
 /** Cuánto hay que dejar pasar desde la última actividad antes del siguiente reintento, según los que ya se hicieron. */
 export function esperaTrasIntentos(intentos: number): number {
   if (!Number.isFinite(intentos) || intentos <= 0) return 0
-  return Math.min(ESPERA_MAX_MS, ESPERA_BASE_MS * 2 ** (intentos - 1))
+  return Math.min(ESPERA_MAX_MS, ESPERA_BASE_MS * 4 ** (intentos - 1))
 }
 
 export type DecisionDeReintento = 'REINTENTAR' | 'ESPERAR' | 'AGOTADO' | 'FUERA_DE_VENTANA' | 'REQUIERE_PERSONA'

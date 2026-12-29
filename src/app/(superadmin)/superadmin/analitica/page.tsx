@@ -8,6 +8,8 @@ import { RangoFechas } from '@/components/reportes/RangoFechas'
 import { AnaliticaPlataformaVista } from '@/components/analytics/AnaliticaPlataformaVista'
 import { BotonImprimir } from '@/components/ui/boton-imprimir'
 import { StatusBanner } from '@/components/ui/status-banner'
+import { PanelNegocios } from '@/components/analytics/PanelNegocios'
+import { getPanelPlataforma } from '@/modules/riesgo/panel-plataforma'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Analítica de Membego' }
@@ -22,13 +24,17 @@ export default async function AnaliticaPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams
   const rango = leerRango(sp, TZ_PLATAFORMA)
 
-  const [panorama, supply] = await Promise.all([
+  const [panorama, supply, negocios] = await Promise.all([
     sinEmpresa('analítica de plataforma (superadmin)', (tx) => panoramaDePlataformaEnTx(tx, rango, TZ_PLATAFORMA)).catch((e) => {
       console.error('[superadmin-analitica]', e)
       return null
     }),
     resumenFinanzas().catch((e) => {
       console.error('[superadmin-analitica-supply]', e)
+      return null
+    }),
+    getPanelPlataforma().catch((e) => {
+      console.error('[superadmin-analitica-negocios]', e)
       return null
     }),
   ])
@@ -49,6 +55,7 @@ export default async function AnaliticaPage({ searchParams }: { searchParams: Pr
       generadoEn={formatDateTime(new Date(), null)}
       eyebrow={<RangoFechas rango={rango} accion="/superadmin/analitica" />}
       controles={<BotonImprimir />}
+      negocios={negocios && <PanelNegocios panel={negocios} />}
     />
   )
 }

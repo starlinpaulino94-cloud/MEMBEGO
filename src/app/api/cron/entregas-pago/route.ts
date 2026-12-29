@@ -14,9 +14,9 @@ export const maxDuration = 60
  * Ver `modules/pagos/barrido-entregas.ts`. Ninguna parte recobra dinero y todo es idempotente: correrlo dos veces seguidas no
  * duplica reintentos, comprobantes ni avisos.
  *
- * Protegido con CRON_SECRET (`autorizarCron`, igual que el resto). Programado a diario en vercel.json porque el plan solo
- * admite crons diarios; si el plan permite más frecuencia, basta subirla ahí: el barrido respeta su espaciado entre
- * reintentos y su aviso es uno por empresa y día.
+ * Protegido con CRON_SECRET (`autorizarCron`, igual que el resto; Vercel lo manda también en `schedules`). Corre cada
+ * media hora desde `schedules` en vercel.json: los `crons` del plan actual solo admiten uno al día. El barrido respeta su
+ * espaciado entre reintentos y su aviso es uno por empresa y día.
  */
 export async function GET(req: NextRequest) {
   const denegado = autorizarCron(req)

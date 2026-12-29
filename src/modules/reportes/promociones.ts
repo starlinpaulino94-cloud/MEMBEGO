@@ -289,7 +289,7 @@ async function serieDiaria(
 ): Promise<PuntoPromociones[]> {
   const [compras, usos] = await Promise.all([
     tx.$queryRaw<{ dia: string; total: bigint }[]>`
-      SELECT to_char(("createdAt" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
              count(*) AS total
         FROM "producto_compras"
        WHERE "companyId" = ${companyId}
@@ -298,7 +298,7 @@ async function serieDiaria(
        GROUP BY 1
     `,
     tx.$queryRaw<{ dia: string; total: bigint }[]>`
-      SELECT to_char(("createdAt" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
              count(*) AS total
         FROM "transactions"
        WHERE "companyId" = ${companyId}

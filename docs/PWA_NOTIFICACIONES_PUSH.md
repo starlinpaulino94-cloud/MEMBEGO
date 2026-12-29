@@ -136,3 +136,7 @@ un botón que no puede funcionar enseña «Ver cómo instalar».
 Las pruebas automáticas (`bun run test`): `tests/web-push-protocolo.test.ts`
 descifra lo que el servidor cifra haciendo de navegador;
 `tests/push-web-api.test.ts` cubre la ruta, el service worker y el manifest.
+
+## Segundo canal: correo
+
+El aviso «tu membresía está por vencer» (`src/modules/admin/automatizaciones.ts`) sale además por correo a la dirección de la ficha, solo cuando el aviso es nuevo. El resto de avisos automáticos va únicamente a la campana y al push.

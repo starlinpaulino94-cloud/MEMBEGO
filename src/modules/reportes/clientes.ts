@@ -237,7 +237,7 @@ async function serieDiaria(
   timeZone: string
 ): Promise<PuntoClientes[]> {
   const filas = await tx.$queryRaw<{ dia: string; total: bigint }[]>`
-    SELECT to_char(("createdAt" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+    SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
            count(*) AS total
       FROM "clientes"
      WHERE "companyId" = ${companyId}

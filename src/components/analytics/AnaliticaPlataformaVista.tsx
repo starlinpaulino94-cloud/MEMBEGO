@@ -45,6 +45,7 @@ export function AnaliticaPlataformaVista({
   generadoEn,
   eyebrow,
   controles,
+  negocios,
 }: {
   p: PanoramaDePlataforma
   /** Supply Economics, del mes en curso; `null` si no se pudo leer. */
@@ -53,6 +54,8 @@ export function AnaliticaPlataformaVista({
   generadoEn: string
   eyebrow?: React.ReactNode
   controles?: React.ReactNode
+  /** Tamaño y retención por negocio (foto de hoy). */
+  negocios?: React.ReactNode
 }) {
   const fDinero = formatoDinero(null, 2)
   const periodo = `${rango.desdeDia} a ${rango.hastaDia}`
@@ -76,6 +79,8 @@ export function AnaliticaPlataformaVista({
       }
     >
       {eyebrow && <div className="print:hidden">{eyebrow}</div>}
+
+      {negocios}
 
       <section>
         <SectionHeader title="El comercio" description="Pedidos Membego completados en el periodo, todas las empresas." />
