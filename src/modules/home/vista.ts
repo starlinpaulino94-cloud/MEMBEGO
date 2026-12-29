@@ -213,6 +213,8 @@ export interface PromoNovedadItem {
   readonly esPrivadaMiembros: boolean
   readonly esDeMiEmpresa: boolean
   readonly motivo: 'afinidad' | 'exclusiva' | 'descuento' | 'vencimiento'
+  /** Se vende en línea y ya no queda: no se anuncia como relámpago. */
+  readonly agotada?: boolean
 }
 
 export interface PromocionesNovedadesVista {

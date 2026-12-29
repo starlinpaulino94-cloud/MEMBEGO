@@ -141,8 +141,16 @@
   /* La barra mide 59 y flota a 10 del borde; el resto es lo que «Mi QR» sobresale. De aquí salen el hueco del contenido y los avisos. */
   --dock-inferior: 5.5rem;
 
+  /* Inicio en el teléfono: la fila de ubicación y el buscador continúan el color de la franja de los banners. */
+  @media (max-width: 63.99rem) {
+    &:has([data-inicio-cielo]) [data-encabezado-cliente] { background: var(--rd-cielo); color: white; }
+    &:has([data-inicio-cielo]) [data-encabezado-cliente] [role="search"] { color: var(--foreground); }
+  }
+
   /* La ficha de una excursión tiene su propia barra de reservar abajo: la de navegar la taparía a medias. */
   &:has([data-barra-accion]) [data-barra-cliente] { display: none; }
+  @media (max-width: 63.99rem) { &:has([data-barra-accion]) [data-carrito-encabezado] { display: flex; } }
+  & [data-barra-accion] a { min-height: 2.75rem; }
   @media (min-width: 64rem) { --dock-inferior: 0.5rem; }
 
   /* Una tarjeta con su «X» en la esquina: con el relleno compacto, el título le cede el sitio. La «X» se toca en 44. */

@@ -28,7 +28,7 @@ import { Foto } from './Modulo'
  * posición en la lista. El icono también se deduce del slug.
  */
 
-const ICONOS: Record<string, LucideIcon> = {
+export const ICONOS: Record<string, LucideIcon> = {
   lavado: Car, lavados: Car, carwash: Car, automotriz: Car, vehiculos: Car, autos: Car,
   gastronomia: UtensilsCrossed, restaurante: UtensilsCrossed, restaurantes: UtensilsCrossed, comida: UtensilsCrossed,
   tours: Compass, turismo: Compass, excursiones: Compass,

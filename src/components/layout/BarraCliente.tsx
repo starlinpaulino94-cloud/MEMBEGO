@@ -40,7 +40,7 @@ function useDestinos() {
 }
 
 const Contador = ({ children, className }: { children: React.ReactNode; className?: string }) => (
-  <span aria-hidden data-slot="contador" className={className}>
+  <span aria-hidden data-slot="contador" data-testid="carrito-contador" className={className}>
     {children}
   </span>
 )
@@ -64,6 +64,7 @@ export function BarraCliente() {
               prefetch={false}
               aria-label={nombre}
               aria-current={activo ? 'page' : undefined}
+              data-testid={label === 'Carrito' ? 'carrito-icono' : undefined}
               className={cn(
                 'relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-overline',
                 activo || esQr ? 'text-primary' : 'text-muted-foreground',
@@ -87,6 +88,26 @@ export function BarraCliente() {
   )
 }
 
+/**
+ * Teléfono y tableta, solo donde la pantalla trae su propia barra de acción y la flotante se esconde (una excursión): el carrito sube al
+ * encabezado para que siga a mano. Lo muestra `rediseno.css`.
+ */
+export function CarritoDelEncabezado({ className }: { className?: string }) {
+  const { href, cuenta, nombre } = useDestinos().find((d) => d.label === 'Carrito')!
+  return (
+    <Link
+      href={href}
+      aria-label={nombre ?? 'Carrito'}
+      data-carrito-encabezado
+      data-testid="carrito-icono"
+      className={cn('relative hidden size-11 shrink-0 items-center justify-center rounded-full', className)}
+    >
+      <ShoppingCart className="size-[1.4375rem]" aria-hidden />
+      {cuenta && <Contador className="absolute right-0 top-0">{cuenta}</Contador>}
+    </Link>
+  )
+}
+
 /** Computadora: los mismos cinco, en la fila del encabezado. Hasta 1280 van sin icono, para que el buscador tenga sitio. */
 export function NavegacionCliente({ className }: { className?: string }) {
   const destinos = useDestinos()
@@ -95,7 +116,13 @@ export function NavegacionCliente({ className }: { className?: string }) {
       <ul className="flex items-center gap-0.5">
         {destinos.map(({ href, label, Icono, activo, esQr, cuenta, nombre }) => (
           <li key={href}>
-            <Link href={href} aria-label={nombre} aria-current={activo ? 'page' : undefined} className="group flex h-11 items-center rounded-full">
+            <Link
+              href={href}
+              aria-label={nombre}
+              aria-current={activo ? 'page' : undefined}
+              data-testid={label === 'Carrito' ? 'carrito-icono' : undefined}
+              className="group flex h-11 items-center rounded-full"
+            >
               <span
                 className={cn(
                   'flex h-[2.375rem] items-center gap-1.5 rounded-full px-[0.6875rem] text-body font-semibold transition-colors',

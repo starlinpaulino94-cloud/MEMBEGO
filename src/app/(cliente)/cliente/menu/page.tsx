@@ -31,7 +31,12 @@ import { cookies } from 'next/headers'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'Menú' }
+
+/** El nombre de la pestaña acompaña al de la pantalla. */
+export async function generateMetadata() {
+  const user = await requireRole('CLIENTE')
+  return { title: (await redisenoEncendido(user.email)) ? 'Cuenta' : 'Menú' }
+}
 
 interface Fila {
   href: string

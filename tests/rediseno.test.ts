@@ -173,7 +173,11 @@ test('el marco nuevo conserva todo lo que hace el de hoy', () => {
 })
 
 /** Archivos ya pasados al diseño nuevo. Sus letras salen de las clases de la guía (`text-h1`…`text-overline`), no de tamaños sueltos. */
-const YA_REDISENADOS = ['src/components/layout/MarcoCliente.tsx', 'src/components/layout/BarraCliente.tsx']
+const YA_REDISENADOS = [
+  'src/components/layout/MarcoCliente.tsx',
+  'src/components/layout/BarraCliente.tsx',
+  ...archivos('src/components/cliente/inicio-nuevo'),
+]
 
 test('lo ya rediseñado no lleva tamaños de letra puestos a mano', () => {
   for (const f of YA_REDISENADOS) {

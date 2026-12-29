@@ -35,6 +35,17 @@ función que se añada a uno va también al otro (lo vigila `tests/rediseno.test
 El hueco de la barra sale de `--dock-inferior`, que `rediseno.css` cambia dentro del ámbito. Las pantallas de dentro que aún no tienen su diseño
 toman los colores, letras y piezas nuevas, y se rehacen en su fase.
 
+### El Inicio
+
+`/cliente/inicio` carga los mismos datos para los dos diseños y pinta `InicioNuevo` (`src/components/cliente/inicio-nuevo/`) o `InicioRetail`.
+Orden: banners, categorías, «Tu membresía» con «Mis negocios», «Relámpago», «Ofertas para ti», descuentos y los bloques de siempre. Las reglas
+puras están en `src/modules/home/inicio-nuevo.ts` (`tests/inicio-nuevo.test.ts`):
+
+- «Relámpago» son solo ofertas que vencen en 7 días o menos, cada una con su propio tiempo; sin ninguna, no aparece. No repite las del carrusel
+  si hay otras.
+- El precio anterior se tacha solo cuando existe (ofertas con descuento); si no, queda el porcentaje.
+- Las fotos de las categorías salen solo de ofertas públicas y vigentes; sin foto, el icono.
+
 La galería de piezas está en `/superadmin/rediseno/piezas` (solo superadministración, y solo con el diseño encendido para esa cuenta).
 
 ## Medidas

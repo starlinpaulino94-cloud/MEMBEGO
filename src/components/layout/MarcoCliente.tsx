@@ -5,7 +5,7 @@ import { ExcursionCarritoWrapper } from '@/components/excursiones/ExcursionCarri
 import { SentryUserSync } from '@/components/SentryUserSync'
 import { BannerDemo } from '@/components/system/BannerDemo'
 import { NotificacionesPush } from '@/components/system/NotificacionesPush'
-import { BarraCliente, NavegacionCliente } from './BarraCliente'
+import { BarraCliente, CarritoDelEncabezado, NavegacionCliente } from './BarraCliente'
 import { BotonVoz } from './BotonVoz'
 import type { CustomerShell } from './CustomerShell'
 
@@ -19,9 +19,9 @@ export function MarcoCliente({ email, dbUserId, role, companyId, zonaLabel, demo
   return (
     // Envuelve también las barras: el número del carrito cuenta las excursiones.
     <ExcursionCarritoWrapper>
-      <div className="min-h-screen bg-background text-foreground">
+      <div className="min-h-screen overflow-x-clip bg-background text-foreground">
         {/* `-top-12`: al bajar, la primera fila (48) se esconde y el buscador se queda. */}
-        <header className="sticky -top-12 z-30 bg-background lg:top-0 lg:border-b lg:border-(--rd-linea)">
+        <header data-encabezado-cliente className="sticky -top-12 z-30 bg-background lg:top-0 lg:border-b lg:border-(--rd-linea)">
           <div className="mx-auto flex w-full max-w-md flex-wrap items-center gap-x-3 px-4 pb-2 pt-1 md:max-w-3xl lg:h-[3.875rem] lg:max-w-[73rem] lg:flex-nowrap lg:px-6 lg:py-0">
             <Link href="/cliente/inicio" aria-label="MembeGo, ir al inicio" className="hidden h-11 shrink-0 items-center gap-2 rounded-lg lg:flex">
               <Image src="/logo.svg" alt="" width={30} height={30} priority />
@@ -60,6 +60,8 @@ export function MarcoCliente({ email, dbUserId, role, companyId, zonaLabel, demo
             </form>
 
             <NavegacionCliente className="order-4 hidden lg:block" />
+
+            <CarritoDelEncabezado className="order-2" />
 
             <Link
               href="/cliente/novedades"

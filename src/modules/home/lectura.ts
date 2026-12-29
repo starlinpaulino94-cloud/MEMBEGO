@@ -616,6 +616,7 @@ export async function getInicioVista(
       esPrivadaMiembros: p.visibilidad === 'privada',
       esDeMiEmpresa: misEmpresasIds.has(p.company.id),
       motivo,
+      agotada: Boolean(p.venta?.agotada),
     }
   }
 

@@ -5,6 +5,9 @@ import { cargarPanelPersonal } from '@/modules/cliente/panelPersonal'
 import { getInicioVista } from '@/modules/home/lectura'
 import { ofertasPublicas } from '@/modules/deals/publico'
 import { InicioRetail } from '@/components/cliente/inicio/InicioRetail'
+import { InicioNuevo } from '@/components/cliente/inicio-nuevo/InicioNuevo'
+import { cargarMiBloque, fotosDeCategorias } from '@/modules/home/inicio-nuevo-datos'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 export const metadata = {
@@ -34,15 +37,22 @@ export default async function InicioCliente({
         ? params.category
         : undefined
 
+  const disenoNuevo = await redisenoEncendido(user.email)
+
   // Las dos mitades se piden a la vez. La comercial SIEMPRE existe: sin
   // composición publicada se arma con los datos del marketplace, así que el
   // diseño no depende de ningún acto administrativo para verse.
-  const [comercial, personal, ofertas] = await Promise.all([
+  const [comercial, personal, ofertas, miBloque] = await Promise.all([
     getInicioVista(user, categoria, 'app'),
     cargarPanelPersonal(user),
     // Commerce Core: las ofertas vivas sobre el catálogo, con la misma categoría
     // activa que el resto del inicio. Best-effort: sin ellas el inicio sigue entero.
-    ofertasPublicas({ limite: 8, categoriaNegocio: categoria }).catch(() => []),
+    // El diseño nuevo pide más: Relámpago busca entre todas las que están por vencer.
+    ofertasPublicas({ limite: disenoNuevo ? 60 : 8, categoriaNegocio: categoria }).catch(() => []),
+    disenoNuevo && !categoria ? cargarMiBloque(user) : Promise.resolve(null),
   ])
-  return <InicioRetail comercial={comercial} personal={personal} ofertas={ofertas} />
+  if (!disenoNuevo) return <InicioRetail comercial={comercial} personal={personal} ofertas={ofertas} />
+
+  const fotos = await fotosDeCategorias(comercial.categorias.map((c) => c.slug))
+  return <InicioNuevo data={comercial} personal={personal} ofertas={ofertas} miBloque={miBloque} fotos={fotos} />
 }

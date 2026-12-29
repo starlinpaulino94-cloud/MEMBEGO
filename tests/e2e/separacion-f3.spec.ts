@@ -158,7 +158,7 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
     await expect(page.getByRole('heading', { level: 1, name: EXCURSION })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Añadir un adulto' })).toBeVisible()
     await expect(page.getByRole('button', { name: /Agregar al carrito/ })).toBeVisible()
-    await expect(page.getByTestId('carrito-icono')).toBeVisible()
+    await expect(page.locator('[data-testid=carrito-icono]:visible')).toBeVisible()
     await ctx.close()
   })
 
@@ -206,15 +206,15 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
     await expect(page.getByText('Excursión agregada al carrito.').first()).toBeVisible()
     // No hay cajón lateral: UN carrito. El contador del encabezado suma las excursiones.
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByTestId('carrito-contador')).toHaveText('1')
+    await expect(page.locator('[data-testid=carrito-contador]:visible')).toHaveText('1')
 
-    await page.getByTestId('carrito-icono').click()
+    await page.locator('[data-testid=carrito-icono]:visible').click()
     await expect(page).toHaveURL(/\/cliente\/carrito$/)
     await expect(page.getByTestId('carrito-excursiones').getByText(EXCURSION)).toBeVisible()
 
     // El carrito sobrevive a recargar.
     await page.reload()
-    await expect(page.getByTestId('carrito-contador')).toHaveText('1')
+    await expect(page.locator('[data-testid=carrito-contador]:visible')).toHaveText('1')
 
     await page.getByRole('link', { name: 'Revisar y reservar' }).click()
     await expect(page).toHaveURL(/\/cliente\/carrito\/excursiones$/)

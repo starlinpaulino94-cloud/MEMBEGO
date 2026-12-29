@@ -211,22 +211,22 @@ test.describe('Separación F2 · la landing informa, la app opera', () => {
     await expect(page.getByRole('button', { name: 'Obtener oferta' })).toHaveCount(0)
     // Dentro del formulario visible: mientras la página llega por partes hay un instante con una copia oculta.
     await expect(page.getByRole('form', { name: 'Agregar al carrito' }).getByTestId('compra-precio')).toContainText('RD$800.00')
-    await expect(page.getByTestId('carrito-icono')).toBeVisible()
+    await expect(page.locator('[data-testid=carrito-icono]:visible')).toBeVisible()
     await expect(page.getByTestId('carrito-contador')).toHaveCount(0)
 
     const form = page.getByRole('form', { name: 'Agregar al carrito' })
     await form.getByLabel('Cantidad').fill('3')
     await form.getByRole('button', { name: 'Agregar al carrito' }).click()
     await expect(page.getByText('Agregado al carrito.').first()).toBeVisible()
-    await expect(page.getByTestId('carrito-contador')).toHaveText('3')
+    await expect(page.locator('[data-testid=carrito-contador]:visible')).toHaveText('3')
 
-    await page.getByTestId('carrito-icono').click()
+    await page.locator('[data-testid=carrito-icono]:visible').click()
     await expect(page).toHaveURL(/\/cliente\/carrito$/)
     await expect(page.getByTestId(`carrito-${empresa.slug}`).getByText(PRODUCTO)).toBeVisible()
     await expect(page.getByTestId(`carrito-${empresa.slug}`).getByText('RD$2,800.00').first()).toBeVisible()
     // El carrito no se pierde al recargar.
     await page.reload()
-    await expect(page.getByTestId('carrito-contador')).toHaveText('3')
+    await expect(page.locator('[data-testid=carrito-contador]:visible')).toHaveText('3')
     await ctx.close()
   })
 
