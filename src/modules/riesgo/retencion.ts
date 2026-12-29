@@ -1,9 +1,11 @@
 import 'server-only'
 
 import { Prisma } from '@prisma/client'
-import { membresiaVigenteSql } from '@/modules/membresia/vigencia'
+import { membresiaVigente, membresiaVigenteSql } from '@/modules/membresia/vigencia'
+import { whereSinRenovar } from '@/modules/riesgo/panel-mensual'
 import { conEmpresa } from '@/lib/tenant'
 import { armarCsvBloques } from '@/lib/csv'
+import type { PanelMensual } from '@/modules/riesgo/panel-mensual'
 
 /**
  * RETENCIÓN Y CONSUMO — las tres preguntas que nadie podía responder.
@@ -40,9 +42,9 @@ export interface Retencion {
   inactividad: TramoInactividad[]
   /** Clientes con membresía vigente considerados en el reparto. */
   totalVigentes: number
-  /** Membresías vencidas en la ventana analizada. */
+  /** Membresías a las que les tocó renovar en la ventana: las renovadas más las que vencieron y siguen sin renovar. */
   vencidas: number
-  /** De ésas, cuántas volvieron: el cliente tiene otra vigente hoy. */
+  /** De ésas, cuántas se renovaron y siguen vigentes. */
   renovadas: number
   /** Usos pagados que siguen sin consumirse (solo planes por usos). */
   usosPendientes: number
@@ -84,7 +86,7 @@ export async function getRetencion(
 
   try {
     return await conEmpresa(companyId, async (tx) => {
-      const [inactividadRaw, renovacionRaw, pasivoRaw, porPlanRaw] = await Promise.all([
+      const [inactividadRaw, renovadas, sinRenovar, pasivoRaw, porPlanRaw] = await Promise.all([
         // 1 · Reparto por días desde la última visita. Se agrupa en SQL: traer
         // un cliente por fila para contarlos en memoria es trabajo que crece
         // con el negocio y no aporta nada.
@@ -109,26 +111,17 @@ export async function getRetencion(
           GROUP BY 1
         `),
 
-        // 2 · Renovación. «Renovó» = el cliente tiene HOY una membresía vigente.
-        // No se mira si es la misma fila: reabrir la suya o comprar otra son la
-        // misma decisión desde el punto de vista del negocio — volvió.
-        tx.$queryRaw<{ vencidas: bigint; renovadas: bigint }[]>(Prisma.sql`
-          SELECT
-            COUNT(*)::bigint AS "vencidas",
-            COUNT(*) FILTER (WHERE viva."existe")::bigint AS "renovadas"
-          FROM "memberships" m
-          LEFT JOIN LATERAL (
-            SELECT TRUE AS "existe"
-            FROM "memberships" m2
-            WHERE m2."clienteId" = m."clienteId"
-              AND ${membresiaVigenteSql('m2', ahora)}
-            LIMIT 1
-          ) viva ON TRUE
-          WHERE m."companyId" = ${companyId}
-            AND m."fechaVencimiento" IS NOT NULL
-            AND m."fechaVencimiento" <  ${ahora}
-            AND m."fechaVencimiento" >= ${desdeVentana}
-        `),
+        // 2 · Renovación. Cada persona tiene UNA membresía por negocio y renovar mueve su fecha, así que la renovada ya no
+        // figura como vencida: se cuenta por el registro de renovaciones. Las que no se renovaron son las de la lista de
+        // «a quién contactar».
+        tx.membership.count({
+          where: {
+            companyId,
+            ...membresiaVigente(ahora),
+            eventos: { some: { tipo: 'RENOVADA', ocurridoEn: { gte: desdeVentana, lte: ahora } } },
+          },
+        }),
+        tx.membership.count({ where: whereSinRenovar(ahora, { companyId }, ventanaDias) }),
 
         // 3 · El pasivo: usos cobrados y no prestados, y lo que valen.
         tx.$queryRaw<{ usos: bigint; valor: number }[]>(Prisma.sql`
@@ -175,8 +168,8 @@ export async function getRetencion(
       return {
         inactividad,
         totalVigentes: inactividad.reduce((s, t) => s + t.clientes, 0),
-        vencidas: Number(renovacionRaw[0]?.vencidas ?? 0),
-        renovadas: Number(renovacionRaw[0]?.renovadas ?? 0),
+        vencidas: renovadas + sinRenovar,
+        renovadas,
         usosPendientes: Number(pasivoRaw[0]?.usos ?? 0),
         valorPendiente: Number(pasivoRaw[0]?.valor ?? 0),
         porPlan: porPlanRaw.map((r) => {
@@ -210,8 +203,27 @@ export async function getRetencion(
  * `dinero` llega desde fuera para que el archivo salga en la moneda de la
  * empresa sin que este módulo tenga que conocer las preferencias regionales.
  */
-export function retencionToCsv(r: Retencion, valorPendienteFormateado: string): string {
+export function retencionToCsv(
+  r: Retencion,
+  valorPendienteFormateado: string,
+  panel?: PanelMensual,
+  fecha: (f: Date) => string = (f) => f.toISOString().slice(0, 10)
+): string {
   return armarCsvBloques([
+    ...(panel
+      ? [
+          {
+            titulo: 'A quien contactar (vencidas sin renovar)',
+            encabezados: ['Cliente', 'Telefono', 'Plan', 'Vencio', 'Pago por revisar'],
+            filas: panel.sinRenovar.map((c) => [c.nombre, c.telefono ?? '', c.plan, fecha(c.vencio), c.pagoPorRevisar ? 'Si' : 'No']),
+          },
+          {
+            titulo: 'Mes a mes',
+            encabezados: ['Mes', 'Renovaciones', 'Visitas'],
+            filas: panel.meses.map((m) => [m.mes, panel.renovacionesDesde && m.mes >= panel.renovacionesDesde ? m.renovaciones : '', m.visitas]),
+          },
+        ]
+      : []),
     {
       titulo: 'Hace cuanto que no vienen',
       encabezados: ['Tramo', 'Clientes'],
@@ -222,7 +234,7 @@ export function retencionToCsv(r: Retencion, valorPendienteFormateado: string): 
       encabezados: ['Concepto', 'Valor'],
       filas: [
         ['Clientes con membresia vigente', r.totalVigentes],
-        [`Membresias vencidas (ultimos ${r.ventanaDias} dias)`, r.vencidas],
+        [`Membresias que tocaba renovar (ultimos ${r.ventanaDias} dias)`, r.vencidas],
         ['De esas, renovadas', r.renovadas],
         [
           'Tasa de renovacion %',
