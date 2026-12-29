@@ -158,7 +158,7 @@ const ICO = {
   yo: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>', bus: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', camp: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8zM10 20h4"/>',
   pin: '<path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>', izq: '<path d="M15 5l-7 7 7 7"/>', der: '<path d="M9 5l7 7-7 7"/>', cor: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', est: '<path d="M12 3l2.800 6 6.200.700-4.600 4.300 1.300 6.300L12 17l-5.700 3.300 1.300-6.300L3 9.700 9.200 9z"/>', ok: '<path d="M4 12l5 6L20 6"/>', mas: '<path d="M12 5v14M5 12h14"/>', rayo: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', moto: '<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l2-9h-3M4 11h6l2 6"/>', bolsa: '<path d="M5 8h14l1 13H4zM8 8a4 4 0 0 1 8 0"/>', hora: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', aba: '<path d="M6 9l6 6 6-6"/>'
 };
-const ic = (n, z = 24, lleno) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="${lleno ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICO[n]}</svg>`;
+const ic = (n, z = 21, lleno) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="${lleno ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICO[n]}</svg>`;
 
 // Dibujo con aspecto de QR; el código escrito debajo es el que se usa en la demo.
 function qr(txt) {

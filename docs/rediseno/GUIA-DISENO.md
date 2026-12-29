@@ -29,15 +29,20 @@ La foto manda. El violeta es la marca y las acciones. El mango es solo para ahor
 ## Letra
 
 - **Gabarito** (700 y 800): títulos, precios y botones. **Figtree** (400 a 700): todo lo demás. Las dos están en Google Fonts, se cargan con `next/font`.
-- Cliente: título de pantalla 25, sección 20 a 25, texto 16, secundario 14 a 15, precio de ficha 42, precio de tarjeta 21. Mínimo 14; solo 13 en etiquetas y contadores.
-- Paneles: título 34, tarjeta 21, texto 16, tabla 15, cifra grande 31.
+- **Medidas compactas, pedidas por Starlin el 29 de diciembre de 2026.** Reemplazan a las de la primera versión, que eran más grandes.
+- Cliente: título de pantalla 20, sección 18 a 20, texto 14, secundario 12 a 13, precio de ficha 30, precio de tarjeta 16, título del destacado 28.
+- Paneles: título 25, título de tarjeta 16, texto y menú 14, tabla 13, cifra grande 23.
+- Nada por debajo de 12. Lo de 12 es solo para datos secundarios, etiquetas y contadores, nunca para precios, errores ni instrucciones.
+- Usa `rem`, no `px` fijos, para que respete el tamaño de letra que la persona puso en su teléfono.
+- En iPhone los campos de texto van a 16: con menos, la página se acerca sola al escribir.
 - Títulos con interletrado `-0.02em`. Cifras de contadores con ancho fijo.
 
 ## Forma y espacio
 
-- Radios: tarjeta 26 a 28, foto 26, destacado 32, botón principal 20, campo 16, chip 16, etiqueta de descuento 9, hoja inferior 36 arriba.
-- Botón principal: 56 de alto. Zona táctil mínima: 44 por 44.
-- Margen lateral del teléfono 16, separación entre tarjetas 12.
+- Radios: tarjeta 21 a 23, foto 21, destacado 26, botón principal 16, campo 13, chip 13, etiqueta de descuento 7, hoja inferior 30 arriba.
+- Alturas: botón principal 46, campo 44, botón pequeño y chip 38, botón de ícono 40, renglón del menú de panel 38. Íconos de 21.
+- Zona táctil mínima de 44 por 44 en teléfono, aunque el botón se vea más pequeño: se amplía con un área invisible.
+- Margen lateral del teléfono 13, separación entre tarjetas 10. Menú de panel 214 de ancho, contenido hasta 1120.
 - Sombras solo en lo que flota: barra inferior, barra de pago, menú, hoja.
 
 ## Piezas
