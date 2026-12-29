@@ -1,10 +1,13 @@
 import 'server-only'
 
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { avisarPasoDelPedido } from '@/modules/orders/avisos'
+import { MOTIVO_OFERTA_VENCIDA } from '@/modules/orders/motivos'
 import { cancelarPedidoEnTx } from '@/modules/orders/service'
 import { notificarAdmins } from '@/modules/notificaciones/service'
 import { alertasDeOferta, claveDeAlertaDeOferta, textoDeAlertaDeOferta } from './domain'
-import { terminarOfertaEnTx } from './service'
+import { FUENTE_DE_RECLAMO, terminarOfertaEnTx } from './service'
+import { avisarOfertaExclusiva } from './aviso'
 
 /**
  * COMMERCE CORE · ofertas con presupuesto — el barrido diario (Fase 5).
@@ -64,17 +67,20 @@ export async function barridoDeOfertas(
     const lote = await sinEmpresa('barrido de ofertas: reclamos vencidos (recorre empresa por empresa)', (tx) =>
       tx.dealClaim.findMany({
         where: { status: 'CLAIMED', expiresAt: { lte: ahora }, ...(fallidosPedidos.size > 0 ? { orderId: { notIn: [...fallidosPedidos] } } : {}) },
-        select: { orderId: true, companyId: true },
+        select: { orderId: true, companyId: true, order: { select: { sourceType: true } } },
         orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }],
         take: porLote,
       })
     )
     if (lote.length === 0) break
-    for (const { orderId, companyId } of lote) {
+    for (const { orderId, companyId, order } of lote) {
       if (reloj() >= limite) break
       try {
-        await conEmpresa(companyId, (tx) => cancelarPedidoEnTx(tx, companyId, orderId, { motivo: 'El cupón de la oferta venció sin canjearse.' }, SISTEMA, ahora))
+        // Un pedido del CARRITO con ofertas puede llevar más productos: a la persona se le avisa de que se canceló.
+        const delCarrito = order.sourceType !== FUENTE_DE_RECLAMO
+        const x = await conEmpresa(companyId, (tx) => cancelarPedidoEnTx(tx, companyId, orderId, { motivo: delCarrito ? MOTIVO_OFERTA_VENCIDA : 'El cupón de la oferta venció sin canjearse.' }, SISTEMA, ahora))
         r.reclamosVencidos++
+        if (delCarrito && !x.repetido) await avisarPasoDelPedido(companyId, orderId, 'CANCELADO', 'SISTEMA')
       } catch (e) {
         r.errores++
         fallidosPedidos.add(orderId)
@@ -113,7 +119,17 @@ export async function barridoDeOfertas(
   }
 
   await avisarDeOfertas(r, ahora, reloj, limite, porLote)
+  await avisarExclusivasQueEmpiezan(ahora)
   return r
+}
+
+/** Las exclusivas publicadas con fecha futura que acaban de empezar: sus elegidos se enteran ahora (la clave no repite). */
+async function avisarExclusivasQueEmpiezan(ahora: Date): Promise<void> {
+  const hace2dias = new Date(ahora.getTime() - 48 * 60 * 60 * 1000)
+  const empiezan = await sinEmpresa('barrido de ofertas: exclusivas que acaban de empezar (recorre empresa por empresa)', (tx) =>
+    tx.deal.findMany({ where: { visibilidad: 'exclusiva', status: 'ACTIVE', startsAt: { gt: hace2dias, lte: ahora } }, select: { id: true, companyId: true }, orderBy: { startsAt: 'asc' }, take: 200 })
+  )
+  for (const d of empiezan) await avisarOfertaExclusiva(d.companyId, d.id, ahora)
 }
 
 /** Paso 3 del barrido: los avisos de presupuesto y vigencia, página por página y empresa por empresa. */

@@ -75,7 +75,7 @@ export async function reclamarOferta(entrada: { dealId: string; sucursalId: stri
     // reclamar. Quien ya es cliente de ese negocio sigue su camino (su ficha ya existe y puede tener ya el cupón).
     const previa = await conEmpresa(companyId, async (tx) => ({
       tieneFicha: (await tx.cliente.findFirst({ where: { companyId, supabaseId: user.supabaseId }, select: { id: true } })) !== null,
-      motivo: await motivoNoReclamarEnTx(tx, companyId, dealId),
+      motivo: await motivoNoReclamarEnTx(tx, companyId, dealId, new Date(), { supabaseId: user.supabaseId }),
     }))
     if (!previa.tieneFicha && previa.motivo) return { ok: false, error: previa.motivo.mensaje }
 

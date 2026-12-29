@@ -61,6 +61,10 @@ export function QuienLaVe({
   promocionId,
   error,
   errorVisibilidad,
+  cosa = 'promoción',
+  soloOpciones,
+  buscar = buscarPersonasParaPromocion,
+  contar = contarAudienciaDePromocion,
 }: {
   visibilidad: string
   onVisibilidad?: (v: string) => void
@@ -71,6 +75,12 @@ export function QuienLaVe({
   promocionId: string | null
   error?: string
   errorVisibilidad?: string
+  /** Cómo se llama lo que se está creando («promoción» u «oferta»; las dos son femeninas). */
+  cosa?: 'promoción' | 'oferta'
+  /** Las opciones que existen para esto. Sin indicar, las cuatro. */
+  soloOpciones?: readonly (typeof OPCIONES)[number]['valor'][]
+  buscar?: (companyId: string | null, termino: string) => Promise<PersonaElegida[]>
+  contar?: (datos: FormData) => Promise<number>
 }) {
   const exclusiva = visibilidad === 'exclusiva'
   const cambiar = (parte: Partial<AudienciaEnPantalla>) => onAudiencia?.({ ...audiencia, ...parte })
@@ -82,12 +92,12 @@ export function QuienLaVe({
     const t = termino.trim()
     if (t.length < 2) return
     const espera = setTimeout(() => {
-      buscarPersonasParaPromocion(companyId, t)
+      buscar(companyId, t)
         .then((filas) => setHallados({ de: t, filas }))
         .catch(() => setHallados({ de: t, filas: [] }))
     }, 300)
     return () => clearTimeout(espera)
-  }, [termino, companyId])
+  }, [termino, companyId, buscar])
 
   // «La verán N»: se cuenta en el servidor, porque una persona puede estar en varios grupos.
   const elegido = JSON.stringify([audiencia.activos, audiencia.planIds, audiencia.grupos, audiencia.personas.map((p) => p.id)])
@@ -104,25 +114,25 @@ export function QuienLaVe({
     grupos.forEach((x) => f.append('audienciaGrupo', x))
     clienteIds.forEach((x) => f.append('audienciaCliente', x))
     let vigente = true
-    contarAudienciaDePromocion(f)
+    contar(f)
       .then((n) => vigente && setCuenta({ de: elegido, n }))
       .catch(() => vigente && setCuenta(null))
     return () => {
       vigente = false
     }
-  }, [elegido, exclusiva, nadie, companyId, promocionId])
+  }, [elegido, exclusiva, nadie, companyId, promocionId, contar])
 
   const resultados = hallados && hallados.de === termino.trim() ? hallados.filas.filter((p) => !audiencia.personas.some((x) => x.id === p.id)) : null
 
   return (
-    <FormSection title="Quién la ve" description="Elige a quién va dirigida esta promoción.">
+    <FormSection title="Quién la ve" description={`Elige a quién va dirigida esta ${cosa}.`}>
       {errorVisibilidad && (
         <p role="alert" className="text-caption text-destructive">
           {errorVisibilidad}
         </p>
       )}
       <div role="radiogroup" aria-label="Quién la ve" className="grid gap-3 sm:grid-cols-2">
-        {OPCIONES.map((o) => (
+        {OPCIONES.filter((o) => !soloOpciones || soloOpciones.includes(o.valor)).map((o) => (
           <label
             key={o.valor}
             className={cn('block cursor-pointer rounded-xl border p-4', visibilidad === o.valor ? 'border-primary bg-primary/10' : 'border-border')}

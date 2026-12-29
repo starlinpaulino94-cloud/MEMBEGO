@@ -26,25 +26,27 @@ export async function avisarAudiencia(companyId: string, promocionId: string): P
 
     const { promo } = datos
     const gratis = !promo.esComprable || Number(promo.precio ?? 0) === 0
-    const creadas = await sinEmpresa('promociones exclusivas: avisos a los elegidos (las cuentas no son de una empresa)', async (tx) => {
-      const usuarios = await tx.user.findMany({ where: { supabaseId: { in: datos.supabaseIds } }, select: { id: true } })
-      return tx.notificacion.createManyAndReturn({
-        data: usuarios.map((u) => ({
-          userId: u.id,
-          tipo: 'PROMOCION_NUEVA' as const,
-          titulo: 'Una oferta solo para ti 🎁',
-          mensaje: `${promo.company.name} ${gratis ? 'te regala' : 'tiene para ti'}: ${promo.titulo}.`,
-          href: `/cliente/empresas/${promo.company.slug}#ofertas`,
-          dedupeKey: `promo-exclusiva:${promocionId}`,
-        })),
-        skipDuplicates: true,
-        select: { id: true, userId: true, titulo: true, mensaje: true, href: true },
-      })
+    return await avisarElegidos(datos.supabaseIds, {
+      mensaje: `${promo.company.name} ${gratis ? 'te regala' : 'tiene para ti'}: ${promo.titulo}.`,
+      href: `/cliente/empresas/${promo.company.slug}#ofertas`,
+      dedupeKey: `promo-exclusiva:${promocionId}`,
     })
-    await enviarPushNotificaciones(creadas)
-    return creadas.length
   } catch (e) {
     console.error('[promociones exclusivas] no se pudo avisar', e)
     return 0
   }
+}
+
+/** El aviso «solo para ti» (promociones y ofertas exclusivas): uno por persona y por clave, en la app y al teléfono. */
+export async function avisarElegidos(supabaseIds: string[], aviso: { mensaje: string; href: string; dedupeKey: string }): Promise<number> {
+  const creadas = await sinEmpresa('exclusivas: avisos a los elegidos (las cuentas no son de una empresa)', async (tx) => {
+    const usuarios = await tx.user.findMany({ where: { supabaseId: { in: supabaseIds } }, select: { id: true } })
+    return tx.notificacion.createManyAndReturn({
+      data: usuarios.map((u) => ({ userId: u.id, tipo: 'PROMOCION_NUEVA' as const, titulo: 'Una oferta solo para ti 🎁', ...aviso })),
+      skipDuplicates: true,
+      select: { id: true, userId: true, titulo: true, mensaje: true, href: true },
+    })
+  })
+  await enviarPushNotificaciones(creadas)
+  return creadas.length
 }

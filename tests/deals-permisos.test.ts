@@ -97,5 +97,6 @@ test('«Obtener oferta» no afilia a nadie por una oferta que no se puede reclam
   const servicio = limpio('src/modules/deals/service.ts')
   const reclamar = servicio.slice(servicio.indexOf('export async function reclamarOfertaEnTx'))
   assert.match(reclamar, /contarPedidosAbiertosEnTx\(/)
-  assert.ok(reclamar.indexOf('contarPedidosAbiertosEnTx(') < reclamar.indexOf('UPDATE "deals"'), 'el tope va antes de apartar cupo y presupuesto')
+  assert.ok(reclamar.indexOf('contarPedidosAbiertosEnTx(') < reclamar.indexOf('apartarCupoEnTx('), 'el tope va antes de apartar cupo y presupuesto')
+  assert.match(servicio.slice(servicio.indexOf('export async function apartarCupoEnTx')), /UPDATE "deals"/)
 })

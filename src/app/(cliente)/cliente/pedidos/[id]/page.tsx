@@ -49,7 +49,11 @@ export default async function MiPedidoPage({ params }: { params: Promise<{ id: s
       {p.oferta && (
         <p className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
           <span className="font-semibold">Oferta «{p.oferta.titulo}»</span>
-          {p.oferta.estado === 'CLAIMED' ? ` · canjéala en el negocio antes del ${formatearFechaHora(p.oferta.venceEl)} mostrando tu QR.` : p.oferta.estado === 'REDEEMED' ? ' · ya la canjeaste.' : p.oferta.estado === 'EXPIRED' ? ' · venció sin canjearse.' : ''}
+          {p.oferta.estado === 'CLAIMED'
+            ? p.oferta.cupon
+              ? ` · canjéala en el negocio antes del ${formatearFechaHora(p.oferta.venceEl)} mostrando tu QR.`
+              : ` · recoge tu pedido antes del ${formatearFechaHora(p.oferta.venceEl)} para mantener ese precio.`
+            : p.oferta.estado === 'REDEEMED' ? (p.oferta.cupon ? ' · ya la canjeaste.' : ' · ya la usaste.') : p.oferta.estado === 'EXPIRED' ? (p.oferta.cupon ? ' · venció sin canjearse.' : ' · el plazo venció.') : ''}
         </p>
       )}
 

@@ -58,11 +58,14 @@ test.describe('Checkout del marketplace · recorrido', () => {
 
   async function agregar(p: Page, url: string, cantidad: string) {
     await p.goto(url)
-    const form = p.getByRole('form', { name: 'Agregar al carrito' })
+    // Un producto se agrega; un servicio se «reserva», que lo agrega y lleva a la pantalla de pago.
+    const form = p.getByRole('form', { name: /Agregar al carrito|Reservar este servicio/ })
     await expect(form).toBeVisible()
     await form.getByLabel('Cantidad').fill(cantidad)
-    await form.getByRole('button', { name: 'Agregar al carrito' }).click()
-    await expect(p.getByText('Agregado al carrito.').first()).toBeVisible()
+    const esReserva = (await form.getByRole('button', { name: 'Reservar' }).count()) > 0
+    await form.getByRole('button', { name: /Agregar al carrito|Reservar/ }).click()
+    if (esReserva) await expect(p).toHaveURL(/\/cliente\/carrito\/pagar\//)
+    else await expect(p.getByText('Agregado al carrito.').first()).toBeVisible()
   }
 
   async function prepararLector(p: Page) {

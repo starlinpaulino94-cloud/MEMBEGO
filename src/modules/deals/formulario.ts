@@ -1,7 +1,9 @@
 import type { DealDiscountType } from '@prisma/client'
+import { esGrupoFijo, audienciaVacia, type AudienciaElegida } from '@/modules/promociones/audiencia-def'
 import type { EntradaDeOferta } from './domain'
 
-type CambiosDeOferta = Partial<EntradaDeOferta>
+type ConAudiencia = { audiencia?: AudienciaElegida | null }
+type CambiosDeOferta = Partial<EntradaDeOferta> & ConAudiencia
 
 /**
  * COMMERCE CORE · ofertas — lo que llega del formulario de la empresa, convertido a lo que
@@ -27,6 +29,8 @@ export interface FormularioDeOferta {
   newCustomersOnly?: unknown
   maxClaims?: unknown
   budgetTotal?: unknown
+  /** Solo en una oferta exclusiva: a quién va. `null` = pública. */
+  audiencia?: unknown
 }
 
 const TIPOS: readonly DealDiscountType[] = ['PERCENT', 'AMOUNT_OFF', 'FIXED_PRICE']
@@ -62,8 +66,23 @@ function decimalTexto(v: unknown): string | null {
 
 export type Leido<T> = { ok: true; valor: T } | { ok: false; error: string }
 
+/** A quién va: `null` = pública. Algo que no se entiende es un error, nunca «pública». */
+function leerAudienciaDeOferta(v: unknown): Leido<AudienciaElegida | null> {
+  if (v === undefined || v === null) return { ok: true, valor: null }
+  const mal = { ok: false as const, error: 'No se entendió a quién va la oferta.' }
+  if (typeof v !== 'object' || Array.isArray(v)) return mal
+  const a = v as Record<string, unknown>
+  const lista = (x: unknown) => (Array.isArray(x) && x.length <= 2000 && x.every((i) => typeof i === 'string') ? [...new Set((x as string[]).map((i) => i.trim()).filter(Boolean))] : null)
+  const planIds = lista(a.planIds ?? [])
+  const grupos = lista(a.grupos ?? [])
+  const clienteIds = lista(a.clienteIds ?? [])
+  if (!planIds || !grupos || !clienteIds) return mal
+  const valor = { activos: a.activos === true, planIds, grupos: grupos.filter(esGrupoFijo), clienteIds }
+  return audienciaVacia(valor) ? { ok: false, error: 'Elige al menos una persona o un grupo.' } : { ok: true, valor }
+}
+
 /** Una oferta NUEVA: todos los campos obligatorios salvo las fechas, los días del cupón y «nuevos clientes». */
-export function leerOfertaNueva(f: FormularioDeOferta, ahora = new Date()): Leido<EntradaDeOferta> {
+export function leerOfertaNueva(f: FormularioDeOferta, ahora = new Date()): Leido<EntradaDeOferta & ConAudiencia> {
   if (typeof f !== 'object' || f === null) return { ok: false, error: 'Datos no válidos.' }
   if (f.promotionId !== undefined && typeof f.promotionId !== 'string') return { ok: false, error: 'La promoción seleccionada no es válida.' }
   const tipo = texto(f.discountType) as DealDiscountType
@@ -81,6 +100,9 @@ export function leerOfertaNueva(f: FormularioDeOferta, ahora = new Date()): Leid
   const finTexto = texto(f.endsAt)
   const fin = finTexto === '' ? null : diaADate(finTexto, true)
   if (finTexto !== '' && !fin) return { ok: false, error: 'La fecha de fin no es válida.' }
+
+  const audiencia = leerAudienciaDeOferta(f.audiencia)
+  if (!audiencia.ok) return audiencia
 
   const diasTexto = texto(f.voucherDays)
   const dias = diasTexto === '' ? undefined : entero(f.voucherDays)
@@ -101,6 +123,7 @@ export function leerOfertaNueva(f: FormularioDeOferta, ahora = new Date()): Leid
       newCustomersOnly: f.newCustomersOnly === true || f.newCustomersOnly === 'on' || f.newCustomersOnly === 'true',
       maxClaims: cupos,
       budgetTotal: presupuesto,
+      ...(audiencia.valor ? { audiencia: audiencia.valor } : {}),
     },
   }
 }
@@ -112,6 +135,11 @@ export function leerOfertaNueva(f: FormularioDeOferta, ahora = new Date()): Leid
 export function leerCambiosDeOferta(f: FormularioDeOferta): Leido<CambiosDeOferta> {
   if (typeof f !== 'object' || f === null) return { ok: false, error: 'Datos no válidos.' }
   const c: CambiosDeOferta = {}
+  if (f.audiencia !== undefined) {
+    const a = leerAudienciaDeOferta(f.audiencia)
+    if (!a.ok) return a
+    c.audiencia = a.valor
+  }
   if (f.title !== undefined) c.title = texto(f.title)
   if (f.description !== undefined) c.description = texto(f.description) || null
   if (f.catalogVariantId !== undefined) c.catalogVariantId = texto(f.catalogVariantId)

@@ -3,7 +3,9 @@
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { crearOferta, editarOferta } from '@/modules/deals/actions'
+import { buscarPersonasParaOferta, contarElegidosDeOferta, crearOferta, editarOferta } from '@/modules/deals/actions'
+import { AUDIENCIA_NADIE, QuienLaVe, type AudienciaEnPantalla } from '@/components/admin/QuienLaVe'
+import type { OpcionesDeAudiencia } from '@/modules/promociones/audiencia-def'
 import { AYUDA_TIPO_DESCUENTO, ETIQUETA_TIPO_DESCUENTO } from '@/modules/deals/formato'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -78,7 +80,14 @@ interface Props {
   inicial?: Partial<ValoresDeOferta>
   /** En una oferta ya publicada solo se cambian el título, la descripción, el fin y los cupos. */
   soloAjustes?: boolean
+  /** Cuánta gente hay en cada grupo, para «Quién la ve». */
+  opcionesAudiencia?: OpcionesDeAudiencia | null
+  /** La elección guardada de un borrador exclusivo; `null` = pública. */
+  audienciaInicial?: AudienciaEnPantalla | null
 }
+
+// Fuera del componente: `QuienLaVe` las usa de dependencia y deben ser siempre la misma función.
+const buscar = (_empresa: string | null, termino: string) => buscarPersonasParaOferta(termino)
 
 /** Al crear, cada sección lleva su título a la izquierda; al editar dentro de la ficha (una tarjeta) va compacta. Fuera del componente: definida dentro se volvería a montar en cada tecla y los campos perderían el foco. */
 function Seccion({ compacta, title, description, children }: { compacta: boolean; title: string; description: string; children: React.ReactNode }) {
@@ -90,11 +99,13 @@ function Seccion({ compacta, title, description, children }: { compacta: boolean
  * calcula (el navegador no manda precios finales, cuotas ni estados). La cuota por canje se
  * enseña para que la empresa vea de antemano lo que le cuesta cada canje y cuántos alcanzan.
  */
-export function OfertaForm({ productos, promociones = [], cuota, moneda, ofertaId, inicial, soloAjustes = false }: Props) {
+export function OfertaForm({ productos, promociones = [], cuota, moneda, ofertaId, inicial, soloAjustes = false, opcionesAudiencia = null, audienciaInicial = null }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [v, setV] = useState<ValoresDeOferta>({ ...VACIO, ...inicial })
+  const [visibilidad, setVisibilidad] = useState(audienciaInicial ? 'exclusiva' : 'publica')
+  const [audiencia, setAudiencia] = useState<AudienciaEnPantalla>(audienciaInicial ?? AUDIENCIA_NADIE)
   const set = <K extends keyof ValoresDeOferta>(k: K, valor: ValoresDeOferta[K]) => setV((a) => ({ ...a, [k]: valor }))
 
   const producto = productos.find((p) => p.id === v.catalogVariantId)
@@ -110,7 +121,8 @@ export function OfertaForm({ productos, promociones = [], cuota, moneda, ofertaI
     e.preventDefault()
     setError(null)
     start(async () => {
-      const datos = soloAjustes ? { title: v.title, description: v.description, endsAt: v.endsAt, maxClaims: v.maxClaims } : { ...v }
+      const elegidos = visibilidad === 'exclusiva' ? { activos: audiencia.activos, planIds: audiencia.planIds, grupos: audiencia.grupos, clienteIds: audiencia.personas.map((p) => p.id) } : null
+      const datos = soloAjustes ? { title: v.title, description: v.description, endsAt: v.endsAt, maxClaims: v.maxClaims } : { ...v, audiencia: elegidos }
       if (ofertaId) {
         const r = await editarOferta(ofertaId, datos)
         if (!r.ok) {
@@ -206,6 +218,20 @@ export function OfertaForm({ productos, promociones = [], cuota, moneda, ofertaI
               Solo para clientes nuevos (quien nunca ha completado un pedido contigo)
             </label>
           </Seccion>
+
+          <QuienLaVe
+            cosa="oferta"
+            soloOpciones={['publica', 'exclusiva']}
+            visibilidad={visibilidad}
+            onVisibilidad={setVisibilidad}
+            audiencia={audiencia}
+            onAudiencia={setAudiencia}
+            opciones={opcionesAudiencia}
+            companyId={null}
+            promocionId={null}
+            buscar={buscar}
+            contar={contarElegidosDeOferta}
+          />
 
           <Seccion compacta={Boolean(ofertaId)} title="El descuento" description="Cuánto rebajas. Abajo ves cómo lo verá el cliente.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

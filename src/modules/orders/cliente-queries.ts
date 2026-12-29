@@ -101,8 +101,8 @@ export interface DetalleMiPedido {
   /** QR como imagen (data URL) — solo si el pedido está LISTO y el QR no venció. */
   qrImagen: string | null
   qrVencido: boolean
-  /** Si el pedido es el cupón de una oferta con descuento: cuál y hasta cuándo vale. */
-  oferta: { titulo: string; venceEl: Date; estado: string } | null
+  /** Si el pedido lleva ofertas (el cupón de una, o un carrito con varias): cuáles y hasta cuándo valen (la que antes vence). */
+  oferta: { titulo: string; venceEl: Date; estado: string; cupon: boolean } | null
   /** Lo que la persona puede hacer ahora (decidido en el servidor). */
   puede: { confirmar: boolean; cancelar: boolean; renovarQr: boolean }
 }
@@ -122,8 +122,8 @@ export async function miPedido(clienteIds: readonly string[], pedidoId: string, 
     })
   )
   if (!p) return null
-  const reclamo = await sinEmpresa('pedidos: ¿mi pedido es el cupón de una oferta?', (tx) =>
-    tx.dealClaim.findFirst({ where: { orderId: p.id, companyId: p.companyId }, select: { status: true, expiresAt: true, deal: { select: { title: true } } } })
+  const reclamos = await sinEmpresa('pedidos: ¿mi pedido lleva ofertas?', (tx) =>
+    tx.dealClaim.findMany({ where: { orderId: p.id, companyId: p.companyId }, select: { status: true, expiresAt: true, deal: { select: { title: true } } }, orderBy: [{ expiresAt: 'asc' }, { dealId: 'asc' }] })
   )
 
   const vigente = !!p.confirmation && p.confirmation.confirmedTotal.equals(p.total)
@@ -155,7 +155,7 @@ export async function miPedido(clienteIds: readonly string[], pedidoId: string, 
     confirmacion: p.confirmation ? { confirmedTotal: dos(p.confirmation.confirmedTotal), vigente } : null,
     qrImagen: qrVigente && p.qrToken ? await toQrDataUrl(p.qrToken, 220) : null,
     qrVencido: p.status === 'READY' && !qrVigente,
-    oferta: reclamo ? { titulo: reclamo.deal.title, venceEl: reclamo.expiresAt, estado: reclamo.status } : null,
+    oferta: reclamos.length > 0 ? { titulo: reclamos.map((r) => r.deal.title).join('» y «'), venceEl: reclamos[0].expiresAt, estado: reclamos[0].status, cupon: p.sourceType === 'DEAL_CLAIM' } : null,
     puede: {
       confirmar: ESTADOS_CONFIRMABLES.includes(p.status) && !vigente,
       cancelar: ESTADOS_CANCELABLES_POR_CLIENTE.includes(p.status),

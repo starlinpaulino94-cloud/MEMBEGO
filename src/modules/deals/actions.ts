@@ -20,6 +20,10 @@ import { conEmpresa } from '@/lib/tenant'
 import { requireSection } from '@/lib/auth/guards'
 import { resolveCompanyId } from '@/lib/auth/company-context'
 import { getRequestMeta } from '@/lib/server-utils'
+import { buscarPersonasDeEmpresa, prepararAudiencia } from '@/modules/admin/audienciaPromocion'
+import { audienciaVacia, leerAudiencia, type PersonaElegida } from '@/modules/promociones/audiencia-def'
+import { contarAudienciaDeOfertaEnTx } from './audiencia'
+import { avisarOfertaExclusiva } from './aviso'
 import { OfertaError } from './errores'
 import { refrescarVitrinasDeOfertas } from './vitrinas'
 import { leerCambiosDeOferta, leerOfertaNueva, type FormularioDeOferta } from './formulario'
@@ -97,13 +101,15 @@ export async function editarOferta(id: string, cambios: FormularioDeOferta): Pro
 }
 
 /** Publica una oferta en borrador: desde ahora los clientes pueden reclamarla. */
-export async function publicarOferta(id: string): Promise<ResultadoOferta<{ estado: string }>> {
+export async function publicarOferta(id: string): Promise<ResultadoOferta<{ estado: string; avisadas?: number }>> {
   const c = await contexto('publicar')
   if ('error' in c) return { ok: false, error: c.error }
   try {
     const r = await conEmpresa(c.companyId, (tx) => publicarOfertaEnTx(tx, c.companyId, texto(id), c.ctx))
     refrescar()
-    return { ok: true, estado: r.status }
+    // Exclusiva: el aviso sale ya (si empieza más adelante, lo manda el barrido ese día).
+    const exclusiva = await conEmpresa(c.companyId, (tx) => contarAudienciaDeOfertaEnTx(tx, c.companyId, r.id))
+    return { ok: true, estado: r.status, ...(exclusiva ? { avisadas: await avisarOfertaExclusiva(c.companyId, r.id) } : {}) }
   } catch (e) {
     return aError(e)
   }
@@ -162,4 +168,21 @@ export async function archivarOferta(id: string): Promise<ResultadoOferta<{ esta
   } catch (e) {
     return aError(e)
   }
+}
+
+// ── «Quién la ve»: lo que el formulario pregunta mientras se elige ───────────
+
+export async function buscarPersonasParaOferta(termino: string): Promise<PersonaElegida[]> {
+  const c = await contexto('crear')
+  if ('error' in c) return []
+  return buscarPersonasDeEmpresa(c.companyId, texto(termino).slice(0, 80))
+}
+
+export async function contarElegidosDeOferta(formData: FormData): Promise<number> {
+  const c = await contexto('crear')
+  if ('error' in c) return 0
+  const elegida = leerAudiencia(formData)
+  if (audienciaVacia(elegida)) return 0
+  const r = await prepararAudiencia(c.companyId, elegida)
+  return r.ok ? r.total : 0
 }

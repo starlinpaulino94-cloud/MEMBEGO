@@ -6,6 +6,7 @@ import { Loader2, Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import { MAX_CANTIDAD_POR_LINEA, type LineaDeCarrito } from '@/modules/checkout/domain'
 import { formatearMonto } from '@/modules/orders/formato'
 import { Button } from '@/components/ui/button'
+import { OfertaDelRenglon } from './OfertaDelRenglon'
 import { useCarrito } from './useCarrito'
 import { useResumen } from './useResumen'
 
@@ -56,6 +57,7 @@ function CarritoDelNegocio({ slug, lineas }: { slug: string; lineas: LineaDeCarr
               <div className="min-w-0">
                 <p className="font-medium text-foreground">{l.nombre}</p>
                 <p className="text-sm text-muted-foreground tabular-nums">{formatearMonto(l.precio, resumen.moneda)} c/u</p>
+                <OfertaDelRenglon renglon={l} moneda={resumen.moneda} />
                 {l.problema && (
                   <p className="mt-1 text-sm font-medium text-destructive" role="alert">
                     {l.problema}

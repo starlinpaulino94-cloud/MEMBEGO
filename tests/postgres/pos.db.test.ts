@@ -387,7 +387,7 @@ test('15 · el cupón de una oferta se cobra en la caja con su descuento y su cu
   const cupon = await prisma.membegoOrder.findUniqueOrThrow({ where: { id: reclamo.orderId }, select: { qrToken: true } })
   const r = await cobrar(cupon.qrToken as string, { metodo: 'TRANSFERENCIA', referencia: 'TRF-OFERTA' })
   assert.equal(r.total, '200.00', '20 % menos que RD$ 250')
-  const claim = await prisma.dealClaim.findUniqueOrThrow({ where: { orderId: reclamo.orderId } })
+  const claim = await prisma.dealClaim.findFirstOrThrow({ where: { orderId: reclamo.orderId } })
   assert.equal(claim.status, 'REDEEMED')
   const d = await prisma.deal.findUniqueOrThrow({ where: { id: oferta.id } })
   assert.equal(d.budgetSpent.toFixed(2), '100.00')

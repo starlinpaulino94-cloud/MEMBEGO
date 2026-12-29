@@ -11,6 +11,8 @@ import { PageHeader } from '@/components/ui/page-header'
 import { ESTADOS_PAUSABLES, ETIQUETA_ESTADO_OFERTA, ETIQUETA_ESTADO_RECLAMO, etiquetaDeDescuento } from '@/modules/deals/domain'
 import { BADGE_ESTADO_OFERTA, BADGE_ESTADO_RECLAMO, EXPLICACION_ESTADO_OFERTA } from '@/modules/deals/formato'
 import { dateADia } from '@/modules/deals/formulario'
+import { opcionesDeAudiencia } from '@/modules/admin/audienciaPromocion'
+import { contarAudienciaDeOfertaEnTx, eleccionDeOfertaEnTx } from '@/modules/deals/audiencia'
 import { detalleOfertaEnTx, opcionesParaOfertaEnTx } from '@/modules/deals/queries'
 import { formatearFechaHora, formatearMonto } from '@/modules/orders/formato'
 import { OfertaAcciones } from '@/components/deals/OfertaAcciones'
@@ -44,6 +46,14 @@ export default async function OfertaPage({ params }: { params: Promise<{ dealId:
   ])
   const opciones = o.editableTodo && crear ? await conEmpresa(companyId, (tx) => opcionesParaOfertaEnTx(tx, companyId)) : null
 
+  const exclusiva = o.visibilidad === 'exclusiva'
+  const [opcionesAudiencia, eleccion, elegidos] = await Promise.all([
+    o.editableTodo && crear ? opcionesDeAudiencia(companyId) : null,
+    exclusiva && o.editableTodo ? conEmpresa(companyId, (tx) => eleccionDeOfertaEnTx(tx, companyId, o.id)) : null,
+    // En el borrador el grupo aún no es una lista; se cuenta al publicar.
+    exclusiva && !o.editableTodo ? conEmpresa(companyId, (tx) => contarAudienciaDeOfertaEnTx(tx, companyId, o.id)) : null,
+  ])
+
   const m = o.currency
   const r = o.rendimiento
   const viva = o.status !== 'ARCHIVED' && o.status !== 'COMPLETED'
@@ -74,7 +84,13 @@ export default async function OfertaPage({ params }: { params: Promise<{ dealId:
         del catálogo: si cambias su nombre, foto o descripción, el marketplace lo refleja; el precio de lista se lee al crearla y al reclamarla.
       </p>
 
-      <OfertaAcciones ofertaId={o.id} moneda={m} permisos={{ publicar, presupuesto, archivar }} puede={puede} />
+      {exclusiva && (
+        <p className="text-sm font-medium text-foreground" data-testid="oferta-exclusiva">
+          Exclusiva: solo la ven quienes elegiste{elegidos !== null ? ` (hoy ${elegidos === 1 ? '1 persona' : `${elegidos} personas`})` : ''}. Nadie más sabe que existe.
+        </p>
+      )}
+
+      <OfertaAcciones ofertaId={o.id} moneda={m} permisos={{ publicar, presupuesto, archivar }} puede={puede} exclusiva={exclusiva} />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
@@ -127,6 +143,8 @@ export default async function OfertaPage({ params }: { params: Promise<{ dealId:
             <OfertaForm
               ofertaId={o.id}
               soloAjustes={!o.editableTodo}
+              opcionesAudiencia={opcionesAudiencia}
+              audienciaInicial={eleccion}
               productos={opciones?.productos ?? []}
               cuota={o.fee}
               moneda={m}

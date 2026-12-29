@@ -219,10 +219,10 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await expect(p.getByRole('heading', { level: 1, name: PRODUCTO })).toBeVisible()
     await expect(p.getByText(/Ahorras RD\$2,400\.00/)).toBeVisible()
     await expect(p.getByText('Disponible').first()).toBeVisible()
-    await expect(p.getByRole('link', { name: 'Obtener oferta en la app' })).toBeVisible()
+    await expect(p.getByRole('link', { name: 'Ver la oferta en la app' })).toBeVisible()
     await expect(p.getByRole('region', { name: 'Hacer un pedido' })).toBeVisible()
     await expect(p.getByRole('button', { name: 'Obtener oferta' })).toHaveCount(0)
-    await expect(p.getByRole('form', { name: 'Hacer un pedido' })).toHaveCount(0)
+    await expect(p.getByRole('form', { name: 'Agregar al carrito' })).toHaveCount(0)
     expect((await p.content()).includes('"onHand"')).toBe(false)
 
     // Dentro de la app: Explorar → Productos y Ofertas; y el inicio con «Con descuento hoy».
@@ -243,13 +243,21 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await entrarComo(ctx, 'pedidosCliente', BASE)
     // La compra se hace en la ficha de la APP.
     await p.goto(`/cliente/empresas/${empresa.slug}/catalogo/${slugItem}`)
-    const form = p.getByRole('form', { name: 'Hacer un pedido' })
+    const form = p.getByRole('form', { name: 'Agregar al carrito' })
+    await expect(form.getByTestId('compra-precio')).toContainText('RD$9,600.00')
     await form.getByLabel('Cantidad').fill('2')
-    await form.getByRole('button', { name: 'Enviar pedido' }).click()
+    await form.getByRole('button', { name: 'Agregar al carrito' }).click()
+    await expect(p.getByText('Agregado al carrito.').first()).toBeVisible()
+    // Un solo precio: el carrito y el pago dicen lo mismo que la ficha (oferta en una de las dos unidades).
+    await p.goto('/cliente/carrito')
+    await expect(p.getByTestId(`carrito-${empresa.slug}`).getByText('RD$21,600.00').first()).toBeVisible()
+    await p.goto(`/cliente/carrito/pagar/${empresa.slug}`)
+    await expect(p.getByTestId('pago-total')).toHaveText('RD$21,600.00')
+    await p.getByRole('button', { name: 'Enviar pedido' }).click()
     await expect(p).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
     pedidoId = p.url().split('/').pop() as string
     codigo = (await p.getByRole('heading', { name: /^MBG-PED-/ }).innerText()).trim()
-    await expect(p.getByText('RD$24,000.00').first()).toBeVisible()
+    await expect(p.getByText('RD$21,600.00').first()).toBeVisible()
     const n = await existencias()
     expect(n.onHand).toBe(100)
     expect(n.reserved).toBe(2)
