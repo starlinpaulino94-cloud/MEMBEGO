@@ -180,6 +180,21 @@ export async function preciosParaLaPersonaEnTx(tx: Tx, companyId: string, varian
   return precios
 }
 
+/**
+ * Lo mismo para MUCHOS productos de un negocio a la vez (las tarjetas del Inicio): una sola lectura del carrito por tanda, con una
+ * unidad de cada uno. Cada precio es el que la persona vería al agregar solo ese producto.
+ */
+export async function preciosDeVariasEnTx(tx: Tx, companyId: string, varianteIds: readonly string[], customerId: string | null): Promise<Record<string, PrecioParaLaPersona>> {
+  const precios: Record<string, PrecioParaLaPersona> = {}
+  for (let i = 0; i < varianteIds.length; i += MAX_LINEAS_CARRITO) {
+    const tanda = varianteIds.slice(i, i + MAX_LINEAS_CARRITO).map((varianteId) => ({ varianteId, cantidad: 1 }))
+    for (const r of (await resumenDelCarritoEnTx(tx, companyId, tanda, null, { customerId })).renglones) {
+      if (r.problema === null) precios[r.varianteId] = { precio: r.subtotal, oferta: r.oferta ? { ahorro: r.oferta.ahorro } : null, notaOferta: r.notaOferta }
+    }
+  }
+  return precios
+}
+
 export interface EntradaDeCheckout {
   customerId: string
   locationId: string

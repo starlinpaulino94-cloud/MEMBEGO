@@ -4,7 +4,7 @@ import { tieneCapacidad } from '@/modules/capacidades/resolver'
 import { getCuentasTransferencia } from '@/modules/pagos/metodosDisponibles'
 import { empresaRecibePedidos } from '@/modules/orders/publico'
 import { empresaOfreceOfertas } from '@/modules/deals/publico'
-import { preciosParaLaPersonaEnTx, type PrecioParaLaPersona } from './service'
+import { preciosDeVariasEnTx, preciosParaLaPersonaEnTx, type PrecioParaLaPersona } from './service'
 
 /**
  * MARKETPLACE CHECKOUT · lo que la página de pago necesita saber de un negocio público (Fase 8).
@@ -78,6 +78,19 @@ export async function preciosDeLaFichaParaMi(companySlug: string, varianteIds: s
     return await conEmpresa(e.id, (tx) => preciosParaLaPersonaEnTx(tx, e.id, varianteIds, customerId))
   } catch (err) {
     console.error('[preciosDeLaFichaParaMi]', err)
+    return {}
+  }
+}
+
+/** Los precios de quien mira para muchos productos de un negocio (tarjetas del Inicio). Vacío si no hay ofertas o si algo falla. */
+export async function preciosDeTarjetasParaMi(companySlug: string, varianteIds: string[]): Promise<Record<string, PrecioParaLaPersona>> {
+  try {
+    const e = await sinEmpresa('checkout: empresa de las tarjetas (por slug)', (tx) => tx.company.findFirst({ where: { slug: companySlug, isPublished: true, isActive: true, esDemo: false }, select: { id: true } }))
+    if (!e || !(await empresaOfreceOfertas(e.id))) return {}
+    const customerId = await fichaDeQuienPregunta(e.id)
+    return await conEmpresa(e.id, (tx) => preciosDeVariasEnTx(tx, e.id, varianteIds, customerId))
+  } catch (err) {
+    console.error('[preciosDeTarjetasParaMi]', err)
     return {}
   }
 }

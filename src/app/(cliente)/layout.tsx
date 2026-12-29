@@ -86,7 +86,8 @@ export default async function ClienteLayout({
           dbUserId={user.metadata.dbUserId}
           role={user.metadata.role}
           companyId={user.metadata.companyId ?? null}
-          zonaLabel={zona}
+          // Como en la demo: el nombre que la persona le puso a su ubicación («Casa»), y si no, el sector.
+          zonaLabel={ubicacion?.label && ubicacion.label !== 'Otra' ? ubicacion.label : zona}
           demoNombre={demo ?? null}
           avisosSinLeer={avisosSinLeer}
         >

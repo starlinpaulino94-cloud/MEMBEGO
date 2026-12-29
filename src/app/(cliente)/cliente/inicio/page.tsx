@@ -6,7 +6,7 @@ import { getInicioVista } from '@/modules/home/lectura'
 import { ofertasPublicas } from '@/modules/deals/publico'
 import { InicioRetail } from '@/components/cliente/inicio/InicioRetail'
 import { InicioNuevo } from '@/components/cliente/inicio-nuevo/InicioNuevo'
-import { cargarMiBloque, fotosDeCategorias } from '@/modules/home/inicio-nuevo-datos'
+import { cargarMiBloque, cargarPedidoEnCamino, cargarProductos, fotosDeCategorias, negociosCercanos } from '@/modules/home/inicio-nuevo-datos'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
@@ -42,17 +42,36 @@ export default async function InicioCliente({
   // Las dos mitades se piden a la vez. La comercial SIEMPRE existe: sin
   // composición publicada se arma con los datos del marketplace, así que el
   // diseño no depende de ningún acto administrativo para verse.
-  const [comercial, personal, ofertas, miBloque] = await Promise.all([
-    getInicioVista(user, categoria, 'app'),
+  // El diseño nuevo filtra en la propia pantalla (botones de «Elegido para ti»): pide todo y arranca con la categoría pedida.
+  const enServidor = disenoNuevo ? undefined : categoria
+  const [comercial, personal, ofertas] = await Promise.all([
+    getInicioVista(user, disenoNuevo ? undefined : categoria, 'app', { portada: disenoNuevo }),
     cargarPanelPersonal(user),
     // Commerce Core: las ofertas vivas sobre el catálogo, con la misma categoría
     // activa que el resto del inicio. Best-effort: sin ellas el inicio sigue entero.
     // El diseño nuevo pide más: Relámpago busca entre todas las que están por vencer.
-    ofertasPublicas({ limite: disenoNuevo ? 60 : 8, categoriaNegocio: categoria }).catch(() => []),
-    disenoNuevo ? cargarMiBloque(user) : Promise.resolve(null),
+    ofertasPublicas({ limite: disenoNuevo ? 60 : 8, categoriaNegocio: enServidor }).catch(() => []),
   ])
   if (!disenoNuevo) return <InicioRetail comercial={comercial} personal={personal} ofertas={ofertas} />
 
-  const fotos = await fotosDeCategorias(comercial.categorias.map((c) => c.slug))
-  return <InicioNuevo data={comercial} personal={personal} ofertas={ofertas} miBloque={miBloque} fotos={fotos} />
+  const [miBloque, productos, fotos, negocios, pedido] = await Promise.all([
+    cargarMiBloque(user),
+    cargarProductos(),
+    fotosDeCategorias(comercial.categorias.map((c) => c.slug)),
+    negociosCercanos(user, comercial.empresasScroll),
+    cargarPedidoEnCamino(user),
+  ])
+  return (
+    <InicioNuevo
+      data={comercial}
+      personal={personal}
+      ofertas={ofertas}
+      miBloque={miBloque}
+      productos={productos}
+      fotos={fotos}
+      negocios={negocios}
+      pedido={pedido}
+      filtroInicial={comercial.categorias.some((c) => c.slug === categoria) ? categoria! : 'todo'}
+    />
+  )
 }

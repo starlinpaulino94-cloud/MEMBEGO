@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { OfertaPublica } from '../src/modules/deals/publico-nucleo'
-import { etiquetaDeNegocio, filasDeNegocios, ordenDeBloques, precioCorto, relampagoDelInicio, selloDeDescuento, tiempoRestante } from '../src/modules/home/inicio-nuevo'
+import { filasDeNegocios, aProductoDelInicio, menosDe, pedidoEnCamino, sellosDeMembresia, precioCorto, relampagoDelInicio, selloDeDescuento, tiempoRestante } from '../src/modules/home/inicio-nuevo'
 import type { PromoNovedadItem } from '../src/modules/home/vista'
 import type { NegocioEnMiLista } from '../src/modules/social/mis-negocios'
 
@@ -65,13 +65,6 @@ test('el sello del descuento', () => {
   assert.equal(selloDeDescuento(null), null)
 })
 
-test('el orden de abajo: el aprobado, o el que publicó el negocio; nunca un bloque apagado', () => {
-  const activos = ['CABECERA', 'EXPERIENCIAS', 'HERO', 'DESTACADAS', 'MEMBRESIAS'] as const
-  assert.deepEqual(ordenDeBloques(activos, false), ['MEMBRESIAS', 'DESTACADAS', 'EXPERIENCIAS'])
-  assert.deepEqual(ordenDeBloques(activos, true), ['EXPERIENCIAS', 'DESTACADAS', 'MEMBRESIAS'])
-  assert.deepEqual(ordenDeBloques(['HERO', 'DESTACADAS'], false), ['DESTACADAS'])
-})
-
 test('«Mis negocios»: primero donde hay membresía; lo que pide atención se dice antes que las ofertas', () => {
   const negocio = (id: string, texto: string, activa: boolean, ofertasParaMi: number, esCliente = activa) =>
     ({ company: { id, name: id, slug: id, logoUrl: null }, estado: { texto, activa }, ofertasParaMi, esCliente, sigo: !esCliente }) as NegocioEnMiLista
@@ -96,9 +89,45 @@ test('el precio no lleva «.00», pero sí sus centavos cuando los tiene', () =>
   assert.match(precioCorto('450.50', 'DOP'), /450\.50$/)
 })
 
-test('«Miembro» es tener membresía activa; quien solo es cliente dice «Cliente»', () => {
-  assert.equal(etiquetaDeNegocio('Miembro', true), 'Miembro')
-  assert.equal(etiquetaDeNegocio('Miembro', false), 'Cliente')
-  assert.equal(etiquetaDeNegocio('Siguiendo', false), 'Sigues')
-  assert.equal(etiquetaDeNegocio(null, false), 'Nuevo para ti')
+const item = (extra: Partial<Parameters<typeof aProductoDelInicio>[0]> = {}) => ({
+  id: 'p1', name: 'Pizza', type: 'PRODUCT', currency: 'DOP', imageUrl: '/foto.jpg', priceFrom: '700.00', hasVariants: false,
+  company: { slug: 'horno', name: 'El Horno' }, origen: 'EMPRESA', disponibilidad: 'DISPONIBLE',
+  varianteId: 'v1', opciones: 1, categorias: ['comida'], variants: [{ id: 'v1', compareAtPrice: null }], ...extra,
 })
+
+test('la tarjeta enseña el precio de quien mira, con el de antes tachado, y solo agrega lo que no hay que elegir', () => {
+  const sinOferta = aProductoDelInicio(item(), '/ficha', null)
+  assert.deepEqual([sinOferta.monto, sinOferta.antes, sinOferta.etiqueta, sinOferta.varianteId], [700, null, null, 'v1'])
+
+  const conOferta = aProductoDelInicio(item(), '/ficha', { precio: '399.00', oferta: { ahorro: '301.00' } })
+  assert.equal(conOferta.monto, 399)
+  assert.match(conOferta.antes ?? '', /700/)
+  assert.equal(conOferta.etiqueta, '-43 %')
+
+  assert.equal(aProductoDelInicio(item({ type: 'SERVICE' }), '/f', null).varianteId, null, 'un servicio se reserva en su ficha')
+  assert.equal(aProductoDelInicio(item({ opciones: 2, hasVariants: true }), '/f', null).varianteId, null, 'con opciones se elige en la ficha')
+  assert.equal(aProductoDelInicio(item({ disponibilidad: 'AGOTADO' }), '/f', null).varianteId, null)
+  assert.match(aProductoDelInicio(item({ opciones: 2, hasVariants: true }), '/f', null).precio ?? '', /^Desde /)
+})
+
+test('«Menos de RD$600» sale solo con tres productos con foto por debajo del tope', () => {
+  const barato = (id: string, monto: number, imagen: string | null = '/f.jpg') => ({ ...aProductoDelInicio(item({ id, imageUrl: imagen }), '/f', null), monto })
+  assert.equal(menosDe([barato('a', 100), barato('b', 599), barato('c', 600), barato('d', 50, null)]).length, 0)
+  assert.deepEqual(menosDe([barato('a', 100), barato('b', 599), barato('c', 200), barato('d', 50)]).map((p) => p.id), ['a', 'b', 'c'])
+})
+
+test('los sellos de la membresía: los usados primero, ocho como mucho, ninguno si es ilimitada', () => {
+  assert.deepEqual(sellosDeMembresia({ ilimitada: false, incluidos: 4, restantes: 1, unidad: 'lavado' }), { sellos: [true, true, true, false], texto: 'Te queda 1 lavado' })
+  assert.equal(sellosDeMembresia({ ilimitada: false, incluidos: 20, restantes: 20, unidad: 'uso' }).sellos.length, 8)
+  assert.deepEqual(sellosDeMembresia({ ilimitada: true, incluidos: 0, restantes: 0, unidad: 'uso' }), { sellos: [], texto: 'Uso ilimitado' })
+  assert.equal(sellosDeMembresia({ ilimitada: false, incluidos: 4, restantes: 0, unidad: 'lavado' }).texto, 'Sin lavados disponibles')
+})
+
+test('el pedido en camino dice su paso y no inventa minutos', () => {
+  const p = (status: string) => pedidoEnCamino({ id: 'o1', status, empresa: 'El Horno', logo: null, foto: null })
+  assert.deepEqual([p('AWAITING_MERCHANT')?.texto, p('AWAITING_MERCHANT')?.avance], ['El Horno espera confirmación', 12])
+  assert.equal(p('READY')?.avance, 100)
+  assert.equal(p('COMPLETED'), null)
+  assert.equal(p('CANCELLED'), null)
+})
+

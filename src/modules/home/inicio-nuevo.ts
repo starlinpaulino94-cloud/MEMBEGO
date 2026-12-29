@@ -1,13 +1,12 @@
 /**
  * LAS REGLAS DEL INICIO DEL DISEÑO NUEVO (aprobado 2026-12-29). Puro: sin Prisma ni Next, para probarlo entero.
  *
- * El orden en pantalla: banners, categorías, «Tu membresía» con «Mis negocios», Relámpago, «Ofertas para ti», «Con descuento hoy»,
- * membresías recomendadas, negocios, experiencias e «Invita y gana».
+ * El orden es el de la demo (docs/rediseno/INICIO-IGUAL-A-LA-DEMO.md): portada, categorías, Relámpago, «Tu membresía», la foto
+ * destacada, «Menos de RD$600», negocios cerca y «Elegido para ti». Lo que la demo no enseña va debajo de los negocios.
  */
-import { formatearPrecio } from '@/modules/catalog/formato'
+import { formatearPrecio, urlImagenCatalogo } from '@/modules/catalog/formato'
 import type { OfertaPublica } from '@/modules/deals/publico-nucleo'
 import type { NegocioEnMiLista } from '@/modules/social/mis-negocios'
-import type { TipoBloque } from './esquema'
 import { porcentajeDeDescuento } from './tarjetas-cortas'
 import type { HeroInicio, PromoNovedadItem } from './vista'
 
@@ -100,18 +99,6 @@ export function relampagoDelInicio({
   return (otras.length > 0 ? otras : todas).slice(0, MAX_RELAMPAGO)
 }
 
-export type BloqueOrdenable = Extract<TipoBloque, 'MEMBRESIAS' | 'DESTACADAS' | 'EXPERIENCIAS'>
-
-/**
- * El orden de la mitad de abajo. Sin composición publicada manda el del diseño aprobado; si el negocio publicó la suya,
- * se respeta su orden. En los dos casos solo salen los bloques activos.
- */
-export function ordenDeBloques(bloques: readonly TipoBloque[], publicada: boolean): BloqueOrdenable[] {
-  const diseno: readonly BloqueOrdenable[] = ['MEMBRESIAS', 'DESTACADAS', 'EXPERIENCIAS']
-  const esOrdenable = (t: TipoBloque): t is BloqueOrdenable => (diseno as readonly TipoBloque[]).includes(t)
-  return publicada ? bloques.filter(esOrdenable) : diseno.filter((t) => bloques.includes(t))
-}
-
 export interface FilaDeNegocio {
   readonly id: string
   readonly nombre: string
@@ -148,17 +135,105 @@ export interface MembresiaDelInicio {
   readonly plan: string
   readonly empresa: string
   readonly imagen: string | null
-  readonly uso: string
-  /** ISO. `null` = sin fecha de vencimiento. */
-  readonly vence: string | null
+  readonly ilimitada: boolean
+  /** Usos que trae el plan y los que quedan (con los de bono). */
+  readonly incluidos: number
+  readonly restantes: number
+  readonly unidad: 'lavado' | 'uso'
 }
 
-/**
- * Lo que dice debajo de un negocio. La lectura de siempre llama «Miembro» a quien solo es cliente: aquí «Miembro» es tener membresía
- * activa, igual que en «Mis negocios».
- */
-export function etiquetaDeNegocio(relacion: string | null, esMiembro: boolean): string {
-  if (esMiembro) return 'Miembro'
-  if (relacion === 'Miembro') return 'Cliente'
-  return relacion === 'Siguiendo' ? 'Sigues' : (relacion ?? 'Nuevo para ti')
+export const MAX_SELLOS = 8
+
+/** Los sellos de la tarjeta (usados primero) y la frase de abajo. Ilimitada o sin usos declarados: sin sellos. */
+export function sellosDeMembresia(m: Pick<MembresiaDelInicio, 'ilimitada' | 'incluidos' | 'restantes' | 'unidad'>): { sellos: boolean[]; texto: string } {
+  if (m.ilimitada) return { sellos: [], texto: 'Uso ilimitado' }
+  if (m.incluidos <= 0) return { sellos: [], texto: 'Membresía activa' }
+  const usados = Math.max(0, m.incluidos - m.restantes)
+  const sellos = Array.from({ length: Math.min(m.incluidos, MAX_SELLOS) }, (_, i) => i < usados)
+  if (m.restantes <= 0) return { sellos, texto: `Sin ${m.unidad}s disponibles` }
+  return { sellos, texto: m.restantes === 1 ? `Te queda 1 ${m.unidad}` : `Te quedan ${m.restantes} ${m.unidad}s` }
+}
+
+export interface ProductoDelInicio {
+  readonly id: string
+  readonly nombre: string
+  readonly negocio: string
+  readonly empresaSlug: string
+  readonly categorias: readonly string[]
+  readonly imagen: string | null
+  readonly href: string
+  /** Ya formateado y con la oferta que le toca a esta persona. */
+  readonly precio: string | null
+  /** Para filtrar «Menos de RD$600». `null` = sin precio en pesos. */
+  readonly monto: number | null
+  readonly antes: string | null
+  /** «-15 %» o «Precio Membego». */
+  readonly etiqueta: string | null
+  readonly servicio: boolean
+  /** La variante que se agrega desde la tarjeta. `null` = hay que abrir la ficha. */
+  readonly varianteId: string | null
+}
+
+export function aProductoDelInicio(
+  item: {
+    id: string; name: string; type: string; currency: string; imageUrl: string | null; priceFrom: string | null; hasVariants: boolean
+    company: { slug: string; name: string }; origen: string; disponibilidad: string
+    varianteId: string | null; opciones: number; categorias: string[]
+    variants?: readonly { id: string; compareAtPrice: string | null }[]
+  },
+  href: string,
+  mio: { precio: string; oferta: { ahorro: string } | null } | null,
+): ProductoDelInicio {
+  const servicio = item.type === 'SERVICE'
+  const base = item.priceFrom === null ? null : Number(item.priceFrom)
+  const monto = mio ? Number(mio.precio) : base
+  const tachado = mio?.oferta && base !== null && monto !== null && monto < base ? base : Number(item.variants?.find((v) => v.id === item.varianteId)?.compareAtPrice ?? NaN)
+  const rebajado = monto !== null && Number.isFinite(tachado) && tachado > monto
+  const porcentaje = rebajado ? Math.round((1 - monto! / tachado) * 100) : 0
+  const elegir = item.opciones !== 1
+  return {
+    id: item.id,
+    nombre: item.name,
+    negocio: item.company.name,
+    empresaSlug: item.company.slug,
+    categorias: item.categorias,
+    imagen: item.imageUrl,
+    href,
+    precio: monto === null ? null : `${elegir && item.hasVariants ? 'Desde ' : ''}${precioCorto(monto.toFixed(2), item.currency)}`,
+    monto: item.currency === 'DOP' ? monto : null,
+    antes: rebajado ? precioCorto(tachado.toFixed(2), item.currency) : null,
+    etiqueta: porcentaje > 0 ? `-${porcentaje} %` : item.origen === 'SUPPLY' ? 'Precio Membego' : null,
+    servicio,
+    // Los servicios se reservan en su ficha, y lo que tiene opciones se elige allí.
+    varianteId: !servicio && !elegir && item.origen === 'EMPRESA' && item.disponibilidad !== 'AGOTADO' ? item.varianteId : null,
+  }
+}
+
+export const MENOS_DE = 600
+
+/** Los tres primeros productos con foto por debajo del tope, para la rejilla. Menos de tres no llenan la forma. */
+export function menosDe(productos: readonly ProductoDelInicio[], tope = MENOS_DE): ProductoDelInicio[] {
+  const lista = productos.filter((p) => p.imagen && p.precio && p.monto !== null && p.monto < tope).slice(0, 3)
+  return lista.length === 3 ? lista : []
+}
+
+export interface PedidoDelInicio {
+  readonly id: string
+  readonly texto: string
+  /** Avance de la barra, de 0 a 100. */
+  readonly avance: number
+  readonly imagen: string | null
+}
+
+const PASOS: Record<string, [string, number]> = {
+  CREATED: ['espera confirmación', 12],
+  AWAITING_MERCHANT: ['espera confirmación', 12],
+  IN_PROGRESS: ['prepara tu pedido', 42],
+  READY: ['tiene tu pedido listo', 100],
+}
+
+export function pedidoEnCamino(p: { id: string; status: string; empresa: string; logo: string | null; foto: { path: string; variantesBase?: string | null } | null }): PedidoDelInicio | null {
+  const paso = PASOS[p.status]
+  if (!paso) return null
+  return { id: p.id, texto: `${p.empresa} ${paso[0]}`, avance: paso[1], imagen: (p.foto && urlImagenCatalogo(p.foto, 'tarjeta')) || p.logo }
 }

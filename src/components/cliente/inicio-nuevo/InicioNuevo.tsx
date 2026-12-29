@@ -1,56 +1,84 @@
 import Link from 'next/link'
-import { ChevronRight, Clock, Gift, Store } from 'lucide-react'
-import { Fragment } from 'react'
+import { Check, ChevronRight, Gift, LayoutGrid } from 'lucide-react'
 import { CelebracionBienvenida } from '@/components/cliente/CelebracionBienvenida'
 import { Foto } from '@/components/cliente/inicio/Modulo'
-import { RetailEmptyState } from '@/components/cliente/inicio/RetailEmptyState'
-import { PieBanner, TarjetaBanner, llevaPie } from '@/components/cliente/inicio/TarjetaBanner'
+import { ICONOS } from '@/components/cliente/inicio/VibeCategorias'
 import { PopupInteligente } from '@/components/engagement/PopupInteligente'
-import { PromoBadge } from '@/components/ui/promo-badge'
-import { cn } from '@/lib/utils'
 import type { PanelPersonal } from '@/modules/cliente/panelPersonal'
 import type { OfertaPublica } from '@/modules/deals/publico-nucleo'
-import { etiquetaDeNegocio, ordenDeBloques, precioCorto, relampagoDelInicio, selloDeDescuento, tiempoRestante, type BloqueOrdenable } from '@/modules/home/inicio-nuevo'
+import { colorDeCategoria } from '@/modules/home/categorias-color'
+import {
+  MENOS_DE,
+  menosDe,
+  precioCorto,
+  relampagoDelInicio,
+  sellosDeMembresia,
+  tiempoRestante,
+  type PedidoDelInicio,
+  type ProductoDelInicio,
+} from '@/modules/home/inicio-nuevo'
 import type { MiBloque } from '@/modules/home/inicio-nuevo-datos'
+import { tarjetasDePortada } from '@/modules/home/portada'
 import { porcentajeDeDescuento, tarjetasCortas } from '@/modules/home/tarjetas-cortas'
-import type { InicioVista } from '@/modules/home/vista'
-import { CarruselBanners } from './CarruselBanners'
-import { Categorias } from './Categorias'
-import { MiBloqueDelInicio } from './MiBloqueDelInicio'
-import { CARRIL, FOCO, RejillaDeOfertas, Seccion, type TarjetaDeOferta } from './Piezas'
+import type { EmpresaScrollItem, InicioVista } from '@/modules/home/vista'
+import { PedidoEnCamino } from './PedidoEnCamino'
+import { PortadaYElegido } from './PortadaYElegido'
+import { Avatar } from './TarjetaPortada'
 
-/** Solo colores de verdad: van dentro de una etiqueta `<style>`. */
-const COLOR_SEGURO = /^(#[0-9a-f]{6}|hsl\([\d.\s,%]+\))$/i
-
-function colorDelCielo(heroes: InicioVista['heroes']): string {
-  const color = [heroes[0]?.colorFondo, heroes[0]?.color].find((c) => c && COLOR_SEGURO.test(c))
-  return `color-mix(in oklab, ${color ?? 'var(--primary)'} 62%, black)`
+/** Un bloque con su título y, si tiene, el enlace de la derecha. */
+function Bloque({ id, titulo, enlace, children }: { id: string; titulo: string; enlace?: { href: string; texto: string }; children: React.ReactNode }) {
+  return (
+    <section className="ini-blk" aria-labelledby={id}>
+      <div className="ini-fila">
+        <h2 id={id} className="ini-g">
+          {titulo}
+        </h2>
+        {enlace ? (
+          <Link href={enlace.href} className="ini-lnk">
+            {enlace.texto}
+          </Link>
+        ) : null}
+      </div>
+      {children}
+    </section>
+  )
 }
 
-function Banners({ data }: { data: InicioVista }) {
-  const { heroes, categoriaActiva } = data
-  if (heroes.length === 0) {
-    return categoriaActiva ? null : <RetailEmptyState title="Novedades" description="Cuando haya beneficios destacados, aparecerán aquí." />
-  }
+/** Portada de 113 con el logo asomando: negocios, membresías y experiencias. */
+function Cover({ href, imagen, titulo, linea, logo }: { href: string; imagen: string | null; titulo: string; linea: string; logo?: { src: string | null; nombre: string; color?: string | null } }) {
   return (
-    <section aria-label="Beneficios destacados" data-inicio-cielo className="relative isolate">
-      {/* La franja toma el color del primer banner. En el teléfono, la fila de ubicación la continúa (`rediseno.css`). */}
-      <style>{`:root{--rd-cielo:${colorDelCielo(heroes)}}`}</style>
-      <div aria-hidden className="absolute -top-4 left-[calc(50%-50vw)] -z-10 h-56 w-screen rounded-b-(--rd-radio-hoja) bg-(--rd-cielo) lg:h-52" />
-      <CarruselBanners total={heroes.length}>
-        {heroes.map((hero, i) => (
-          <Link
-            key={`${hero.href}-${i}`}
-            href={hero.href}
-            aria-label={`${hero.titulo || hero.cta} · ${hero.empresa}`}
-            className={cn('block w-[83vw] max-w-[20rem] shrink-0 snap-start rounded-2xl lg:w-[16.9rem]', FOCO)}
-          >
-            <TarjetaBanner hero={hero} compacta className="aspect-[4/5] w-full" prioridad={i < 2} />
-            {llevaPie(hero) ? <PieBanner hero={hero} compacta /> : null}
+    <Link href={href} className="ini-cov">
+      <span className="ini-cov-arriba">
+        <Foto src={imagen} nombre={titulo} sizes="12rem" className="ini-foto" />
+        {logo ? <Avatar nombre={logo.nombre} logo={logo.src} color={logo.color} /> : null}
+      </span>
+      <b className={logo ? undefined : 'ini-sin-logo'}>{titulo}</b>
+      <span className="ini-mut">{linea}</span>
+    </Link>
+  )
+}
+
+function Categorias({ categorias, fotos }: { categorias: InicioVista['categorias']; fotos: Readonly<Record<string, string>> }) {
+  if (categorias.length === 0) return null
+  return (
+    <nav aria-label="Categorías" className="ini-rail" style={{ paddingTop: '0.6875rem' }}>
+      {categorias.map((c) => {
+        const Icono = ICONOS[c.slug.toLowerCase()] ?? LayoutGrid
+        const foto = fotos[c.slug]
+        return (
+          <Link key={c.id} href={`/cliente/explorar?category=${encodeURIComponent(c.slug)}`} className="ini-red">
+            {foto ? (
+              <Foto src={foto} nombre={c.name} sizes="4rem" className="ini-foto" />
+            ) : (
+              <span className={`ini-foto flex items-center justify-center text-vibe-deep ${colorDeCategoria(c.slug)}`}>
+                <Icono className="size-7" strokeWidth={1.6} aria-hidden />
+              </span>
+            )}
+            {c.name}
           </Link>
-        ))}
-      </CarruselBanners>
-    </section>
+        )
+      })}
+    </nav>
   )
 }
 
@@ -59,239 +87,305 @@ function Relampago({ data, ofertas }: { data: InicioVista; ofertas: readonly Ofe
   const lista = relampagoDelInicio({ promos: data.promocionesNovedades.relampago ?? data.promocionesNovedades.porVencer, ofertas, heroes: data.heroes, ahora })
   if (lista.length === 0) return null
   return (
-    <section aria-labelledby="inicio-relampago" data-testid="relampago" className="-mx-4 mt-6 bg-(--rd-amarillo) px-4 py-4 text-(--rd-amarillo-tinta) lg:mx-0 lg:mt-7 lg:rounded-(--rd-radio-tarjeta) lg:p-5">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 id="inicio-relampago" className="text-h2">
-          Relámpago
+    <section className="ini-ray" aria-labelledby="inicio-relampago" data-testid="relampago">
+      <div className="ini-fila">
+        <h2 id="inicio-relampago" className="ini-g">
+          <Link href="/cliente/explorar?ver=ofertas" className="ini-ray-titulo">
+            Relámpago
+            <ChevronRight className="size-[1.125rem]" aria-hidden />
+          </Link>
         </h2>
-        <p className="text-small font-semibold">Terminan en 7 días o menos</p>
       </div>
-      <ul className={cn(CARRIL, 'gap-2.5 lg:grid lg:grid-cols-5 lg:overflow-visible')}>
+      <div className="ini-rail">
         {lista.map((o) => (
-          <li key={`${o.tipo}-${o.id}`} className="flex w-[8.5rem] shrink-0 lg:w-auto">
-            <Link href={o.href} className={cn('flex w-full flex-col rounded-(--rd-radio-tarjeta) bg-background p-1.5 pb-2.5 text-foreground', FOCO)}>
-              <span className="relative block">
-                <Foto src={o.imagen} nombre={o.empresa} sizes="(min-width: 1024px) 13rem, 8rem" className="aspect-[1.15] w-full rounded-2xl" />
-                {o.sello ? (
-                  <PromoBadge tono="hot" className="absolute left-1.5 top-1.5">
-                    {o.sello}
-                  </PromoBadge>
-                ) : null}
-              </span>
-              <span className="flex flex-1 flex-col px-1.5 pt-2">
-                {o.precio ? (
-                  <span className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
-                    <span className="text-h3">{o.precio}</span>
-                    {o.precioAntes ? (
-                      <s className="text-caption text-muted-foreground">
-                        <span className="sr-only">Antes </span>
-                        {o.precioAntes}
-                      </s>
-                    ) : null}
-                  </span>
-                ) : null}
-                <span className="line-clamp-2 text-small">{o.titulo}</span>
-                <span className="sr-only">{o.empresa}</span>
-                <span className="mt-auto flex items-center gap-1 pt-1.5 text-caption font-bold text-destructive">
-                  <Clock className="size-3.5 shrink-0" aria-hidden />
-                  {tiempoRestante(o.hasta, ahora)}
-                </span>
-              </span>
-            </Link>
-          </li>
+          <Link key={`${o.tipo}-${o.id}`} href={o.href} className="ini-of">
+            <Foto src={o.imagen} nombre={o.empresa} sizes="8rem" className="ini-foto" />
+            <span className="ini-pr block">{o.precio ?? o.titulo}</span>
+            {o.precioAntes ? (
+              <s className="ini-old block">
+                <span className="sr-only">Antes </span>
+                {o.precioAntes}
+              </s>
+            ) : (
+              <span className="ini-mut">{o.sello ?? o.titulo}</span>
+            )}
+            <span className="ini-resta">{tiempoRestante(o.hasta, ahora)}</span>
+            <span className="sr-only">
+              {o.titulo} · {o.empresa}
+            </span>
+          </Link>
         ))}
-      </ul>
+      </div>
     </section>
   )
 }
 
-function Membresias({ data }: { data: InicioVista }) {
-  const { planes, planesTotal: total, categoriaActiva } = data
-  if (planes.length === 0) {
-    return categoriaActiva ? null : <RetailEmptyState title="Membresías" description="Cuando haya membresías publicadas, aparecerán aquí." />
-  }
-  const verTodas = categoriaActiva ? `/cliente/planes?todos=1&categoria=${encodeURIComponent(categoriaActiva)}` : '/cliente/planes?todos=1'
+function Membresia({ membresia }: { membresia: NonNullable<MiBloque['membresia']> }) {
+  const { sellos, texto } = sellosDeMembresia(membresia)
   return (
-    <Seccion id="inicio-membresias" titulo="Membresías para ti" enlace={{ href: verTodas, texto: total > 3 ? `Ver las ${total}` : 'Ver todas' }}>
-      <ul className={cn(CARRIL, 'lg:grid lg:grid-cols-3')}>
-        {planes.slice(0, 3).map((p) => (
-          <li key={p.id} className="flex w-[17rem] shrink-0 lg:w-auto">
-            <Link href={p.href} className={cn('flex w-full items-center gap-3 rounded-(--rd-radio-tarjeta) bg-card p-2.5', FOCO)}>
-              <Foto src={p.imagen} nombre={p.empresa} sizes="5rem" className="size-20 shrink-0 rounded-2xl" />
-              <span className="min-w-0 flex-1">
-                <span className="line-clamp-1 text-body font-bold">{p.nombre}</span>
-                <span className="line-clamp-1 text-caption text-muted-foreground">{p.empresa}</span>
-                <span className="mt-1 flex flex-wrap items-baseline gap-x-1">
-                  <span className="text-h3 tabular-nums">{p.precio}</span>
-                  <span className="text-caption text-muted-foreground">{p.periodo}</span>
-                </span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </Seccion>
+    <Bloque id="inicio-membresia" titulo="Tu membresía" enlace={{ href: '/mis-membresias', texto: 'Ver todas' }}>
+      <Link href="/cliente/qr" className="ini-carne" data-testid="carne">
+        {membresia.imagen ? <Foto src={membresia.imagen} nombre={membresia.empresa} sizes="55vw" className="ini-foto" /> : null}
+        <h3>{membresia.plan}</h3>
+        <span className="ini-carne-negocio">{membresia.empresa}</span>
+        {sellos.length > 0 ? (
+          <span className="ini-huecos" aria-hidden>
+            {sellos.map((usado, i) => (
+              <i key={i} data-usado={usado ? '' : undefined}>
+                {usado ? <Check className="size-[0.9375rem]" /> : null}
+              </i>
+            ))}
+          </span>
+        ) : null}
+        <span className="ini-carne-queda">{texto}</span>
+      </Link>
+    </Bloque>
   )
 }
 
-function Negocios({ data, miembroDe }: { data: InicioVista; miembroDe: readonly string[] }) {
-  const { empresasScroll: empresas, categoriaActiva } = data
-  if (empresas.length === 0) return null
-  const verTodos = categoriaActiva ? `/cliente/explorar?category=${encodeURIComponent(categoriaActiva)}` : '/cliente/explorar'
+function Destacada({ e }: { e: InicioVista['experiencias'][number] & { imagen: string } }) {
   return (
-    <Seccion id="inicio-negocios" titulo="Negocios para ti" enlace={{ href: verTodos, texto: 'Descubrir' }}>
-      <ul className={cn(CARRIL, 'lg:grid lg:grid-cols-5 lg:overflow-visible')}>
-        {empresas.map((e) => (
-          <li key={e.id} className="w-48 shrink-0 lg:w-auto lg:nth-[n+6]:hidden">
-            <Link href={e.href} className={cn('block rounded-(--rd-radio-tarjeta)', FOCO)}>
-              <span className="relative mb-5 block">
-                <Foto src={e.bannerUrl ?? e.logoUrl} nombre={e.nombre} sizes="(min-width: 1024px) 14rem, 12rem" className="aspect-[1.9] w-full rounded-(--rd-radio-tarjeta)" />
-                <Foto src={e.logoUrl} nombre={e.nombre} sizes="3rem" className="absolute -bottom-3 left-3 size-11 rounded-xl ring-3 ring-background" />
-              </span>
-              <span className="line-clamp-1 text-body font-bold">{e.nombre}</span>
-              <span className="block text-caption text-muted-foreground">{etiquetaDeNegocio(e.etiquetaRelacion, miembroDe.includes(e.slug))}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </Seccion>
+    <Link href={e.href} className="ini-edi" data-testid="destacada">
+      <Foto src={e.imagen} nombre={e.nombre} sizes="(min-width: 1024px) 30rem, 95vw" className="ini-foto" />
+      <h3>{e.nombre}</h3>
+      <span className="ini-edi-texto">{e.descripcion ?? e.empresa}</span>
+      <span className="ini-edi-pie">
+        {e.precio ? <span className="ini-tag">{e.precio}</span> : <span />}
+        <span className="ini-pill ini-blanca">Reservar</span>
+      </span>
+    </Link>
   )
 }
 
-function Experiencias({ data }: { data: InicioVista }) {
-  if (data.experiencias.length === 0) return null
+function Bento({ productos }: { productos: readonly ProductoDelInicio[] }) {
+  if (productos.length < 3) return null
   return (
-    <Seccion id="inicio-experiencias" titulo="Experiencias y excursiones" enlace={{ href: '/cliente/excursiones', texto: 'Ver todas' }}>
-      <ul className={cn(CARRIL, 'lg:grid lg:grid-cols-3')}>
-        {data.experiencias.map((e) => (
-          <li key={e.id} className="flex w-60 shrink-0 lg:w-auto">
-            <Link href={e.href} className={cn('flex w-full items-center gap-3 rounded-(--rd-radio-tarjeta) bg-card p-2.5', FOCO)}>
-              <Foto src={e.imagen} nombre={e.nombre} sizes="4rem" className="size-16 shrink-0 rounded-2xl" />
-              <span className="min-w-0 flex-1">
-                <span className="line-clamp-2 text-body font-bold">{e.nombre}</span>
-                <span className="line-clamp-1 text-caption text-muted-foreground">{e.duracion ?? e.empresa}</span>
-              </span>
-            </Link>
-          </li>
+    <Bloque id="inicio-menos" titulo={`Menos de RD$${MENOS_DE}`}>
+      <div className="ini-bento">
+        {productos.map((p) => (
+          <Link key={p.id} href={p.href} aria-label={`${p.nombre} · ${p.precio}`}>
+            <Foto src={p.imagen} nombre={p.nombre} sizes="(min-width: 1024px) 18rem, 55vw" className="ini-foto" />
+            <span className="ini-pt" data-rebajado={p.antes ? '' : undefined}>
+              {p.precio}
+            </span>
+          </Link>
         ))}
-      </ul>
-    </Seccion>
+      </div>
+    </Bloque>
+  )
+}
+
+function Negocios({ negocios }: { negocios: readonly EmpresaScrollItem[] }) {
+  if (negocios.length === 0) return null
+  return (
+    <Bloque id="inicio-negocios" titulo="Negocios cerca de ti" enlace={{ href: '/cliente/explorar', texto: 'Ver todos' }}>
+      <div className="ini-rail" style={{ paddingTop: '0.625rem' }}>
+        {negocios.map((n) => (
+          <Cover
+            key={n.id}
+            href={n.href}
+            imagen={n.bannerUrl ?? n.logoUrl}
+            titulo={n.nombre}
+            linea={[n.valoracion ? `${n.valoracion.toFixed(1)} de 5` : 'Tienda nueva', n.ciudad].filter(Boolean).join(' · ')}
+            logo={{ src: n.logoUrl, nombre: n.nombre, color: n.colorPrimario }}
+          />
+        ))}
+      </div>
+    </Bloque>
+  )
+}
+
+/** Lo que el Inicio de hoy enseña y la demo no dibuja: va con las mismas piezas, debajo de «Negocios cerca de ti». */
+function LoDeHoy({
+  data,
+  ofertas,
+  miBloque,
+  experiencias,
+}: {
+  data: InicioVista
+  ofertas: readonly OfertaPublica[]
+  miBloque: MiBloque
+  experiencias: InicioVista['experiencias']
+}) {
+  const paraTi: ProductoDelInicio[] = data.promocionesNovedades.paraTi.slice(0, 8).map((p) => ({
+    id: p.id, nombre: p.titulo, negocio: p.empresa.nombre, empresaSlug: p.empresa.slug, categorias: [], imagen: p.imagenUrl, href: p.href,
+    precio: p.precioTexto, monto: null, antes: null, etiqueta: p.esPrivadaMiembros ? 'Exclusiva' : p.descuentoTexto, servicio: false, varianteId: null,
+  }))
+  const conDescuento: ProductoDelInicio[] = ofertas.slice(0, 8).map((o) => {
+    const porcentaje = porcentajeDeDescuento(o.precioAntes, o.precioAhora)
+    return {
+      id: o.id, nombre: o.title, negocio: o.empresa.name, empresaSlug: o.empresa.slug, categorias: [], imagen: o.imageUrl, href: `/cliente/ofertas/${o.id}`,
+      precio: precioCorto(o.precioAhora, o.currency), monto: null, antes: porcentaje > 0 ? precioCorto(o.precioAntes, o.currency) : null,
+      etiqueta: porcentaje > 0 ? `-${porcentaje} %` : null, servicio: false, varianteId: null,
+    }
+  })
+  const atajos = tarjetasCortas(data.empresasScroll, ofertas)
+
+  return (
+    <>
+      {miBloque.negocios.length > 0 ? (
+        <Bloque id="inicio-mis-negocios" titulo="Mis negocios" enlace={{ href: '/cliente/empresas', texto: 'Ver todos' }}>
+          <ul className="ini-lista">
+            {miBloque.negocios.map((n) => (
+              <li key={n.id}>
+                <Link href={n.href} className="ini-li">
+                  <Avatar nombre={n.nombre} logo={n.logo} />
+                  <span className="ini-li-texto">
+                    <b>{n.nombre}</b>
+                    <span className="ini-mut">
+                      {n.etiqueta} · {n.linea}
+                    </span>
+                  </span>
+                  <ChevronRight className="size-[0.9375rem] shrink-0" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Bloque>
+      ) : null}
+
+      {atajos.length > 0 ? (
+        <Bloque id="inicio-atajos" titulo="Atajos">
+          <div className="ini-rail" style={{ paddingTop: '0.625rem' }}>
+            {atajos.map((a) => (
+              <Cover key={a.id} href={a.href} imagen={a.imagen} titulo={a.titulo} linea="" />
+            ))}
+          </div>
+        </Bloque>
+      ) : null}
+
+      {data.bloques.includes('MEMBRESIAS') && data.planes.length > 0 ? (
+        <Bloque
+          id="inicio-membresias"
+          titulo="Membresías para ti"
+          enlace={{ href: '/cliente/planes?todos=1', texto: data.planesTotal > 3 ? `Ver las ${data.planesTotal}` : 'Ver todas' }}
+        >
+          <div className="ini-rail" style={{ paddingTop: '0.625rem' }}>
+            {data.planes.map((p) => (
+              <Cover key={p.id} href={p.href} imagen={p.imagen} titulo={p.nombre} linea={`${p.precio} ${p.periodo} · ${p.empresa}`} />
+            ))}
+          </div>
+        </Bloque>
+      ) : null}
+
+      {paraTi.length > 0 ? (
+        <Bloque id="inicio-ofertas" titulo="Ofertas para ti" enlace={{ href: '/cliente/novedades', texto: 'Ver todas' }}>
+          <div className="ini-rail" style={{ paddingTop: '0.625rem' }}>
+            {paraTi.map((p) => (
+              <ProductoSinBoton key={p.id} p={p} />
+            ))}
+          </div>
+        </Bloque>
+      ) : null}
+
+      {conDescuento.length > 0 ? (
+        <Bloque id="inicio-descuentos" titulo="Con descuento hoy" enlace={{ href: '/cliente/explorar?ver=ofertas', texto: 'Ver todas' }}>
+          <div className="ini-rail" style={{ paddingTop: '0.625rem' }}>
+            {conDescuento.map((p) => (
+              <ProductoSinBoton key={p.id} p={p} />
+            ))}
+          </div>
+        </Bloque>
+      ) : null}
+
+      {experiencias.length > 0 ? (
+        <Bloque id="inicio-experiencias" titulo="Experiencias y excursiones" enlace={{ href: '/cliente/excursiones', texto: 'Ver todas' }}>
+          <div className="ini-rail" style={{ paddingTop: '0.625rem' }}>
+            {experiencias.map((e) => (
+              <Cover key={e.id} href={e.href} imagen={e.imagen} titulo={e.nombre} linea={[e.precio, e.duracion ?? e.empresa].filter(Boolean).join(' · ')} />
+            ))}
+          </div>
+        </Bloque>
+      ) : null}
+
+      <Link href="/cliente/invita-y-gana" className="ini-aviso">
+        <Gift className="size-5 shrink-0" aria-hidden />
+        <span className="flex-1">
+          <b className="block">Invita y gana</b>
+          Tus amigos reciben un regalo de bienvenida y tú sumas puntos.
+        </span>
+        <ChevronRight className="size-4 shrink-0" aria-hidden />
+      </Link>
+    </>
+  )
+}
+
+/** Una oferta en la tarjeta de producto de la demo, sin botón de agregar: se obtiene en su ficha. */
+function ProductoSinBoton({ p }: { p: ProductoDelInicio }) {
+  return (
+    <article className="ini-p">
+      <Link href={p.href}>
+        <Foto src={p.imagen} nombre={p.nombre} sizes="8rem" className="ini-foto" />
+        <span className="ini-n">{p.nombre}</span>
+        {p.precio ? <span className="ini-pr">{p.precio}</span> : null}{' '}
+        {p.antes ? <s className="ini-old">{p.antes}</s> : null}
+        <span className="ini-mut">{p.negocio}</span>
+      </Link>
+      {p.etiqueta ? (
+        <span className="ini-tag" data-membego={p.etiqueta.startsWith('-') ? undefined : ''}>
+          {p.etiqueta}
+        </span>
+      ) : null}
+    </article>
   )
 }
 
 /**
- * EL INICIO DEL CLIENTE CON EL DISEÑO NUEVO (aprobado 2026-12-29). Tiene los mismos bloques que el de siempre
- * (`InicioRetail`) en el orden aprobado; las reglas están en `@/modules/home/inicio-nuevo`.
- *
- * Los tamaños de letra salen de las clases de la guía: lo vigila `tests/rediseno.test.ts`.
+ * EL INICIO DEL CLIENTE CON EL DISEÑO NUEVO, igual a la demo aprobada (docs/rediseno/INICIO-IGUAL-A-LA-DEMO.md): portada, categorías,
+ * Relámpago, «Tu membresía», la foto destacada, «Menos de RD$600», negocios cerca, «Elegido para ti» y el pedido en camino.
  */
 export function InicioNuevo({
   data,
   personal,
   ofertas,
   miBloque,
+  productos,
   fotos,
+  negocios,
+  pedido,
+  filtroInicial,
 }: {
   data: InicioVista
   personal: PanelPersonal
   /** Todas las ofertas públicas vivas: de aquí salen «Con descuento hoy» y parte de Relámpago. */
   ofertas: readonly OfertaPublica[]
-  /** Con un filtro de categoría no se pinta: ahí se enseña solo lo de la categoría. */
-  miBloque: MiBloque | null
+  miBloque: MiBloque
+  productos: readonly ProductoDelInicio[]
   fotos: Readonly<Record<string, string>>
+  /** Ya ordenados por cercanía. */
+  negocios: readonly EmpresaScrollItem[]
+  pedido: PedidoDelInicio | null
+  filtroInicial: string
 }) {
-  const activa = data.categoriaActiva
   const hay = (tipo: InicioVista['bloques'][number]) => data.bloques.includes(tipo)
-
-  const paraTi: TarjetaDeOferta[] = data.promocionesNovedades.paraTi.map((p) => ({
-    id: p.id,
-    href: p.href,
-    titulo: p.titulo,
-    empresa: p.empresa.nombre,
-    imagen: p.imagenUrl,
-    sello: selloDeDescuento(p.descuentoTexto),
-    precio: p.precioTexto,
-    exclusiva: p.esPrivadaMiembros,
-  }))
-  const conDescuento: TarjetaDeOferta[] = ofertas.map((o) => {
-    const porcentaje = porcentajeDeDescuento(o.precioAntes, o.precioAhora)
-    return {
-      id: o.id,
-      href: `/cliente/ofertas/${o.id}`,
-      titulo: o.title,
-      empresa: o.empresa.name,
-      imagen: o.imageUrl,
-      sello: porcentaje > 0 ? `−${porcentaje}%` : null,
-      precio: precioCorto(o.precioAhora, o.currency),
-      precioAntes: porcentaje > 0 ? precioCorto(o.precioAntes, o.currency) : null,
-      nota: o.comercial.lineaFinanciacion,
-    }
-  })
-
-  const bloques: Record<BloqueOrdenable, React.ReactNode> = {
-    MEMBRESIAS: <Membresias data={data} />,
-    DESTACADAS: <Negocios data={data} miembroDe={miBloque?.miembroDe ?? []} />,
-    EXPERIENCIAS: <Experiencias data={data} />,
-  }
-
-  const sinContenidoEnCategoria =
-    Boolean(activa) && data.empresasScroll.length === 0 && data.planes.length === 0 && data.heroes.length === 0 && data.promocionesNovedades.total === 0
+  const destacada = hay('EXPERIENCIAS') ? data.experiencias.find((e): e is typeof e & { imagen: string } => Boolean(e.imagen)) : undefined
 
   return (
-    <div className="min-w-0">
+    <div className="ini">
       <CelebracionBienvenida />
       {!personal.walletError && personal.engagement.popups ? <PopupInteligente candidato={personal.popup} /> : null}
       <h1 className="sr-only">Inicio</h1>
 
-      {hay('HERO') ? <Banners data={data} /> : null}
-
-      {hay('CATEGORIAS') ? (
-        <Categorias categorias={data.categorias} activa={activa} fotos={fotos} atajos={activa ? [] : tarjetasCortas(data.empresasScroll, ofertas)} />
-      ) : null}
-
-      {miBloque && !activa ? <MiBloqueDelInicio {...miBloque} /> : null}
-
-      <Relampago data={data} ofertas={ofertas} />
-
-      {hay('HERO') && paraTi.length > 0 ? (
-        <Seccion id="inicio-ofertas" titulo="Ofertas para ti" enlace={activa ? undefined : { href: '/cliente/novedades', texto: 'Ver todas' }}>
-          <RejillaDeOfertas ofertas={paraTi} />
-        </Seccion>
-      ) : null}
-
-      {conDescuento.length > 0 ? (
-        <Seccion id="inicio-descuentos" titulo="Con descuento hoy" enlace={{ href: '/cliente/explorar?ver=ofertas', texto: 'Ver todas' }}>
-          <RejillaDeOfertas ofertas={conDescuento} />
-        </Seccion>
-      ) : null}
-
-      {ordenDeBloques(data.bloques, data.revisionId !== null).map((t) => (
-        <Fragment key={t}>{bloques[t]}</Fragment>
-      ))}
-
-      {sinContenidoEnCategoria ? (
-        <div className="my-8 rounded-(--rd-radio-tarjeta) bg-card p-8 text-center">
-          <Store className="mx-auto size-10 text-muted-foreground" aria-hidden />
-          <h2 className="mt-3 text-h3">No hay negocios en «{data.categorias.find((c) => c.slug === activa)?.name ?? activa}» todavía</h2>
-          <p className="mt-1 text-small text-muted-foreground">
-            Pronto se sumarán más opciones y membresías en esta categoría. Mientras tanto, puedes explorar todo el catálogo.
-          </p>
-          <Link href="/cliente/inicio" scroll={false} className={cn('mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-small font-bold text-primary-foreground', FOCO)}>
-            Ver todas las categorías
-          </Link>
+      <PortadaYElegido
+        portada={tarjetasDePortada(data.heroes)}
+        productos={productos}
+        categorias={data.categorias}
+        filtroInicial={filtroInicial}
+        conPortada={hay('HERO')}
+        conElegido
+      >
+        {hay('CATEGORIAS') ? <Categorias categorias={data.categorias} fotos={fotos} /> : null}
+        <Relampago data={data} ofertas={ofertas} />
+        <div className="ini-duo">
+          {miBloque.membresia ? <Membresia membresia={miBloque.membresia} /> : null}
+          {destacada ? <Destacada e={destacada} /> : null}
+          <Bento productos={menosDe(productos)} />
         </div>
-      ) : null}
+        {hay('DESTACADAS') ? <Negocios negocios={negocios} /> : null}
+        <LoDeHoy data={data} ofertas={ofertas} miBloque={miBloque} experiencias={data.experiencias.filter((e) => e.id !== destacada?.id)} />
+      </PortadaYElegido>
 
-      <Link href="/cliente/invita-y-gana" className={cn('mt-7 flex items-center gap-3 rounded-(--rd-radio-tarjeta) bg-primary/10 p-4', FOCO)}>
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-          <Gift className="size-5" aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-h3">Invita y gana</span>
-          <span className="block text-caption text-muted-foreground">Tus amigos reciben un regalo de bienvenida y tú sumas puntos.</span>
-        </span>
-        <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-      </Link>
+      {pedido ? <PedidoEnCamino pedido={pedido} /> : null}
     </div>
   )
 }

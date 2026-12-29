@@ -1,4 +1,5 @@
 import type { ColorPanel, FormatoBanner } from './banner-formatos'
+import type { DatosPortada } from './portada'
 import type { TipoBloque } from './esquema'
 
 /**
@@ -101,6 +102,8 @@ export interface HeroInicio {
   readonly detalle?: string | null
   /** Fondo de las plantillas con panel de color: el dominante de la foto, el de marca o el del rubro. `#rrggbb` o `hsl()`. */
   readonly colorFondo?: string | null
+  /** Lo que pinta la portada del diseño nuevo. Ausente = esta tarjeta no sale en ella. */
+  readonly portada?: DatosPortada | null
   /** De qué pieza nació un banner automático; ausente = banner a medida o relleno. */
   readonly origen?: { readonly tipo: 'PROMOCION' | 'CATALOGO' | 'OFERTA' | 'PLAN'; readonly id: string }
 }

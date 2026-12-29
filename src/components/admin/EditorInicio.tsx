@@ -97,6 +97,10 @@ export interface SlideEstado {
   formato: FormatoBanner
   colorPanel: ColorPanel
   mostrarPie: boolean
+  /** Los fija la pantalla de Portada (diseño nuevo); este editor los conserva tal como llegan. */
+  activa?: boolean
+  fotoSinLetras?: boolean
+  letrasOscuras?: boolean
 }
 
 export interface OpcionEntidad {
@@ -276,6 +280,9 @@ export function EditorInicio({
                   formato: s.formato,
                   colorPanel: s.colorPanel,
                   mostrarPie: s.mostrarPie,
+                  activa: s.activa,
+                  fotoSinLetras: s.fotoSinLetras,
+                  letrasOscuras: s.letrasOscuras,
                 })),
               }
             : {},
@@ -323,7 +330,8 @@ export function EditorInicio({
   }
 
   function actualizaSlide(i: number, parche: Partial<SlideEstado>) {
-    setSlides((prev) => prev.map((s, k) => (k === i ? { ...s, ...parche } : s)))
+    // Otra imagen es otra foto: la confirmación «sin letras» era de la anterior.
+    setSlides((prev) => prev.map((s, k) => (k === i ? { ...s, ...(parche.imagenUrl !== undefined && parche.imagenUrl !== s.imagenUrl ? { fotoSinLetras: false } : {}), ...parche } : s)))
   }
 
   async function subirArchivo(indice: number, archivo: File | undefined) {

@@ -97,3 +97,30 @@ model BusquedaSinonimo {
   @@index([companyId, idioma])
   @@map("busqueda_sinonimos")
 }
+
+/// Tarjeta de portada del Inicio (diseño nuevo): foto sin letras, texto aparte y a dónde lleva.
+model TarjetaPortada {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// PRODUCTO · OFERTA · PROMOCION · PLAN · EXCURSION · TIENDA (ver `tarjetas-portada.ts`).
+  destinoTipo   String
+  destinoId     String
+  foto          String
+  titulo        String
+  linea         String    @default("")
+  boton         String
+  letrasOscuras Boolean   @default(false)
+  activa        Boolean   @default(true)
+  orden         Int       @default(0)
+  desde         DateTime?
+  hasta         DateTime?
+  /// `#rrggbb` dominante de la foto: tiñe el encabezado.
+  colorDominante String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([companyId, orden])
+  @@index([activa, orden])
+  @@map("tarjetas_portada")
+}
