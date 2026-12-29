@@ -47,10 +47,18 @@ export default async function AjustesPage() {
 
   if (!user.metadata.clienteId) {
     return (
-      <SinEmpresaTodavia
-        que="ficha en ningún negocio"
-        detalle="Tu cuenta de Membego está lista. Los datos de contacto se completan al unirte a tu primer negocio."
-      />
+      <div className="space-y-6">
+        <SinEmpresaTodavia
+          que="ficha en ningún negocio"
+          detalle="Tu cuenta de Membego está lista. Los datos de contacto se completan al unirte a tu primer negocio."
+        />
+        {/* Quien todavía no sigue a ningún negocio también puede borrar su cuenta. */}
+        <p className="text-center">
+          <Link href="/eliminar-cuenta" className="text-small text-destructive underline underline-offset-4">
+            Eliminar mi cuenta
+          </Link>
+        </p>
+      </div>
     )
   }
 
@@ -224,6 +232,12 @@ export default async function AjustesPage() {
           </p>
           <Button asChild variant="outline">
             <Link href="/privacy">Ver política</Link>
+          </Button>
+        </CardContent>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-small text-muted-foreground">Borra tu cuenta y tus datos para siempre.</p>
+          <Button asChild variant="outline" className="border-destructive/40 text-destructive hover:text-destructive">
+            <Link href="/eliminar-cuenta">Eliminar mi cuenta</Link>
           </Button>
         </CardContent>
       </Card>
