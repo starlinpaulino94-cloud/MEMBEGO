@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
-import { empresaCatalogo, itemSembrado, sucursalSembrada, type EmpresaCatalogo } from './catalogo-arnes'
+import { empresaCatalogo, itemSembrado, sucursalSembrada, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
 
 /**
  * OFERTAS CON PRESUPUESTO · de punta a punta (F5.2).
@@ -176,6 +176,11 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     const ctx = await browser.newContext()
     const p = await ctx.newPage()
     await entrarComo(ctx, 'dealsCliente', BASE)
+    // La oferta es de un SERVICIO en un car wash: sin vehículo, primero se registra y no se aparta nada.
+    await obtener(p, OFERTAS_EN_LA_APP)
+    await expect(p).toHaveURL(/\/cliente\/vehiculos\/nuevo\?empresa=/, { timeout: 30_000 })
+    expect((await oferta()).claimsActive).toBe(0)
+    await vehiculoRegistrado(con.id, await asegurarUsuario('dealsCliente'))
     await obtener(p, OFERTAS_EN_LA_APP)
     await expect(p).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
     pedidoId = p.url().split('/').pop() as string
@@ -271,6 +276,7 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     const dos = await browser.newContext()
     const p2 = await dos.newPage()
     await entrarComo(dos, 'dealsCliente2', BASE)
+    await vehiculoRegistrado(con.id, await asegurarUsuario('dealsCliente2'))
     await obtener(p2, OFERTAS_EN_LA_APP)
     await expect(p2).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
     // 100 gastados + 100 apartados = el tope de 200.
