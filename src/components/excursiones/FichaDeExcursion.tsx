@@ -287,7 +287,7 @@ export function FichaDeExcursion({ ficha, espacio, ranuraReserva }: { ficha: Fic
       </div>
 
       {/* Barra flotante inferior para dispositivos móviles */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 lg:hidden border-t border-border/80 bg-card/95 backdrop-blur-md px-4 py-2.5 shadow-lg">
+      <div data-barra-accion className="fixed bottom-0 left-0 right-0 z-40 lg:hidden border-t border-border/80 bg-card/95 backdrop-blur-md px-4 py-2.5 shadow-lg">
         <div className="mx-auto flex max-w-md items-center justify-between gap-3">
           <div>
             <span className="text-xs text-muted-foreground block uppercase font-medium">Precio desde</span>

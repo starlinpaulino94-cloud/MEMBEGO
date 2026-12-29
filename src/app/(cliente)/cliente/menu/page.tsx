@@ -18,6 +18,7 @@ import {
   Users,
   UserRound,
   SlidersHorizontal,
+  Store,
   type LucideIcon,
 } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
@@ -27,6 +28,7 @@ import { getClientePerfil } from '@/modules/cliente/queries'
 import { getOnboardingCliente } from '@/modules/social/queries'
 import { OnboardingClienteFirstVisit } from '@/components/cliente/OnboardingClienteFirstVisit'
 import { cookies } from 'next/headers'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Menú' }
@@ -56,9 +58,12 @@ const FILAS: Fila[] = [
   { href: '/cliente/ayuda', label: 'Ayuda', icon: LifeBuoy, seccion: 'Ayuda' },
 ]
 
+/** Con el diseño nuevo «Mis negocios» sale de la barra de abajo: aquí va de primera. */
+const MIS_NEGOCIOS: Fila = { href: '/cliente/empresas', label: 'Mis negocios', icon: Store, seccion: 'Mi cuenta' }
+
 export default async function MenuPage() {
   const user = await requireRole('CLIENTE')
-  const [categorias, ocultas, perfil] = await Promise.all([
+  const [categorias, ocultas, perfil, disenoNuevo] = await Promise.all([
     getCategoriesPublic().catch(() => []),
     user.metadata.clienteId
       ? getNavOcultoClienteCached(user.metadata.clienteId, user.metadata.companyId).catch(
@@ -68,6 +73,7 @@ export default async function MenuPage() {
     user.metadata.clienteId
       ? getClientePerfil(user.metadata.clienteId).catch(() => null)
       : Promise.resolve(null),
+    redisenoEncendido(user.email),
   ])
   // «Primeros pasos»: antes salía en el Inicio; el Inicio ya no lleva nada
   // pendiente fijo (2026-12-24). Se puede posponer desde la propia tarjeta.
@@ -77,7 +83,7 @@ export default async function MenuPage() {
       ? await getOnboardingCliente(user.metadata.dbUserId, user.supabaseId).catch(() => null)
       : null
   const oculto = new Set(ocultas)
-  const filas = FILAS.filter((f) => !oculto.has(f.href))
+  const filas = (disenoNuevo ? [MIS_NEGOCIOS, ...FILAS] : FILAS).filter((f) => !oculto.has(f.href))
   // Las ocultas ya salieron en el filtro: una sección vacía no se renderiza.
   const secciones: { titulo: string; filas: typeof filas }[] = []
   for (const f of filas) {
@@ -89,8 +95,8 @@ export default async function MenuPage() {
 
   return (
     <div className="space-y-3 animate-fade-up">
-      <h1 className="px-1 text-[22px] font-bold tracking-tight text-foreground">
-        Explora Membego
+      <h1 className={disenoNuevo ? 'px-1 text-h1' : 'px-1 text-[22px] font-bold tracking-tight text-foreground'}>
+        {disenoNuevo ? 'Cuenta' : 'Explora Membego'}
       </h1>
 
       {onboarding ? (

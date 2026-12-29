@@ -137,6 +137,17 @@
 :root:has([data-rediseno="cliente"]) {
   --background: oklch(1 0 0);
   --card: oklch(0.9661 0.0054 297.7); /* #F4F3F7 */
+  --rd-sombra-barra: 0 10px 30px -6px oklch(0.22 0.09 294 / 30%), 0 0 0 1px oklch(0.22 0.09 294 / 6%);
+  /* La barra mide 59 y flota a 10 del borde; el resto es lo que «Mi QR» sobresale. De aquí salen el hueco del contenido y los avisos. */
+  --dock-inferior: 5.5rem;
+
+  /* La ficha de una excursión tiene su propia barra de reservar abajo: la de navegar la taparía a medias. */
+  &:has([data-barra-accion]) [data-barra-cliente] { display: none; }
+  @media (min-width: 64rem) { --dock-inferior: 0.5rem; }
+
+  /* Una tarjeta con su «X» en la esquina: con el relleno compacto, el título le cede el sitio. La «X» se toca en 44. */
+  & [data-con-cierre] [data-slot="card-header"] { padding-right: 2.75rem; }
+  & [data-con-cierre] > button::after { content: ""; position: absolute; inset: -0.75rem; }
 }
 
 /* 4 · LETRAS, RADIOS Y SOMBRAS */

@@ -24,6 +24,17 @@ Sin la variable no se consulta la base.
 - Una pantalla nueva pregunta por `redisenoEncendido`, envuelve su contenido en `AmbitoRediseno` y se añade a la lista de
   `tests/rediseno.test.ts`.
 
+- Si la pantalla HOY tiene otro diseño, se usa `PuertaRediseno` en lugar de `AmbitoRediseno`: es el mismo ámbito cargado aparte. Importarlo directo
+  (o con `await import()` en el servidor) mete `rediseno.css` en la página de todos, también con el interruptor apagado.
+
+## El portal del cliente (fase 2)
+
+`src/app/(cliente)/layout.tsx` elige el marco: `MarcoCliente` encendido, `CustomerShell` apagado. Los dos reciben lo mismo y hacen lo mismo; una
+función que se añada a uno va también al otro (lo vigila `tests/rediseno.test.ts`). La barra flotante y la fila de computadora leen
+`DESTINOS_CLIENTE_NUEVO`: Inicio, Explorar, Mi QR, Carrito y Cuenta. «Cuenta» es `/cliente/menu` con todas sus filas y «Mis negocios» de primera.
+El hueco de la barra sale de `--dock-inferior`, que `rediseno.css` cambia dentro del ámbito. Las pantallas de dentro que aún no tienen su diseño
+toman los colores, letras y piezas nuevas, y se rehacen en su fase.
+
 La galería de piezas está en `/superadmin/rediseno/piezas` (solo superadministración, y solo con el diseño encendido para esa cuenta).
 
 ## Medidas
@@ -45,3 +56,7 @@ Los bordes de campo usan `#CFC9DB`: 1.61:1 sobre blanco y 1.46:1 sobre el gris d
 ## Quitarlo
 
 Apagar es inmediato desde la pantalla. Para retirarlo del todo basta con borrar la variable del servidor.
+
+## El sitio de prueba
+
+Solo una sesión publica a la vez en el sitio de prueba, y siempre dice qué rama y qué versión quedó puesta.
