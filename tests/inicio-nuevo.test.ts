@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { OfertaPublica } from '../src/modules/deals/publico-nucleo'
-import { filasDeNegocios, ordenDeBloques, precioCorto, relampagoDelInicio, selloDeDescuento, tiempoRestante } from '../src/modules/home/inicio-nuevo'
+import { etiquetaDeNegocio, filasDeNegocios, ordenDeBloques, precioCorto, relampagoDelInicio, selloDeDescuento, tiempoRestante } from '../src/modules/home/inicio-nuevo'
 import type { PromoNovedadItem } from '../src/modules/home/vista'
 import type { NegocioEnMiLista } from '../src/modules/social/mis-negocios'
 
@@ -94,4 +94,11 @@ test('«Mis negocios»: primero donde hay membresía; lo que pide atención se d
 test('el precio no lleva «.00», pero sí sus centavos cuando los tiene', () => {
   assert.match(precioCorto('450.00', 'DOP'), /450$/)
   assert.match(precioCorto('450.50', 'DOP'), /450\.50$/)
+})
+
+test('«Miembro» es tener membresía activa; quien solo es cliente dice «Cliente»', () => {
+  assert.equal(etiquetaDeNegocio('Miembro', true), 'Miembro')
+  assert.equal(etiquetaDeNegocio('Miembro', false), 'Cliente')
+  assert.equal(etiquetaDeNegocio('Siguiendo', false), 'Sigues')
+  assert.equal(etiquetaDeNegocio(null, false), 'Nuevo para ti')
 })

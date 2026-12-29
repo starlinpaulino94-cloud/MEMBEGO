@@ -222,6 +222,8 @@ export interface PromocionesNovedadesVista {
   readonly exclusivas: readonly PromoNovedadItem[]
   readonly descuentos: readonly PromoNovedadItem[]
   readonly porVencer: readonly PromoNovedadItem[]
+  /** Para el Relámpago del rediseño: `porVencer` y además las públicas que vencen pronto aunque no sean de la persona ni nuevas. */
+  readonly relampago?: readonly PromoNovedadItem[]
   readonly total: number
 }
 

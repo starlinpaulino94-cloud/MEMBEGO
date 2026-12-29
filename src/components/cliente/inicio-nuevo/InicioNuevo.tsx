@@ -10,7 +10,7 @@ import { PromoBadge } from '@/components/ui/promo-badge'
 import { cn } from '@/lib/utils'
 import type { PanelPersonal } from '@/modules/cliente/panelPersonal'
 import type { OfertaPublica } from '@/modules/deals/publico-nucleo'
-import { ordenDeBloques, precioCorto, relampagoDelInicio, selloDeDescuento, tiempoRestante, type BloqueOrdenable } from '@/modules/home/inicio-nuevo'
+import { etiquetaDeNegocio, ordenDeBloques, precioCorto, relampagoDelInicio, selloDeDescuento, tiempoRestante, type BloqueOrdenable } from '@/modules/home/inicio-nuevo'
 import type { MiBloque } from '@/modules/home/inicio-nuevo-datos'
 import { porcentajeDeDescuento, tarjetasCortas } from '@/modules/home/tarjetas-cortas'
 import type { InicioVista } from '@/modules/home/vista'
@@ -56,7 +56,7 @@ function Banners({ data }: { data: InicioVista }) {
 
 function Relampago({ data, ofertas }: { data: InicioVista; ofertas: readonly OfertaPublica[] }) {
   const ahora = new Date()
-  const lista = relampagoDelInicio({ promos: data.promocionesNovedades.porVencer, ofertas, heroes: data.heroes, ahora })
+  const lista = relampagoDelInicio({ promos: data.promocionesNovedades.relampago ?? data.promocionesNovedades.porVencer, ofertas, heroes: data.heroes, ahora })
   if (lista.length === 0) return null
   return (
     <section aria-labelledby="inicio-relampago" data-testid="relampago" className="-mx-4 mt-6 bg-(--rd-amarillo) px-4 py-4 text-(--rd-amarillo-tinta) lg:mx-0 lg:mt-7 lg:rounded-(--rd-radio-tarjeta) lg:p-5">
@@ -134,7 +134,7 @@ function Membresias({ data }: { data: InicioVista }) {
   )
 }
 
-function Negocios({ data }: { data: InicioVista }) {
+function Negocios({ data, miembroDe }: { data: InicioVista; miembroDe: readonly string[] }) {
   const { empresasScroll: empresas, categoriaActiva } = data
   if (empresas.length === 0) return null
   const verTodos = categoriaActiva ? `/cliente/explorar?category=${encodeURIComponent(categoriaActiva)}` : '/cliente/explorar'
@@ -149,7 +149,7 @@ function Negocios({ data }: { data: InicioVista }) {
                 <Foto src={e.logoUrl} nombre={e.nombre} sizes="3rem" className="absolute -bottom-3 left-3 size-11 rounded-xl ring-3 ring-background" />
               </span>
               <span className="line-clamp-1 text-body font-bold">{e.nombre}</span>
-              <span className="block text-caption text-muted-foreground">{e.etiquetaRelacion === 'Siguiendo' ? 'Sigues' : (e.etiquetaRelacion ?? 'Nuevo para ti')}</span>
+              <span className="block text-caption text-muted-foreground">{etiquetaDeNegocio(e.etiquetaRelacion, miembroDe.includes(e.slug))}</span>
             </Link>
           </li>
         ))}
@@ -196,7 +196,7 @@ export function InicioNuevo({
   personal: PanelPersonal
   /** Todas las ofertas públicas vivas: de aquí salen «Con descuento hoy» y parte de Relámpago. */
   ofertas: readonly OfertaPublica[]
-  /** `null` con un filtro de categoría puesto: ahí se enseña solo lo de la categoría. */
+  /** Con un filtro de categoría no se pinta: ahí se enseña solo lo de la categoría. */
   miBloque: MiBloque | null
   fotos: Readonly<Record<string, string>>
 }) {
@@ -230,7 +230,7 @@ export function InicioNuevo({
 
   const bloques: Record<BloqueOrdenable, React.ReactNode> = {
     MEMBRESIAS: <Membresias data={data} />,
-    DESTACADAS: <Negocios data={data} />,
+    DESTACADAS: <Negocios data={data} miembroDe={miBloque?.miembroDe ?? []} />,
     EXPERIENCIAS: <Experiencias data={data} />,
   }
 
@@ -249,7 +249,7 @@ export function InicioNuevo({
         <Categorias categorias={data.categorias} activa={activa} fotos={fotos} atajos={activa ? [] : tarjetasCortas(data.empresasScroll, ofertas)} />
       ) : null}
 
-      {miBloque ? <MiBloqueDelInicio {...miBloque} /> : null}
+      {miBloque && !activa ? <MiBloqueDelInicio {...miBloque} /> : null}
 
       <Relampago data={data} ofertas={ofertas} />
 

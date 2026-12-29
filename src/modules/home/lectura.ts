@@ -702,11 +702,20 @@ export async function getInicioVista(
     }
   }
 
+  // El Relámpago del rediseño no puede depender de a quién sigue la persona: suma las públicas que vencen pronto.
+  const relampago = [
+    ...porVencer,
+    ...(promoFeed?.expiranPronto ?? [])
+      .filter((p) => !porVencerVistos.has(p.id) && (!categoriaSlug || empresasIdsDeCategoria.has(p.company.id)))
+      .map((p) => armarPromoItem(p, 'vencimiento')),
+  ]
+
   const promocionesNovedades: PromocionesNovedadesVista = {
     paraTi,
     exclusivas,
     descuentos,
     porVencer,
+    relampago,
     total: pool.length,
   }
 

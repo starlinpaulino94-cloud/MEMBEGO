@@ -49,7 +49,7 @@ export default async function InicioCliente({
     // activa que el resto del inicio. Best-effort: sin ellas el inicio sigue entero.
     // El diseño nuevo pide más: Relámpago busca entre todas las que están por vencer.
     ofertasPublicas({ limite: disenoNuevo ? 60 : 8, categoriaNegocio: categoria }).catch(() => []),
-    disenoNuevo && !categoria ? cargarMiBloque(user) : Promise.resolve(null),
+    disenoNuevo ? cargarMiBloque(user) : Promise.resolve(null),
   ])
   if (!disenoNuevo) return <InicioRetail comercial={comercial} personal={personal} ofertas={ofertas} />
 

@@ -152,3 +152,13 @@ export interface MembresiaDelInicio {
   /** ISO. `null` = sin fecha de vencimiento. */
   readonly vence: string | null
 }
+
+/**
+ * Lo que dice debajo de un negocio. La lectura de siempre llama «Miembro» a quien solo es cliente: aquí «Miembro» es tener membresía
+ * activa, igual que en «Mis negocios».
+ */
+export function etiquetaDeNegocio(relacion: string | null, esMiembro: boolean): string {
+  if (esMiembro) return 'Miembro'
+  if (relacion === 'Miembro') return 'Cliente'
+  return relacion === 'Siguiendo' ? 'Sigues' : (relacion ?? 'Nuevo para ti')
+}

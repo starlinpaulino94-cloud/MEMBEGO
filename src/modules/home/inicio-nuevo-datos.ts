@@ -15,6 +15,8 @@ import { filasDeNegocios, type FilaDeNegocio, type MembresiaDelInicio } from './
 export interface MiBloque {
   readonly membresia: MembresiaDelInicio | null
   readonly negocios: readonly FilaDeNegocio[]
+  /** Negocios donde tiene membresía activa (su slug): para que «Miembro» diga lo mismo en todo el Inicio. */
+  readonly miembroDe: readonly string[]
 }
 
 function usoDe(m: {
@@ -61,6 +63,7 @@ export async function cargarMiBloque(user: SessionUser): Promise<MiBloque> {
         }
       : null,
     negocios: filasDeNegocios(negocios),
+    miembroDe: negocios.filter((n) => n.estado.activa).map((n) => n.company.slug),
   }
 }
 
