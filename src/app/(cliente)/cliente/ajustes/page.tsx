@@ -108,8 +108,8 @@ export default async function AjustesPage() {
       {/* ── Soporte y cuenta rápida (filas del contrato Stitch) ────────── */}
       <ul className="space-y-2">
         {[
-          { href: '/cliente/ayuda', icon: Headset, label: 'Servicio al cliente y soporte 24/7' },
-          { href: '/cliente/pagos', icon: CreditCard, label: 'Métodos de pago y facturas' },
+          { href: '/cliente/ayuda', icon: Headset, label: 'Ayuda' },
+          { href: '/cliente/pagos', icon: CreditCard, label: 'Mis pagos' },
           { href: '/privacy', icon: ScrollText, label: 'Términos legales y privacidad' },
         ].map((r) => (
           <li key={r.href + r.label}>

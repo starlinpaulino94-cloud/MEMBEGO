@@ -133,6 +133,29 @@ export async function requisitosParaPromocion(args: {
   })
 }
 
+/** Mensaje al cliente cuando le falta el vehículo para adquirir un servicio. */
+export const MENSAJE_VEHICULO_SERVICIO = 'Para este servicio primero registra tu vehículo con su placa y categoría.'
+
+/**
+ * ¿Le falta a esta persona el vehículo para lo que va a adquirir (oferta o carrito)? Solo los SERVICIOS lo piden, y solo en
+ * negocios que trabajan con vehículos: un producto no. La regla es la misma que la de las promociones.
+ */
+export async function faltaVehiculoParaServicio(args: {
+  companyId: string
+  supabaseId: string
+  varianteIds: readonly string[]
+}): Promise<boolean> {
+  const { companyId, supabaseId, varianteIds } = args
+  const servicio = await conEmpresa(companyId, (tx) =>
+    tx.catalogVariant.findFirst({
+      where: { companyId, id: { in: [...varianteIds] }, item: { type: 'SERVICE' } },
+      select: { id: true },
+    })
+  )
+  if (!servicio) return false
+  return !(await requisitosParaPromocion({ companyId, supabaseId })).canProceed
+}
+
 export interface PlanElegible {
   id: string
   nombre: string

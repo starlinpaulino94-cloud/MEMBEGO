@@ -40,6 +40,10 @@ export function ReclamarOfertaBoton({ dealId, campaignId, retorno, sucursales }:
           return
         }
         toast.error(r.error)
+        // Falta el vehículo: se registra en ese negocio y se vuelve a la oferta.
+        if (r.requiereVehiculo && r.empresaId) {
+          router.push(`/cliente/vehiculos/nuevo?empresa=${encodeURIComponent(r.empresaId)}&next=${encodeURIComponent(retorno)}`)
+        }
         return
       }
       toast.success(r.repetido ? 'Ya tenías esta oferta: aquí está tu cupón.' : `Oferta obtenida${r.code ? ` (${r.code})` : ''}. Muestra tu QR al canjearla.`)

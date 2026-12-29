@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useActionState } from 'react'
 import { useFormStatus } from 'react-dom'
@@ -454,18 +455,23 @@ export function PlanesGrid({
                     >
                       Cambio solicitado
                     </Button>
+                  ) : hasActive && isUpgrade ? (
+                    /* Con una membresía activa, subir de plan se pide desde la ficha del plan nuevo
+                       (allí se ve lo que se paga). Bajar de plan lo hace el negocio. */
+                    <Button asChild variant="outline" className="min-h-12 w-full rounded-full">
+                      <Link href={`/cliente/planes/${plan.id}`}>
+                        <ArrowUpCircle className="mr-2 h-4 w-4" />
+                        Cambiar a este plan
+                      </Link>
+                    </Button>
                   ) : hasActive ? (
-                    /* Política: con una membresía activa, el cambio de plan lo
-                       realiza ÚNICAMENTE el negocio desde su panel. Aquí el
-                       plan se muestra informativo, sin acción de cambio. */
                     <div className="space-y-1.5">
                       <Button disabled variant="outline" className="min-h-12 w-full rounded-full">
-                        {isUpgrade && <ArrowUpCircle className="mr-2 h-4 w-4" />}
                         {isDowngrade && <ArrowDownCircle className="mr-2 h-4 w-4" />}
-                        Disponible en el negocio
+                        Se cambia en el negocio
                       </Button>
                       <p className="text-center text-label-sm text-muted-foreground">
-                        Para cambiar a este plan, solicítalo en el local: el equipo lo aplica por ti.
+                        Desde la app solo puedes subir de plan. Para este, habla con el negocio.
                       </p>
                     </div>
                   ) : vitrina ? (

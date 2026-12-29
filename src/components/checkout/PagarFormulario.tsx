@@ -90,6 +90,10 @@ export function PagarFormulario({ companySlug, sucursales, transferencia }: Prop
         }
         if (resultado.precioCambio) setVersion((v) => v + 1)
         toast.error(resultado.error)
+        // Falta el vehículo para un servicio: se registra y se vuelve a pagar (el carrito se conserva).
+        if (resultado.requiereVehiculo && resultado.empresaId) {
+          router.push(`/cliente/vehiculos/nuevo?empresa=${encodeURIComponent(resultado.empresaId)}&next=${encodeURIComponent(rutaDePago(companySlug))}`)
+        }
         return
       }
       setEnviado(true)

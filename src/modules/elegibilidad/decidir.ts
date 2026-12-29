@@ -36,7 +36,8 @@ export type AccionElegibilidad =
   /**
    * Adquirir una promoción NUEVA (incluida la de bienvenida): en un negocio que
    * trabaja con vehículos exige el mismo vehículo completo que un plan. Solo se
-   * evalúa al adquirir; lo ya adquirido se usa siempre.
+   * evalúa al adquirir; lo ya adquirido se usa siempre. La misma regla vale para
+   * un SERVICIO que se obtiene por oferta o carrito (`faltaVehiculoParaServicio`).
    */
   | 'ADQUIRIR_PROMOCION'
   /** Renovar/pagar una membresía que ya existe: protegida, nunca se bloquea. */
