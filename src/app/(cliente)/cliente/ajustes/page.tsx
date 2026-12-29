@@ -235,7 +235,7 @@ export default async function AjustesPage() {
           </Button>
         </CardContent>
         <CardContent className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-small text-muted-foreground">Borra tu cuenta y tus datos para siempre.</p>
+          <p className="text-small text-muted-foreground">Pide que borremos tu cuenta y tus datos. Te enviamos un correo para confirmarlo.</p>
           <Button asChild variant="outline" className="border-destructive/40 text-destructive hover:text-destructive">
             <Link href="/eliminar-cuenta">Eliminar mi cuenta</Link>
           </Button>
