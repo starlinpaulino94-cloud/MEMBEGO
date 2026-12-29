@@ -1,13 +1,13 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertCircle, BadgeCheck, Bell, Gift, Info, Trash2, X, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import type { NotifTipo } from '@prisma/client'
 import { Button } from '@/components/ui/button'
-import { eliminarNotificacion, eliminarTodasNotificaciones } from '@/modules/notificaciones/actions'
+import { eliminarNotificacion, eliminarTodasNotificaciones, marcarTodasLeidas } from '@/modules/notificaciones/actions'
 
 /**
  * LOS AVISOS DE LA PERSONA, en su propia pantalla.
@@ -82,9 +82,22 @@ export function MisAvisos({ avisos }: { avisos: AvisoPropio[] }) {
   const [quitados, setQuitados] = useState<ReadonlySet<string>>(new Set())
   const [confirmando, setConfirmando] = useState(false)
 
+  // Abrir esta pantalla ES leer los avisos: sin esto el número de la campana no bajaba nunca, porque el cliente web no
+  // tenía ninguna forma de marcarlos. Los que llegaron sin leer siguen resaltados mientras dure la visita.
+  const [nuevos] = useState<ReadonlySet<string>>(() => new Set(avisos.filter((a) => !a.leida).map((a) => a.id)))
+  const haySinLeer = avisos.some((a) => !a.leida)
+  useEffect(() => {
+    if (!haySinLeer) return
+    marcarTodasLeidas()
+      .then(() => router.refresh())
+      // Si falla, el número se queda y se vuelve a intentar en la próxima visita.
+      .catch(() => {})
+  }, [haySinLeer, router])
+
   const visibles = avisos.filter((a) => !quitados.has(a.id))
   if (visibles.length === 0) return null
-  const sinLeer = visibles.filter((a) => !a.leida).length
+  const resaltado = (a: AvisoPropio) => !a.leida || nuevos.has(a.id)
+  const sinLeer = visibles.filter(resaltado).length
 
   function eliminar(id: string) {
     empezar(async () => {
@@ -154,7 +167,7 @@ export function MisAvisos({ avisos }: { avisos: AvisoPropio[] }) {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
-                  <p className={`text-sm ${a.leida ? 'font-medium text-muted-foreground' : 'font-semibold text-foreground'}`}>
+                  <p className={`text-sm ${resaltado(a) ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}`}>
                     {a.titulo}
                   </p>
                   <span className="shrink-0 text-xs text-muted-foreground/70">{cuando(a.createdAt)}</span>
@@ -164,7 +177,7 @@ export function MisAvisos({ avisos }: { avisos: AvisoPropio[] }) {
             </div>
           )
           return (
-            <li key={a.id} className={`relative ${a.leida ? '' : 'bg-info/5'}`} data-testid={`aviso-${a.id}`}>
+            <li key={a.id} className={`relative ${resaltado(a) ? 'bg-info/5' : ''}`} data-testid={`aviso-${a.id}`}>
               {a.href ? (
                 <Link href={a.href} className="block transition hover:bg-muted/50">
                   {cuerpo}
