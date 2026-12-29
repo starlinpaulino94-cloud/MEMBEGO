@@ -12,6 +12,7 @@ import { pareceClaveEmpresa, partirClave } from '@/modules/connect/clavesApiNucl
 import { anotarUsoClave, resolverClaveApi } from '@/modules/connect/clavesApi'
 import { registrarUso } from '@/modules/plataforma/metricas'
 import { RESULTADO } from '@/modules/plataforma/metricas-nucleo'
+import { empresaSuspendida } from '@/modules/empresas/suspension'
 
 /**
  * PLATAFORMA · Fase 2 — LA GUARDIA DE LA API v1.
@@ -398,7 +399,7 @@ export async function autorizarEmpresa(
       )
       return { fallo: errorApi('COMPANY_NOT_ENTITLED', ctx.requestId), requestId: ctx.requestId }
     }
-    return { companyId }
+    return suspendida(ctx, companyId)
   }
 
   const { decision } = await accesoASistema(ctx.principal.sistemaSlug, companyId)
@@ -409,7 +410,14 @@ export async function autorizarEmpresa(
     )
     return { fallo: errorApi('COMPANY_NOT_ENTITLED', ctx.requestId), requestId: ctx.requestId }
   }
-  return { companyId }
+  return suspendida(ctx, companyId)
+}
+
+/** Una empresa suspendida tampoco opera por la API. Se pregunta DESPUÉS de autorizar, para no contar nada de otra. */
+async function suspendida(ctx: ContextoApi, companyId: string): Promise<{ companyId: string } | Fallo> {
+  if (!(await empresaSuspendida(companyId))) return { companyId }
+  console.warn('[platform-api] empresa suspendida:', companyId, ctx.requestId)
+  return { fallo: errorApi('COMPANY_NOT_ENTITLED', ctx.requestId), requestId: ctx.requestId }
 }
 
 /**

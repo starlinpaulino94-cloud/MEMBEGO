@@ -24,6 +24,7 @@ import { stablePurchaseId } from '@/modules/pagos/cardnetClientCore'
 import { MENSAJE_EN_VERIFICACION, cobroWebQuedoEnDuda } from '@/modules/pagos/cobroWebPolitica'
 import { marcarCobroWebEnDuda } from '@/modules/pagos/cobroWebDudosoStore'
 import { conciliarCobroWebEnDuda, revisarCobroWebPrevio } from '@/modules/pagos/cobroWebDudoso'
+import { empresaSuspendida } from '@/modules/empresas/suspension'
 
 /**
  * ORQUESTACIÓN DEL COBRO CON TARJETA HOSPEDADA (CardNET Tokenización).
@@ -66,6 +67,8 @@ const MENSAJE_PAGO_RECIBIDO =
 export async function puedeCobrarToken(companyId: string): Promise<boolean> {
   const credencialesCompletas = cardnetTokensConfigurado()
   if (!credencialesCompletas) return false
+  // A un negocio suspendido no se le cobra: ni pagos nuevos, ni renovaciones solas, ni guardar tarjeta.
+  if (await empresaSuspendida(companyId)) return false
   const [capacidad, demo] = await Promise.all([
     tieneCapacidad(companyId, 'PAGO_CARDNET').catch(() => false),
     esEmpresaDemo(companyId),

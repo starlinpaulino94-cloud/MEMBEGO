@@ -6,6 +6,7 @@ import { otorgarBienvenidaDirecta } from '@/modules/invitaciones/beneficios'
 import { vincularRegalosPorContacto } from '@/modules/regalos/entrega'
 import { capturarCanalRegistro } from '@/modules/adquisicion/canal'
 import { capturarAtribucionVendedor } from '@/modules/excursiones/atribucion/registrar'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 /**
  * UNIRSE A UNA EMPRESA — una sola vez en todo el código.
@@ -97,6 +98,9 @@ export async function asegurarClienteEnEmpresa(
     }
     return { clienteId: existente.id, creado: false }
   }
+
+  // Una ficha NUEVA no se abre en un negocio suspendido; las que ya existen se conservan.
+  if (await empresaSuspendida(companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
 
   const previa = await sinEmpresa('afiliación: mi ficha más antigua (nombre y teléfono)', (tx) =>
     tx.cliente.findFirst({

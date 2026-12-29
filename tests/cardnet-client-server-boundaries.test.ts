@@ -64,6 +64,7 @@ const mocked = new Set([
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === 'server-only') return { url: serverOnly, shortCircuit: true }
+    if (specifier === '@/modules/empresas/suspension') return { url: pathToFileURL(path.resolve('tests/support/suspension-stub.mjs')).href, shortCircuit: true }
     if (specifier === 'next/cache') return { url: stub, shortCircuit: true }
     if (mocked.has(specifier)) return { url: stub, shortCircuit: true }
     return next(specifier, context)

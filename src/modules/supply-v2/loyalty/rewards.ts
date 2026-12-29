@@ -30,6 +30,7 @@ import {
   reservarPuntosEnTx,
 } from './points'
 import { bloquearPrograma, eventoDePrograma } from './programs'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 /**
  * MEMBEGO SUPPLY · SLICE 8 · RECOMPENSAS (§30–§34).
@@ -197,6 +198,8 @@ export async function reclamarRecompensaEnTx(
   const cliente = await tx.user.findUnique({ where: { id: d.customerId }, select: { id: true, role: true } })
   if (!cliente || cliente.role !== 'CLIENTE') fallo('CLIENTE_NO_ENCONTRADO', 'El cliente no existe o no es un cliente de Membego.')
 
+  const negocio = r.program.supplier?.companyId
+  if (negocio && (await empresaSuspendida(negocio, tx))) fallo('NEGOCIO_SUSPENDIDO', MENSAJE_NEGOCIO_SUSPENDIDO)
   const cuenta = await cuentaDePuntosEnTx(tx, r.programId, d.customerId)
   const vivas = await membresiasVivasEnTx(tx, r.programId, d.customerId, ahora)
   const propias = await tx.supplyV2RewardClaim.count({

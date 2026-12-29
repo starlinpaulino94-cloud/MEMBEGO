@@ -14,7 +14,19 @@ import type { SessionUser } from '@/types'
  * to a locally verified access token instead of logging the user out. A real
  * rejection (401) returns `null`.
  */
-export const getUser = cache((): Promise<SessionUser | null> => supabaseAuthService.getUser())
+export const getSesion = cache((): Promise<SessionUser | null> => supabaseAuthService.getUser())
+
+/**
+ * Quien puede ACTUAR en esta petición. Es la sesión, salvo para el personal de una empresa suspendida, que aquí cuenta
+ * como nadie: así lo rechazan todas las guardias y comprobaciones a mano sin tener que acordarse una por una. Sus datos no
+ * se tocan. Solo la usan sin filtro (`getSesion`) la pantalla que lo explica y el cambio de empresa.
+ */
+export const getUser = cache(async (): Promise<SessionUser | null> => {
+  const user = await getSesion()
+  if (!user) return null
+  const { personalSuspendido } = await import('@/modules/empresas/suspension')
+  return (await personalSuspendido(user)) ? null : user
+})
 
 /** Auth provider abstraction used by server actions and middleware. */
 export const authService = supabaseAuthService

@@ -12,6 +12,7 @@ import { ofertaVigente } from '@/modules/ofertas/queries'
 import { registrarEntregaBeneficio } from '@/modules/transacciones/entrega'
 import { nuevoTokenQr, vencimientoQr } from '@/modules/qr/token'
 import { asegurarQrRegalo } from '@/modules/ofertas/qr-regalo'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 /**
  * Ofertas VIP · acciones. La elegibilidad SIEMPRE se decide por cuenta
@@ -361,6 +362,7 @@ export async function reclamarOferta(
     )
     if (!oferta) return { error: 'Esta oferta ya no existe.' }
     if (!ofertaVigente(oferta)) return { error: 'Esta oferta ya no está disponible.' }
+    if (await empresaSuspendida(oferta.companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
 
     // La barrera real: SOLO invitados. Poseer el link no da acceso.
     const actualizado = await conEmpresa(oferta.companyId, (tx) =>

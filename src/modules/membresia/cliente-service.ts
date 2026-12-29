@@ -11,6 +11,7 @@ import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
 import { EMPRESA_EN_VITRINA } from '@/modules/promociones/vigencia'
 import { arbitrarComprobanteContraCapturaCardnet } from '@/modules/pagos/cardnetClienteSesionStore'
 import type { SessionUser } from '@/types'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 export type MembresiaClienteResult =
   | { success: true; membershipId: string; importeAPagar?: number }
@@ -34,6 +35,7 @@ export async function solicitarMembresiaCliente(
     })
   )
   if (!planRef?.activo) return { error: 'Este plan ya no está disponible.' }
+  if (await empresaSuspendida(planRef.companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
   // De OTRA empresa solo se compra lo que está a la vista. Se pregunta por ESE plan: buscarlo en la primera página del
   // catálogo dejaba sin poder comprarse todo lo que no cupiera en ella.
   if (planRef.companyId !== user.metadata.companyId) {
@@ -231,6 +233,7 @@ export async function solicitarCambioPlanCliente(
     return { error: 'Solo puedes cambiar de plan con una membresía activa.' }
   }
 
+  if (await empresaSuspendida(membership.cliente.companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
   const planDestino = await conEmpresa(membership.cliente.companyId, (tx) =>
     tx.plan.findFirst({
       where: { id: input.planId, companyId: membership.cliente.companyId, activo: true },

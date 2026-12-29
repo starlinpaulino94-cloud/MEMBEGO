@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUser } from '@/lib/auth'
 import { repararContextoCliente } from '@/lib/auth/reparar-contexto'
+import { personalSuspendido } from '@/modules/empresas/suspension'
 import type { SessionUser, AppMetadata } from '@/types'
 
 /**
@@ -34,7 +35,7 @@ export async function getApiClientUser(request: Request): Promise<SessionUser | 
       if (role === 'CLIENTE') {
         return await repararContextoCliente(sessionUser)
       }
-      return sessionUser
+      return (await personalSuspendido(sessionUser)) ? null : sessionUser
     } catch (e) {
       console.error('[api-guard] error validando Bearer token:', e)
       return null

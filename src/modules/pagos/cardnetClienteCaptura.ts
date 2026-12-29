@@ -34,6 +34,7 @@ import {
   profileForSession,
   searchPurchase,
 } from '@/modules/pagos/cardnetClienteCompra'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 export async function getProfileForCharge(
   session: LoadedCardnetSession
@@ -70,6 +71,10 @@ export async function chargeWithProfile(
   profile: PerfilPagoCardnet,
   request: Request
 ): Promise<CardnetReply> {
+  // Una sesión abierta antes de la suspensión tampoco cobra. Lo ya aprobado sí se termina de entregar.
+  if (session.purchaseIntent?.estado !== 'APROBADO' && (await empresaSuspendida(session.companyId))) {
+    return fail(409, MENSAJE_NEGOCIO_SUSPENDIDO)
+  }
   const intent = await createOrReadIntent(session)
   if (!intent?.cardnetUniqueId || !profile.token) return success(202, { status: 'pending' })
   const purchaseSession = await loadSession(session.id, session.authSubject)

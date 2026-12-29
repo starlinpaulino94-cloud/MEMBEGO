@@ -34,6 +34,8 @@ const DE_LA_APP = new Set([
   'cliente', 'mis-membresias', 'membresia', 'admin', 'superadmin', 'empleado', 'vendedor', 'onboarding', 'cuenta',
   // El comprobante de pago que la app abre en el navegador con un enlace firmado: lo construye `appUrlFor`.
   'comprobante',
+  // Donde aterriza el personal de una empresa suspendida.
+  'empresa-suspendida',
 ])
 
 /** Qué host sirve una ruta. La portada (`/`) es de la landing. */

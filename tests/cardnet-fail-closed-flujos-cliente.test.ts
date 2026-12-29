@@ -48,6 +48,7 @@ registerHooks({
       return { url: support('capacidades-stub.mjs'), shortCircuit: true }
     }
     if (specifier === '@/modules/demo') return { url: support('demo-stub.mjs'), shortCircuit: true }
+    if (specifier === '@/modules/empresas/suspension') return { url: support('suspension-stub.mjs'), shortCircuit: true }
     return next(specifier, context)
   },
 })
@@ -142,6 +143,18 @@ test('control · puedeCobrarToken acepta cuando llaves, capacidad y no-demo se c
   claves(CLAVES.publica, CLAVES.privada)
   fijarStubs(true, false)
   assert.equal(await puedeCobrarToken('cmt90uf3100auuikw1hai4cul'), true)
+})
+
+test('fail-closed · puedeCobrarToken rechaza a una empresa suspendida aunque todo lo demás esté encendido', async () => {
+  const { puedeCobrarToken } = await cargarCardnet()
+  claves(CLAVES.publica, CLAVES.privada)
+  fijarStubs(true, false)
+  Object.assign(globalThis, { __suspendida: true })
+  try {
+    assert.equal(await puedeCobrarToken('cmt90uf3100auuikw1hai4cul'), false)
+  } finally {
+    Object.assign(globalThis, { __suspendida: false })
+  }
 })
 
 // ── 2 bis. La puerta de cobrabilidad de la membresía (T35) ──────────────────
