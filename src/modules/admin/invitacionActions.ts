@@ -17,6 +17,7 @@ import { anotarFallo } from '@/lib/prisma-errors'
 import type { Prisma } from '@prisma/client'
 import { resolverPermisosUsuario } from '@/lib/auth/permissions'
 import { ORIGEN_INVITACION_PROVEEDOR, alAceptarInvitacionDeProveedorEnTx } from '@/modules/supply-v2/suppliers/acceso'
+import { MINIMO_NEGOCIO, mensajeContrasenaCorta } from '@/lib/contrasena'
 
 export interface InvitacionState {
   error?: string
@@ -166,8 +167,8 @@ export async function aceptarInvitacion(
   if (!token || !nombre || !password) {
     return { error: 'Completa todos los campos.' }
   }
-  if (password.length < 6) {
-    return { error: 'La contraseña debe tener al menos 6 caracteres.' }
+  if (password.length < MINIMO_NEGOCIO) {
+    return { error: mensajeContrasenaCorta(MINIMO_NEGOCIO) }
   }
   if (!aceptaTerminos) {
     return { error: 'Debes aceptar los términos y la política de privacidad.' }

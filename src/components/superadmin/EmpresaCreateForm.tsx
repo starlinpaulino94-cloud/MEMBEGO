@@ -24,6 +24,7 @@ import {
 } from './CategoryMultiSelect'
 import type { AdminVinculable } from '@/modules/empresas/accesos'
 import type { PrecargaDeEmpresa } from '@/modules/solicitudes/nucleo'
+import { MINIMO_NEGOCIO } from '@/lib/contrasena'
 
 const init: ActionState = {}
 
@@ -282,7 +283,7 @@ export function EmpresaCreateForm({
 
               <div className="space-y-1.5">
                 <Label htmlFor="adminPassword">Contraseña *</Label>
-                <PasswordInput id="adminPassword" name="adminPassword" required minLength={6} placeholder="Mínimo 6 caracteres" />
+                <PasswordInput id="adminPassword" name="adminPassword" required minLength={MINIMO_NEGOCIO} placeholder={`Mínimo ${MINIMO_NEGOCIO} caracteres`} />
               </div>
             </div>
           </>

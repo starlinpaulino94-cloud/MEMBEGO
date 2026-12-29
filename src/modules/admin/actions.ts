@@ -24,6 +24,7 @@ import { motivoCambioDirectoBloqueado } from '@/modules/membresia/cambio-plan-pe
 import { explicarNoRenovable, motivoNoRenovable } from '@/modules/membresia/renovacion'
 import { puedeOperarEnEmpresa } from '@/lib/auth/empresa-de-la-sesion'
 import { bloqueoPorIdentidadPendiente } from '@/modules/identidad/supresion'
+import { MINIMO_NEGOCIO, mensajeContrasenaCorta } from '@/lib/contrasena'
 
 /**
  * Ensure the membership belongs to the admin's company (superadmin = any).
@@ -1267,8 +1268,8 @@ export async function crearEmpleado(
     if (!nombre || !email || !password) {
       return { error: 'Todos los campos son obligatorios.' }
     }
-    if (password.length < 6) {
-      return { error: 'La contraseña debe tener al menos 6 caracteres.' }
+    if (password.length < MINIMO_NEGOCIO) {
+      return { error: mensajeContrasenaCorta(MINIMO_NEGOCIO) }
     }
 
     const existing = await sinEmpresa(

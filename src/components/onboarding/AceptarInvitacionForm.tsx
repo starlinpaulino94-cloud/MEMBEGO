@@ -10,6 +10,7 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { landingUrlFor } from '@/lib/site'
+import { MINIMO_NEGOCIO } from '@/lib/contrasena'
 
 const init: InvitacionState = {}
 
@@ -55,7 +56,7 @@ export function AceptarInvitacionForm({
         </div>
         <div className="space-y-2">
           <Label htmlFor="password">Contraseña</Label>
-          <PasswordInput id="password" name="password" required placeholder="••••••••" />
+          <PasswordInput id="password" name="password" required minLength={MINIMO_NEGOCIO} placeholder={`Mínimo ${MINIMO_NEGOCIO} caracteres`} />
         </div>
 
         <label className="flex items-start gap-2 text-sm text-muted-foreground">

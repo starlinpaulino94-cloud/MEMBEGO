@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { MINIMO_NEGOCIO } from '@/lib/contrasena'
 
 const init: RegistroEmpresaState = {}
 
@@ -83,8 +84,8 @@ export function RegistroEmpresaForm() {
               id="password"
               name="password"
               required
-              minLength={6}
-              placeholder="Mínimo 6 caracteres"
+              minLength={MINIMO_NEGOCIO}
+              placeholder={`Mínimo ${MINIMO_NEGOCIO} caracteres`}
             />
           </div>
         </div>
