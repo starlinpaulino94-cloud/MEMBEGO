@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { ADMIN_ROLES } from '@/types'
-import { formatMoney } from '@/lib/format'
+import { formatDate, formatMoney } from '@/lib/format'
 import { respuestaCsv } from '@/lib/csv'
 import { getRegionalPrefs } from '@/modules/empresas/regional'
 import { getRetencion, retencionToCsv } from '@/modules/riesgo/retencion'
+import { getPanelMensual } from '@/modules/riesgo/panel-mensual'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,5 +29,7 @@ export async function GET() {
 
   const [r, prefs] = await Promise.all([getRetencion(companyId), getRegionalPrefs(companyId)])
 
-  return respuestaCsv(retencionToCsv(r, formatMoney(r.valorPendiente, prefs)), 'retencion')
+  const panel = await getPanelMensual(companyId, prefs?.zonaHoraria ?? null)
+
+  return respuestaCsv(retencionToCsv(r, formatMoney(r.valorPendiente, prefs), panel, (f) => formatDate(f, prefs)), 'retencion')
 }

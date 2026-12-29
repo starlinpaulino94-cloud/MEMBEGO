@@ -402,7 +402,7 @@ async function serieDiaria(
       no_asistio: bigint
     }[]
   >`
-    SELECT to_char(("inicio" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+    SELECT to_char(("inicio" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
            count(*) AS agendadas,
            count(*) FILTER (WHERE "estado"::text = 'COMPLETADA') AS completadas,
            count(*) FILTER (WHERE "estado"::text = 'CANCELADA')  AS canceladas,

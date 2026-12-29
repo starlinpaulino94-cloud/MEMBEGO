@@ -16,6 +16,9 @@ import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { UmbralesRetencionForm } from '@/components/admin/UmbralesRetencionForm'
 import { getUmbralesRetencion } from '@/modules/riesgo/umbrales'
 import { Tabla } from '@/components/ui/tabla'
+import { conEmpresa } from '@/lib/tenant'
+import { getPanelMensual } from '@/modules/riesgo/panel-mensual'
+import { PanelMensualRetencion } from '@/components/admin/PanelMensualRetencion'
 
 export const dynamic = 'force-dynamic'
 
@@ -50,11 +53,13 @@ export default async function RetencionPage() {
   const companyId = await requireCompanyContext(user)
   if (!companyId) return <SinEmpresaActiva seccion="el reporte de retención" />
 
-  const [r, prefs, umbrales] = await Promise.all([
+  const [r, prefs, umbrales, empresa] = await Promise.all([
     getRetencion(companyId),
     getRegionalPrefs(companyId),
     getUmbralesRetencion(companyId),
+    conEmpresa(companyId, (tx) => tx.company.findUnique({ where: { id: companyId }, select: { name: true } })),
   ])
+  const panel = await getPanelMensual(companyId, prefs?.zonaHoraria ?? null)
   const dinero = (n: number) => formatMoney(n, prefs)
 
   const tasaRenovacion =
@@ -64,7 +69,7 @@ export default async function RetencionPage() {
   return (
     <ReporteImprimible
       titulo="Retención y consumo"
-      subtitulo="Quién se está enfriando, cuántos vuelven al vencer, y cuánto servicio pagado sigue sin prestarse."
+      subtitulo="Tu mes de un vistazo, a quién contactar, quién se está enfriando, cuántos vuelven al vencer, y cuánto servicio pagado sigue sin prestarse."
       generadoEn={formatDateTime(new Date(), prefs)}
       
       controles={
@@ -75,6 +80,8 @@ export default async function RetencionPage() {
       }
       pie="Los usos pagados sin consumir son un PASIVO: servicio ya cobrado que el negocio todavía tiene que prestar."
     >
+
+      <PanelMensualRetencion panel={panel} prefs={prefs} negocio={empresa?.name ?? 'tu negocio'} />
 
       {/* ── Enfriamiento ────────────────────────────────────────────────── */}
       <section className="space-y-4">
@@ -132,18 +139,17 @@ export default async function RetencionPage() {
             <CardContent className="space-y-2">
               {r.vencidas === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No ha vencido ninguna membresía en los últimos {r.ventanaDias} días.
+                  No ha tocado renovar ninguna membresía en los últimos {r.ventanaDias} días.
                 </p>
               ) : (
                 <>
                   <p className="text-h1 tabular-nums text-foreground">{tasaRenovacion}%</p>
                   <p className="text-sm text-muted-foreground">
-                    {fmt(r.renovadas)} de {fmt(r.vencidas)} membresías vencidas en los últimos{' '}
-                    {r.ventanaDias} días tienen hoy una membresía vigente.
+                    {fmt(r.renovadas)} de {fmt(r.vencidas)} membresías que tocaba renovar en los últimos {r.ventanaDias} días se
+                    renovaron.
                   </p>
                   <p className="text-caption">
-                    Cuenta como renovación tanto reabrir la suya como comprar otra: desde el
-                    negocio es la misma decisión — volvió.
+                    Las demás vencieron y siguen sin renovar: son las de «A quién contactar».
                   </p>
                 </>
               )}

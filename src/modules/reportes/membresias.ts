@@ -166,7 +166,7 @@ async function serieDiaria(
   // JavaScript obligaría a traer una fila por evento, y `AT TIME ZONE` es lo
   // que evita que un lavado de las 9 de la noche caiga en el día siguiente.
   const filas = await tx.$queryRaw<{ dia: string; tipo: string; total: bigint }[]>`
-    SELECT to_char(("ocurridoEn" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+    SELECT to_char(("ocurridoEn" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
            tipo::text AS tipo,
            count(*) AS total
       FROM membresia_eventos

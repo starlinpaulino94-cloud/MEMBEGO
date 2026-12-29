@@ -19,17 +19,17 @@ const hace = (ms: number) => new Date(ahora.getTime() - ms)
 const H = 3_600_000
 const D = 24 * H
 
-test('la espera se duplica con cada reintento y tiene tope de un día', () => {
+test('la espera se cuadruplica con cada reintento y tiene tope de un día', () => {
   assert.equal(esperaTrasIntentos(0), 0, 'el primer reintento no espera')
-  assert.deepEqual([1, 2, 3, 4].map(esperaTrasIntentos), [ESPERA_BASE_MS, 2 * ESPERA_BASE_MS, 4 * ESPERA_BASE_MS, 8 * ESPERA_BASE_MS])
+  assert.deepEqual([1, 2, 3, 4].map(esperaTrasIntentos), [ESPERA_BASE_MS, 4 * ESPERA_BASE_MS, 16 * ESPERA_BASE_MS, 64 * ESPERA_BASE_MS])
   assert.equal(esperaTrasIntentos(30), ESPERA_MAX_MS)
   assert.equal(esperaTrasIntentos(Number.NaN), 0)
 })
 
 test('un cobro reciente sin reintentos se reintenta; uno que acaba de reintentarse espera su turno', () => {
   assert.equal(decidirReintento({ intentos: 0, actualizadoAt: hace(10 * 60_000), activadoAt: hace(2 * H) }, ahora), 'REINTENTAR')
-  assert.equal(decidirReintento({ intentos: 2, actualizadoAt: hace(10 * 60_000), activadoAt: hace(2 * H) }, ahora), 'ESPERAR', 'tras 2 intentos toca esperar 30 min')
-  assert.equal(decidirReintento({ intentos: 2, actualizadoAt: hace(31 * 60_000), activadoAt: hace(2 * H) }, ahora), 'REINTENTAR')
+  assert.equal(decidirReintento({ intentos: 2, actualizadoAt: hace(10 * 60_000), activadoAt: hace(2 * H) }, ahora), 'ESPERAR', 'tras 2 intentos toca esperar 1 h')
+  assert.equal(decidirReintento({ intentos: 2, actualizadoAt: hace(61 * 60_000), activadoAt: hace(2 * H) }, ahora), 'REINTENTAR')
 })
 
 test('nunca se reintenta para siempre: agotados los reintentos se rinde', () => {
