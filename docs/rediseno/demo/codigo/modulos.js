@@ -197,7 +197,7 @@ const SUB = {
     ofertas: ['ofertas', 'relampago', 'promociones', 'vip', 'desbloqueos', 'plantillas_promo', 'cupo'],
     membresias: ['membresias', 'miembros', 'usos', 'plantillas_plan'],
     clientes: ['clientes', 'mensajes', 'riesgo', 'segmentos', 'recompensas_seg', 'audiencia', 'origen'],
-    marketing: ['campanas', 'publicaciones', 'notificaciones', 'automatizaciones', 'invitaciones', 'recompensas', 'ruleta', 'regalos'],
+    marketing: ['campanas', 'banners', 'publicaciones', 'notificaciones', 'automatizaciones', 'invitaciones', 'recompensas', 'ruleta', 'regalos'],
     reportes: ['reportes', 'r_finanzas', 'r_membresias', 'r_operacion', 'r_clientes', 'r_citas', 'r_crecimiento', 'r_promociones', 'r_regalos', 'retencion', 'conciliacion', 'resultados', 'dinero', 'actividad'],
     ajustes: ['ajustes', 'pagina', 'sucursales', 'equipo', 'permisos', 'metodos', 'contacto', 'sinonimos', 'tickets', 'tutoriales', 'micuenta'],
     app_carwash: ['app_carwash', 'cw_clientes', 'cw_vehiculos', 'cw_catalogo', 'cw_fotos', 'cw_incidencias', 'cw_comisiones', 'cw_turnos', 'cw_cuentas', 'cw_inventario', 'cw_compras', 'cw_equipos', 'cw_reportes'],

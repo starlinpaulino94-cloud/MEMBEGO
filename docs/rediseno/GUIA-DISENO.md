@@ -49,7 +49,7 @@ La foto manda. El violeta es la marca y las acciones. El mango es solo para ahor
 
 | Pieza | En la demo | Notas |
 |---|---|---|
-| Destacado grande | `.hc`, `hero()` | Foto completa, título arriba, negocio y botón abajo |
+| Destacado grande | `.hc`, `hero()` | Foto completa **sin letras**, título arriba, negocio y botón abajo. Único diseño de la portada; ver `INICIO-IGUAL-A-LA-DEMO.md` |
 | Tarjeta de producto | `.p`, `tarjeta()` | Foto, nombre, precio, precio tachado, botón redondo |
 | Banda relámpago | `.ray`, `.of` | Fondo mango, reloj, barra de vendido con datos reales |
 | Barra inferior | `.tab` | Flotante, Mi QR en el centro y más grande |

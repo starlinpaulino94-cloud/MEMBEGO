@@ -50,7 +50,7 @@ Claude Code propone, Starlin decide. Cada una es una tarjeta en Trello y se nece
 ## Una fase está lista cuando
 
 - `typecheck`, `lint`, `test` y `build` pasan, y también las pruebas de navegador de lo que cambió.
-- Hay capturas de antes y después a 390 y 1280 px, comparadas con `capturas/`.
+- La pantalla es igual a la demo: hay capturas lado a lado, demo y app, a 390 px, y la lista de diferencias está vacía o aprobada por Starlin. A 1280 px se comparan las pantallas que la demo dibuja en escritorio.
 - Se revisó teclado, contraste y lector de pantalla.
 - Con el interruptor apagado no cambió nada.
 - El PR explica en español sencillo qué cambió, qué riesgo tiene y cómo probarlo.
@@ -65,7 +65,7 @@ Sin cambios visibles. Leer las reglas, comparar demo y app, completar la lista d
 Colores, letras, radios y sombras en un ámbito nuevo. Botón, campo, chip, etiqueta, tarjeta, hoja, tabla, menú y avisos. Una página interna para verlos todos. Pruebas de contraste y de tokens al día.
 
 ### Fase 2. Marco e Inicio del cliente
-Encabezado, barra inferior, versión de escritorio e Inicio. Se conservan el editor de portada, los tres formatos de banner, las diez plantillas y los avisos flotantes. Necesita la decisión 1.
+Encabezado, barra inferior, versión de escritorio e Inicio, **igual a la demo** según `INICIO-IGUAL-A-LA-DEMO.md`. La portada usa un solo diseño: foto sin letras y texto escrito en el formulario. Se conservan las funciones del editor de portada y los avisos flotantes; los formatos viejos quedan solo para el diseño apagado. Necesita la decisión 1.
 
 ### Fase 3. Descubrir
 Explorar, categorías, buscador, ofertas, detalle de promoción, producto, tienda, mis negocios, cerca de mí y campañas. Se respeta quién puede ver cada promoción.

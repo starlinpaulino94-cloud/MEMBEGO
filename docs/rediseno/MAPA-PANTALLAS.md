@@ -118,7 +118,7 @@ Las rutas (URL) actuales se conservan. Si una fase propone cambiar alguna, neces
 | Mi cuenta Membego | `/admin/facturacion-membego` | Empresa: `dinero` |
 | Actividad | `/admin/actividad` | Empresa: `actividad` |
 | Perfil público | `/admin/perfil` | Empresa: `ajustes` |
-| Editor de inicio y carrusel | `/admin/personalizacion`<br>`/admin/personalizacion/carrusel` | Empresa: `pagina` |
+| Editor de inicio y carrusel | `/admin/personalizacion`<br>`/admin/personalizacion/carrusel` | Empresa: `pagina`, `banners` |
 | Sucursales | `/admin/sucursales`<br>`/admin/sucursales/[id]/editar`<br>`/admin/sucursales/nueva` | Empresa: `sucursales` |
 | Empleados | `/admin/empleados`<br>`/admin/empleados/[id]`<br>`/admin/empleados/nuevo`<br>`/invitacion/[token]` | Empresa: `equipo` |
 | Permisos y accesos | `/admin/empleados/[id]/permisos`<br>`/admin/empleados/accesos` | Empresa: `permisos` |

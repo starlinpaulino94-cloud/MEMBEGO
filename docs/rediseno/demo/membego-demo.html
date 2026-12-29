@@ -1118,7 +1118,7 @@ const SUB = {
     ofertas: ['ofertas', 'relampago', 'promociones', 'vip', 'desbloqueos', 'plantillas_promo', 'cupo'],
     membresias: ['membresias', 'miembros', 'usos', 'plantillas_plan'],
     clientes: ['clientes', 'mensajes', 'riesgo', 'segmentos', 'recompensas_seg', 'audiencia', 'origen'],
-    marketing: ['campanas', 'publicaciones', 'notificaciones', 'automatizaciones', 'invitaciones', 'recompensas', 'ruleta', 'regalos'],
+    marketing: ['campanas', 'banners', 'publicaciones', 'notificaciones', 'automatizaciones', 'invitaciones', 'recompensas', 'ruleta', 'regalos'],
     reportes: ['reportes', 'r_finanzas', 'r_membresias', 'r_operacion', 'r_clientes', 'r_citas', 'r_crecimiento', 'r_promociones', 'r_regalos', 'retencion', 'conciliacion', 'resultados', 'dinero', 'actividad'],
     ajustes: ['ajustes', 'pagina', 'sucursales', 'equipo', 'permisos', 'metodos', 'contacto', 'sinonimos', 'tickets', 'tutoriales', 'micuenta'],
     app_carwash: ['app_carwash', 'cw_clientes', 'cw_vehiculos', 'cw_catalogo', 'cw_fotos', 'cw_incidencias', 'cw_comisiones', 'cw_turnos', 'cw_cuentas', 'cw_inventario', 'cw_compras', 'cw_equipos', 'cw_reportes'],
@@ -1580,6 +1580,29 @@ const MCAR = {
 const descuentoDe = p => p.dc ? `<div class="fila entre ok"><span>${e(p.dt)}</span><span>-${rd(p.dc)}</span></div>` : '';
 document.addEventListener('change', ev => { const x = ev.target; if (x.dataset.cq === undefined) return; D().cart[x.dataset.cq].q = +x.value; pinta(); });
 
+// Portada: la empresa sube una foto SIN letras y escribe el texto aparte. La app lo pone encima, siempre igual.
+const BOTS = ['Ver', 'Obtener', 'Reservar', 'Comprar', 'Pedir'];
+const FOTOSP = ['auto', 'lavado', 'interior', 'llanta', 'horno', 'pizza', 'burger', 'salon', 'corte', 'cafe', 'vestido', 'gafas', 'celular', 'flores', 'tortuga2'];
+const destinosP = () => [...misProds().map(p => ['producto:' + p.id, p.n]), ...[...D().promos, ...D().promos2].filter(x => x.e === S.emp && !x.off).map(x => ['promo:' + x.id, 'Oferta: ' + x.t]), ['tienda:' + S.emp, 'Mi tienda']];
+const misBan = () => D().port.filter(h => h.e === S.emp);
+EMP.banners = ['Portada', () => { const l = misBan(); return `${cab2('Tarjetas de portada', `<button class="pill" data-do="ban:nuevo">Agregar tarjeta</button>`)}<section class="k"><p class="mut">Son las fotos grandes con las que abre el Inicio del cliente.</p>${l.map(h => `<div class="li lm"><button class="fila lmb" data-do="ban:${h.id}"><span class="mini" style="background:${h.f}">${foto(h.img)}</span><span class="x"><b>${e(h.t)}</b><br><span class="mut sm">${e(h.d)}</span></span></button>${sw('banon:' + h.id, h.on, 'Mostrar ' + h.t)}</div>`).join('') || '<p>Todavía no tienes tarjetas en la portada.</p>'}</section>`; }];
+EMP.banner = ['Agregar o editar tarjeta de portada', id => {
+  const f = S.f, ds = destinosP(), h = D().port.find(x => String(x.id) === String(id)), im = f.img || h?.img || yo().cov, t = f.bt ?? h?.t ?? '', d = f.bd ?? h?.d ?? '', b = f.bb ?? h?.b ?? 'Ver', cl = +(f.bcl ?? h?.cl ?? (BL[im] ? 1 : 0)), go = f.bgo ?? h?.go?.join(':') ?? ds[0]?.[0], ok = +(f.bok ?? (h ? 1 : 0));
+  return `${volver}${cab2(h ? 'Editar tarjeta' : 'Agregar tarjeta')}<div class="ofc"><form class="ofm" data-sub="banner">
+    <section class="k"><h3>1. La foto, sin letras</h3><p class="mut">Sube solo la foto. El texto lo escribes abajo y la app lo pone encima.</p><div class="fila" style="gap:14px"><span class="mini" style="width:96px;height:120px">${foto(im, 'Foto elegida')}</span><label class="pill s" style="cursor:pointer">Subir foto<input type="file" accept="image/*" id="f-file" data-foto="1" style="position:absolute;opacity:0;width:1px"></label></div><p class="mut sm">O usa una de ejemplo:</p><div class="chips">${FOTOSP.map(i => `<button type="button" class="mini" data-do="set:img:${i}" aria-label="Usar foto de ${i}" style="${im === i ? 'outline:3px solid var(--v)' : ''}">${foto(i)}</button>`).join('')}</div><div class="li" style="border:0"><span class="x b">La foto no tiene letras, precios ni logos</span>${sw('set:bok:' + (ok ? 0 : 1), ok, 'La foto no tiene letras')}</div></section>
+    <section class="k"><h3>2. El texto</h3>${campo('Título', 'bt', t, 'required maxlength="38" data-live="1" placeholder="Tu segundo lavado al 50 %"')}${campo('Línea corta', 'bd', d, 'required maxlength="32" data-live="1" placeholder="Desde RD$850"')}<div class="fl">Color de las letras<div class="chips"><button type="button" class="chip ${cl ? '' : 'on'}" data-do="set:bcl:0">Blancas</button><button type="button" class="chip ${cl ? 'on' : ''}" data-do="set:bcl:1">Oscuras</button></div></div></section>
+    <section class="k"><h3>3. ¿A dónde lleva?</h3><label class="fl">Al tocarla se abre la ficha de${sel('bgo', ds, go)}</label><label class="fl">Botón${sel('bb', BOTS.map(x => [x, x]), b)}</label></section>
+    ${ok ? '' : '<div class="aviso y">Confirma que la foto no tiene letras para poder publicarla.</div>'}<button class="cta" ${ok ? '' : 'disabled'}>${h ? 'Guardar cambios' : 'Publicar en la portada'}</button>${h ? `<button type="button" class="lnk" style="color:var(--red)" data-do="bandel:${h.id}">Eliminar tarjeta</button>` : ''}
+  </form><aside class="ofv"><section class="k"><h3>Así la verá el cliente</h3><div class="prev">${hero({ t: t || 'Escribe el título', img: im, cl, e: S.emp, d: d || 'Línea corta', b, f: '#222' }, 1)}</div></section></aside></div>`;
+}];
+const limpiaBan = () => limpia('img', 'bt', 'bd', 'bb', 'bcl', 'bgo', 'bok');
+const MPOR = {
+  ban: id => { limpiaBan(); ir('banner', id); },
+  banon: id => { const h = D().port.find(x => String(x.id) === id); h.on = h.on ? 0 : 1; pinta(); },
+  bandel: id => { D().port = D().port.filter(x => String(x.id) !== id); toast('Tarjeta eliminada'); ir('banners'); }
+};
+const FPOR = { banner: () => { const f = S.f, id = S.nav.emp.at(-1)[1], h = D().port.find(x => String(x.id) === String(id)), im = f.img || h?.img || yo().cov, go = f.bgo ?? h?.go?.join(':') ?? destinosP()[0]?.[0]; if (!go) return toast('Primero agrega un producto'); const p = prod(go.split(':')[1]), n = { t: (f.bt ?? h?.t).trim(), d: (f.bd ?? h?.d).trim(), b: f.bb ?? h?.b ?? 'Ver', cl: +(f.bcl ?? h?.cl ?? (BL[im] ? 1 : 0)), img: im, go: go.split(':'), e: S.emp }; if (h) Object.assign(h, n); else D().port.unshift({ id: Date.now(), on: 1, f: fondo(p || misProds()[0]), ...n }); limpiaBan(); toast(h ? 'Cambios guardados' : 'Ya está en la portada'); ir('banners'); } };
+
 // Cada función que hoy tiene Membego y dónde queda en el diseño nuevo.
 // [nombre de hoy, destino, rutas actuales]. c: cliente, a: empresa, s: administración, sin letra: web y accesos.
 const COB = {
@@ -1655,8 +1678,8 @@ const limpia = (...k) => k.forEach(x => delete S.f[x]);
 const MEMP = [['inicio', 'Inicio'], ['pedidos', 'Pedidos'], ['productos', 'Productos'], ['ofertas', 'Ofertas'], ['membresias', 'Membresías'], ['clientes', 'Clientes'], ['marketing', 'Marketing'], ['reportes', 'Reportes'], ['ajustes', 'Ajustes']];
 const MADM = [['resumen', 'Resumen'], ['empresas', 'Empresas'], ['pedidos', 'Pedidos y reclamos'], ['categorias', 'Categorías y portada'], ['acuerdos', 'Compras y acuerdos'], ['usuarios', 'Usuarios'], ['dinero', 'Dinero'], ['analitica', 'Analítica'], ['soporte', 'Soporte'], ['sistema', 'Sistema']];
 const MMOS = [['inicio', 'Escanear QR'], ['app_caja', 'Caja'], ['cj_cierre', 'Apertura y cierre'], ['cj_movs', 'Efectivo'], ['pedidos', 'Pedidos'], ['visitas', 'Visitas de hoy'], ['app_carwash', 'Cola de vehículos'], ['micuenta', 'Mi acceso']];
-const NOMSUB = { pedidos: 'Pedidos', porvalidar: 'Por validar', escanear: 'Escanear QR', comprobantes: 'Comprobantes', plantillas_plan: 'Plantillas', membresias: 'Planes', clientes: 'Directorio', recompensas_seg: 'Recompensas', reportes: 'Resumen', r_membresias: 'Membresías', r_clientes: 'Clientes', r_citas: 'Citas', r_promociones: 'Promociones', dinero: 'Mi cuenta', ajustes: 'Tienda', pagina: 'Página', permisos: 'Permisos', app_carwash: 'Cola', app_citas: 'Agenda', app_caja: 'Cobrar', app_excursiones: 'Salidas', app_prospectos: 'Etapas', app_inventario: 'Existencias', app_integraciones: 'Aplicaciones', app_entregas: 'Resumen', in_reportes: 'Reportes', ex_reportes: 'Reportes', cw_reportes: 'Reporte', ruleta: 'Ruleta', acuerdos: 'Acuerdos', categorias: 'Portada', sistema: 'General', analitica: 'Analítica', cobros: 'Cobros', a_reportes: 'Reportes' };
-const PADRE = { pedido: 'pedidos', producto: 'productos', oferta: 'ofertas', plan: 'membresias', cliente: 'clientes', empresa: 'empresas', reclamo: 'pedidos', acuerdo: 'acuerdos', ticket: 'soporte' };
+const NOMSUB = { banners: 'Portada', pedidos: 'Pedidos', porvalidar: 'Por validar', escanear: 'Escanear QR', comprobantes: 'Comprobantes', plantillas_plan: 'Plantillas', membresias: 'Planes', clientes: 'Directorio', recompensas_seg: 'Recompensas', reportes: 'Resumen', r_membresias: 'Membresías', r_clientes: 'Clientes', r_citas: 'Citas', r_promociones: 'Promociones', dinero: 'Mi cuenta', ajustes: 'Tienda', pagina: 'Página', permisos: 'Permisos', app_carwash: 'Cola', app_citas: 'Agenda', app_caja: 'Cobrar', app_excursiones: 'Salidas', app_prospectos: 'Etapas', app_inventario: 'Existencias', app_integraciones: 'Aplicaciones', app_entregas: 'Resumen', in_reportes: 'Reportes', ex_reportes: 'Reportes', cw_reportes: 'Reporte', ruleta: 'Ruleta', acuerdos: 'Acuerdos', categorias: 'Portada', sistema: 'General', analitica: 'Analítica', cobros: 'Cobros', a_reportes: 'Reportes' };
+const PADRE = { banner: 'banners', pedido: 'pedidos', producto: 'productos', oferta: 'ofertas', plan: 'membresias', cliente: 'clientes', empresa: 'empresas', reclamo: 'pedidos', acuerdo: 'acuerdos', ticket: 'soporte' };
 
 // Índice de pantallas por sección.
 const GRU = { cli: [['Comprar', ['inicio', 'buscar', 'vistos', 'categorias', 'categoria', 'ofertas', 'promo', 'producto', 'tienda', 'cerca', 'excursiones', 'campana', 'carrito', 'pagar', 'listo']], ['Mis cosas', ['cuenta', 'pedidos', 'pedido', 'compras', 'beneficios', 'agendar', 'membresias', 'planes', 'plan', 'guardados', 'negocios', 'siguiendo', 'vehiculos']], ['Ahorra y gana', ['qr', 'puntos', 'cupones', 'bonos', 'ruleta', 'invita', 'regalar']], ['Mi actividad', ['citas', 'boletos', 'visitas', 'pagos', 'comprobante', 'historial', 'avisos', 'novedades']], ['Cuenta', ['ajustes', 'direcciones', 'intereses', 'identidad', 'contrasena', 'ayuda', 'vender', 'eliminar']], ['Entrar y página web', ['acceso', 'registro', 'recuperar', 'bienvenida', 'invitacion', 'web', 'blog', 'contacto', 'descargar', 'legal', 'sinred']]] };
@@ -1830,7 +1853,7 @@ const F = {
   resp: id => { const t = D().tks.find(x => x.id == id); t.ms.push(['yo', S.f.rt]); t.est = 'ok'; if (t.de === YO) avisa('Membego respondió tu mensaje', ['ayuda']); limpia('rt'); toast('Respuesta enviada'); pinta(); }
 };
 
-Object.assign(A, MASA, MBUS, MCAR); Object.assign(F, MASF, { cmsj: () => { S.f.cmsj = S.f.cmt; S.hoja = null; pinta(); }, buscar: () => A.sug($('#f-busca').value.trim() || $('#f-busca').placeholder) });
+Object.assign(A, MASA, MBUS, MCAR, MPOR); Object.assign(F, MASF, FPOR, { cmsj: () => { S.f.cmsj = S.f.cmt; S.hoja = null; pinta(); }, buscar: () => A.sug($('#f-busca').value.trim() || $('#f-busca').placeholder) });
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-do]'); if (!b || b.disabled) return;
   if (ev.target.closest('[data-quieto]') && !ev.target.closest('[data-quieto]').contains(b)) return;
