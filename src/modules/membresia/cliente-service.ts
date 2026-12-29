@@ -1,4 +1,5 @@
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 import { formSubmitLimiter } from '@/lib/rate-limit'
 import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
 import { notificarAdmins } from '@/modules/notificaciones/service'
@@ -11,7 +12,6 @@ import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
 import { EMPRESA_EN_VITRINA } from '@/modules/promociones/vigencia'
 import { arbitrarComprobanteContraCapturaCardnet } from '@/modules/pagos/cardnetClienteSesionStore'
 import type { SessionUser } from '@/types'
-import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 export type MembresiaClienteResult =
   | { success: true; membershipId: string; importeAPagar?: number }
