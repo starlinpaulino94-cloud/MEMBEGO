@@ -1,0 +1,391 @@
+/* ── DISEÑO NUEVO (docs/rediseno/GUIA-DISENO.md) ─────────────────────────────────────────────────────────────────────────
+   Todo este archivo cuelga de `:root:has([data-rediseno])`. Ese atributo solo lo escribe `AmbitoRediseno`, que es también el único
+   que importa este archivo. Sin él en la página, ninguna regla se aplica: apagado es exactamente igual que antes.
+
+   Va en su propio archivo, y no en `globals.css`, para que las pantallas de hoy ni siquiera lo descarguen.
+
+   No está en ninguna `@layer`: así gana a las clases con las que cada pieza se pinta hoy, sin tener que tocarlas. Por lo mismo,
+   aquí NO se fijan `display`, ancho ni márgenes de una pieza, salvo donde se dice: eso lo decide cada pantalla.
+
+   Los colores van en OKLCH porque así los lee `scripts/contraste.mjs`. Al lado, el valor de la guía. */
+
+/* 1 · COLORES EN CLARO. Repite todos los que cambian: también tiene que ganar al modo oscuro en el portal del cliente. */
+:root:has([data-rediseno]) {
+  color-scheme: light;
+  --background: oklch(0.9661 0.0054 297.7); /* #F4F3F7 */
+  --foreground: oklch(0.1873 0.0307 298.7); /* #15101F */
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.1873 0.0307 298.7);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.1873 0.0307 298.7);
+  --primary: oklch(0.4425 0.2415 281.4); /* #4B1FD1 */
+  --primary-foreground: oklch(1 0 0);
+  --primary-hover: oklch(0.3812 0.2134 280.8);
+  --primary-soft: oklch(0.939 0.0326 295.3); /* #ECE7FF */
+  --secondary: oklch(0.939 0.0326 295.3);
+  --secondary-foreground: oklch(0.4425 0.2415 281.4);
+  --muted: oklch(0.9661 0.0054 297.7);
+  --muted-foreground: oklch(0.4655 0.0297 300.5); /* #5C5668 */
+  --accent: oklch(0.939 0.0326 295.3);
+  --accent-foreground: oklch(0.3376 0.1811 282.6);
+  --destructive: oklch(0.5256 0.2009 23.6); /* #C4182B */
+  --destructive-foreground: oklch(1 0 0);
+  --success: oklch(0.4671 0.1027 159.6); /* #0B6B45 */
+  --success-foreground: oklch(1 0 0);
+  /* El amarillo de la guía no se lee como texto sobre blanco (1,5:1): como TEXTO se usa este ámbar; el amarillo es fondo. */
+  --warning: oklch(0.5 0.11 70);
+  --warning-foreground: oklch(1 0 0);
+  --info: oklch(0.49 0.1 228);
+  --info-foreground: oklch(1 0 0);
+  --pending: oklch(0.4655 0.0297 300.5);
+  --pending-foreground: oklch(1 0 0);
+  /* Borde de campos y tarjetas. La línea de la guía (#E7E4ED) da 1,26:1 sobre blanco y no separa: queda para dividir filas. */
+  --border: oklch(0.8462 0.0255 301); /* #CFC9DB */
+  --input: oklch(0.8462 0.0255 301);
+  --ring: oklch(0.6345 0.2104 288.9); /* #8B6BFF */
+  --overlay: oklch(0.187 0.0701 294.4 / 70%);
+  --skeleton: oklch(0.9238 0.0125 301.3);
+  --success-soft: oklch(0.9457 0.0354 162.3); /* #D9F5E6 */
+  --success-ink: oklch(0.3302 0.0684 161.5); /* #07402A */
+  --warning-soft: oklch(0.8584 0.1673 87.3); /* #FFC828 */
+  --warning-ink: oklch(0.1873 0.0307 298.7);
+  --danger-soft: oklch(0.9313 0.0322 10.6); /* #FDE0E3 */
+  --danger-ink: oklch(0.4178 0.1581 22.5); /* #8F1020 */
+  --info-soft: oklch(0.939 0.0326 295.3);
+  --info-ink: oklch(0.3376 0.1811 282.6); /* #33138F */
+  /* El menú del panel es tinta en los dos modos. */
+  --sidebar: oklch(0.1873 0.0307 298.7);
+  --sidebar-foreground: oklch(0.8746 0.028 299.5); /* #D8D2E6 */
+  --sidebar-primary: oklch(1 0 0);
+  --sidebar-primary-foreground: oklch(0.1873 0.0307 298.7);
+  --sidebar-accent: oklch(0.2774 0.0374 300); /* #2B2438 */
+  --sidebar-accent-foreground: oklch(1 0 0);
+  --sidebar-border: oklch(0.3 0.035 299);
+  --sidebar-ring: oklch(0.6345 0.2104 288.9);
+  --sidebar-hover: oklch(0.2774 0.0374 300);
+  --sidebar-active: oklch(0.2774 0.0374 300);
+  --sidebar-rail: oklch(0.15 0.027 298.7);
+  --sidebar-selected: oklch(0.4425 0.2415 281.4);
+  --sidebar-selected-foreground: oklch(1 0 0);
+
+  /* Lo que el sistema de hoy no tenía. */
+  --rd-amarillo: oklch(0.8584 0.1673 87.3); /* #FFC828 */
+  --rd-amarillo-tinta: oklch(0.1873 0.0307 298.7);
+  --rd-linea: oklch(0.9238 0.0125 301.3); /* #E7E4ED */
+  --rd-neutro: oklch(0.9238 0.0125 301.3);
+  --rd-neutro-tinta: oklch(0.1873 0.0307 298.7);
+  --rd-apagado: oklch(0.8767 0.0169 301.2); /* #D8D4E0 */
+  --rd-apagado-tinta: oklch(0.4025 0.0275 302.3); /* #4B4555 */
+  --rd-carril: oklch(0.6383 0.0288 300); /* interruptor sin encender, 3:1 */
+  --rd-aviso: oklch(0.1873 0.0307 298.7);
+  --rd-aviso-tinta: oklch(1 0 0);
+}
+
+/* 2 · COLORES EN OSCURO, solo en los paneles. La guía no los trae: están derivados de los de arriba, con el mismo matiz. */
+:root.dark:has([data-rediseno="panel"]) {
+  color-scheme: dark;
+  --background: oklch(0.165 0.022 298.7);
+  --foreground: oklch(0.965 0.006 298);
+  --card: oklch(0.22 0.028 299);
+  --card-foreground: oklch(0.965 0.006 298);
+  --popover: oklch(0.25 0.031 299);
+  --popover-foreground: oklch(0.965 0.006 298);
+  --primary: oklch(0.76 0.13 292);
+  --primary-foreground: oklch(0.1873 0.0307 298.7);
+  --primary-hover: oklch(0.82 0.1 292);
+  --primary-soft: oklch(0.32 0.09 288);
+  --secondary: oklch(0.32 0.09 288);
+  --secondary-foreground: oklch(0.9 0.05 294);
+  --muted: oklch(0.28 0.032 299);
+  --muted-foreground: oklch(0.76 0.028 300);
+  --accent: oklch(0.32 0.09 288);
+  --accent-foreground: oklch(0.9 0.05 294);
+  --destructive: oklch(0.74 0.16 20);
+  --destructive-foreground: oklch(0.1873 0.0307 298.7);
+  --success: oklch(0.78 0.13 160);
+  --success-foreground: oklch(0.1873 0.0307 298.7);
+  --warning: oklch(0.8584 0.1673 87.3);
+  --warning-foreground: oklch(0.1873 0.0307 298.7);
+  --info: oklch(0.78 0.09 228);
+  --info-foreground: oklch(0.1873 0.0307 298.7);
+  --pending: oklch(0.76 0.028 300);
+  --pending-foreground: oklch(0.1873 0.0307 298.7);
+  --border: oklch(0.42 0.035 300);
+  --input: oklch(0.46 0.035 300);
+  --ring: oklch(0.76 0.13 292);
+  --overlay: oklch(0.09 0.02 298 / 75%);
+  --skeleton: oklch(0.3 0.03 299);
+  --success-soft: oklch(0.32 0.06 160);
+  --success-ink: oklch(0.92 0.07 160);
+  --danger-soft: oklch(0.32 0.1 20);
+  --danger-ink: oklch(0.92 0.05 15);
+  --info-soft: oklch(0.32 0.09 288);
+  --info-ink: oklch(0.92 0.045 294);
+  --sidebar: oklch(0.13 0.02 298.7);
+  --sidebar-rail: oklch(0.1 0.018 298.7);
+  --rd-linea: oklch(0.31 0.03 299);
+  --rd-neutro: oklch(0.34 0.033 299);
+  --rd-neutro-tinta: oklch(0.965 0.006 298);
+  --rd-apagado: oklch(0.31 0.02 299);
+  --rd-apagado-tinta: oklch(0.76 0.028 300);
+  --rd-carril: oklch(0.6 0.03 300);
+  --rd-aviso: oklch(0.965 0.006 298);
+  --rd-aviso-tinta: oklch(0.1873 0.0307 298.7);
+}
+
+/* 3 · EL PORTAL DEL CLIENTE es al revés que el panel: página blanca y tarjetas grises. */
+:root:has([data-rediseno="cliente"]) {
+  --background: oklch(1 0 0);
+  --card: oklch(0.9661 0.0054 297.7); /* #F4F3F7 */
+}
+
+/* 4 · LETRAS, RADIOS Y SOMBRAS */
+:root:has([data-rediseno]) {
+  --radius: 0.8125rem; /* 13 campos y chips · 16 botón principal y avisos · 21 a 23 tarjetas · 30 hoja */
+  --rd-radio-boton: 1rem;
+  --rd-radio-tarjeta: 1.3125rem;
+  --rd-radio-hoja: 1.875rem;
+  --rd-sombra-menu: 0 14px 34px -8px oklch(0.22 0.09 294 / 40%), 0 0 0 1px oklch(0.22 0.09 294 / 8%);
+  --rd-sombra-suelta: 0 1px 3px oklch(0.22 0.09 294 / 18%);
+  --rd-curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* El campo siempre contrasta con lo que tiene detrás: del color de la tarjeta en la página, y del de la página en la tarjeta. */
+  --rd-campo: var(--card);
+
+  & body {
+    --font-geist-sans: var(--rd-letra-texto);
+    --font-display: var(--rd-letra-titulo);
+    font-family: var(--rd-letra-texto);
+    font-size: 0.875rem;
+    line-height: 1.45;
+    font-feature-settings: normal;
+  }
+
+  & :is(.text-h1, .text-h2, .text-h3, .text-h4, .text-kpi, .text-price-lg, .text-price-sm) {
+    font-family: var(--rd-letra-titulo);
+    text-wrap: balance;
+  }
+  /* Medidas del cliente; las del panel, en el punto 6. Nada baja de 12 (0.75rem), y 12 es solo para etiquetas, contadores y rótulos:
+     `text-caption` se queda en 13 porque también escribe ayudas, errores y precios tachados. */
+  & .text-h1 { font-size: 1.25rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+  & .text-h2 { font-size: 1.125rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; }
+  & .text-h3 { font-size: 1rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; }
+  & .text-h4 { font-size: 0.875rem; font-weight: 600; line-height: 1.3; }
+  & .text-body { font-size: 0.875rem; line-height: 1.45; }
+  & :is(.text-small, .text-caption) { font-size: 0.8125rem; line-height: 1.45; }
+  & .text-overline { font-size: 0.75rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  & .text-kpi { font-size: 1.4375rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
+  @media (max-width: 47.99rem) {
+    & .text-kpi { font-size: 1.25rem; }
+  }
+
+  & :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* 5 · PIEZAS. Cada una es la que ya existe en `packages/ui`, reconocida por su `data-slot`. */
+:root:has([data-rediseno]) {
+  /* ── Botón: píldora de 38. `lg` y `xl` son el botón principal, de 46. `sm` tiene el mismo alto y es más estrecho. Se reconoce por tener variante Y tamaño,
+     no por su `data-slot`: el que abre una hoja o un menú lleva el de quien lo envuelve (`sheet-trigger`…). ── */
+  & [data-variant]:where([data-size]):not([data-variant="link"]) {
+    height: auto;
+    min-height: 2.375rem;
+    padding-inline: 0.9375rem;
+    border-radius: 99px;
+    font-family: var(--rd-letra-titulo);
+    font-size: 0.875rem;
+    font-weight: 700;
+    box-shadow: none;
+    transition: background-color 0.12s, color 0.12s, transform 0.12s;
+  }
+  & [data-variant]:where([data-size])[data-size="sm"]:not([data-variant="link"]) { padding-inline: 0.75rem; font-size: 0.8125rem; }
+  & [data-variant]:where([data-size]):is([data-size="lg"], [data-size="xl"]):not([data-variant="link"]) {
+    min-height: 2.875rem;
+    padding-inline: 1.25rem;
+    border-radius: var(--rd-radio-boton);
+    font-size: 0.9375rem;
+  }
+  & [data-variant]:where([data-size]):is([data-size="icon"], [data-size="icon-sm"]) { width: 2.5rem; height: 2.5rem; min-height: 2.5rem; padding: 0; }
+  & [data-variant]:where([data-size]):is([data-size="icon"], [data-size="icon-sm"]) > svg:not([class*="size-"]) { width: 1.3125rem; height: 1.3125rem; }
+  & [data-variant]:where([data-size]):is([data-variant="default"], [data-variant="gradient"], [data-variant="premium"]) {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    opacity: 1;
+  }
+  & [data-variant]:where([data-size]):is([data-variant="default"], [data-variant="gradient"], [data-variant="premium"]):hover { background: var(--primary-hover); }
+  & [data-variant]:where([data-size])[data-variant="outline"] { border: 0; background: var(--rd-campo); color: var(--foreground); }
+  & [data-variant]:where([data-size])[data-variant="outline"]:hover { background: var(--secondary); color: var(--secondary-foreground); }
+  & [data-variant]:where([data-size])[data-variant="destructive"] { background: var(--danger-soft); color: var(--danger-ink); }
+  & [data-variant]:where([data-size])[data-variant="link"] { min-height: 2.5rem; font-weight: 700; font-size: 0.8125rem; }
+  /* Apagado se tiene que poder leer: gris con su propia tinta, no un color a media luz. Cargando conserva su color. */
+  & [data-variant]:where([data-size]):disabled { opacity: 1; }
+  & [data-variant]:where([data-size]):disabled:not([aria-busy="true"], [data-variant="ghost"], [data-variant="link"]) {
+    background: var(--rd-apagado);
+    color: var(--rd-apagado-tinta);
+  }
+  & [data-variant]:where([data-size]):disabled:is([data-variant="ghost"], [data-variant="link"]) { color: var(--muted-foreground); }
+
+  /* ── Campo ── */
+  & :is([data-slot="input"], [data-slot="select-nativo"], [data-slot="select-trigger"], [data-slot="textarea"]) {
+    min-height: 2.75rem;
+    padding: 0.5625rem 0.75rem;
+    border: 1.5px solid var(--input);
+    border-radius: 0.8125rem;
+    background-color: var(--rd-campo);
+    color: var(--foreground);
+    font-size: 0.875rem;
+    font-weight: 500;
+    box-shadow: none;
+  }
+  & :is([data-slot="input"], [data-slot="select-nativo"], [data-slot="select-trigger"]) { height: auto; }
+  /* La flecha del navegador queda pegada al borde redondo y no se deja mover: se dibuja una igual, con el color del tema. */
+  & [data-slot="select-nativo"] {
+    appearance: none;
+    padding-right: 2.125rem;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted-foreground) 50%), linear-gradient(-45deg, transparent 50%, var(--muted-foreground) 50%);
+    background-position: right 1.125rem center, right 0.8125rem center;
+    background-size: 0.3125rem 0.3125rem;
+    background-repeat: no-repeat;
+  }
+  & [data-slot="textarea"] { min-height: 5rem; }
+  & :is([data-slot="input"], [data-slot="textarea"])::placeholder { color: var(--muted-foreground); font-weight: 400; opacity: 1; }
+  & :is([data-slot="input"], [data-slot="select-nativo"], [data-slot="select-trigger"], [data-slot="textarea"]):hover { border-color: var(--muted-foreground); }
+  & :is([data-slot="input"], [data-slot="select-nativo"], [data-slot="select-trigger"], [data-slot="textarea"])[aria-invalid="true"] { border-color: var(--destructive); }
+  & :is([data-slot="input"], [data-slot="select-nativo"], [data-slot="select-trigger"], [data-slot="textarea"]):disabled {
+    opacity: 1;
+    background-color: var(--rd-apagado);
+    color: var(--rd-apagado-tinta);
+  }
+  & :is([data-slot="label"], [data-slot="campo"] > label, [data-slot="campo"] > legend) { font-size: 0.8125rem; font-weight: 600; }
+  & [data-slot="campo"] { gap: 0.375rem; }
+  /* En iPhone, un campo con letra de menos de 16 px hace que la página se acerque sola al escribir. */
+  @supports (-webkit-touch-callout: none) {
+    & :is([data-slot="input"], [data-slot="select-nativo"], [data-slot="select-trigger"], [data-slot="textarea"]) { font-size: max(1rem, 16px); }
+  }
+
+  /* ── Interruptor ── */
+  & [data-slot="switch"] { width: 2.75rem; height: 1.625rem; padding-inline: 0.1875rem; border: 0; box-shadow: none; background: var(--rd-carril); }
+  & [data-slot="switch"][data-state="checked"] { background: var(--primary); }
+  & [data-slot="switch-thumb"] { width: 1.25rem; height: 1.25rem; background: oklch(1 0 0); }
+  & [data-slot="switch-thumb"][data-state="checked"] { translate: 1.125rem 0; }
+
+  /* ── Chip ── */
+  & [data-slot="chip"] { min-height: 2.375rem; padding-inline: 0.875rem; border-radius: 0.8125rem; background: var(--rd-campo); color: var(--foreground); font-size: 0.8125rem; font-weight: 600; }
+  & [data-slot="chip"][data-activo="true"] { background: var(--foreground); color: var(--background); }
+
+  /* ── Selector de dos o tres opciones y pestañas ── */
+  & :is([data-slot="segmented-control"], [data-slot="tabs-list"]) { height: auto; padding: 0.1875rem; gap: 0.125rem; border: 0; border-radius: 0.8125rem; background: var(--rd-campo); }
+  & :is([data-slot="segmented-control"] > button, [data-slot="tabs-trigger"]) { min-height: 2.375rem; padding-inline: 0.875rem; border: 0; border-radius: 0.625rem; font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); }
+  & :is([data-slot="segmented-control"] > button[aria-checked="true"], [data-slot="tabs-trigger"][data-state="active"]) { background: var(--foreground); color: var(--background); box-shadow: none; }
+
+  /* ── Etiquetas: la que vende (amarilla), la de estado y el contador ── */
+  & [data-slot="promo-badge"] { padding: 0.1875rem 0.4375rem; border-radius: 0.4375rem; background: var(--rd-amarillo); color: var(--rd-amarillo-tinta); font-family: var(--rd-letra-titulo); font-size: 0.75rem; font-weight: 700; letter-spacing: 0; text-transform: none; }
+  & [data-slot="promo-badge"]:is([data-tono="premium"], [data-tono="recomendado"], [data-tono="nuevo"]) { background: var(--primary); color: var(--primary-foreground); }
+  & [data-slot="promo-badge"][data-tono="urgencia"] { background: var(--danger-soft); color: var(--danger-ink); }
+  & [data-slot="promo-badge"][data-tono="neutro"] { background: var(--rd-neutro); color: var(--rd-neutro-tinta); }
+
+  & :is([data-slot="badge"], [data-slot="status-chip"]) { padding: 0.25rem 0.5rem; border: 0; border-radius: 0.5rem; background: var(--rd-neutro); color: var(--rd-neutro-tinta); font-size: 0.75rem; font-weight: 700; line-height: 1.3; }
+  & [data-slot="status-chip"] > span[aria-hidden] { display: none; } /* el color va en el fondo; el punto sobra */
+  & [data-slot="status-chip"] > span.animate-pulse { display: block; background: currentColor; }
+  & [data-slot="badge"][data-variant="default"] { background: var(--primary); color: var(--primary-foreground); }
+  & :is([data-slot="badge"][data-variant="success"], [data-slot="status-chip"].text-success) { background: var(--success-soft); color: var(--success-ink); }
+  & :is([data-slot="badge"][data-variant="warning"], [data-slot="status-chip"].text-warning) { background: var(--rd-amarillo); color: var(--rd-amarillo-tinta); }
+  & :is([data-slot="badge"][data-variant="destructive"], [data-slot="status-chip"].text-destructive) { background: var(--danger-soft); color: var(--danger-ink); }
+  & :is([data-slot="badge"][data-variant="info"], [data-slot="status-chip"].text-info) { background: var(--info-soft); color: var(--info-ink); }
+  & [data-slot="contador"] { min-width: 1.25rem; padding: 0 0.375rem; border-radius: 99px; background: var(--rd-amarillo); color: var(--rd-amarillo-tinta); font-size: 0.75rem; font-weight: 700; line-height: 1.25rem; text-align: center; font-variant-numeric: tabular-nums; }
+
+  /* ── Precio ── */
+  & [data-slot="price"] > span { font-family: var(--rd-letra-titulo); font-weight: 800; letter-spacing: -0.03em; }
+  & [data-slot="price"][data-size="lg"] > span { font-size: 1rem; }
+  & [data-slot="price"][data-size="xl"] > span { font-size: 1.875rem; line-height: 1; }
+
+  /* ── Tarjeta: sin borde ni sombra, la separa el color ── */
+  & [data-slot="card"] { --rd-campo: var(--background); gap: 0.625rem; padding-block: 0.875rem; border: 0; border-radius: var(--rd-radio-tarjeta); box-shadow: none; }
+  & :is([data-slot="card-header"], [data-slot="card-content"], [data-slot="card-footer"]) { padding-inline: 0.875rem; }
+  & [data-slot="card-title"] { font-family: var(--rd-letra-titulo); font-size: 1rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
+  & [data-slot="card-description"] { font-size: 0.8125rem; line-height: 1.45; }
+
+  /* ── Hoja que sube desde abajo, panel lateral y diálogo ── */
+  & :is([data-slot="sheet-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"]) { --rd-campo: var(--muted); background: var(--popover); color: var(--popover-foreground); border: 0; box-shadow: none; }
+  & :is([data-slot="sheet-overlay"], [data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]) { background: var(--overlay); }
+  & [data-slot="sheet-content"][data-side="bottom"] { max-height: 88%; border-radius: var(--rd-radio-hoja) var(--rd-radio-hoja) 0 0; animation-timing-function: var(--rd-curva); }
+  & :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) { padding: 1.125rem 1rem; border-radius: 1.4375rem; }
+  & :is([data-slot="sheet-title"], [data-slot="dialog-title"], [data-slot="alert-dialog-title"]) { font-family: var(--rd-letra-titulo); font-size: 1.125rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
+  & :is([data-slot="sheet-description"], [data-slot="dialog-description"], [data-slot="alert-dialog-description"]) { font-size: 0.875rem; }
+  /* La X es un botón de ícono: 40, y el dedo tiene más (abajo). */
+  & :is([data-slot="sheet-content"], [data-slot="dialog-content"]) > button[data-slot$="-close"].absolute { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; top: 0.75rem; right: 0.75rem; border-radius: 99px; background: var(--muted); opacity: 1; }
+  & [data-slot="hoja-movil"] { border: 0; border-radius: var(--rd-radio-hoja) var(--rd-radio-hoja) 0 0; background: var(--popover); }
+
+  /* ── Menú que se despliega ── */
+  & :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"]) { padding: 0.3125rem; border: 0; border-radius: 1rem; box-shadow: var(--rd-sombra-menu); }
+  & :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"]) { min-height: 2.75rem; padding-inline: 0.75rem; border-radius: 0.6875rem; font-size: 0.875rem; font-weight: 500; }
+  & :is([data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"]) { padding-left: 2.25rem; }
+  & [data-slot="select-item"] { padding-right: 2.25rem; }
+  & [data-slot="dropdown-menu-item"][data-variant="destructive"] { color: var(--destructive); }
+  & :is([data-slot="dropdown-menu-label"], [data-slot="select-label"]) { padding-inline: 0.75rem; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 600; }
+  & [data-slot="dropdown-menu-separator"] { background: var(--rd-linea); }
+
+  /* ── Avisos dentro de la página ── */
+  & [data-slot="status-banner"] { padding: 0.6875rem 0.8125rem; border: 0; border-radius: 1rem; font-size: 0.8125rem; font-weight: 500; }
+  & [data-slot="status-banner"] :is(p, div, svg) { color: inherit; }
+  & [data-slot="status-banner"] p { font-weight: 700; }
+  & [data-slot="status-banner"][data-variant="info"] { background: var(--info-soft); color: var(--info-ink); }
+  & [data-slot="status-banner"][data-variant="success"] { background: var(--success-soft); color: var(--success-ink); }
+  & [data-slot="status-banner"][data-variant="warning"] { background: var(--rd-amarillo); color: var(--rd-amarillo-tinta); }
+  & [data-slot="status-banner"][data-variant="destructive"] { background: var(--danger-soft); color: var(--danger-ink); }
+  & [data-slot="alert"] { border: 0; border-radius: 1rem; font-size: 0.8125rem; background: var(--info-soft); color: var(--info-ink); }
+  & [data-slot="alert"][data-variant="destructive"] { background: var(--danger-soft); color: var(--danger-ink); }
+  & [data-slot="alert"] [data-slot="alert-description"] { color: inherit; font-size: 0.8125rem; }
+
+  /* ── Aviso que aparece y se va (Sonner) ── */
+  & [data-sonner-toaster] [data-sonner-toast] { padding: 0.6875rem 1rem; border: 0; border-radius: 0.8125rem; background: var(--rd-aviso); color: var(--rd-aviso-tinta); font-family: var(--rd-letra-texto); font-size: 0.8125rem; font-weight: 600; box-shadow: var(--rd-sombra-menu); }
+  & [data-sonner-toast] [data-description] { color: inherit; font-weight: 500; }
+
+  /* ── Tabla ── */
+  & [data-slot="tabla"] { --rd-campo: var(--background); border: 0; border-radius: var(--rd-radio-tarjeta); box-shadow: none; }
+  & [data-slot="tabla"] table { font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+  & [data-slot="tabla"] thead tr { background: transparent; border-color: var(--rd-linea); }
+  & [data-slot="tabla"] thead th { font-size: 0.8125rem; font-weight: 600; background: transparent; }
+  & [data-slot="tabla"] tbody tr { border-color: var(--rd-linea); }
+  & [data-slot="tabla"] tbody th { font-weight: 700; }
+  & [data-slot="tabla"] thead th { padding-block: 0.4375rem; }
+  & [data-slot="tabla"] tbody :is(th, td) { padding-block: 0.5625rem; }
+  /* En el teléfono cada fila es una ficha con sus datos rotulados: nada de arrastrar la tabla hacia los lados. Se ven también las
+     columnas que hoy se esconden por falta de ancho; el rótulo sale de `data-etiqueta`. */
+  @media (max-width: 47.99rem) {
+    & [data-slot="tabla"] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    & [data-slot="tabla"] :is(table, tbody) { display: block; }
+    & [data-slot="tabla"] tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.875rem; padding: 0.8125rem 0.9375rem; }
+    & [data-slot="tabla"] tbody :is(th, td) { display: block; position: static; min-width: 0; padding: 0; background: transparent; text-align: left; overflow-wrap: anywhere; }
+    & [data-slot="tabla"] tbody :is(th, td[colspan], td:not([data-etiqueta])) { grid-column: 1 / -1; }
+    & [data-slot="tabla"] tbody td[data-etiqueta]::before { content: attr(data-etiqueta); display: block; margin-bottom: 0.125rem; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 500; }
+  }
+
+  /* ── El dedo ──
+     Las piezas se ven compactas, pero donde se usa el dedo cada una responde en 44 × 44 como mínimo: el sobrante es invisible. */
+  @media (pointer: coarse) {
+    & :is([data-variant]:where([data-size]), [data-slot="chip"], [data-slot="switch"], [data-slot="segmented-control"] > button, [data-slot="tabs-trigger"]):where(:not(.absolute, .fixed, .sticky)) { position: relative; }
+    & :is([data-variant]:where([data-size]), [data-slot="chip"], [data-slot="segmented-control"] > button, [data-slot="tabs-trigger"], [data-slot="sheet-content"] > button[data-slot$="-close"], [data-slot="dialog-content"] > button[data-slot$="-close"])::after { content: ""; position: absolute; inset: -0.1875rem; }
+    & [data-slot="switch"]::after { content: ""; position: absolute; inset: -0.5625rem 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & *, & *::before, & *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+  }
+}
+
+/* 6 · LO QUE MIDE DISTINTO EN EL PANEL. */
+:root:has([data-rediseno="panel"]) {
+  --rd-radio-tarjeta: 1.4375rem;
+
+  & .text-h1 { font-size: 1.5625rem; }
+  & [data-slot="card"] { padding-block: 1rem; }
+  & :is([data-slot="card-header"], [data-slot="card-content"], [data-slot="card-footer"]) { padding-inline: 1.125rem; }
+  @media (max-width: 47.99rem) {
+    --rd-radio-tarjeta: 1.25rem;
+    & .text-h1 { font-size: 1.4375rem; }
+    & [data-slot="card"] { padding-block: 0.9375rem; }
+    & :is([data-slot="card-header"], [data-slot="card-content"], [data-slot="card-footer"]) { padding-inline: 0.9375rem; }
+  }
+}

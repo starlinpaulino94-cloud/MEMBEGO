@@ -43,6 +43,7 @@ function PromoBadge({
   return (
     <span
       data-slot="promo-badge"
+      data-tono={tono ?? 'neutro'}
       className={cn(promoBadgeVariants({ tono }), className)}
       {...props}
     />

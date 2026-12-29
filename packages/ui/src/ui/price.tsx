@@ -41,7 +41,7 @@ function Price({
     original?: number
   }) {
   return (
-    <span data-slot="price" className={cn('inline-flex items-baseline gap-1.5', className)} {...props}>
+    <span data-slot="price" data-size={size ?? 'md'} className={cn('inline-flex items-baseline gap-1.5', className)} {...props}>
       <span className={cn(priceVariants({ size }), value === 0 && 'text-success')}>{value === 0 ? 'GRATIS' : formatearRD(value)}</span>
       {original != null && original > value && (
         <s className="text-caption font-normal text-muted-foreground">{formatearRD(original)}</s>

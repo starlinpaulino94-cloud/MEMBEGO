@@ -49,6 +49,7 @@ export function MobileBottomSheet({
       )}
     >
       <div
+        data-slot="hoja-movil"
         className={cn(
           'pointer-events-auto mx-auto flex w-full max-w-2xl flex-col rounded-t-2xl border border-b-0 border-border bg-card elevation-3',
           'transition-[max-height] duration-slow ease-out',

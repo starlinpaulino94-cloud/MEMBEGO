@@ -274,7 +274,7 @@ export function Tabla<F>({
                         {contenido}
                       </th>
                     ) : (
-                      <td key={c.clave} className={clases}>
+                      <td key={c.clave} data-etiqueta={c.soloLector ? undefined : c.encabezado} className={clases}>
                         {contenido}
                       </td>
                     )

@@ -133,11 +133,65 @@ export function auditar(css) {
   return { todos, fallos }
 }
 
+/**
+ * EL DISEÑO NUEVO (docs/rediseno, fase 1). Vive en su propio archivo y se mide con los MISMOS pares y los MISMOS mínimos que el de
+ * hoy, más los suyos: cada tinta sobre su fondo suave y el campo, cuyo borde se ve sobre blanco y sobre gris.
+ */
+export const PARES_REDISENO = [
+  ...PARES,
+  { texto: '--card-foreground', fondo: '--background', minimo: 4.5, que: 'Texto en un campo de tarjeta' },
+  { texto: '--muted-foreground', fondo: '--muted', minimo: 4.5, que: 'Texto secundario sobre gris' },
+  { texto: '--secondary-foreground', fondo: '--secondary', minimo: 4.5, que: 'Botón suave' },
+  { texto: '--accent-foreground', fondo: '--accent', minimo: 4.5, que: 'Opción de menú señalada' },
+  { texto: '--success-foreground', fondo: '--success', minimo: 4.5, que: 'Botón de éxito' },
+  { texto: '--background', fondo: '--foreground', minimo: 4.5, que: 'Chip elegido' },
+  { texto: '--success-ink', fondo: '--success-soft', minimo: 4.5, que: 'Estado bueno' },
+  { texto: '--danger-ink', fondo: '--danger-soft', minimo: 4.5, que: 'Estado malo y botón de quitar' },
+  { texto: '--info-ink', fondo: '--info-soft', minimo: 4.5, que: 'Estado en curso' },
+  { texto: '--rd-amarillo-tinta', fondo: '--rd-amarillo', minimo: 4.5, que: 'Etiqueta amarilla' },
+  { texto: '--rd-neutro-tinta', fondo: '--rd-neutro', minimo: 4.5, que: 'Estado neutro' },
+  { texto: '--rd-apagado-tinta', fondo: '--rd-apagado', minimo: 4.5, que: 'Botón deshabilitado' },
+  { texto: '--rd-aviso-tinta', fondo: '--rd-aviso', minimo: 4.5, que: 'Aviso que se va' },
+  { texto: '--rd-carril', fondo: '--card', minimo: 3, que: 'Interruptor apagado' },
+  { texto: '--rd-carril', fondo: '--background', minimo: 3, que: 'Interruptor apagado en la página' },
+  { texto: '--ring', fondo: '--card', minimo: 3, que: 'Anillo de foco en tarjeta' },
+  { texto: '--input', fondo: '--card', minimo: 1.4, que: 'Borde de campo' },
+  { texto: '--input', fondo: '--background', minimo: 1.4, que: 'Borde de campo en la página' },
+]
+
+const RD = ':root:has([data-rediseno])'
+const RD_OSCURO = ':root.dark:has([data-rediseno="panel"])'
+const RD_CLIENTE = ':root:has([data-rediseno="cliente"])'
+
+/** Los selectores que se aplican en cada tema, en el orden en que gana el último. El cliente no tiene modo oscuro. */
+export const TEMAS_REDISENO = [
+  { nombre: 'nuevo · panel claro', selectores: [RD] },
+  { nombre: 'nuevo · panel oscuro', selectores: [RD, RD_OSCURO] },
+  { nombre: 'nuevo · cliente', selectores: [RD, RD_CLIENTE] },
+]
+
+export function auditarRediseno(css) {
+  const todos = []
+  for (const tema of TEMAS_REDISENO) {
+    const tokens = Object.assign({}, ...tema.selectores.map((s) => leerTokens(css, s)))
+    for (const par of PARES_REDISENO) {
+      const [a, b] = [tokens[par.texto], tokens[par.fondo]]
+      // Aquí un color que falta es un fallo, no algo que se salta: el diseño nuevo define todos los suyos.
+      if (!a || !b) throw new Error(`${tema.nombre}: falta ${a ? par.fondo : par.texto}`)
+      todos.push({ tema: tema.nombre, ...par, ratio: contraste(a, b) })
+    }
+  }
+  return { todos, fallos: todos.filter((f) => f.ratio < f.minimo) }
+}
+
 // ── Ejecución directa ───────────────────────────────────────────────────────
 
 if (process.argv[1]?.endsWith('contraste.mjs')) {
   const css = readFileSync('src/app/globals.css', 'utf8')
-  const { todos, fallos } = auditar(css)
+  const nuevo = auditarRediseno(readFileSync('src/components/rediseno/rediseno.css', 'utf8'))
+  const hoy = auditar(css)
+  const todos = [...hoy.todos, ...nuevo.todos]
+  const fallos = [...hoy.fallos, ...nuevo.fallos]
   let temaActual = ''
   for (const f of todos) {
     if (f.tema !== temaActual) {

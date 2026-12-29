@@ -43,6 +43,7 @@ export const ESPACIO_DE: Record<string, Espacio> = {
   comprobante: 'cliente',
   '(admin)': 'paneles',
   '(superadmin)': 'paneles',
+  '(rediseno)': 'paneles', // la página interna de piezas (docs/rediseno, fase 1): solo superadmin
   '(empleado)': 'paneles',
   '(vendedor)': 'paneles',
   '(onboarding)': 'paneles',
