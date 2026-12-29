@@ -1,5 +1,6 @@
 'use server'
 
+import { MINIMO_NEGOCIO, mensajeContrasenaCorta } from '@/lib/contrasena'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { revocarConsentimientos } from '@/modules/pagos/consentimientos'
 import { requireAdminUser, requireSection } from '@/lib/auth/guards'
@@ -24,7 +25,6 @@ import { motivoCambioDirectoBloqueado } from '@/modules/membresia/cambio-plan-pe
 import { explicarNoRenovable, motivoNoRenovable } from '@/modules/membresia/renovacion'
 import { puedeOperarEnEmpresa } from '@/lib/auth/empresa-de-la-sesion'
 import { bloqueoPorIdentidadPendiente } from '@/modules/identidad/supresion'
-import { MINIMO_NEGOCIO, mensajeContrasenaCorta } from '@/lib/contrasena'
 
 /**
  * Ensure the membership belongs to the admin's company (superadmin = any).
