@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Campo } from '@/components/ui/campo'
+import { NotaVisibilidad } from '@/components/admin/NotaVisibilidad'
 import { FormActions, FormSection } from '@/components/ui/form-section'
 
 const TIPOS = Object.keys(ETIQUETA_TIPO)
@@ -114,6 +115,8 @@ export function ItemNuevoForm({ monedaPorDefecto = 'DOP' }: { monedaPorDefecto?:
           </Campo>
         </div>
       </FormSection>
+
+      <NotaVisibilidad>nadie todavía: se guarda como borrador. Al publicarlo, cualquiera que entre en la página de tu negocio.</NotaVisibilidad>
 
       <FormActions>
         <Button type="button" variant="ghost" onClick={() => router.back()}>

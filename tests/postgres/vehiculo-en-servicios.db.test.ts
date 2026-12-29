@@ -65,7 +65,8 @@ test('con placa y categoría ya no se pide; con uno a medias, sí', async () => 
     select: { id: true },
   })
   assert.equal(await falta(f.carwash, beto.supabaseId, f.lavado), true, 'sin placa todavía falta')
-  await prisma.vehiculo.update({ where: { id: vehiculo.id }, data: { placa: 'A123456', placaNormalizada: 'A123456' } })
+  const placa = `A${Math.floor(100000 + Math.random() * 900000)}`
+  await prisma.vehiculo.update({ where: { id: vehiculo.id }, data: { placa, placaNormalizada: placa } })
   assert.equal(await falta(f.carwash, beto.supabaseId, f.lavado), false)
 })
 

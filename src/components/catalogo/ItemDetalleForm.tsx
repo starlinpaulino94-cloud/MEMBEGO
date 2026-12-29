@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { NotaVisibilidad } from '@/components/admin/NotaVisibilidad'
 import { actualizarItemCatalogo } from '@/modules/catalog/actions'
 import { ETIQUETA_CAPACIDAD } from '@/modules/catalog/formato'
 import { Button } from '@/components/ui/button'
@@ -69,6 +70,12 @@ export function ItemDetalleForm({ itemId, name, description, capabilities, edita
           </div>
         ))}
       </fieldset>
+
+      <NotaVisibilidad>
+        {caps.availableMarketplace
+          ? 'cuando está publicado, cualquiera que entre en la página de tu negocio, tenga cuenta o no.'
+          : 'tus clientes no: activa «Visible en el marketplace» para enseñarlo en la página de tu negocio.'}
+      </NotaVisibilidad>
 
       {editable && (
         <Button type="submit" disabled={pending}>
