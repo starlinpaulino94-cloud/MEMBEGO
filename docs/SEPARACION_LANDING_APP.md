@@ -608,3 +608,13 @@ pantallas nuevas y conviene aprobarlas una a una.
    landing; la ficha ofrece un botón que lleva a iniciar sesión y volver a la
    ruta de la app.
 4. ~~Mecanismo de sesión en la landing~~ **Resuelto:** componente de cliente ligero.
+
+## Ofertas exclusivas (tarjeta 3.7)
+
+El negocio elige al crear la oferta: **Pública** o **Exclusiva** (personas de su negocio, quienes tienen membresía, un plan, o los grupos «nuevos», «sin visitas» y «por vencer»).
+
+- La persona elegida la ve en la página del negocio y en la ficha del producto, marcada «Para ti»; el carrito le aplica el precio. No sale en Inicio, en el Marketplace ni en la landing.
+- Para cualquier otra persona la oferta «no existe», aunque tenga el enlace.
+- Los grupos de membresía y de plan van al día. Los demás se fijan al **publicar**. Publicada, no cambia quién la ve.
+- El aviso llega al publicar; si empieza más adelante, lo manda el barrido diario de ofertas ese día.
+- La cuota de Membego por canje es la misma que en cualquier oferta.

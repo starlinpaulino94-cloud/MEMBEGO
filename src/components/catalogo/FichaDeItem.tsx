@@ -170,6 +170,7 @@ export function FichaDeItem({
             <section className="mt-8 rounded-lg border border-border p-4" aria-label="Oferta activa">
               <h2 className="flex items-center gap-2 text-h3 text-foreground">
                 <Sparkles className="h-4 w-4 text-primary" aria-hidden />
+                {mejorOferta.paraTi && <span className="mr-2 rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">Para ti</span>}
                 {mejorOferta.title}
               </h2>
               {mejorOferta.description && <p className="mt-1 text-sm text-muted-foreground">{mejorOferta.description}</p>}

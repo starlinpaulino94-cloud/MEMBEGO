@@ -14,14 +14,14 @@ import { esServicio, porcentajeDeAhorro } from '@/modules/comercio/vitrina'
  *
  * Nada de esto es una operación: es lectura. Quien opera es la app.
  */
-export async function cargarFichaDeItem(companySlug: string, itemSlug: string) {
+export async function cargarFichaDeItem(companySlug: string, itemSlug: string, para?: { supabaseId: string }) {
   const item = await getItemCatalogoPublico(companySlug, itemSlug)
   if (!item) return null
   // El slug de la oferta Membego (Supply), no su ruta: la ruta depende del espacio donde se pinta la ficha.
   const ofertaSlug = item.origen === 'SUPPLY' && item.ofertaSlug ? item.ofertaSlug : null
   // Pedir es de los productos de la EMPRESA: las ofertas de Membego se compran por su propio checkout.
   const pedido = item.origen === 'EMPRESA' ? await opcionesDePedidoPublico(item.company.slug) : null
-  const ofertasDeLaEmpresa = item.origen === 'EMPRESA' ? await ofertasPublicas({ companySlug: item.company.slug, limite: 24 }).catch(() => []) : []
+  const ofertasDeLaEmpresa = item.origen === 'EMPRESA' ? await ofertasPublicas({ companySlug: item.company.slug, limite: 24, para }).catch(() => []) : []
   // Las ofertas VIVAS sobre este ítem (sus variantes). Si hay varias, la de menor precio va primero.
   const ofertas = ofertasDeLaEmpresa.filter((o) => o.itemSlug === item.slug).sort((a, b) => Number(a.precioAhora) - Number(b.precioAhora))
   const mejorOferta = ofertas[0] ?? null

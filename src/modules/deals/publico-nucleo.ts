@@ -22,6 +22,7 @@ export interface FilaDeOfertaPublica {
   discountValue: Prisma.Decimal
   currency: string
   endsAt: Date | null
+  visibilidad?: string
   /** Cuándo se publicó; ordena el carrusel del inicio de lo más reciente a lo más viejo. */
   publishedAt?: Date | null
   voucherDays: number
@@ -77,6 +78,8 @@ export interface OfertaPublica {
   quedan: number | null
   /** Quién vende y quién financia (§17): «Vendido por X · Promoción financiada por Membego». */
   comercial: PresentacionComercial
+  /** Exclusiva en la que quien mira fue elegido (solo entonces llega hasta aquí): se marca «Para ti». */
+  paraTi?: true
 }
 
 /** Cuántos «quedan» se enseñan como máximo. */
@@ -122,5 +125,6 @@ export function aOfertaPublica(f: FilaDeOfertaPublica): OfertaPublica | null {
       deal: { sponsor: f.sponsor ?? 'MERCHANT' },
       sucursales: f.variant.item.company.sucursales.map((x) => ({ id: x.id, nombre: x.nombre })),
     }),
+    ...(f.visibilidad === 'exclusiva' ? { paraTi: true as const } : {}),
   }
 }

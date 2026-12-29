@@ -66,8 +66,9 @@ export async function ofertasParaCarritoEnTx(tx: Tx, companyId: string, variante
   const vacio = { aplicadas: new Map<string, OfertaAplicable>(), notas }
   if (variantes.length === 0 || !(await cuentaAdmiteCampanasEnTx(tx, companyId))) return vacio
   const precios = new Map(variantes.map((v) => [v.id, v.price]))
+  const quien = persona.customerId ? { id: persona.customerId } : null
   const ofertas = await tx.deal.findMany({
-    where: { companyId, catalogVariantId: { in: [...precios.keys()] }, ...condicionDeOfertaVisible(ahora) },
+    where: { companyId, catalogVariantId: { in: [...precios.keys()] }, ...condicionDeOfertaVisible(ahora, quien) },
     orderBy: { id: 'asc' },
   })
   const candidatas: OfertaAplicable[] = []
@@ -99,7 +100,7 @@ export async function apartarOfertasDelCarritoEnTx(tx: Tx, companyId: string, el
   const apartadas: OfertaApartada[] = []
   for (const oferta of [...elegidas.values()].sort((a, b) => a.dealId.localeCompare(b.dealId))) {
     await tx.$queryRaw`SELECT "id" FROM "deals" WHERE "id" = ${oferta.dealId} AND "companyId" = ${companyId} FOR UPDATE`
-    const o = await tx.deal.findFirst({ where: { id: oferta.dealId, companyId, ...condicionDeOfertaVisible(ahora) } })
+    const o = await tx.deal.findFirst({ where: { id: oferta.dealId, companyId, ...condicionDeOfertaVisible(ahora, { id: persona.customerId }) } })
     if (!o || motivoNoReclamable(o, ahora) || (await motivoParaLaPersona(tx, companyId, o, persona, ahora))) continue
     const promotion = o.promotionId
       ? await validarPromotionParaReclamoEnTx(tx, companyId, o.promotionId, { ...persona, dealId: o.id, catalogVariantId: o.catalogVariantId, at: ahora })

@@ -79,6 +79,7 @@ export default async function OfertasPage() {
                         <p className="font-semibold">{formatearMonto(o.budgetSpent, o.currency)}</p>
                         <p className="text-xs text-muted-foreground">de {formatearMonto(o.budgetTotal, o.currency)}</p>
                       </div>
+                      {o.visibilidad === 'exclusiva' && <Badge variant="outline">Exclusiva</Badge>}
                       <Badge variant={BADGE_ESTADO_OFERTA[o.status]}>{ETIQUETA_ESTADO_OFERTA[o.status]}</Badge>
                     </div>
                   </CardContent>

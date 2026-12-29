@@ -69,7 +69,7 @@ async function rendimientoAtribuido(companyId: string, campaignIds: string[]) {
 export async function getDealsParaMarketing(companyId: string) {
   return conEmpresa(companyId, (tx) =>
     tx.deal.findMany({
-      where: { companyId, status: 'ACTIVE' },
+      where: { companyId, status: 'ACTIVE', visibilidad: 'publica' },
       orderBy: [{ title: 'asc' }, { id: 'asc' }],
       take: 200,
       select: { id: true, title: true, promotion: { select: { nombre: true } } },

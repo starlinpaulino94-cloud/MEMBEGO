@@ -209,7 +209,8 @@ test.describe('Separación F2 · la landing informa, la app opera', () => {
     await expect(page.getByRole('heading', { level: 1, name: PRODUCTO })).toBeVisible()
     // Un solo camino de compra, con el precio de la oferta: nada de «Obtener oferta» aparte.
     await expect(page.getByRole('button', { name: 'Obtener oferta' })).toHaveCount(0)
-    await expect(page.getByTestId('compra-precio')).toContainText('RD$800.00')
+    // Dentro del formulario visible: mientras la página llega por partes hay un instante con una copia oculta.
+    await expect(page.getByRole('form', { name: 'Agregar al carrito' }).getByTestId('compra-precio')).toContainText('RD$800.00')
     await expect(page.getByTestId('carrito-icono')).toBeVisible()
     await expect(page.getByTestId('carrito-contador')).toHaveCount(0)
 

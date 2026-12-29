@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { requireRole } from '@/lib/auth/guards'
 import { notFound } from 'next/navigation'
 import { SITE_NAME } from '@/lib/site'
 import { getItemCatalogoPublico } from '@/modules/marketplace/cached'
@@ -29,7 +30,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  */
 export default async function FichaDeItemEnLaAppPage({ params }: Props) {
   const { companySlug, itemSlug } = await params
-  const publica = await cargarFichaDeItem(companySlug, itemSlug)
+  const user = await requireRole('CLIENTE')
+  const publica = await cargarFichaDeItem(companySlug, itemSlug, { supabaseId: user.supabaseId })
   if (!publica) notFound()
   const precios = publica.ofertas.length > 0 ? await preciosDeLaFichaParaMi(publica.item.company.slug, publica.item.variants.map((v) => v.id)) : {}
   const ficha = paraLaPersona(publica, precios)

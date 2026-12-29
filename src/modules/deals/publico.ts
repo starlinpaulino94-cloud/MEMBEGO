@@ -58,6 +58,11 @@ export interface ConsultaDeOfertasPublicas {
   q?: string
   /** slug de una categoría de NEGOCIO (`BusinessCategory`): la misma taxonomía que navega empresas y productos. */
   categoriaNegocio?: string
+  /**
+   * Las fichas de quien mira (solo en la app, con sesión): suma las exclusivas en las que fue elegida. Sin esto, solo las
+   * públicas. Nunca se pasa desde algo que se guarde en caché o se pinte para otra persona.
+   */
+  para?: Prisma.ClienteWhereInput
 }
 
 /** Las ofertas que se pueden reclamar ahora, las más recientes primero. Fail-closed. */
@@ -76,7 +81,7 @@ export async function leerOfertasPublicas(q: ConsultaDeOfertasPublicas = {}, aho
       tx.deal.findMany({
         where: {
           ...(q.dealId ? { id: q.dealId } : {}),
-          ...condicionDeOfertaVisible(ahora),
+          ...condicionDeOfertaVisible(ahora, q.para),
           // Aparte del `AND` de la condición: un segundo `AND` aquí la pisaría.
           ...(q.q && q.q.trim()
             ? { OR: [{ title: { contains: q.q.trim().slice(0, 80), mode: 'insensitive' as const } }, { variant: { item: { name: { contains: q.q.trim().slice(0, 80), mode: 'insensitive' as const } } } }] }

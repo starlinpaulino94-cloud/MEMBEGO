@@ -51,6 +51,7 @@ export function TarjetaOferta({
       )}
       <div className={detalle ? 'flex flex-1 flex-col gap-3 p-4' : 'flex flex-1 flex-col gap-2 p-2.5 sm:p-3'}>
         <div className="min-w-0">
+          {o.paraTi && <span className="mr-1 inline-block rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">Para ti</span>}
           <p className="inline-block max-w-full truncate rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">{o.etiqueta}</p>
           <h3 className={detalle ? 'mt-2 text-h3 text-foreground' : 'mt-1.5 line-clamp-2 text-label-lg text-foreground'}>{o.title}</h3>
           <p className={detalle ? 'text-sm text-muted-foreground' : 'line-clamp-1 text-caption text-muted-foreground'}>

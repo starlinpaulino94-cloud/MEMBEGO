@@ -100,6 +100,10 @@ model Deal {
   /// Quién financia el descuento (ver `DealSponsor`). Solo presentación y reporte.
   sponsor       DealSponsor      @default(MERCHANT)
 
+  /// "publica" | "exclusiva" (solo quienes el negocio eligió: `deal_audiencia`). No cambia tras publicar.
+  visibilidad     String     @default("publica")
+  audiencia       DealAudiencia[]
+
   status          DealStatus @default(DRAFT)
   /// Por qué está pausada o terminó (lo ve la empresa).
   statusReason    String?
@@ -141,6 +145,28 @@ model Deal {
   @@index([status, startsAt, endsAt])
   @@index([catalogVariantId])
   @@map("deals")
+}
+
+/// A QUIÉN VA UNA OFERTA EXCLUSIVA (tarjeta 3.7). Gemela de `PromocionAudiencia`; 'GRUPO' es un grupo elegido en el
+/// borrador, que al publicar se convierte en fichas (`tipo = 'CLIENTE'` con su `grupo`).
+model DealAudiencia {
+  id        String   @id @default(cuid())
+  companyId String
+  dealId    String
+  deal      Deal     @relation(fields: [dealId, companyId], references: [id, companyId], onDelete: Cascade)
+  tipo      String // "CLIENTE" | "PLAN" | "MIEMBROS" | "GRUPO"
+  clienteId String?
+  cliente   Cliente? @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  planId    String?
+  plan      Plan?    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  grupo     String?
+  createdAt DateTime @default(now())
+
+  @@index([dealId])
+  @@index([clienteId])
+  @@index([planId])
+  @@index([companyId])
+  @@map("deal_audiencia")
 }
 
 /// UN reclamo = UNA persona, UNA oferta, UN pedido. Único por (oferta, cliente): la base

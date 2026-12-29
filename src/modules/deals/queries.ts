@@ -35,6 +35,8 @@ export interface FilaDeOferta {
   /** Cuántos reclamos más admite (cupos y presupuesto). */
   posibles: number
   rendimiento: RendimientoDeOferta
+  /** "publica" | "exclusiva". */
+  visibilidad: string
 }
 
 export async function listarOfertasEnTx(tx: Tx, companyId: string): Promise<FilaDeOferta[]> {
@@ -77,6 +79,7 @@ export async function listarOfertasEnTx(tx: Tx, companyId: string): Promise<Fila
     budgetReserved: dos(o.budgetReserved),
     budgetFree: dos(presupuestoLibre(o)),
     posibles: reclamosPosibles(o),
+    visibilidad: o.visibilidad,
     rendimiento: rendimientoDeTotales(porOferta.get(o.id) ?? []),
   }))
 }
@@ -150,6 +153,7 @@ export async function detalleOfertaEnTx(tx: Tx, companyId: string, id: string): 
     budgetReserved: dos(o.budgetReserved),
     budgetFree: dos(presupuestoLibre(o)),
     posibles: reclamosPosibles(o),
+    visibilidad: o.visibilidad,
     rendimiento: rendimientoDeTotales(totales),
     reclamosTotal: totales.reduce((t, g) => t + g.cantidad, 0),
     catalogVariantId: o.catalogVariantId,

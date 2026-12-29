@@ -1,5 +1,6 @@
 import { Prisma, type DealClaimStatus, type DealDiscountType, type DealStatus } from '@prisma/client'
 import { decimal, redondear2, type Decimal, type Monto } from '@/lib/commerce-primitives/dinero'
+import { ofertaVisiblePara } from './exclusiva'
 
 /**
  * COMMERCE CORE · ofertas con presupuesto (Deals) — el dominio PURO (Fase 5).
@@ -409,12 +410,16 @@ export function montoATexto(m: Monto): string {
 
 // ── Ofertas en el carrito ────────────────────────────────────────────────────
 
-/** La condición de «esta oferta se anuncia ahora»: activa, vigente y sin una promoción que la condicione más allá de quién puede. */
-export function condicionDeOfertaVisible(ahora: Date): Prisma.DealWhereInput {
+/**
+ * La condición de «esta oferta se anuncia ahora»: activa, vigente, sin una promoción que la condicione más allá de quién
+ * puede, y para quién: sin `quien` solo las públicas; con sus fichas, además las exclusivas en las que fue elegida.
+ */
+export function condicionDeOfertaVisible(ahora: Date, quien?: Prisma.ClienteWhereInput | null): Prisma.DealWhereInput {
   return {
     status: 'ACTIVE',
     startsAt: { lte: ahora },
     AND: [
+      ofertaVisiblePara(quien, ahora),
       { OR: [{ endsAt: null }, { endsAt: { gt: ahora } }] },
       {
         OR: [
