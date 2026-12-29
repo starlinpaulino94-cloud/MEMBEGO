@@ -12,6 +12,7 @@ import {
   horarioLegible,
   SOPORTE_PLATAFORMA,
 } from '@/lib/soporte'
+import { ticketLimiter } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
 
@@ -133,6 +134,9 @@ export async function POST(request: Request) {
     })
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Datos inválidos.' }, { status: 400, headers: corsHeaders(request) })
+    }
+    if (!(await ticketLimiter(user.supabaseId))) {
+      return NextResponse.json({ error: 'Has enviado muchos mensajes seguidos. Espera unos minutos.' }, { status: 429, headers: corsHeaders(request) })
     }
     const categoria = parsed.data.categoria === 'PAGO'
       ? 'PAGO'

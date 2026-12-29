@@ -120,7 +120,7 @@ export default async function AyudaPage() {
           `text-2xl` (24px), fuera de la escala, y no llevaba el espaciado del
           sistema. */}
       <PageHeader
-        title="Centro de ayuda"
+        title="Ayuda"
         description={`Contáctanos o encuentra respuestas rápidas · ${empresaNombre}`}
       />
 

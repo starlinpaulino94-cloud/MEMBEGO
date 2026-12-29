@@ -8,6 +8,7 @@ import { TERMS_VERSION } from '@/lib/legal'
 import { isEmailVerificationEnabled, sendVerificationEmail } from '@/lib/auth/emailVerification'
 import { darDeAltaEmpresa } from '@/modules/empresas/alta'
 import { verticalValido } from '@/modules/empresas/verticales'
+import { MINIMO_NEGOCIO, mensajeContrasenaCorta } from '@/lib/contrasena'
 
 // F5.1: registro self-service de empresas (B2B). La empresa se crea
 // DESPUBLICADA (isPublished: false): no aparece en el marketplace hasta
@@ -42,8 +43,8 @@ export async function registrarEmpresa(
     return { error: 'Completa todos los campos obligatorios.' }
   }
   if (!/.+@.+\..+/.test(email)) return { error: 'El correo no es válido.' }
-  if (password.length < 6) {
-    return { error: 'La contraseña debe tener al menos 6 caracteres.' }
+  if (password.length < MINIMO_NEGOCIO) {
+    return { error: mensajeContrasenaCorta(MINIMO_NEGOCIO) }
   }
   if (!aceptaTerminos) {
     return { error: 'Debes aceptar los términos y condiciones.' }

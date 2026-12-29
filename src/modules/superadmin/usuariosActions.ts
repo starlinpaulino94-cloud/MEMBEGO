@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getUser } from '@/lib/auth'
 import { sinEmpresa } from '@/lib/tenant'
 import { INVITABLE_ROLES, type AppRole } from '@/types'
+import { MINIMO_NEGOCIO, mensajeContrasenaCorta } from '@/lib/contrasena'
 
 export interface UsuarioStaffState {
   error?: string
@@ -47,8 +48,8 @@ export async function actualizarUsuarioStaff(
   const password = String(formData.get('password') ?? '')
 
   if (!userId || !nombre) return { error: 'Nombre requerido.' }
-  if (password && password.length < 6) {
-    return { error: 'La contraseña debe tener al menos 6 caracteres.' }
+  if (password && password.length < MINIMO_NEGOCIO) {
+    return { error: mensajeContrasenaCorta(MINIMO_NEGOCIO) }
   }
 
   const target = await sinEmpresa('superadmin: buscar usuario de staff por id', (tx) =>

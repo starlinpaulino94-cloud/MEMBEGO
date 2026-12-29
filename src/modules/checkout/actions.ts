@@ -22,6 +22,7 @@ import { getRequestMeta } from '@/lib/server-utils'
 import { createRateLimiter, formSubmitLimiter, getClientIdentifier } from '@/lib/rate-limit'
 import { headers } from 'next/headers'
 import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
+import { MENSAJE_VEHICULO_SERVICIO, faltaVehiculoParaServicio } from '@/modules/elegibilidad'
 import { NAV_CLIENTE_TAG } from '@/modules/cliente/cacheTags'
 import { InventarioError } from '@/modules/inventory/errores'
 import { avisarStockBajo } from '@/modules/inventory/avisos'
@@ -38,7 +39,7 @@ import { refrescarVitrinasDeOfertas } from '@/modules/deals/vitrinas'
 import { emitirEventoEstrategia } from '@/modules/estrategias/eventos'
 import { AUTOMATION_EVENTS } from '@/lib/automation/domain/events'
 
-export type Resultado<T> = ({ ok: true } & T) | { ok: false; error: string; sinSesion?: boolean; /** El total ya no es el que se vio: hay que volver a enseñarlo. */ precioCambio?: boolean }
+export type Resultado<T> = ({ ok: true } & T) | { ok: false; error: string; sinSesion?: boolean; /** El total ya no es el que se vio: hay que volver a enseñarlo. */ precioCambio?: boolean; /** Falta el vehículo para un servicio del pedido. */ requiereVehiculo?: true; empresaId?: string }
 
 // El carrito se refresca al cambiar cantidades: un límite más holgado que el de los formularios.
 const limiteLecturas = createRateLimiter({ interval: 60 * 1000, maxRequests: 90, name: 'carrito' })
@@ -144,6 +145,10 @@ export async function hacerCheckout(entrada: {
       problema: await problemaDelPedidoEnTx(tx, companyId, { lineas, locationId: sucursalId, metodo: entrada.metodo }),
     }))
     if (!previa.tieneFicha && previa.problema) return { ok: false, error: previa.problema }
+    // VEHÍCULO (solo si el pedido lleva un servicio). Antes de afiliar: rechazar no deja ficha.
+    if (!previa.problema && (await faltaVehiculoParaServicio({ companyId, supabaseId: user.supabaseId, varianteIds: lineas.map((l) => l.varianteId) }))) {
+      return { ok: false, error: MENSAJE_VEHICULO_SERVICIO, requiereVehiculo: true, empresaId: companyId }
+    }
 
     const ficha = await asegurarClienteEnEmpresa(user.supabaseId, user.email, companyId)
     if ('error' in ficha) return { ok: false, error: ficha.error }

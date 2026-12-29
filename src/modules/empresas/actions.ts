@@ -12,6 +12,7 @@ import {
 } from '@/modules/capacidades/catalogo'
 import { CAPACIDADES_TAG } from '@/modules/capacidades/resolver'
 import { Prisma } from '@prisma/client'
+import { MINIMO_NEGOCIO, mensajeContrasenaCorta } from '@/lib/contrasena'
 
 export interface ActionState {
   error?: string
@@ -95,8 +96,8 @@ export async function crearEmpresa(
     if (!/.+@.+\..+/.test(adminEmail)) {
       return { error: 'El correo del administrador no es válido.' }
     }
-    if (adminPassword.length < 6) {
-      return { error: 'La contraseña debe tener al menos 6 caracteres.' }
+    if (adminPassword.length < MINIMO_NEGOCIO) {
+      return { error: mensajeContrasenaCorta(MINIMO_NEGOCIO) }
     }
     // El correo del admin no puede estar ya en uso.
     const yaExiste = await sinEmpresa('superadmin: verificar correo no usado', (tx) =>

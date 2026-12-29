@@ -132,7 +132,7 @@ export default async function PerfilPage({
     { label: 'Membresías', href: '/mis-membresias' },
     { label: 'Actividad y citas', href: '/cliente/citas' },
     { label: 'Mis pagos', href: '/cliente/pagos' },
-    { label: 'Beneficios', href: '/cliente/mis-promociones' },
+    { label: 'Mis beneficios', href: '/cliente/mis-promociones' },
   ]
 
   return (

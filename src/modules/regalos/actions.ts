@@ -21,6 +21,7 @@ import { generarCodigo } from '@/lib/codes'
 import { anotarFallo } from '@/lib/prisma-errors'
 import { normalizarBusqueda } from '@/modules/busqueda/normalizar'
 import type { SessionUser } from '@/types'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 /**
  * Regalos P2P · Fase R1 (docs/REGALOS-P2P.md).
@@ -702,6 +703,7 @@ export async function regalarPromocion(
     const mensaje = String(formData.get('mensaje') ?? '').trim().slice(0, 200) || null
     if (!promocionId || !destinatarioId) return { error: 'Datos incompletos.' }
     if (destinatarioId === clienteId) return { error: 'Para ti mismo usa la compra normal.' }
+    if (await empresaSuspendida(companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
 
     const config = await getRegalosConfig(companyId)
     if (!config.permitirRegalos) {
@@ -827,6 +829,7 @@ export async function regalarMembresia(
     const mensaje = String(formData.get('mensaje') ?? '').trim().slice(0, 200) || null
     if (!planId || !destinatarioId) return { error: 'Datos incompletos.' }
     if (destinatarioId === clienteId) return { error: 'Para ti mismo usa la selección de plan normal.' }
+    if (await empresaSuspendida(companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
 
     const config = await getRegalosConfig(companyId)
     if (!config.permitirRegalos) {

@@ -3,6 +3,7 @@ import type { Tx } from '@/lib/tenant'
 import { auditarEnTx, type ContextoAuditoria } from '../core/auditoria'
 import { vencimientoDeReserva } from '../core/config'
 import { fallo } from '../core/errores'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 import {
   exigirTransicion,
   motivoNoComprable,
@@ -274,6 +275,8 @@ export async function abrirOrdenClienteEnTx(tx: Tx, d: DatosCheckout, ctx: Conte
     },
   })
   if (!oferta) fallo('OFERTA_NO_ENCONTRADA', 'La oferta no existe.')
+  const negocio = oferta.supplier.companyId
+  if (negocio && (await empresaSuspendida(negocio, tx))) fallo('NEGOCIO_SUSPENDIDO', MENSAJE_NEGOCIO_SUSPENDIDO)
   if (oferta.sourceType === 'COMMISSION') return abrirOrdenComisionEnTx(tx, d, oferta, ctx)
   if (!oferta.allocation) fallo('OFERTA_SIN_SUPPLY', 'Esta oferta no tiene supply asignado.')
   const libres = unidadesLibres(oferta.allocation)

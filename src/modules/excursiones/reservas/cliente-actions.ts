@@ -40,6 +40,7 @@ import { sendEmail } from '@/lib/email'
 import { correoConfirmacionReserva } from '@/lib/email/plantillas-excursiones'
 import { enviarConfirmacionReservaWhatsApp } from './whatsapp-confirmacion'
 import { appUrl } from '@/lib/site'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 export interface ReservaClienteState {
   error?: string
@@ -60,6 +61,7 @@ export async function reservarExcursion(
     const companyId = String(formData.get('companyId') ?? '')
     const excursionId = String(formData.get('excursionId') ?? '')
     const varianteId = String(formData.get('varianteId') ?? '')
+    if (await empresaSuspendida(companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
 
     // Leer cookie de atribución de vendedor (server-side)
     let vendedorId: string | null = null
@@ -551,6 +553,16 @@ export async function reservarCarritoAction(
       select: { companyId: true },
     })
     if (!primerItem) return { error: 'Excursión no válida.' }
+
+    // El carrito puede mezclar negocios: se miran TODOS antes de crear nada, para no dejar la compra a medias.
+    const empresasDelCarrito = await prisma.excursion.findMany({
+      where: { id: { in: items.map((i) => i.excursionId) } },
+      select: { companyId: true },
+      distinct: ['companyId'],
+    })
+    for (const e of empresasDelCarrito) {
+      if (await empresaSuspendida(e.companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
+    }
 
     const companyId = primerItem.companyId
 

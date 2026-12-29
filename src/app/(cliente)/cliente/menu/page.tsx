@@ -41,19 +41,19 @@ interface Fila {
 /** Directorio completo de la app (contrato Stitch S03). */
 const FILAS: Fila[] = [
   { href: '/cliente/perfil', label: 'Mi cuenta', icon: UserRound, seccion: 'Mi cuenta' },
-  { href: '/cliente/planes', label: 'Planes y precios', icon: Crown, seccion: 'Ahorrar' },
-  { href: '/mis-membresias', label: 'Membresías activas y disponibles', icon: WalletCards, seccion: 'Ahorrar' },
-  { href: '/cliente/regalos', label: 'Regalos y gift cards', icon: Gift, seccion: 'Ahorrar' },
+  { href: '/cliente/planes', label: 'Planes', icon: Crown, seccion: 'Ahorrar' },
+  { href: '/mis-membresias', label: 'Mis membresías', icon: WalletCards, seccion: 'Ahorrar' },
+  { href: '/cliente/regalos', label: 'Regalos', icon: Gift, seccion: 'Ahorrar' },
   { href: '/cliente/ruleta', label: 'Ruleta de premios', icon: Dices, seccion: 'Ahorrar' },
-  { href: '/cliente/invita-y-gana', label: 'Invita y gana recompensas', icon: Users, seccion: 'Ahorrar' },
+  { href: '/cliente/invita-y-gana', label: 'Invita y gana', icon: Users, seccion: 'Ahorrar' },
   { href: '/cliente/vehiculos', label: 'Mis vehículos', icon: CarFront, seccion: 'Mis cosas' },
-  { href: '/cliente/citas', label: 'Mis citas y reservaciones', icon: CalendarDays, seccion: 'Mis cosas' },
-  { href: '/cliente/mis-excursiones', label: 'Mis excursiones y boletos', icon: Ticket, seccion: 'Mis cosas' },
-  { href: '/cliente/historial', label: 'Historial de visitas y canjes', icon: ReceiptText, seccion: 'Mis cosas' },
-  { href: '/cliente/pagos', label: 'Mis pagos y facturación', icon: WalletCards, seccion: 'Mis cosas' },
-  { href: '/cliente/novedades', label: 'Novedades y avisos', icon: Newspaper, seccion: 'Descubrir' },
-  { href: '/cliente/intereses', label: 'Elegir intereses', icon: SlidersHorizontal, seccion: 'Descubrir' },
-  { href: '/cliente/ayuda', label: 'Servicio de atención al cliente y soporte', icon: LifeBuoy, seccion: 'Ayuda' },
+  { href: '/cliente/citas', label: 'Mis citas', icon: CalendarDays, seccion: 'Mis cosas' },
+  { href: '/cliente/mis-excursiones', label: 'Mis excursiones', icon: Ticket, seccion: 'Mis cosas' },
+  { href: '/cliente/historial', label: 'Historial de visitas', icon: ReceiptText, seccion: 'Mis cosas' },
+  { href: '/cliente/pagos', label: 'Mis pagos', icon: WalletCards, seccion: 'Mis cosas' },
+  { href: '/cliente/novedades', label: 'Novedades', icon: Newspaper, seccion: 'Descubrir' },
+  { href: '/cliente/intereses', label: 'Tus intereses', icon: SlidersHorizontal, seccion: 'Descubrir' },
+  { href: '/cliente/ayuda', label: 'Ayuda', icon: LifeBuoy, seccion: 'Ayuda' },
 ]
 
 export default async function MenuPage() {

@@ -133,7 +133,7 @@ export function ComprarPromoButton({
         descripcion:
           (esGratis
             ? 'Esta promoción es gratuita. Al confirmar se activará al instante y tendrás tu QR listo para canjear.'
-            : `El costo es ${fmtRD(precio)}. Al confirmar crearemos tu solicitud y podrás completar el pago por transferencia para activarla.`) +
+            : `El costo es ${fmtRD(precio)}. Al confirmar crearemos tu solicitud y podrás completar el pago para activarla.`) +
           (empresaNueva
             ? ` También empezarás a seguir a ${empresa ?? 'este negocio'} para enterarte de sus novedades.`
             : ''),

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
-import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo } from './catalogo-arnes'
+import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
 
 /**
  * PEDIDOS MEMBEGO · de punta a punta (F3.2).
@@ -358,7 +358,8 @@ test.describe('Pedidos Membego · recorrido', () => {
     await expect(pc.getByText('Motivo: Ya no lo necesito').first()).toBeVisible()
     expect((await existencias()).reserved).toBe(antes.reserved)
 
-    // La empresa cancela uno que ya aceptó.
+    // La empresa cancela uno que ya aceptó. Es un servicio en un car wash: pide el vehículo registrado.
+    await vehiculoRegistrado(con.id, await asegurarUsuario('pedidosCliente'))
     await pedir(pc, urlServicio, '1')
     await expect(pc).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
     const otro = pc.url().split('/').pop() as string

@@ -27,6 +27,7 @@ import { PAIS_PLACA_DEFECTO } from '@/modules/onboarding/vehiculo'
 import { leerUbicacionDeForm } from '@/modules/registro/geo-form'
 import { LocationService } from '@/modules/geo/ubicaciones/service'
 import { LocationConsentService } from '@/modules/geo/consentimiento/service'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 export interface RegistroState {
   error?: string
@@ -173,6 +174,8 @@ export async function registrarCliente(
   if (!company) {
     return { error: 'Empresa no encontrada.' }
   }
+
+  if (await empresaSuspendida(company.id)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
 
   // ── Onboarding v2: vehículo obligatorio y completo (solo asistente) ────────
   //

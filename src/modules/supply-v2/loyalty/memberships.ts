@@ -18,6 +18,7 @@ import {
   type SituacionDelCliente,
 } from './domain'
 import { bloquearPlan, bloquearPrograma, eventoDePrograma } from './programs'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 /**
  * MEMBEGO SUPPLY · SLICE 8 · MOTOR DE MEMBRESÍAS (§9–§17).
@@ -143,6 +144,8 @@ export async function contratarMembresiaEnTx(
 
   const plan = await bloquearPlan(tx, d.planId)
   const programa = await bloquearPrograma(tx, plan.programId)
+  const negocio = programa.supplier?.companyId
+  if (negocio && (await empresaSuspendida(negocio, tx))) fallo('NEGOCIO_SUSPENDIDO', MENSAJE_NEGOCIO_SUSPENDIDO)
   const s = await situacionEnTx(tx, plan.id, d.customerId)
 
   const paraContratar: PlanParaContratar = {

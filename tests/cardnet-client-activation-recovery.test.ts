@@ -17,6 +17,7 @@ const providerModules = new Set([
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === 'server-only') return { url: serverOnly, shortCircuit: true }
+    if (specifier === '@/modules/empresas/suspension') return { url: pathToFileURL(path.resolve('tests/support/suspension-stub.mjs')).href, shortCircuit: true }
     if (providerModules.has(specifier)) return { url: support, shortCircuit: true }
     return nextResolve(specifier, context)
   },

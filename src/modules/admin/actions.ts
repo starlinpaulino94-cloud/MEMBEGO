@@ -1,5 +1,6 @@
 'use server'
 
+import { MINIMO_NEGOCIO, mensajeContrasenaCorta } from '@/lib/contrasena'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { revocarConsentimientos } from '@/modules/pagos/consentimientos'
 import { requireAdminUser, requireSection } from '@/lib/auth/guards'
@@ -1270,8 +1271,8 @@ export async function crearEmpleado(
     if (!nombre || !email || !password) {
       return { error: 'Todos los campos son obligatorios.' }
     }
-    if (password.length < 6) {
-      return { error: 'La contraseña debe tener al menos 6 caracteres.' }
+    if (password.length < MINIMO_NEGOCIO) {
+      return { error: mensajeContrasenaCorta(MINIMO_NEGOCIO) }
     }
 
     const existing = await sinEmpresa(

@@ -30,6 +30,7 @@ import {
   responderClienteSchema,
   crearTicketSchema,
 } from '@/modules/soporte/schema'
+import { ticketLimiter } from '@/lib/rate-limit'
 
 export interface ActionState {
   error?: string
@@ -296,6 +297,7 @@ export async function crearTicket(
   })
   if (!parsed.success) return { error: primerErrorZod(parsed.error) }
   const { asunto, descripcion, categoria, adjuntoUrl } = parsed.data
+  if (!(await ticketLimiter(user.supabaseId))) return { error: 'Has enviado muchos mensajes seguidos. Espera unos minutos.' }
 
   try {
     const cliente = await conEmpresa(companyId, (tx) =>
@@ -625,6 +627,7 @@ export async function responderTicketCliente(
   })
   if (!parsed.success) return { error: primerErrorZod(parsed.error) }
   const { ticketId, cuerpo } = parsed.data
+  if (!(await ticketLimiter(user.supabaseId))) return { error: 'Has enviado muchos mensajes seguidos. Espera unos minutos.' }
 
   try {
     const ticket = await sinEmpresa('soporte: buscar ticket por id (se valida el cliente después)', (tx) =>

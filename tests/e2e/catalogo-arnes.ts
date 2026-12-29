@@ -166,3 +166,21 @@ export async function publicarSinDestacar(p: Page, listo: Locator): Promise<void
   if (await ahoraNo.isVisible()) await ahoraNo.click()
   await expect(listo).toBeVisible({ timeout: 15_000 })
 }
+
+/**
+ * La ficha de una persona en ese negocio con un vehículo completo (tipo y placa): los negocios sembrados aquí son car wash, y
+ * en ellos un SERVICIO no se obtiene ni se pide sin él.
+ */
+export async function vehiculoRegistrado(companyId: string, persona: { supabaseId: string; email: string; nombre: string }): Promise<void> {
+  const db = prismaDeArnes()
+  const { supabaseId, email, nombre } = persona
+  const ficha = await db.cliente.upsert({
+    where: { supabaseId_companyId: { supabaseId, companyId } },
+    create: { companyId, supabaseId, email, nombre },
+    update: {},
+    select: { id: true },
+  })
+  const marca = randomBytes(3).toString('hex').toUpperCase()
+  const tipo = await db.tipoVehiculo.create({ data: { companyId, nombre: `Sedán ${marca}` }, select: { id: true } })
+  await db.vehiculo.create({ data: { clienteId: ficha.id, tipoVehiculoId: tipo.id, marca: 'Toyota', modelo: 'Corolla', anio: 2020, color: 'Gris', placa: `C${marca}`, placaNormalizada: `C${marca}` } })
+}

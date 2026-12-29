@@ -104,6 +104,9 @@ const USUARIOS = {
   separacionEmpleado: { email: 'e2e.separacion.empleado@membego.test', nombre: 'Empleado Separación E2E', role: 'EMPLEADO' },
   /** Fase 2 · tarjeta 2.6: quien recorre de cero a la hoja de pago. Cuenta propia: cada prueba le crea negocios nuevos. */
   recorridoCliente: { email: 'e2e.recorrido.cliente@membego.test', nombre: 'Rosa Recorrido E2E', role: 'CLIENTE' },
+  /** Empresa suspendida (5.3): su administrador y su empleado. */
+  suspensionAdmin: { email: 'e2e.suspension.admin@membego.test', nombre: 'Admin Suspensión E2E', role: 'ADMINISTRADOR' },
+  suspensionEmpleado: { email: 'e2e.suspension.empleado@membego.test', nombre: 'Empleado Suspensión E2E', role: 'EMPLEADO' },
   /** Commerce Core · Merchant Billing (F4): el superadmin que asienta pagos y ajusta la cuenta de una empresa. */
   facturacionSuperadmin: { email: 'e2e.facturacion.sa@membego.test', nombre: 'Facturación SA E2E', role: 'SUPERADMIN' },
 } as const

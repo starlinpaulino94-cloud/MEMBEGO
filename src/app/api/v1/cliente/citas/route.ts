@@ -19,6 +19,7 @@ import { misClienteIds } from '@/modules/cliente/afiliacion'
 import { notificarAdmins } from '@/modules/notificaciones/service'
 import { anotarFallo } from '@/lib/prisma-errors'
 import { formSubmitLimiter } from '@/lib/rate-limit'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 export const dynamic = 'force-dynamic'
 
@@ -249,6 +250,9 @@ export async function POST(request: Request) {
     }
     const tz = cliente.company.zonaHoraria
     const companyId = cliente.companyId
+    if (await empresaSuspendida(companyId)) {
+      return NextResponse.json({ error: MENSAJE_NEGOCIO_SUSPENDIDO }, { status: 409, headers: corsHeaders(request) })
+    }
 
     const cfg = await getAgendaConfig(companyId)
     if (!cfg?.activa) {

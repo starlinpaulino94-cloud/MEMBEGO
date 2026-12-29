@@ -257,7 +257,7 @@ export function ReportePromocionesVista({
       <section>
         <SectionHeader
           title="La vitrina pública"
-          description="Vistas y compartidos acumulados DESDE SIEMPRE: estos contadores no guardan fecha, así que no se pueden recortar al periodo. Además llevan un tope por navegador, así que son un suelo y no un conteo exacto."
+          description="Vistas y compartidos acumulados DESDE SIEMPRE: estos contadores no guardan fecha, así que no se pueden recortar al periodo. Además llevan un tope por conexión, así que son un suelo y no un conteo exacto."
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2">
           <Celda label="Vistas acumuladas" valor={entero(r.vitrina.vistas)} />

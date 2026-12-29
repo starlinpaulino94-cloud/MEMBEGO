@@ -203,7 +203,7 @@ export default async function CitasClientePage({
           Citas · {cliente.company.name}
         </p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
-          Reserva tu turno
+          Mis citas
         </h1>
         <p className="mt-2 text-muted-foreground">
           Elige el día y la hora que te convengan; te esperamos sin filas.
