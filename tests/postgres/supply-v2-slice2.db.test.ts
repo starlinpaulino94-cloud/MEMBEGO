@@ -514,6 +514,16 @@ test('E1 · editar el título de una oferta ACTIVE cambia la oferta y deja rastr
   assert.ok(await prisma.auditLog.findFirst({ where: { accion: 'SUPPLY_V2_OFFER_UPDATED', entidadId: o.id } }))
 })
 
+test('E1b · la foto se guarda sola y el marketplace entrega su dirección', async () => {
+  const o = await ofertaPublicada(10)
+  const slug = (await prisma.supplyV2Offer.findUniqueOrThrow({ where: { id: o.id } })).slug
+  const r = await sinEmpresa('prueba', (tx) => editarOfertaEnTx(tx, o.id, { imagePath: '/demo-fotos/demo-bellavita/promo-masaje.webp' }, como(ctx.admin)))
+  assert.deepEqual(r.cambios, ['imagen'])
+  assert.equal((await ofertaPublicaPorSlug(slug))?.image, '/demo-fotos/demo-bellavita/promo-masaje.webp')
+  await sinEmpresa('prueba', (tx) => editarOfertaEnTx(tx, o.id, { imagePath: null }, como(ctx.admin)))
+  assert.equal((await ofertaPublicaPorSlug(slug))?.image, null)
+})
+
 test('E2 · reenviar los mismos valores no es un cambio: no toca nada ni audita', async () => {
   const o = await ofertaPublicada(11)
   const antes = await prisma.auditLog.count({ where: { accion: 'SUPPLY_V2_OFFER_UPDATED', entidadId: o.id } })

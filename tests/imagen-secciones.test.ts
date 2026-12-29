@@ -28,6 +28,7 @@ const SECCIONES: Record<string, string[]> = {
   'src/components/public/SolicitudEmpresaForm.tsx': ['logo', 'banner', 'promocion'],
   'src/components/cliente/AvatarUpload.tsx': ['avatar'],
   'src/components/admin/EditorInicio.tsx': ['bannerInicio'],
+  'src/components/supply-v2/foto-de-oferta.tsx': ['promocion'],
 }
 
 /** Suben un archivo y NO deben recortarse: son pruebas, no imagen de marca. */
