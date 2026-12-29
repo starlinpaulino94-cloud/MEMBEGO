@@ -211,7 +211,8 @@ test('Tabla: caption, scope, th de fila, columna de acciones solo para lectores'
 
 test('Tabla: dinero a la derecha con formato regional, fecha en <time>, estado como chip, vacío dicho', () => {
   const s = tabla()
-  assert.match(s, /<td class="[^"]*text-right tabular-nums[^"]*">RD\$14,500<\/td>/)
+  // Rediseño, fase 1: la celda lleva además `data-etiqueta` (el rótulo que se ve cuando la fila es una ficha en el teléfono).
+  assert.match(s, /<td data-etiqueta="Monto" class="[^"]*text-right tabular-nums[^"]*">RD\$14,500<\/td>/)
   assert.match(s, /<time dateTime="2026-11-12T12:00:00\.000Z">12 nov 2026<\/time>/)
   assert.match(s, /data-slot="status-chip"/)
   assert.match(s, /<span class="sr-only">Sin dato<\/span>/, 'un plan nulo se dice, no se deja en blanco')

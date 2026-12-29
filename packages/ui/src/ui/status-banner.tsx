@@ -59,6 +59,8 @@ export function StatusBanner({
   const Icon = icon ?? v.icon
   return (
     <div
+      data-slot="status-banner"
+      data-variant={variant}
       role={variant === 'destructive' ? 'alert' : 'status'}
       className={cn('flex items-start gap-3 rounded-xl border p-4 text-sm', v.box, className)}
     >
