@@ -8,7 +8,10 @@ import { getCategoriesPublic } from '@/modules/marketplace/cached'
 import { getHomeBorrador, getHomePublicada } from '@/modules/home/composicion'
 import { leerSlidesEditor } from '@/modules/home/editor-contrato'
 import { TIPOS_BLOQUE } from '@/modules/home/esquema'
+import Link from 'next/link'
 import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { PersonalizacionForm } from '@/components/admin/PersonalizacionForm'
 import {
@@ -38,6 +41,7 @@ export default async function AdminPersonalizacionPage({
   }
 
   const homeBuilderActivo = await tieneCapacidad(companyId, 'HOME_BUILDER')
+  const disenoNuevo = await redisenoEncendido(user.email)
 
   const [config, trabajo, publicada, datos, categorias] = await Promise.all([
     getEngagementConfig(companyId),
@@ -142,6 +146,13 @@ export default async function AdminPersonalizacionPage({
           <PageHeader
             title="Editor de inicio"
             description="Cómo se ve tu negocio en la app del cliente: bloques, banners, segmentación y publicación."
+            action={
+              disenoNuevo ? (
+                <Button asChild variant="outline">
+                  <Link href="/admin/personalizacion/portada">Tarjetas de portada</Link>
+                </Button>
+              ) : null
+            }
           />
           <EditorInicio
             companyId={companyId}

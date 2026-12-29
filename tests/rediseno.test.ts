@@ -97,7 +97,7 @@ test('los estilos y las letras nuevas solo entran por `AmbitoRediseno`', () => {
  * QUIÉN ENCIENDE EL ÁMBITO. En la fase 1, la página interna de piezas; en la 2, el portal del cliente entero (su marco: encabezado y
  * barra). Cada fase añade aquí las suyas, junto con su comparación de capturas con el interruptor apagado.
  */
-const PANTALLAS_CON_REDISENO = ['src/app/(cliente)/layout.tsx', 'src/app/(rediseno)/superadmin/rediseno/piezas/page.tsx']
+const PANTALLAS_CON_REDISENO = ['src/app/(admin)/admin/personalizacion/portada/layout.tsx', 'src/app/(cliente)/layout.tsx', 'src/app/(rediseno)/superadmin/rediseno/piezas/page.tsx']
 const PUERTA = 'src/components/rediseno/PuertaRediseno.tsx'
 
 test('solo las pantallas ya rediseñadas usan el ámbito, y todas preguntan antes por el interruptor', () => {

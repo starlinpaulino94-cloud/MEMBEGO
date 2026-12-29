@@ -10,7 +10,7 @@ export const MAX_TITULO_PORTADA = 38
 export const MAX_LINEA_PORTADA = 32
 
 /** Los botones que ofrece el formulario, los mismos de la demo. */
-export const BOTONES_PORTADA = ['Ver', 'Obtener', 'Reservar', 'Comprar', 'Pedir'] as const
+export const BOTONES_PORTADA = ['Ver', 'Obtener', 'Reservar', 'Comprar', 'Pedir', 'Ver tienda'] as const
 
 export interface DatosPortada {
   /** La foto SIN letras. `null` = esta pieza no puede salir en la portada. */

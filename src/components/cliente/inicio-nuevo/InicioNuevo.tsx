@@ -233,7 +233,8 @@ function LoDeHoy({
                   <span className="ini-li-texto">
                     <b>{n.nombre}</b>
                     <span className="ini-mut">
-                      {n.etiqueta} · {n.linea}
+                      {/* «Sigues · La sigues» diría lo mismo dos veces. */}
+                      {n.linea.startsWith('La sigues') || n.linea.startsWith('Eres cliente') ? n.linea : `${n.etiqueta} · ${n.linea}`}
                     </span>
                   </span>
                   <ChevronRight className="size-[0.9375rem] shrink-0" aria-hidden />

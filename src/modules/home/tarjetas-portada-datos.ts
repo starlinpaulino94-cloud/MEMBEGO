@@ -6,7 +6,7 @@
  */
 import 'server-only'
 import { sinEmpresa } from '@/lib/tenant'
-import { cacheProtegida } from '@/lib/cache-protegida'
+import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { formatPrice } from '@/lib/format'
 import { MARKETPLACE_TAG } from '@/modules/marketplace/cached'
 import { catalogoPublicoDeEmpresa } from '@/modules/catalog/publico'
@@ -16,6 +16,8 @@ import { origenDeDestino, tarjetaVigente, type TipoDestino } from './tarjetas-po
 import type { HeroInicio } from './vista'
 
 const EMPRESA_VISIBLE = { isPublished: true, isActive: true, esDemo: false } as const
+/** Lo que se caduca al guardar una tarjeta: la empresa ve su cambio en el acto. */
+export const TARJETAS_TAG = 'tarjetas-portada'
 
 export interface Destino {
   tipo: TipoDestino
@@ -144,5 +146,5 @@ export async function tarjetasPublicadasSinCache(espacio: Espacio, ahora = new D
 }
 
 export async function getTarjetasDePortada(espacio: Espacio): Promise<HeroInicio[]> {
-  return cacheProtegida(() => tarjetasPublicadasSinCache(espacio), ['home-tarjetas-portada', espacio], { revalidate: 120, tags: [MARKETPLACE_TAG] })()
+  return cacheProtegida(() => tarjetasPublicadasSinCache(espacio), ['home-tarjetas-portada', espacio], { revalidate: 120, tags: [MARKETPLACE_TAG, TARJETAS_TAG] })()
 }

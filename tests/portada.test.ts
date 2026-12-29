@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { armarCola, type AjusteBanner, type PiezaBanner, SIN_AJUSTE, fotoDePortada, heroDePieza } from '../src/modules/home/banner-hero'
+import { armarCola, type AjusteBanner, type PiezaBanner, fotoDePortada, heroDePieza } from '../src/modules/home/banner-hero'
 import { botonDePieza, filtrarPortada, fotoDeBannerPropio, iniciales, lineaDePieza, tarjetasDePortada } from '../src/modules/home/portada'
 
 /**
@@ -16,17 +16,15 @@ const pieza = (extra: Partial<PiezaBanner> = {}): PiezaBanner => ({
   href: '/cliente/promociones/1', verbo: 'Pide', ...extra,
 })
 
-test('la imagen de una promoción no vale para la portada: hace falta su foto sin letras', () => {
-  assert.equal(fotoDePortada(pieza(), SIN_AJUSTE), null)
-  const ajuste: AjusteBanner = { ...SIN_AJUSTE, fotoPortada: '/limpia.jpg' }
-  assert.equal(fotoDePortada(pieza(), ajuste), '/limpia.jpg')
-  assert.equal(fotoDePortada(pieza({ origen: 'CATALOGO', fotoLimpia: '/producto.jpg' }), SIN_AJUSTE), '/producto.jpg')
+test('la imagen de una promoción no vale para la portada; la foto de un producto sí', () => {
+  assert.equal(fotoDePortada(pieza()), null)
+  assert.equal(fotoDePortada(pieza({ origen: 'CATALOGO', fotoLimpia: '/producto.jpg' })), '/producto.jpg')
 })
 
-test('sin foto limpia la tarjeta no sale en la portada; con ella lleva título, línea, botón y el color de la marca', () => {
-  const armar = (ajuste: AjusteBanner) => tarjetasDePortada(armarCola([pieza()], new Map([['PROMOCION:1', ajuste]]), new Date('2026-12-02')).map((e) => heroDePieza(e.pieza, e.plantilla, e.ajuste)))
-  assert.equal(armar(SIN_AJUSTE).length, 0)
-  const [t] = armar({ ...SIN_AJUSTE, fotoPortada: '/limpia.jpg' })
+test('sin foto limpia la pieza no sale en la portada; con ella lleva título, línea, botón y el color de la marca', () => {
+  const armar = (p: PiezaBanner) => tarjetasDePortada(armarCola([p], new Map<string, AjusteBanner>(), new Date('2026-12-02')).map((e) => heroDePieza(e.pieza, e.plantilla, e.ajuste)))
+  assert.equal(armar(pieza()).length, 0)
+  const [t] = armar(pieza({ fotoLimpia: '/limpia.jpg' }))
   assert.deepEqual([t.foto, t.titulo, t.linea, t.boton, t.color, t.tinta], ['/limpia.jpg', 'Pizza familiar', 'RD$399, antes RD$700', 'Obtener', '#7a2a0c', 'claro'])
 })
 
