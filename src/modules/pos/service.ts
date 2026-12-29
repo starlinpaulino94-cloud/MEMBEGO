@@ -306,7 +306,7 @@ export async function pedidoParaCobrarEnTx(tx: Tx, companyId: string, cajaSesion
       lines: { orderBy: { createdAt: 'asc' } },
       customer: { select: { nombre: true } },
       confirmation: { select: { confirmedTotal: true } },
-      dealClaim: { select: { deal: { select: { title: true } } } },
+      dealClaims: { select: { deal: { select: { title: true } } }, orderBy: { dealId: 'asc' } },
       payment: { select: { method: true, reference: true, amount: true } },
     },
   })
@@ -319,7 +319,7 @@ export async function pedidoParaCobrarEnTx(tx: Tx, companyId: string, cajaSesion
     total: p.total.toFixed(2),
     lineas: p.lines.map((l) => ({ descripcion: l.description, cantidad: l.quantity, total: l.lineTotal.toFixed(2) })),
     confirmado: !!p.confirmation && p.confirmation.confirmedTotal.equals(p.total),
-    oferta: p.dealClaim?.deal.title ?? null,
+    oferta: p.dealClaims.map((c) => c.deal.title).join('» y «') || null,
     pagoRegistrado: p.payment ? { metodo: ETIQUETA_METODO[p.payment.method], referencia: p.payment.reference, monto: p.payment.amount.toFixed(2) } : null,
     puedeCobrar: motivo === null,
     mensaje: motivo?.mensaje ?? null,

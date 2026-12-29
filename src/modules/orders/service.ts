@@ -4,8 +4,9 @@ import { siguienteNumero } from '@/lib/commerce-primitives/numeracion'
 import type { Tx } from '@/lib/tenant'
 import { normalizarCapacidades } from '@/modules/catalog/domain'
 import type { ContextoAuditoria } from '@/modules/inventory/auditoria'
+import type { CuotaDeOferta } from '@/modules/billing/domain'
 import { FacturacionError } from '@/modules/billing/errores'
-import { cerrarReclamoSinCanjeEnTx, liquidarReclamoEnTx, revertirReclamoEnTx } from '@/modules/deals/reclamos'
+import { cerrarReclamoSinCanjeEnTx, liquidarReclamoEnTx, revertirReclamoEnTx, type ReclamoLiquidado } from '@/modules/deals/reclamos'
 import { ajustarComisionPorVerificacionEnTx, registrarComisionDePedidoEnTx, revertirComisionDePedidoEnTx } from '@/modules/billing/service'
 import { TTL_MAXIMO_MINUTOS } from '@/modules/inventory/domain'
 import { InventarioError } from '@/modules/inventory/errores'
@@ -35,6 +36,7 @@ import {
   type PagoRegistrado,
 } from './domain'
 import { fallo } from './errores'
+import { MOTIVO_SIN_RESPUESTA } from './motivos'
 
 /**
  * COMMERCE CORE · pedidos Membego — el servicio (Fase 3).
@@ -688,6 +690,25 @@ export async function verificarPagoExternamenteEnTx(
 // ── Comisión de Merchant Billing ─────────────────────────────────────────────
 
 /**
+ * Lo que un pedido con ofertas le paga a Membego: la suma de las cuotas de sus ofertas y, si el carrito llevaba algo más
+ * (otros productos, o más unidades del mismo a precio normal), esa parte como base de la comisión de siempre. El cupón de
+ * «Obtener oferta» es una sola unidad: paga su cuota y nada más, aunque la empresa le haya ajustado el monto.
+ */
+function cuotaDeLasOfertas(p: Pick<PedidoCompleto, 'lines' | 'commissionableBase' | 'attribution'>, reclamos: readonly ReclamoLiquidado[]): CuotaDeOferta | undefined {
+  if (reclamos.length === 0) return undefined
+  // La comisión cuelga de la oferta de la atribución del pedido (la base lo exige).
+  const principal = reclamos.find((r) => r.dealId === p.attribution?.promotionId) ?? reclamos[0]
+  const amount = reclamos.reduce((t, r) => t.plus(r.fee), new Prisma.Decimal(0))
+  const porVariante = new Map(reclamos.map((r) => [r.varianteId, r]))
+  if (p.lines.every((l) => l.quantity === 1 && porVariante.has(l.catalogVariantId))) return { dealId: principal.dealId, amount }
+  const enOferta = p.lines.reduce((t, l) => {
+    const r = porVariante.get(l.catalogVariantId)
+    return r ? t.plus(l.unitPrice).minus(r.savings) : t
+  }, new Prisma.Decimal(0))
+  return { dealId: principal.dealId, amount, baseDelResto: Prisma.Decimal.max(0, p.commissionableBase.minus(enOferta)) }
+}
+
+/**
  * Cobra la comisión del pedido recién completado, en la MISMA transacción: un pedido
  * completado de una empresa tiene su comisión o el cierre no ocurre. Merchant Billing
  * decide si el pedido comisiona (los de Supply, no) y cuánto; aquí solo se le pasa lo
@@ -699,7 +720,7 @@ async function cobrarComisionDelPedido(
   p: Pick<PedidoCompleto, 'id' | 'code' | 'origin' | 'sourceType' | 'commissionableBase' | 'currency' | 'attribution'>,
   nivel: MembegoVerificationLevel,
   ahora: Date,
-  cuotaDeOferta?: { dealId: string; amount: Prisma.Decimal }
+  cuotaDeOferta?: CuotaDeOferta
 ): Promise<string | null> {
   try {
     const r = await registrarComisionDePedidoEnTx(
@@ -796,14 +817,14 @@ export async function completarPorQrEnTx(tx: Tx, companyId: string, token: strin
     where: { id: p.id },
     data: { status: 'COMPLETED', completedAt: ahora, completedByUserId: ctx.actorId, verificationLevel: nivel },
   })
-  // Un pedido que nació de una OFERTA con presupuesto: lo reservado pasa a gastado y el reclamo a
+  // Un pedido con OFERTAS (el cupón de una, o un carrito con varias): lo reservado pasa a gastado y cada reclamo a
   // REDEEMED (la base exige que el pedido ya esté COMPLETED). Va ANTES del inventario: el orden de
   // candados es pedido → oferta → inventario → cuenta de billing (el reclamo toma la oferta antes
   // de reservar el stock), y así nunca se interbloquean.
-  const reclamo = await liquidarReclamoEnTx(tx, contextoDeAuditoria(ctx), companyId, p.id, ahora)
+  const reclamos = await liquidarReclamoEnTx(tx, contextoDeAuditoria(ctx), companyId, p.id, ahora)
   for (const l of p.lines) await venderLinea(tx, companyId, p, l, ahora, ctx)
   await venderKits(tx, companyId, p, ahora, ctx)
-  const comision = await cobrarComisionDelPedido(tx, companyId, p, nivel, ahora, reclamo ? { dealId: reclamo.dealId, amount: reclamo.fee } : undefined)
+  const comision = await cobrarComisionDelPedido(tx, companyId, p, nivel, ahora, cuotaDeLasOfertas(p, reclamos))
   await auditarPedido(tx, contextoDeAuditoria(ctx), companyId, 'ORDER_COMPLETED', p.id, {
     code: p.code,
     por: ctx.actor,
@@ -941,9 +962,9 @@ export async function cancelarPedidoEnTx(
     // El QR deja de valer con el pedido.
     data: { status: 'CANCELLED', cancelledAt: ahora, cancelReason: motivo.valor, qrToken: null, qrExpiresAt: null },
   })
-  // Un pedido de una OFERTA libera su cupo y lo reservado (EXPIRED si lo cierra el sistema por
-  // vencimiento). Antes del inventario: pedido → oferta → inventario.
-  await cerrarReclamoSinCanjeEnTx(tx, contextoDeAuditoria(ctx), companyId, p.id, ctx.actor === 'SISTEMA' ? 'EXPIRED' : 'CANCELLED', ahora)
+  // Un pedido con OFERTAS libera sus cupos y lo reservado (EXPIRED si lo cierra el sistema por vencimiento; si lo cierra
+  // porque el NEGOCIO no respondió, no es la persona quien dejó vencer nada: CANCELLED). Antes del inventario: pedido → oferta → inventario.
+  await cerrarReclamoSinCanjeEnTx(tx, contextoDeAuditoria(ctx), companyId, p.id, ctx.actor === 'SISTEMA' && motivo.valor !== MOTIVO_SIN_RESPUESTA ? 'EXPIRED' : 'CANCELLED', ahora)
   for (const l of p.lines) {
     if (!l.inventoryReservationId) continue
     await liberarReservaEnTx(tx, companyId, l.inventoryReservationId, { motivo: `Pedido ${p.code} cancelado`, ahora }, contextoDeInventario(ctx))

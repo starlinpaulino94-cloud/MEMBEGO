@@ -72,14 +72,22 @@ test.describe('Pedidos Membego · recorrido', () => {
     await p.waitForTimeout(500)
   }
 
+  /** Pedir desde la ficha: agregar al carrito (o «Reservar») y enviar el pedido en la pantalla de pago. */
   async function pedir(p: Page, url: string, cantidad: string, nota?: string) {
     await p.goto(url)
-    const form = p.getByRole('form', { name: 'Hacer un pedido' })
+    const form = p.getByRole('form', { name: /Agregar al carrito|Reservar este servicio/ })
     await expect(form).toBeVisible()
     await form.getByLabel('Cantidad').fill(cantidad)
-    if (nota) await form.getByLabel(/Nota para la empresa/).fill(nota)
-    // El botón principal depende de lo que se compra: «Enviar pedido» (producto) o «Reservar» (servicio).
-    await form.getByRole('button', { name: /Enviar pedido|Reservar/ }).click()
+    const esReserva = (await form.getByRole('button', { name: 'Reservar' }).count()) > 0
+    await form.getByRole('button', { name: /Agregar al carrito|Reservar/ }).click()
+    if (!esReserva) {
+      await expect(p.getByText('Agregado al carrito.').first()).toBeVisible()
+      await p.goto(`/cliente/carrito/pagar/${con.slug}`)
+    }
+    // El servicio llega solo a la pantalla de pago.
+    await expect(p).toHaveURL(new RegExp(`/cliente/carrito/pagar/${con.slug}$`))
+    if (nota) await p.getByLabel(/Nota para el negocio/).fill(nota)
+    await p.getByRole('button', { name: 'Enviar pedido' }).click()
   }
 
   test('prepara: una empresa que recibe pedidos (producto con stock y un servicio), otra con catálogo pero sin pedidos', async () => {
@@ -102,15 +110,15 @@ test.describe('Pedidos Membego · recorrido', () => {
     expect([producto.id, servicio.id, ajeno.id].every(Boolean)).toBe(true)
   })
 
-  test('la ficha de la APP ofrece «Hacer un pedido» solo si la empresa recibe pedidos; una ficha ajena o sin la capacidad no lo ofrece', async ({ browser }) => {
+  test('la ficha de la APP ofrece el carrito solo si la empresa recibe pedidos; una ficha ajena o sin la capacidad no lo ofrece', async ({ browser }) => {
     const ctx = await browser.newContext()
     await entrarComo(ctx, 'pedidosCliente', BASE)
     const page = await ctx.newPage()
     await page.goto(urlProducto)
-    await expect(page.getByRole('form', { name: 'Hacer un pedido' })).toBeVisible()
+    await expect(page.getByRole('form', { name: 'Agregar al carrito' })).toBeVisible()
     await page.goto(urlSinPedidos)
     await expect(page.getByRole('heading', { name: new RegExp(`Sin pedidos ${sufijo}`) }).first()).toBeVisible()
-    await expect(page.getByRole('form', { name: 'Hacer un pedido' })).toHaveCount(0)
+    await expect(page.getByRole('form', { name: 'Agregar al carrito' })).toHaveCount(0)
     await ctx.close()
   })
 
@@ -139,9 +147,7 @@ test.describe('Pedidos Membego · recorrido', () => {
     await entrarComo(ctx, 'pedidosCliente', BASE)
     await p.goto(p.url())
     await expect(p).toHaveURL(new RegExp(`${urlServicio}$`))
-    // El formulario se llama siempre «Hacer un pedido»; lo que cambia con el servicio es su título y su botón.
-    await expect(p.getByRole('heading', { name: 'Reservar este servicio' })).toBeVisible()
-    await expect(p.getByRole('form', { name: 'Hacer un pedido' }).getByRole('button', { name: 'Reservar' })).toBeVisible()
+    await expect(p.getByRole('form', { name: 'Reservar este servicio' }).getByRole('button', { name: 'Reservar' })).toBeVisible()
     await ctx.close()
   })
 

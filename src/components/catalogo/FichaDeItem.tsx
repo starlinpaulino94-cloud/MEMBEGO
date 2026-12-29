@@ -15,8 +15,7 @@ import type { FichaDeItemDatos } from '@/modules/comercio/ficha-item'
  * descripción, variantes/opciones, sucursal, disponibilidad («Disponible» /
  * «Pocas unidades» / «Agotado»: nunca la cantidad) y condiciones de la oferta.
  *
- * NO opera. Lo que sí opera —obtener la oferta, agregar al carrito, pedir,
- * reservar— entra por dos RANURAS que llena quien monta la ficha:
+ * NO opera. Lo que sí opera —agregar al carrito o reservar— entra por dos RANURAS que llena quien monta la ficha:
  *
  *   · la app del cliente (`/cliente/...`) pone ahí los formularios y botones;
  *   · la landing pone el traspaso a la app (`TraspasoALaApp`).
@@ -32,9 +31,9 @@ export function FichaDeItem({
 }: {
   ficha: FichaDeItemDatos
   espacio: Espacio
-  /** El botón de «Obtener oferta» (app) o el traspaso (landing). Solo se pinta si hay oferta viva. */
+  /** El traspaso a la app (landing); en la app no hay botón aparte. Solo se pinta si hay oferta viva. */
   ranuraOferta: ReactNode
-  /** Agregar al carrito + pedir/reservar (app) o el traspaso (landing). Solo se pinta si la empresa recibe pedidos. */
+  /** Agregar al carrito o reservar (app) o el traspaso (landing). Solo se pinta si la empresa recibe pedidos. */
   ranuraCompra: ReactNode
 }) {
   const { item, ofertaSlug, pedido, ofertas, mejorOferta, pct, agotado, servicio } = ficha
@@ -160,7 +159,13 @@ export function FichaDeItem({
 
           {item.description && <p className="mt-5 whitespace-pre-line text-foreground">{item.description}</p>}
 
-          {/* La oferta viva sobre el ítem: condiciones y «Obtener oferta». Es la misma entidad que ve la empresa en /admin/deals. */}
+          {ficha.notaOferta && !agotado && (
+            <p className="mt-5 rounded-lg border border-border px-4 py-3 text-sm text-muted-foreground" data-testid="nota-oferta">
+              {ficha.notaOferta}
+            </p>
+          )}
+
+          {/* La oferta viva sobre el ítem y sus condiciones. Es la misma entidad que ve la empresa en /admin/deals. */}
           {mejorOferta && !agotado && (
             <section className="mt-8 rounded-lg border border-border p-4" aria-label="Oferta activa">
               <h2 className="flex items-center gap-2 text-h3 text-foreground">
@@ -169,13 +174,13 @@ export function FichaDeItem({
               </h2>
               {mejorOferta.description && <p className="mt-1 text-sm text-muted-foreground">{mejorOferta.description}</p>}
               <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-                <li>Obtienes un cupón con QR por {mejorOferta.variantName !== mejorOferta.itemName ? `«${mejorOferta.variantName}» ` : ''}una unidad a {formatearPrecio(mejorOferta.precioAhora, mejorOferta.currency)}, y lo canjeas en el negocio.</li>
-                <li>El cupón vale {mejorOferta.voucherDays} días desde que lo obtienes.</li>
+                <li>El precio de oferta vale para una unidad{item.hasVariants ? ` de «${mejorOferta.variantName}»` : ''}, una vez por persona: se aplica solo en tu carrito.</li>
+                <li>Desde que haces el pedido tienes {mejorOferta.voucherDays} días para recogerlo a ese precio.</li>
                 {mejorOferta.endsAt && <li>Oferta vigente hasta el {new Date(mejorOferta.endsAt).toLocaleDateString('es-DO', { day: 'numeric', month: 'long', timeZone: 'America/Santo_Domingo' })}.</li>}
                 {mejorOferta.soloClientesNuevos && <li>Solo para quienes aún no han visitado este negocio.</li>}
                 {mejorOferta.quedan !== null && <li className="font-medium text-foreground">{mejorOferta.quedan === 1 ? 'Queda 1' : `Quedan ${mejorOferta.quedan}`}</li>}
               </ul>
-              <div className="mt-3">{ranuraOferta}</div>
+              {ranuraOferta && <div className="mt-3">{ranuraOferta}</div>}
             </section>
           )}
 

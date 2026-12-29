@@ -156,8 +156,9 @@ model DealClaim {
   customerId String
   customer   Cliente @relation(fields: [customerId, companyId], references: [id, companyId], onDelete: Restrict)
 
-  /// El pedido que es el voucher de este reclamo (su QR es el canje).
-  orderId String       @unique
+  /// El pedido que es el voucher de este reclamo (su QR es el canje). Un pedido del carrito puede llevar
+  /// varios: uno por cada producto en oferta.
+  orderId String
   order   MembegoOrder @relation(fields: [orderId, companyId], references: [id, companyId], onDelete: Restrict)
 
   status DealClaimStatus @default(CLAIMED)
@@ -176,8 +177,8 @@ model DealClaim {
   updatedAt DateTime @updatedAt
 
   @@unique([dealId, customerId])
-  @@unique([orderId, companyId])
   @@unique([id, companyId])
+  @@index([orderId])
   @@index([companyId, status, expiresAt])
   @@index([dealId, status])
   @@index([customerId])

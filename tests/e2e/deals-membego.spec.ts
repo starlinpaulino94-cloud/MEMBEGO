@@ -137,7 +137,7 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     await expect(page.locator('#ofertas')).toHaveCount(0)
   })
 
-  test('sin sesión, la landing ofrece «Obtener en la app»: lleva a iniciar sesión y volver a la ficha de la app, donde está el botón', async ({ browser }) => {
+  test('sin sesión, la landing ofrece «Obtener en la app»: lleva a iniciar sesión y volver a la ficha de la app, donde se reserva a precio de oferta', async ({ browser }) => {
     const ctx = await browser.newContext()
     const p = await ctx.newPage()
     await p.goto('/ofertas')
@@ -147,11 +147,12 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     await expect(p).toHaveURL(/\/login\?redirect=/)
     const destino = new URL(p.url()).searchParams.get('redirect') as string
     expect(destino).toBe(`/cliente/empresas/${con.slug}/catalogo/lavado-oferta-${sufijo}`)
-    // Ya con sesión de cliente, ese mismo enlace entra directo a la ficha de la app, con el botón de obtener.
+    // Ya con sesión de cliente, ese mismo enlace entra directo a la ficha de la app, con su precio de oferta.
     await entrarComo(ctx, 'dealsCliente', BASE)
     await p.goto(p.url())
     await expect(p).toHaveURL(new RegExp(`${destino}$`))
-    await expect(p.getByRole('button', { name: 'Obtener oferta' })).toBeVisible()
+    const reservar = p.getByRole('form', { name: 'Reservar este servicio' })
+    await expect(reservar.getByTestId('compra-precio')).toContainText('RD$400.00')
     await ctx.close()
   })
 
@@ -188,7 +189,7 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     expect(o.claimsActive).toBe(1)
     expect(o.budgetReserved.toFixed(2)).toBe('100.00')
     expect(o.budgetSpent.toFixed(2)).toBe('0.00')
-    const r = await prismaDeArnes().dealClaim.findUniqueOrThrow({ where: { orderId: pedidoId } })
+    const r = await prismaDeArnes().dealClaim.findFirstOrThrow({ where: { orderId: pedidoId } })
     expect(r.status).toBe('CLAIMED')
     expect(r.savings.toFixed(2)).toBe('100.00')
 
@@ -253,7 +254,7 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     const o = await oferta()
     expect(o.budgetSpent.toFixed(2)).toBe('100.00')
     expect(o.budgetReserved.toFixed(2)).toBe('0.00')
-    const r = await prismaDeArnes().dealClaim.findUniqueOrThrow({ where: { orderId: pedidoId } })
+    const r = await prismaDeArnes().dealClaim.findFirstOrThrow({ where: { orderId: pedidoId } })
     expect(r.status).toBe('REDEEMED')
     expect(r.redeemedAt).toBeTruthy()
     // Merchant Billing: UNA comisión CPA por el canje, ligada a la oferta, sobre la base de RD$ 400.

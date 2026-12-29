@@ -295,6 +295,84 @@ export async function terminarOfertaEnTx(tx: Tx, companyId: string, id: string, 
   return { id: o.id, status: 'COMPLETED', cambio: true }
 }
 
+// ── Las piezas de un reclamo (las usan «Obtener oferta» y el carrito) ────────
+
+/** «Nuevo» = nunca vino (ningún pedido completado ni reembolsado) y no tiene ya otra oferta «solo nuevos» viva del negocio. */
+export async function esClienteNuevoEnTx(tx: Tx, companyId: string, customerId: string): Promise<boolean> {
+  // Sin lo segundo se podrían apilar todas antes de canjear la primera.
+  const previos = await tx.membegoOrder.count({ where: { companyId, customerId, status: { in: ['COMPLETED', 'REFUNDED'] } } })
+  const apilados = await tx.dealClaim.count({ where: { companyId, customerId, status: { in: ['CLAIMED', 'REDEEMED'] }, deal: { newCustomersOnly: true } } })
+  return previos === 0 && apilados === 0
+}
+
+/**
+ * RESERVA ATÓMICA de un cupo y su cuota. La condición completa va en el WHERE: es lo que impide pasarse del presupuesto o de
+ * los cupos con reclamos simultáneos (el candado de fila los serializa). Falla diciendo por qué.
+ */
+export async function apartarCupoEnTx(tx: Tx, companyId: string, dealId: string, ahora: Date, suspendida: boolean) {
+  const filas = await tx.$queryRaw<Record<string, unknown>[]>`
+    UPDATE "deals"
+       SET "claimsActive"   = "claimsActive" + 1,
+           "budgetReserved" = "budgetReserved" + "feePerRedemption",
+           "updatedAt"      = ${ahora}
+     WHERE "id" = ${dealId} AND "companyId" = ${companyId}
+       AND "status" = 'ACTIVE'
+       AND "startsAt" <= ${ahora} AND ("endsAt" IS NULL OR "endsAt" > ${ahora})
+       AND "claimsActive" < "maxClaims"
+       AND "budgetSpent" + "budgetReserved" + "feePerRedemption" <= "budgetTotal"
+ RETURNING ${COLUMNAS_DE_OFERTA}`
+  if (filas.length === 0) {
+    // Perdió la carrera (otra persona se llevó el último cupo o la última cuota): se dice por qué.
+    const ahoraEnBase = await tx.deal.findFirst({ where: { id: dealId, companyId } })
+    const motivo = ahoraEnBase ? motivoNoReclamable(ahoraEnBase, ahora, suspendida) : null
+    fallo(motivo?.codigo ?? 'OFERTA_AGOTADA', motivo?.mensaje ?? 'Esta oferta se agotó.')
+  }
+  return filaDeOferta(filas[0])
+}
+
+/** Escribe el reclamo de un cupo YA apartado, atado a su pedido, lo audita y revisa el estado de la oferta. */
+export async function registrarReclamoEnTx(
+  tx: Tx,
+  companyId: string,
+  d: {
+    reservada: Awaited<ReturnType<typeof apartarCupoEnTx>>
+    customerId: string
+    orderId: string
+    ahorro: Prisma.Decimal
+    /** Cuántos días tiene la persona para recogerlo a ese precio (los de la oferta). */
+    dias: number
+    promotion?: Awaited<ReturnType<typeof validarPromotionParaReclamoEnTx>> | null
+    campaignId?: string | null
+  },
+  ahora: Date
+): Promise<{ claimId: string; expiresAt: Date }> {
+  const { reservada, customerId, orderId, ahorro } = d
+  const expiresAt = vencimientoDelReclamo(ahora, d.dias)
+  let reclamo
+  try {
+    reclamo = await tx.dealClaim.create({
+      data: { companyId, dealId: reservada.id, customerId, orderId, fee: reservada.feePerRedemption, savings: ahorro, claimedAt: ahora, expiresAt },
+    })
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') fallo('YA_RECLAMADA', 'Ya reclamaste esta oferta.')
+    throw err
+  }
+  await auditarOferta(tx, { actorId: null }, companyId, 'DEAL_CLAIMED', 'DealClaim', reclamo.id, {
+    oferta: reservada.id,
+    titulo: reservada.title,
+    pedido: orderId,
+    cliente: customerId,
+    ahorro: ahorro.toFixed(2),
+    cuota: reservada.feePerRedemption.toFixed(2),
+    reservado: reservada.budgetReserved.toFixed(2),
+    presupuesto: reservada.budgetTotal.toFixed(2),
+    promotion: d.promotion ?? null,
+    campaignId: d.campaignId ?? null,
+  })
+  await ajustarEstadoPorPresupuestoEnTx(tx, { actorId: null }, companyId, reservada, ahora, 'reclamo')
+  return { claimId: reclamo.id, expiresAt }
+}
+
 // ── Reclamar ─────────────────────────────────────────────────────────────────
 
 export interface ReclamoCreado {
@@ -372,39 +450,14 @@ export async function reclamarOfertaEnTx(
     fallo('DEMASIADOS_PEDIDOS_ABIERTOS', `Ya tienes ${MAX_PEDIDOS_ABIERTOS_POR_CLIENTE} pedidos u ofertas pendientes con este negocio. Canjea o cancela alguno para obtener otra.`)
   }
 
-  // RESERVA ATÓMICA. La condición completa va en el WHERE: es lo que impide pasarse del
-  // presupuesto o de los cupos con reclamos simultáneos (el candado de fila los serializa).
-  const filas = await tx.$queryRaw<Record<string, unknown>[]>`
-    UPDATE "deals"
-       SET "claimsActive"   = "claimsActive" + 1,
-           "budgetReserved" = "budgetReserved" + "feePerRedemption",
-           "updatedAt"      = ${ahora}
-     WHERE "id" = ${previa.id} AND "companyId" = ${companyId}
-       AND "status" = 'ACTIVE'
-       AND "startsAt" <= ${ahora} AND ("endsAt" IS NULL OR "endsAt" > ${ahora})
-       AND "claimsActive" < "maxClaims"
-       AND "budgetSpent" + "budgetReserved" + "feePerRedemption" <= "budgetTotal"
- RETURNING ${COLUMNAS_DE_OFERTA}`
-  if (filas.length === 0) {
-    // Perdió la carrera (otra persona se llevó el último cupo o la última cuota): se dice por qué.
-    const ahoraEnBase = await tx.deal.findFirst({ where: { id: previa.id, companyId } })
-    const motivo = ahoraEnBase ? motivoNoReclamable(ahoraEnBase, ahora, suspendida) : null
-    fallo(motivo?.codigo ?? 'OFERTA_AGOTADA', motivo?.mensaje ?? 'Esta oferta se agotó.')
-  }
-  const reservada = filaDeOferta(filas[0])
+  const reservada = await apartarCupoEnTx(tx, companyId, previa.id, ahora, suspendida)
 
   // Con el candado de la oferta ya tomado, se vuelve a mirar si esta misma persona la reclamó
   // mientras esperaba (dos clics simultáneos): el segundo no crea un segundo pedido.
   const dobleClic = await tx.dealClaim.findFirst({ where: { dealId: reservada.id, customerId: e.customerId }, select: { id: true, orderId: true, status: true } })
   if (dobleClic) fallo('YA_RECLAMADA', 'Ya reclamaste esta oferta.', { claimId: dobleClic.id, orderId: dobleClic.orderId, status: dobleClic.status })
 
-  if (previa.newCustomersOnly) {
-    // «Nuevo» = nunca vino (ningún pedido completado ni reembolsado) y no tiene ya otro cupón vivo de una oferta
-    // «solo nuevos» del mismo negocio: si no, se podrían apilar todas antes de canjear la primera.
-    const previos = await tx.membegoOrder.count({ where: { companyId, customerId: e.customerId, status: { in: ['COMPLETED', 'REFUNDED'] } } })
-    const apilados = await tx.dealClaim.count({ where: { companyId, customerId: e.customerId, status: { in: ['CLAIMED', 'REDEEMED'] }, deal: { newCustomersOnly: true } } })
-    if (previos > 0 || apilados > 0) fallo('SOLO_CLIENTES_NUEVOS', 'Esta oferta es para quienes todavía no han visitado este negocio.')
-  }
+  if (previa.newCustomersOnly && !(await esClienteNuevoEnTx(tx, companyId, e.customerId))) fallo('SOLO_CLIENTES_NUEVOS', 'Esta oferta es para quienes todavía no han visitado este negocio.')
 
   const variante = await varianteDeLaOferta(tx, companyId, previa.catalogVariantId)
   const { ahorro } = precioDeLaOferta(variante.price, previa.discountType, previa.discountValue)
@@ -430,30 +483,7 @@ export async function reclamarOfertaEnTx(
   await confirmarMontoEnTx(tx, companyId, pedido.pedidoId, { customerId: e.customerId, montoVisto: pedido.total }, CLIENTE_PEDIDOS, ahora)
   await marcarListoEnTx(tx, companyId, pedido.pedidoId, SISTEMA_PEDIDOS, ahora)
 
-  const expiresAt = vencimientoDelReclamo(ahora, previa.voucherDays)
-  let reclamo
-  try {
-    reclamo = await tx.dealClaim.create({
-      data: { companyId, dealId: reservada.id, customerId: e.customerId, orderId: pedido.pedidoId, fee: reservada.feePerRedemption, savings: ahorro, claimedAt: ahora, expiresAt },
-    })
-  } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') fallo('YA_RECLAMADA', 'Ya reclamaste esta oferta.')
-    throw err
-  }
-  await auditarOferta(tx, { actorId: null }, companyId, 'DEAL_CLAIMED', 'DealClaim', reclamo.id, {
-    oferta: reservada.id,
-    titulo: reservada.title,
-    pedido: pedido.pedidoId,
-    cliente: e.customerId,
-    ahorro: ahorro.toFixed(2),
-    cuota: reservada.feePerRedemption.toFixed(2),
-    reservado: reservada.budgetReserved.toFixed(2),
-    presupuesto: reservada.budgetTotal.toFixed(2),
-    promotion: promotionAplicada,
-    campaignId,
-  })
-  await ajustarEstadoPorPresupuestoEnTx(tx, { actorId: null }, companyId, reservada, ahora, 'reclamo')
-  return { claimId: reclamo.id, orderId: pedido.pedidoId, orderCode: pedido.code, savings: ahorro.toFixed(2), total: pedido.total, expiresAt }
+  const reclamo = await registrarReclamoEnTx(tx, companyId, { reservada, customerId: e.customerId, orderId: pedido.pedidoId, ahorro, dias: previa.voucherDays, promotion: promotionAplicada, campaignId }, ahora)
+  return { claimId: reclamo.claimId, orderId: pedido.pedidoId, orderCode: pedido.code, savings: ahorro.toFixed(2), total: pedido.total, expiresAt: reclamo.expiresAt }
 }
 
-export { LIMITES }

@@ -136,14 +136,24 @@ export interface ComisionCalculada {
 export interface CuotaDeOferta {
   dealId: string
   amount: Monto
+  /**
+   * Lo que el pedido lleva ADEMÁS de las unidades en oferta (un carrito que mezcla productos con y sin
+   * oferta). Si la comisión normal que le toca es un porcentaje, esa parte lo paga; si es fija (CPA), ya
+   * va cubierta por las cuotas de las ofertas. Ausente o cero = nada más.
+   */
+  baseDelResto?: Monto
 }
 
-export function calcularCuotaDeOferta(pedido: Pick<PedidoParaComision, 'commissionableBase'>, cuota: CuotaDeOferta, feeModel: MerchantFeeModel): ComisionCalculada {
+/** `comisionDelResto`: el porcentaje que corresponde a `cuota.baseDelResto` (0 si no hay resto o la comisión es fija). */
+export function calcularCuotaDeOferta(pedido: Pick<PedidoParaComision, 'commissionableBase'>, cuota: CuotaDeOferta, feeModel: MerchantFeeModel, comisionDelResto: Monto = 0): ComisionCalculada {
   if (typeof cuota.dealId !== 'string' || cuota.dealId.trim() === '') throw new Error('La cuota de una oferta necesita el id de la oferta.')
   const base = redondear2(decimal(pedido.commissionableBase))
   if (!base.isFinite() || base.isNegative()) throw new Error('La base comisionable no puede ser negativa.')
-  const amount = redondear2(decimal(cuota.amount))
-  if (!amount.isFinite() || !amount.greaterThan(0)) throw new Error('La cuota de una oferta tiene que ser mayor que cero.')
+  const deLaOferta = redondear2(decimal(cuota.amount))
+  if (!deLaOferta.isFinite() || !deLaOferta.greaterThan(0)) throw new Error('La cuota de una oferta tiene que ser mayor que cero.')
+  const delResto = redondear2(decimal(comisionDelResto))
+  if (!delResto.isFinite() || delResto.isNegative()) throw new Error('La comisión del resto del pedido no puede ser negativa.')
+  const amount = deLaOferta.plus(delResto)
   return { type: 'CPA_FIXED', feeModel, baseAmount: base, rate: null, amount, dealId: cuota.dealId }
 }
 

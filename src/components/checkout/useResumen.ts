@@ -9,11 +9,12 @@ export type EstadoResumen = { estado: 'cargando' } | { estado: 'error'; error: s
 
 /**
  * Los precios y la disponibilidad de un carrito, tal como están HOY en el servidor. Se vuelve a pedir cuando
- * cambian las líneas o la sucursal (con una pequeña espera para no preguntar a cada clic).
+ * cambian las líneas o la sucursal (con una pequeña espera para no preguntar a cada clic), o cuando quien
+ * llama sube `version` porque el total que enseñaba dejó de valer.
  */
-export function useResumen(companySlug: string, lineas: readonly LineaDeCarrito[], sucursalId: string | null): EstadoResumen {
+export function useResumen(companySlug: string, lineas: readonly LineaDeCarrito[], sucursalId: string | null, version = 0): EstadoResumen {
   const [estado, setEstado] = useState<EstadoResumen>({ estado: 'cargando' })
-  const llave = JSON.stringify([companySlug, lineas, sucursalId])
+  const llave = JSON.stringify([companySlug, lineas, sucursalId, version])
 
   useEffect(() => {
     let vigente = true
@@ -30,7 +31,7 @@ export function useResumen(companySlug: string, lineas: readonly LineaDeCarrito[
       vigente = false
       clearTimeout(espera)
     }
-    // `llave` resume las tres entradas.
+    // `llave` resume las entradas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [llave])
 

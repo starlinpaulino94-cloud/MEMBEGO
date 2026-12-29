@@ -34,7 +34,24 @@ export async function cargarFichaDeItem(companySlug: string, itemSlug: string) {
     pct: mejorOferta ? porcentajeDeAhorro(mejorOferta) : null,
     agotado: item.disponibilidad === 'AGOTADO',
     servicio: esServicio(item),
+    /** Solo en la app: por qué la oferta anunciada no le toca a quien mira (ver `paraLaPersona`). */
+    notaOferta: null as string | null,
   }
+}
+
+/**
+ * La ficha tal como le toca a UNA persona: la oferta que ya usó (o que es solo para nuevos y ella no lo es) no se le anuncia
+ * como precio; se le dice por qué. `precios` sale del mismo resumen que el carrito, así que la ficha no promete otra cosa.
+ */
+export function paraLaPersona(ficha: FichaDeItemDatos, precios: Record<string, { oferta: { ahorro: string } | null; notaOferta: string | null }>): FichaDeItemDatos {
+  const ofertas = ficha.ofertas.filter((o) => {
+    const p = precios[o.varianteId]
+    // Sin dato de esa variante (agotada, no se puede pedir) se deja lo público.
+    return !p || p.oferta?.ahorro === o.ahorro
+  })
+  const mejorOferta = ofertas[0] ?? null
+  const nota = mejorOferta ? null : (ficha.ofertas.map((o) => precios[o.varianteId]?.notaOferta).find(Boolean) ?? null)
+  return { ...ficha, ofertas, mejorOferta, pct: mejorOferta ? porcentajeDeAhorro(mejorOferta) : null, notaOferta: nota }
 }
 
 export type FichaDeItemDatos = NonNullable<Awaited<ReturnType<typeof cargarFichaDeItem>>>

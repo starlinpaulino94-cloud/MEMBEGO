@@ -60,6 +60,8 @@ export interface OfertaPublica {
   ahorro: string
   itemName: string
   itemSlug: string
+  /** La opción del producto que la oferta rebaja (su id ya es público en el catálogo). */
+  varianteId: string
   variantName: string
   imageUrl: string | null
   empresa: { slug: string; name: string }
@@ -103,6 +105,7 @@ export function aOfertaPublica(f: FilaDeOfertaPublica): OfertaPublica | null {
     ahorro: ahorro.toFixed(2),
     itemName: f.variant.item.name,
     itemSlug: f.variant.item.slug,
+    varianteId: f.variant.id,
     // Un ítem simple no tiene «variante» para el cliente: se nombra como el ítem.
     variantName: f.variant.isDefault ? f.variant.item.name : f.variant.name,
     imageUrl: f.variant.item.images[0] ? urlImagenCatalogo(f.variant.item.images[0], 'tarjeta') : null,

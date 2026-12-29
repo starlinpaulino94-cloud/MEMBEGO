@@ -1,4 +1,5 @@
 import type { Tx } from '@/lib/tenant'
+import { apartarOfertasDelCarritoEnTx, ofertasParaCarritoEnTx, registrarOfertasDelCarritoEnTx, type OfertaApartada } from '@/modules/deals/carrito'
 import { normalizarCapacidades } from '@/modules/catalog/domain'
 import { disponibilidadDeKitsEnTx } from '@/modules/inventory/kits-queries'
 import { PedidoError } from '@/modules/orders/errores'
@@ -27,6 +28,10 @@ import {
  *     catálogo y registra el pedido esperando a la empresa. Es `crearPedidoEnTx` de F3 con varios renglones;
  *     no hay otro camino para crear un pedido de la vitrina.
  *
+ * OFERTAS (tarjeta 1.8). Las dos funciones aplican la mejor oferta vigente de cada producto (`deals/carrito.ts`), a UNA unidad:
+ * lo que se enseña y lo que se cobra salen de la misma pregunta. Si al crear el pedido el total ya no es el que la persona vio,
+ * no se crea nada.
+ *
  * LO QUE ESTO NO HACE: no cobra. El pedido nace «esperando a la empresa» como todos los de la vitrina; el pago
  * es al recoger o por transferencia que el negocio verifica (ver `docs/IMPLEMENTATION_STATUS.md`, F8). No hay
  * pasarela de tarjeta en línea. No aparta existencias mientras la persona navega: las aparta al pagar, de
@@ -39,7 +44,12 @@ export interface RenglonResumido {
   nombre: string
   precio: string
   cantidad: number
+  /** `precio × cantidad` menos la oferta, si la hay. */
   subtotal: string
+  /** La oferta aplicada a UNA unidad de este renglón. */
+  oferta: { titulo: string; ahorro: string; dias: number } | null
+  /** Por qué la oferta anunciada no se le aplica a esta persona (ya la usó, es solo para nuevos…). */
+  notaOferta: string | null
   /** Existencias disponibles en la sucursal pedida; `null` si el producto no las controla o no se pidió sucursal. */
   existencias: number | null
   /** Por qué este renglón no se puede pagar así, o `null` si sí. */
@@ -77,7 +87,7 @@ export function aResumenPublico(r: ResumenDeCarrito, opciones: { conSesionDeClie
     ...r,
     renglones: r.renglones.map(({ existencias: _e, ...resto }) => {
       void _e
-      if (resto.problema === NO_DISPONIBLE) return { ...resto, nombre: 'Producto no disponible', precio: '0.00', subtotal: '0.00' }
+      if (resto.problema === NO_DISPONIBLE) return { ...resto, nombre: 'Producto no disponible', precio: '0.00', subtotal: '0.00', oferta: null, notaOferta: null }
       if (!opciones.conSesionDeCliente && resto.problema !== null && resto.problema.startsWith('Solo quedan')) return { ...resto, problema: 'No hay suficientes en esta sucursal.' }
       return resto
     }),
@@ -86,7 +96,14 @@ export function aResumenPublico(r: ResumenDeCarrito, opciones: { conSesionDeClie
 
 const dos = (n: number) => (Math.round((n + Number.EPSILON) * 100) / 100).toFixed(2)
 
-export async function resumenDelCarritoEnTx(tx: Tx, companyId: string, lineas: readonly LineaDeCarrito[], sucursalId: string | null): Promise<ResumenDeCarrito> {
+export async function resumenDelCarritoEnTx(
+  tx: Tx,
+  companyId: string,
+  lineas: readonly LineaDeCarrito[],
+  sucursalId: string | null,
+  /** Para enseñar las ofertas: quién pregunta (`customerId` `null` = visitante). Sin esto, precios de catálogo. */
+  ofertas?: { customerId: string | null; ahora?: Date }
+): Promise<ResumenDeCarrito> {
   const pedidas = lineas.slice(0, MAX_LINEAS_CARRITO)
   const variantes = await tx.catalogVariant.findMany({
     where: { companyId, id: { in: pedidas.map((l) => l.varianteId) } },
@@ -104,11 +121,10 @@ export async function resumenDelCarritoEnTx(tx: Tx, companyId: string, lineas: r
   const kits = sucursalId
     ? await disponibilidadDeKitsEnTx(tx, companyId, variantes.filter((v) => !normalizarCapacidades(v.item.type, v.item.capabilities).trackInventory).map((v) => v.id), sucursalId)
     : new Map<string, { kits: number }>()
-  let total = 0
   let moneda: string | null = null
   const renglones: RenglonResumido[] = pedidas.map((l) => {
     const v = porId.get(l.varianteId)
-    if (!v) return { varianteId: l.varianteId, nombre: 'Producto que ya no existe', precio: '0.00', cantidad: l.cantidad, subtotal: '0.00', existencias: null, problema: NO_DISPONIBLE }
+    if (!v) return { varianteId: l.varianteId, nombre: 'Producto que ya no existe', precio: '0.00', cantidad: l.cantidad, subtotal: '0.00', oferta: null, notaOferta: null, existencias: null, problema: NO_DISPONIBLE }
     // Un pedido es de UNA moneda: el primer producto fija cuál, y los que vengan en otra no se pueden pagar juntos.
     if (moneda === null) moneda = v.item.currency
     const otraMoneda = v.item.currency !== moneda
@@ -122,11 +138,46 @@ export async function resumenDelCarritoEnTx(tx: Tx, companyId: string, lineas: r
     else if (otraMoneda) problema = `Este producto es en ${v.item.currency} y no se puede pagar junto con los demás (${moneda}).`
     else if (existencias !== null && existencias <= 0) problema = 'Agotado en esta sucursal.'
     else if (existencias !== null && l.cantidad > existencias) problema = `Solo quedan ${existencias} en esta sucursal.`
-    const subtotal = precio * l.cantidad
-    if (problema === null) total += subtotal
-    return { varianteId: v.id, nombre, precio: dos(precio), cantidad: l.cantidad, subtotal: dos(subtotal), existencias, problema }
+    return { varianteId: v.id, nombre, precio: dos(precio), cantidad: l.cantidad, subtotal: dos(precio * l.cantidad), oferta: null, notaOferta: null, existencias, problema }
   })
+  if (ofertas) {
+    // Solo sobre lo que sí se puede pedir: la oferta de un producto agotado no cuenta.
+    const sanos = new Set(renglones.filter((r) => r.problema === null).map((r) => r.varianteId))
+    const { aplicadas, notas } = await ofertasParaCarritoEnTx(tx, companyId, variantes.filter((v) => sanos.has(v.id)), { customerId: ofertas.customerId, locationId: sucursalId }, ofertas.ahora)
+    const yaAplicada = new Set<string>()
+    for (const r of renglones) {
+      if (!sanos.has(r.varianteId) || yaAplicada.has(r.varianteId)) continue
+      yaAplicada.add(r.varianteId)
+      r.notaOferta = notas.get(r.varianteId) ?? null
+      const o = aplicadas.get(r.varianteId)
+      if (!o) continue
+      r.oferta = { titulo: o.titulo, ahorro: o.ahorro.toFixed(2), dias: o.dias }
+      r.subtotal = dos(Number(r.subtotal) - Number(r.oferta.ahorro))
+    }
+  }
+  const total = renglones.reduce((t, r) => (r.problema === null ? t + Number(r.subtotal) : t), 0)
   return { moneda: moneda ?? 'DOP', renglones, total: dos(total), comprable: renglones.length > 0 && renglones.every((r) => r.problema === null) }
+}
+
+export interface PrecioParaLaPersona {
+  /** Precio de UNA unidad con su oferta, o el de catálogo si no le toca ninguna. */
+  precio: string
+  oferta: { ahorro: string } | null
+  notaOferta: string | null
+}
+
+/**
+ * Lo que cada producto le cuesta HOY a una persona: es el mismo resumen del carrito, un producto cada vez. La ficha de la app lo
+ * usa para no anunciar una oferta que el carrito no le va a aplicar.
+ */
+export async function preciosParaLaPersonaEnTx(tx: Tx, companyId: string, varianteIds: readonly string[], customerId: string | null): Promise<Record<string, PrecioParaLaPersona>> {
+  const precios: Record<string, PrecioParaLaPersona> = {}
+  for (const varianteId of varianteIds.slice(0, MAX_LINEAS_CARRITO)) {
+    const [r] = (await resumenDelCarritoEnTx(tx, companyId, [{ varianteId, cantidad: 1 }], null, { customerId })).renglones
+    if (!r || r.problema !== null) continue
+    precios[varianteId] = { precio: r.subtotal, oferta: r.oferta ? { ahorro: r.oferta.ahorro } : null, notaOferta: r.notaOferta }
+  }
+  return precios
 }
 
 export interface EntradaDeCheckout {
@@ -138,6 +189,10 @@ export interface EntradaDeCheckout {
   canal?: unknown
   /** Identifica ESTE envío del formulario: reenviarlo devuelve el mismo pedido. */
   clave: string
+  /** ¿El negocio tiene ofertas habilitadas? Lo decide quien llama, leyendo sus capacidades. */
+  ofertas?: boolean
+  /** El total que la persona tenía delante al confirmar. Si el pedido saldría por otro, no se crea. */
+  montoVisto?: string
 }
 
 export interface ResultadoDeCheckout {
@@ -145,6 +200,8 @@ export interface ResultadoDeCheckout {
   code: string
   total: string
   repetido: boolean
+  /** Las ofertas que este pedido usó (vacío si es un reintento o no había). */
+  ofertasUsadas: { dealId: string; ahorro: string }[]
 }
 
 /**
@@ -176,10 +233,23 @@ export async function crearPedidoDelCarritoEnTx(tx: Tx, companyId: string, e: En
   const canal = (CANALES_DE_CHECKOUT as Record<string, 'MARKETPLACE_BROWSE' | 'MARKETPLACE_SEARCH' | 'DIRECT'>)[canalCrudo] ?? 'MARKETPLACE_BROWSE'
 
   const clave = `cli:${e.customerId}:${e.clave}`
+  // Dos envíos a la vez de la misma persona se atienden uno detrás del otro: el segundo ya ve el pedido del primero.
+  const cerrojo = `checkout:${companyId}:${e.customerId}`
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${cerrojo}))`
   // Freno contra quien aparta existencias con pedidos que nunca recoge. Reintentar el MISMO envío (misma clave) no cuenta.
   const yaCreado = await tx.membegoOrder.findFirst({ where: { companyId, idempotencyKey: clave }, select: { id: true } })
   if (!yaCreado && (await contarPedidosAbiertosEnTx(tx, companyId, e.customerId)) >= MAX_PEDIDOS_ABIERTOS_POR_CLIENTE) {
     throw new PedidoError('DEMASIADOS_PEDIDOS_ABIERTOS', `Ya tienes ${MAX_PEDIDOS_ABIERTOS_POR_CLIENTE} pedidos abiertos con esta empresa. Espera a que atiendan alguno o cancela uno para hacer otro.`)
+  }
+  // Las ofertas se apartan ANTES de crear el pedido (orden de candados: oferta → inventario). Un reintento no aparta nada.
+  const apartadas: OfertaApartada[] = !yaCreado && e.ofertas ? await apartarOfertas(tx, companyId, e, ahora) : []
+  const principal = apartadas[0]
+  // La rebaja de cada oferta va a UNA unidad de su producto, y sale de lo que se acaba de apartar: nunca del navegador.
+  const porAplicar = new Map(apartadas.map((a) => [a.varianteId, a.ahorro.toFixed(2)]))
+  const conLaOferta = (linea: { varianteId: string; cantidad: number }) => {
+    const descuento = porAplicar.get(linea.varianteId)
+    porAplicar.delete(linea.varianteId)
+    return descuento ? { ...linea, descuento } : linea
   }
   const r = await crearPedidoEnTx(
     tx,
@@ -188,15 +258,34 @@ export async function crearPedidoDelCarritoEnTx(tx: Tx, companyId: string, e: En
       customerId: e.customerId,
       locationId: e.locationId,
       origin: 'MARKETPLACE',
-      // Solo variante y cantidad: el precio y el descuento no viajan.
-      lineas: e.lineas.map((l) => ({ varianteId: l.varianteId, cantidad: l.cantidad })),
-      atribucion: { channel: canal },
+      // Del navegador solo vienen variante y cantidad: ni el precio ni la rebaja viajan.
+      lineas: e.lineas.map((l) => conLaOferta({ varianteId: l.varianteId, cantidad: l.cantidad })),
+      atribucion: principal ? { channel: 'PROMOTION_CLAIM', promotionId: principal.dealId } : { channel: canal },
       paymentMethod: metodoDePedidoDelCheckout(e.metodo),
       notas: notaDelPedido(e.metodo, e.notas),
       idempotencyKey: clave,
       ahora,
     },
-    ctx
+    // Un descuento solo lo puede fijar el sistema, que aquí es quien acaba de comprobar y apartar la oferta.
+    principal ? { ...ctx, actor: 'SISTEMA' } : ctx
   )
-  return { pedidoId: r.pedidoId, code: r.code, total: r.total, repetido: r.repetido }
+  if (!r.repetido) {
+    // «El total que ve antes de confirmar es el que anunció la ficha»: si ya no (subió un precio, se agotó la oferta), no hay pedido.
+    if (e.montoVisto !== undefined && e.montoVisto !== r.total) {
+      throw new PedidoError('PRECIO_CAMBIO', 'El total de tu pedido cambió. Revísalo y vuelve a enviarlo.')
+    }
+    await registrarOfertasDelCarritoEnTx(tx, companyId, { customerId: e.customerId, orderId: r.pedidoId, apartadas }, ahora)
+  }
+  return { pedidoId: r.pedidoId, code: r.code, total: r.total, repetido: r.repetido, ofertasUsadas: r.repetido ? [] : apartadas.map((a) => ({ dealId: a.dealId, ahorro: a.ahorro.toFixed(2) })) }
+}
+
+/** Las ofertas que le tocan a este carrito, ya apartadas. */
+async function apartarOfertas(tx: Tx, companyId: string, e: EntradaDeCheckout, ahora: Date): Promise<OfertaApartada[]> {
+  const variantes = await tx.catalogVariant.findMany({
+    where: { companyId, id: { in: e.lineas.map((l) => l.varianteId) }, status: 'ACTIVE', item: { status: 'ACTIVE', source: 'MERCHANT' } },
+    select: { id: true, price: true },
+  })
+  const persona = { customerId: e.customerId, locationId: e.locationId }
+  const { aplicadas } = await ofertasParaCarritoEnTx(tx, companyId, variantes, persona, ahora)
+  return apartarOfertasDelCarritoEnTx(tx, companyId, aplicadas, persona, ahora)
 }

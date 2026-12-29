@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Prisma, type MerchantBillingCycle, type MerchantFeeModel, type MerchantLedgerEntry, type MerchantLedgerEntryType } from '@prisma/client'
-import { decimal, type Monto } from '@/lib/commerce-primitives/dinero'
+import { decimal, redondear2, type Monto } from '@/lib/commerce-primitives/dinero'
 import type { Tx } from '@/lib/tenant'
 import type { ContextoAuditoria } from '@/modules/inventory/auditoria'
 import { auditarFacturacion } from './auditoria'
@@ -10,6 +10,7 @@ import {
   calcularAjustePorVerificacion,
   calcularComision,
   calcularCuotaDeOferta,
+  tipoDeComision,
   esClaveDeComision,
   evaluarEstadoDeCuenta,
   inicioDelPeriodo,
@@ -284,7 +285,11 @@ export async function registrarComisionDePedidoEnTx(
   }
   // Un pedido que nació de una oferta con presupuesto paga LA CUOTA DE LA OFERTA (siempre CPA, aunque
   // la base sea cero); cualquier otro, lo que diga el modelo de cobro de la empresa.
-  const c = cuotaDeOferta ? calcularCuotaDeOferta(pedido, cuotaDeOferta, config.feeModel) : calcularComision(pedido, config)
+  // Un carrito que mezcla ofertas y otros productos paga las cuotas de sus ofertas MÁS, si lo normal es un PORCENTAJE, el de
+  // lo demás: sin eso, meter una unidad en oferta dejaría sin porcentaje todo el carrito. Con comisión fija (CPA) no se suma
+  // otra: es una por pedido, y las cuotas de las ofertas ya la cubren.
+  const delResto = cuotaDeOferta?.baseDelResto && tipoDeComision(config.feeModel, pedido.verificationLevel) === 'PERCENTAGE' ? calcularComision({ commissionableBase: cuotaDeOferta.baseDelResto, verificationLevel: pedido.verificationLevel }, config) : null
+  const c = cuotaDeOferta ? calcularCuotaDeOferta(pedido, cuotaDeOferta, config.feeModel, delResto?.amount) : calcularComision(pedido, config)
   if (!c) return { resultado: 'SIN_COMISION' }
 
   const id = randomUUID()
@@ -294,7 +299,7 @@ export async function registrarComisionDePedidoEnTx(
     currency: pedido.currency,
     referenceType: 'COMMISSION',
     referenceId: id,
-    reason: null,
+    reason: cuotaDeOferta && delResto ? `Ofertas del pedido ${montoATexto(redondear2(decimal(cuotaDeOferta.amount)))} + resto del pedido ${montoATexto(delResto.amount)}` : null,
     idempotencyKey: `commission:${pedido.id}`,
     actorId: ctx.actorId,
     ahora,

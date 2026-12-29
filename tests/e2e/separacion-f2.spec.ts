@@ -125,7 +125,7 @@ test.describe('Separación F2 · la landing informa, la app opera', () => {
     await expect(traspaso).toBeVisible()
     await expect(traspaso.getByRole('link', { name: 'Iniciar sesión' })).toHaveAttribute('href', `/login?redirect=${encodeURIComponent(app(slugProducto))}`)
     await expect(traspaso.getByRole('link', { name: 'Crear cuenta' })).toHaveAttribute('href', `/registro/cuenta?next=${encodeURIComponent(app(slugProducto))}`)
-    await expect(page.getByRole('link', { name: 'Obtener oferta en la app' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Ver la oferta en la app' })).toBeVisible()
     // «Crear cuenta» abre el registro con el destino guardado.
     await traspaso.getByRole('link', { name: 'Crear cuenta' }).click()
     await expect(page).toHaveURL(/\/registro\/cuenta\?next=/)
@@ -148,7 +148,7 @@ test.describe('Separación F2 · la landing informa, la app opera', () => {
     await expect(traspaso.getByRole('link', { name: 'Iniciar sesión' })).toHaveCount(0)
     await entrar.click()
     await expect(page).toHaveURL(new RegExp(`${app(slugProducto)}$`))
-    await expect(page.getByRole('form', { name: 'Hacer un pedido' })).toBeVisible()
+    await expect(page.getByRole('form', { name: 'Agregar al carrito' })).toBeVisible()
     await ctx.close()
   })
 
@@ -159,7 +159,7 @@ test.describe('Separación F2 · la landing informa, la app opera', () => {
       const traspaso = page.getByRole('region', { name: 'Hacer un pedido' })
       await expect(traspaso.getByRole('link', { name: 'Ir a mi panel' }), rol).toBeVisible()
       await expect(traspaso.getByRole('link', { name: /Pedir en la app|Iniciar sesión|Crear cuenta/ }), rol).toHaveCount(0)
-      await expect(page.getByRole('link', { name: 'Obtener oferta en la app' }), rol).toHaveCount(0)
+      await expect(page.getByRole('link', { name: 'Ver la oferta en la app' }), rol).toHaveCount(0)
       await traspaso.getByRole('link', { name: 'Ir a mi panel' }).click()
       await expect(page, rol).toHaveURL(casa)
       await ctx.close()
@@ -207,8 +207,9 @@ test.describe('Separación F2 · la landing informa, la app opera', () => {
     const { ctx, page } = await conSesion(browser, 'separacionCliente2')
     await page.goto(app(slugProducto))
     await expect(page.getByRole('heading', { level: 1, name: PRODUCTO })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Obtener oferta' })).toBeVisible()
-    await expect(page.getByRole('form', { name: 'Hacer un pedido' })).toBeVisible()
+    // Un solo camino de compra, con el precio de la oferta: nada de «Obtener oferta» aparte.
+    await expect(page.getByRole('button', { name: 'Obtener oferta' })).toHaveCount(0)
+    await expect(page.getByTestId('compra-precio')).toContainText('RD$800.00')
     await expect(page.getByTestId('carrito-icono')).toBeVisible()
     await expect(page.getByTestId('carrito-contador')).toHaveCount(0)
 
@@ -221,7 +222,7 @@ test.describe('Separación F2 · la landing informa, la app opera', () => {
     await page.getByTestId('carrito-icono').click()
     await expect(page).toHaveURL(/\/cliente\/carrito$/)
     await expect(page.getByTestId(`carrito-${empresa.slug}`).getByText(PRODUCTO)).toBeVisible()
-    await expect(page.getByTestId(`carrito-${empresa.slug}`).getByText('RD$3,000.00').first()).toBeVisible()
+    await expect(page.getByTestId(`carrito-${empresa.slug}`).getByText('RD$2,800.00').first()).toBeVisible()
     // El carrito no se pierde al recargar.
     await page.reload()
     await expect(page.getByTestId('carrito-contador')).toHaveText('3')
@@ -231,9 +232,7 @@ test.describe('Separación F2 · la landing informa, la app opera', () => {
   test('en la app: el servicio muestra «Reservar» y la ficha ajena o inexistente da «no encontrado»', async ({ browser }) => {
     const { ctx, page } = await conSesion(browser, 'separacionCliente2')
     await page.goto(app(slugServicio))
-    // El formulario se llama siempre «Hacer un pedido»; lo que cambia con el servicio es su título y su botón.
-    await expect(page.getByRole('heading', { name: 'Reservar este servicio' })).toBeVisible()
-    await expect(page.getByRole('form', { name: 'Hacer un pedido' }).getByRole('button', { name: 'Reservar' })).toBeVisible()
+    await expect(page.getByRole('form', { name: 'Reservar este servicio' }).getByRole('button', { name: 'Reservar' })).toBeVisible()
     await page.goto(`/cliente/empresas/${empresa.slug}/catalogo/no-existe-${sufijo}`)
     await expect(page.getByText(/no encontr/i).first()).toBeVisible()
     await ctx.close()

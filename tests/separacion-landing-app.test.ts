@@ -178,7 +178,6 @@ const COMPONENTES_OPERATIVOS = [
   'src/components/checkout/PagarFormulario.tsx',
   'src/components/checkout/useCarrito.ts',
   'src/components/checkout/useResumen.ts',
-  'src/components/pedidos/PedirForm.tsx',
   'src/components/deals/ReclamarOfertaBoton.tsx',
   'src/components/deals/AccionObtenerOferta.tsx',
   'src/components/catalogo/AccionesDeCompra.tsx',

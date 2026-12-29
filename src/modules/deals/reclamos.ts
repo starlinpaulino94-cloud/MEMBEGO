@@ -26,6 +26,11 @@ import { fallo } from './errores'
  * y reservar el stock; el canje, la cancelación y el reembolso toman el pedido (ya lo tiene el
  * servicio de pedidos), luego la oferta (aquí) y solo después el inventario y la cuenta.
  *
+ * UN PEDIDO PUEDE LLEVAR VARIOS RECLAMOS. «Obtener oferta» crea un pedido con uno solo; el carrito
+ * aplica la mejor oferta de cada producto y deja un reclamo por cada una. Aquí se liquidan TODOS los
+ * del pedido, siempre en el mismo orden (por oferta), para que dos liquidaciones que comparten
+ * ofertas no se interbloqueen.
+ *
  * Todo es idempotente: repetir una liquidación ya hecha no mueve el presupuesto otra vez.
  */
 
@@ -83,20 +88,36 @@ export async function ajustarEstadoPorPresupuestoEnTx(tx: Tx, ctx: ContextoOfert
 export interface ReclamoLiquidado {
   claimId: string
   dealId: string
+  /** El producto (variante) que la oferta rebaja: la unidad que se llevó con descuento. */
+  varianteId: string
   /** La cuota que se cobró por este canje (la fotografía del reclamo). */
   fee: Prisma.Decimal
+  /** Lo que se ahorró la persona en esa unidad. */
+  savings: Prisma.Decimal
+}
+
+type ReclamoDelPedido = Prisma.DealClaimGetPayload<{ include: { deal: { select: { catalogVariantId: true } } } }>
+
+/** Los reclamos de un pedido, en el orden único en que se toman sus ofertas. */
+function reclamosDelPedido(tx: Tx, companyId: string, pedidoId: string): Promise<ReclamoDelPedido[]> {
+  return tx.dealClaim.findMany({ where: { orderId: pedidoId, companyId }, include: { deal: { select: { catalogVariantId: true } } }, orderBy: { dealId: 'asc' } })
 }
 
 /**
  * CANJE. El pedido de un reclamo acaba de pasar a COMPLETED (el servicio de pedidos ya lo
  * escribió: la base exige que el pedido esté COMPLETED para marcar el reclamo REDEEMED): lo
- * reservado pasa a gastado y el reclamo a REDEEMED. Devuelve la cuota que Merchant Billing
- * tiene que cobrar, o `null` si el pedido no nació de una oferta.
+ * reservado pasa a gastado y el reclamo a REDEEMED. Devuelve, por cada oferta del pedido, la cuota
+ * que Merchant Billing tiene que cobrar; vacío si el pedido no lleva ninguna.
  */
-export async function liquidarReclamoEnTx(tx: Tx, ctx: ContextoOferta, companyId: string, pedidoId: string, ahora: Date): Promise<ReclamoLiquidado | null> {
-  const reclamo = await tx.dealClaim.findFirst({ where: { orderId: pedidoId, companyId } })
-  if (!reclamo) return null
-  if (reclamo.status === 'REDEEMED') return { claimId: reclamo.id, dealId: reclamo.dealId, fee: reclamo.fee }
+export async function liquidarReclamoEnTx(tx: Tx, ctx: ContextoOferta, companyId: string, pedidoId: string, ahora: Date): Promise<ReclamoLiquidado[]> {
+  const liquidados: ReclamoLiquidado[] = []
+  for (const reclamo of await reclamosDelPedido(tx, companyId, pedidoId)) liquidados.push(await liquidarUno(tx, ctx, companyId, pedidoId, reclamo, ahora))
+  return liquidados
+}
+
+async function liquidarUno(tx: Tx, ctx: ContextoOferta, companyId: string, pedidoId: string, reclamo: ReclamoDelPedido, ahora: Date): Promise<ReclamoLiquidado> {
+  const hecho: ReclamoLiquidado = { claimId: reclamo.id, dealId: reclamo.dealId, varianteId: reclamo.deal.catalogVariantId, fee: reclamo.fee, savings: reclamo.savings }
+  if (reclamo.status === 'REDEEMED') return hecho
   if (reclamo.status !== 'CLAIMED') fallo('RECLAMO_CERRADO', 'El cupón de esta oferta ya no vale.')
   if (reclamo.expiresAt.getTime() <= ahora.getTime()) {
     fallo('RECLAMO_VENCIDO', 'El cupón de esta oferta venció. La oferta ya no se puede canjear con este pedido.')
@@ -120,18 +141,22 @@ export async function liquidarReclamoEnTx(tx: Tx, ctx: ContextoOferta, companyId
     presupuesto: oferta.budgetTotal.toFixed(2),
   })
   await ajustarEstadoPorPresupuestoEnTx(tx, ctx, companyId, oferta, ahora, 'canje')
-  return { claimId: reclamo.id, dealId: reclamo.dealId, fee: reclamo.fee }
+  return hecho
 }
 
 /**
  * CANCELACIÓN O VENCIMIENTO. El pedido del reclamo acaba de pasar a CANCELLED: se libera el
  * cupo y lo reservado. `motivo`: EXPIRED si lo cerró el sistema por vencimiento, CANCELLED si
- * alguien cancelaba el pedido. Devuelve true si había un reclamo que cerrar.
+ * alguien cancelaba el pedido. Devuelve true si había algún reclamo que cerrar.
  */
 export async function cerrarReclamoSinCanjeEnTx(tx: Tx, ctx: ContextoOferta, companyId: string, pedidoId: string, motivo: 'EXPIRED' | 'CANCELLED', ahora: Date): Promise<boolean> {
-  const reclamo = await tx.dealClaim.findFirst({ where: { orderId: pedidoId, companyId } })
-  if (!reclamo) return false
-  if (reclamo.status === 'EXPIRED' || reclamo.status === 'CANCELLED') return true
+  const reclamos = await reclamosDelPedido(tx, companyId, pedidoId)
+  for (const reclamo of reclamos) await cerrarUnoSinCanje(tx, ctx, companyId, pedidoId, reclamo, motivo, ahora)
+  return reclamos.length > 0
+}
+
+async function cerrarUnoSinCanje(tx: Tx, ctx: ContextoOferta, companyId: string, pedidoId: string, reclamo: ReclamoDelPedido, motivo: 'EXPIRED' | 'CANCELLED', ahora: Date): Promise<void> {
+  if (reclamo.status === 'EXPIRED' || reclamo.status === 'CANCELLED') return
   if (reclamo.status !== 'CLAIMED') fallo('RECLAMO_CERRADO', 'Un cupón ya canjeado no se cancela: se reembolsa.')
   const filas = await tx.$queryRaw<Record<string, unknown>[]>`
     UPDATE "deals"
@@ -145,18 +170,21 @@ export async function cerrarReclamoSinCanjeEnTx(tx: Tx, ctx: ContextoOferta, com
   await tx.dealClaim.update({ where: { id: reclamo.id }, data: { status: motivo, closedAt: ahora } })
   await auditarOferta(tx, ctx, companyId, 'DEAL_CLAIM_CLOSED', 'DealClaim', reclamo.id, { oferta: oferta.id, titulo: oferta.title, pedido: pedidoId, estado: motivo, liberado: reclamo.fee.toFixed(2) })
   await ajustarEstadoPorPresupuestoEnTx(tx, ctx, companyId, oferta, ahora, motivo === 'EXPIRED' ? 'vencimiento' : 'cancelación')
-  return true
 }
 
 /**
  * REEMBOLSO. El pedido de un reclamo ya canjeado acaba de pasar a REFUNDED (y Merchant Billing
  * revierte la cuota): lo gastado se devuelve al presupuesto y el cupo se libera. Devuelve true
- * si había un reclamo que revertir.
+ * si había algún reclamo que revertir.
  */
 export async function revertirReclamoEnTx(tx: Tx, ctx: ContextoOferta, companyId: string, pedidoId: string, ahora: Date): Promise<boolean> {
-  const reclamo = await tx.dealClaim.findFirst({ where: { orderId: pedidoId, companyId } })
-  if (!reclamo) return false
-  if (reclamo.status === 'REFUNDED') return true
+  const reclamos = await reclamosDelPedido(tx, companyId, pedidoId)
+  for (const reclamo of reclamos) await revertirUno(tx, ctx, companyId, pedidoId, reclamo, ahora)
+  return reclamos.length > 0
+}
+
+async function revertirUno(tx: Tx, ctx: ContextoOferta, companyId: string, pedidoId: string, reclamo: ReclamoDelPedido, ahora: Date): Promise<void> {
+  if (reclamo.status === 'REFUNDED') return
   if (reclamo.status !== 'REDEEMED') fallo('RECLAMO_CERRADO', 'Solo se reembolsa un cupón ya canjeado.')
   const filas = await tx.$queryRaw<Record<string, unknown>[]>`
     UPDATE "deals"
@@ -170,7 +198,6 @@ export async function revertirReclamoEnTx(tx: Tx, ctx: ContextoOferta, companyId
   await tx.dealClaim.update({ where: { id: reclamo.id }, data: { status: 'REFUNDED', closedAt: ahora } })
   await auditarOferta(tx, ctx, companyId, 'DEAL_CLAIM_CLOSED', 'DealClaim', reclamo.id, { oferta: oferta.id, titulo: oferta.title, pedido: pedidoId, estado: 'REFUNDED', devuelto: reclamo.fee.toFixed(2) })
   await ajustarEstadoPorPresupuestoEnTx(tx, ctx, companyId, oferta, ahora, 'reembolso')
-  return true
 }
 
 export type { FilaOferta }

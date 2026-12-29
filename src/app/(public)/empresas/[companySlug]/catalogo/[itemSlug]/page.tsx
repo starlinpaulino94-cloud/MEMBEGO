@@ -52,7 +52,7 @@ export default async function ItemCatalogoPublicoPage({ params }: Props) {
       <FichaDeItem
         ficha={ficha}
         espacio="publico"
-        ranuraOferta={<EnlaceDeTraspaso destino={destino} etiqueta="Obtener oferta en la app" />}
+        ranuraOferta={<EnlaceDeTraspaso destino={destino} etiqueta="Ver la oferta en la app" />}
         ranuraCompra={
           <TraspasoALaApp
             destino={destino}

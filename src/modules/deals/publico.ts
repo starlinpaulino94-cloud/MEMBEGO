@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { sinEmpresa } from '@/lib/tenant'
 import { puedeCrearCampanas } from '@/modules/billing/domain'
+import { condicionDeOfertaVisible } from './domain'
 import { normalizarCapacidades } from '@/modules/catalog/domain'
 import { empresasConCapacidades, tieneCapacidad } from '@/modules/capacidades/resolver'
 import { aOfertaPublica, type OfertaPublica } from './publico-nucleo'
@@ -75,32 +76,11 @@ export async function leerOfertasPublicas(q: ConsultaDeOfertasPublicas = {}, aho
       tx.deal.findMany({
         where: {
           ...(q.dealId ? { id: q.dealId } : {}),
-          status: 'ACTIVE',
-          startsAt: { lte: ahora },
-          AND: [
-            { OR: [{ endsAt: null }, { endsAt: { gt: ahora } }] },
-            {
-              OR: [
-                { promotionId: null },
-                {
-                  promotion: {
-                    is: {
-                      status: 'ACTIVE',
-                      actions: { none: { activa: true } },
-                      restrictions: { none: { activa: true } },
-                      AND: [
-                        { OR: [{ inicioEn: null }, { inicioEn: { lte: ahora } }] },
-                        { OR: [{ finEn: null }, { finEn: { gte: ahora } }] },
-                      ],
-                    },
-                  },
-                },
-              ],
-            },
-            ...(q.q && q.q.trim()
-              ? [{ OR: [{ title: { contains: q.q.trim().slice(0, 80), mode: 'insensitive' as const } }, { variant: { item: { name: { contains: q.q.trim().slice(0, 80), mode: 'insensitive' as const } } } }] }]
-              : []),
-          ],
+          ...condicionDeOfertaVisible(ahora),
+          // Aparte del `AND` de la condición: un segundo `AND` aquí la pisaría.
+          ...(q.q && q.q.trim()
+            ? { OR: [{ title: { contains: q.q.trim().slice(0, 80), mode: 'insensitive' as const } }, { variant: { item: { name: { contains: q.q.trim().slice(0, 80), mode: 'insensitive' as const } } } }] }
+            : {}),
           company: {
             isPublished: true,
             isActive: true,

@@ -57,17 +57,18 @@ export async function buscarPedidoPorQr(token: string, ahora = new Date()): Prom
     })
   )
   if (!p) return null
-  // Si el pedido es el cupón de una oferta: el empleado lo ve, y un cupón vencido no se puede canjear.
-  const reclamo = await sinEmpresa('escáner: ¿el pedido del QR es el cupón de una oferta?', (tx) =>
-    tx.dealClaim.findFirst({ where: { orderId: p.id, companyId: p.companyId }, select: { status: true, expiresAt: true, deal: { select: { title: true } } } })
+  // Si el pedido lleva ofertas (el cupón de una, o un carrito con varias): el empleado las ve, y una vencida no se puede canjear.
+  const reclamos = await sinEmpresa('escáner: ¿el pedido del QR lleva ofertas?', (tx) =>
+    tx.dealClaim.findMany({ where: { orderId: p.id, companyId: p.companyId }, select: { status: true, expiresAt: true, deal: { select: { title: true } } }, orderBy: [{ expiresAt: 'asc' }, { dealId: 'asc' }] })
   )
+  const vencido = reclamos.find((r) => r.status === 'CLAIMED' && r.expiresAt.getTime() <= ahora.getTime())
 
   let puedeCerrar = false
   let mensaje: string | undefined
   if (p.status === 'READY') {
     if (qrDePedidoVencido(p.qrExpiresAt, ahora)) mensaje = 'Este código QR venció. El cliente puede generar uno nuevo desde su pedido.'
-    else if (reclamo && reclamo.status === 'CLAIMED' && reclamo.expiresAt.getTime() <= ahora.getTime()) {
-      mensaje = `El cupón de esta oferta venció el ${reclamo.expiresAt.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' })}.`
+    else if (vencido) {
+      mensaje = `El cupón de esta oferta venció el ${vencido.expiresAt.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' })}.`
     } else puedeCerrar = true
   } else if (p.status === 'COMPLETED' || p.status === 'REFUNDED') {
     mensaje = `Este pedido ya se canjeó${p.completedAt ? ` el ${p.completedAt.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}.`
@@ -88,7 +89,7 @@ export async function buscarPedidoPorQr(token: string, ahora = new Date()): Prom
       lineas: p.lines,
       confirmado: !!p.confirmation && p.confirmation.confirmedTotal.equals(p.total),
       ajuste: p.adjustment.isZero() ? null : p.adjustment.toFixed(2),
-      oferta: reclamo ? reclamo.deal.title : null,
+      oferta: reclamos.map((r) => r.deal.title).join('» y «') || null,
       puedeCerrar,
       mensaje,
     },
