@@ -2,11 +2,11 @@ import { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { Search } from 'lucide-react'
-import { buscarUnificado, type BuscadorUnificadoResult } from '@/modules/cliente/actions'
+import { buscarExcursionesPublicas, type ResultadoBusqueda } from '@/modules/excursiones/catalogo/search-queries'
+import { ExcursionCard } from '@/components/public/ExcursionCard'
 import { SITE_NAME } from '@/lib/site'
 import { shareMetadata } from '@/lib/share/metadata'
 import { EmptyState } from '@/components/system/EmptyState'
-import { formatPrice } from '@/lib/format'
 
 interface ExcursionesPageProps {
   searchParams: Promise<{
@@ -37,22 +37,23 @@ export async function generateMetadata({ searchParams }: ExcursionesPageProps): 
 export default async function ExcursionesPage({ searchParams }: ExcursionesPageProps) {
   const params = await searchParams
   
-  const filtros = {
+  const pagina = Math.max(1, parseInt(params.p ?? '1', 10) || 1)
+  const fecha = (valor?: string) => {
+    const d = valor ? new Date(valor) : null
+    return d && !Number.isNaN(d.getTime()) ? d : undefined
+  }
+
+  const resultado = await buscarExcursionesPublicas({
     query: params.q ?? '',
-    categoria: params.cat ?? '',
-    empresa: params.emp ?? '',
-    fechaDesde: params.fd ? new Date(params.fd) : undefined,
-    fechaHasta: params.fh ? new Date(params.fh) : undefined,
+    categoria: params.cat || undefined,
+    companyId: params.emp || undefined,
+    fechaDesde: fecha(params.fd),
+    fechaHasta: fecha(params.fh),
     soloConStock: params.stock === '1',
     excluirFinalizadas: true,
-    pagina: parseInt(params.p ?? '1', 10),
-    porPagina: 12 }
-
-  const resultado = await buscarUnificado(filtros.query)
-  // `buscarUnificado` devuelve o los resultados o `{ error }`. Estrechar el
-  // tipo aquí es lo que permite leer `.excursiones` sin castear: si un día la
-  // búsqueda falla, la página enseña la lista vacía en vez de reventar.
-  const excursiones = 'error' in resultado ? [] : resultado.excursiones
+    pagina,
+    porPagina: 12,
+  })
 
   return (
     <div className="min-h-screen bg-background">
@@ -91,6 +92,8 @@ export default async function ExcursionesPage({ searchParams }: ExcursionesPageP
             initialFechaDesde={params.fd ?? ''}
             initialFechaHasta={params.fh ?? ''}
             initialSoloConStock={params.stock === '1'}
+            categorias={resultado.categorias}
+            empresas={resultado.empresas}
           />
         </div>
       </div>
@@ -99,10 +102,10 @@ export default async function ExcursionesPage({ searchParams }: ExcursionesPageP
       <div className="mx-auto max-w-6xl px-4 py-8">
         <Suspense fallback={<ResultsSkeleton />}>
           <ResultsGrid 
-            excursiones={excursiones}
-            total={excursiones.length}
-            pagina={1}
-            totalPaginas={1}
+            excursiones={resultado.excursiones}
+            total={resultado.total}
+            pagina={resultado.pagina}
+            totalPaginas={resultado.totalPaginas}
             currentParams={params}
           />
         </Suspense>
@@ -117,7 +120,9 @@ function SearchForm({
   initialEmpresa,
   initialFechaDesde,
   initialFechaHasta,
-  initialSoloConStock 
+  initialSoloConStock,
+  categorias,
+  empresas,
 }: { 
   initialQuery: string
   initialCategoria: string
@@ -125,6 +130,8 @@ function SearchForm({
   initialFechaDesde: string
   initialFechaHasta: string
   initialSoloConStock: boolean
+  categorias: ResultadoBusqueda['categorias']
+  empresas: ResultadoBusqueda['empresas']
 }) {
   return (
     <form action="/excursiones" method="GET" className="space-y-4">
@@ -154,9 +161,15 @@ function SearchForm({
         <div className="flex flex-wrap gap-2">
           <select name="cat" aria-label="Filtrar por categoría" className="rounded-xl border bg-background px-3 py-2 text-sm" defaultValue={initialCategoria}>
             <option value="">Todas las categorías</option>
+            {categorias.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
           </select>
           <select name="emp" aria-label="Filtrar por empresa" className="rounded-xl border bg-background px-3 py-2 text-sm" defaultValue={initialEmpresa}>
             <option value="">Todas las empresas</option>
+            {empresas.map((e) => (
+              <option key={e.id} value={e.id}>{e.name}</option>
+            ))}
           </select>
           <input type="date" name="fd" aria-label="Fecha desde" className="rounded-xl border bg-background px-3 py-2 text-sm" defaultValue={initialFechaDesde} min={new Date().toISOString().split('T')[0]} />
           <input type="date" name="fh" aria-label="Fecha hasta" className="rounded-xl border bg-background px-3 py-2 text-sm" defaultValue={initialFechaHasta} min={initialFechaDesde || new Date().toISOString().split('T')[0]} />
@@ -177,7 +190,7 @@ function ResultsGrid({
   totalPaginas,
   currentParams
 }: { 
-  excursiones: BuscadorUnificadoResult['excursiones']
+  excursiones: ResultadoBusqueda['excursiones']
   total: number
   pagina: number
   totalPaginas: number
@@ -205,93 +218,17 @@ function ResultsGrid({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {excursiones.map((exc) => (
-          <Link
+        {excursiones.map(({ company, ...exc }) => (
+          <ExcursionCard
             key={exc.id}
-            href={`/empresas/${exc.empresa.slug}/excursiones/${exc.slug}`}
-            className={`group overflow-hidden rounded-xl border bg-card shadow-sm transition hover:shadow-md ${exc.agotadaGlobal || exc.todasFechasPasadas ? 'opacity-50 pointer-events-none' : ''}`}
-          >
-            <div className="relative aspect-video bg-muted">
-              {exc.portadaUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={exc.portadaUrl}
-                  alt={exc.nombre}
-                  className="h-full w-full object-cover transition group-hover:scale-105"
-                  loading="lazy"
-                />
-              ) : (
-                <div className="flex h-full items-center justify-center">
-                  <svg className="h-12 w-12 text-muted-foreground/30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-                  </svg>
-                </div>
-              )}
-              {exc.categoria && (
-                <span className="absolute left-3 top-3 rounded-full bg-background/80 px-2.5 py-0.5 text-xs font-medium backdrop-blur">
-                  {exc.categoria}
-                </span>
-              )}
-              {(exc.agotadaGlobal || exc.todasFechasPasadas) && (
-                <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                  <span className="rounded-full bg-background/90 px-3 py-1 text-sm font-semibold text-destructive flex items-center gap-1.5">
-                    {exc.todasFechasPasadas ? (
-                      <> <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg> Finalizada </> 
-                    ) : (
-                      <> <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" /></svg> Agotada </>
-                    )}
-                  </span>
-                </div>
-              )}
-              {exc.cupoDisponible && exc.cupoDisponible <= 5 && exc.cupoDisponible > 0 && !exc.agotadaGlobal && !exc.todasFechasPasadas && (
-                <div className="absolute right-3 bottom-3">
-                  <span className="rounded-full bg-warning px-2 py-1 text-xs font-medium text-warning-foreground flex items-center gap-1">
-                    <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M7 7l5 5" /></svg>
-                    {exc.cupoDisponible} cupos
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="p-4">
-              <h3 className="font-semibold group-hover:text-primary line-clamp-1">{exc.nombre}</h3>
-              <p className="mt-1 text-xs text-muted-foreground">{exc.empresa.name}</p>
-              
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                {exc.duracionMin && (
-                  <span className="flex items-center gap-1">
-                    <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
-                    {exc.duracionMin} min
-                  </span>
-                )}
-                {exc.ubicacion && (
-                  <span className="flex items-center gap-1">
-                    <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-20 13-7 0-13-6-13-13 0-7 9-13 13-13" /><path d="M12 2v20" /><path d="M12 2a10 10 0 0 1 0 20" /></svg>
-                    {exc.ubicacion}
-                  </span>
-                )}
-              </div>
-
-              {exc.precioDesde != null && (
-                <p className="mt-3 text-sm font-semibold text-primary">
-                  Desde {formatPrice(exc.precioDesde, { moneda: exc.moneda })}
-                </p>
-              )}
-
-              <div className="mt-2 flex items-center justify-between">
-                {exc.agotadaGlobal && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
-                    <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" /></svg> Agotada
-                  </span>
-                )}
-                {exc.todasFechasPasadas && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
-                    <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg> Finalizada
-                  </span>
-                )}
-              </div>
-            </div>
-          </Link>
+            espacio="publico"
+            excursion={{
+              ...exc,
+              empresa: company,
+              precioDesde: exc.variantes.length > 0 ? Math.min(...exc.variantes.map((v) => v.precioAdulto)) : null,
+              cupoDisponible: exc.proximasSalidas.find((s) => !s.fechaPasada)?.cupoDisponible ?? null,
+            }}
+          />
         ))}
       </div>
 

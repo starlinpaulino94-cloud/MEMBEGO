@@ -27,7 +27,9 @@ export interface FiltrosExcursion {
 }
 
 export interface ResultadoBusqueda {
-  excursiones: ExcursionPublica[]
+  excursiones: (ExcursionPublica & {
+    company: { id: string; slug: string; name: string; logoUrl: string | null } | null
+  })[]
   total: number
   pagina: number
   porPagina: number
@@ -194,12 +196,7 @@ export async function buscarExcursionesPublicas(filtros: FiltrosExcursion = {}):
         exc.comboItems as ChildActividadParaCombo[]
       )
       const company = companyMap.get(exc.companyId)
-      const mapped = mapRow({
-        ...exc,
-        ...disponibilidad,
-        company: company ? { id: company.id, slug: company.slug, name: company.name, logoUrl: company.logoUrl } : null,
-      })
-      return mapped
+      return { ...mapRow({ ...exc, ...disponibilidad }), company: company ?? null }
     })
   )
 
