@@ -78,3 +78,7 @@ test('urlImagenCatalogo sirve la versión pedida, y el original en las fotos ant
   // Sin URL base de Supabase no se inventa una.
   assert.equal(urlImagenCatalogo(procesada, 'tarjeta', ''), null)
 })
+
+test('urlPublicaCatalogo: las fotos de ejemplo incluidas en la app se sirven tal cual', () => {
+  assert.equal(urlPublicaCatalogo('/demo-fotos/demo-aquashine/a.webp', 'https://x.supabase.co'), '/demo-fotos/demo-aquashine/a.webp')
+})
