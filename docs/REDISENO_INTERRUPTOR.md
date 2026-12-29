@@ -26,6 +26,17 @@ Sin la variable no se consulta la base.
 
 La galería de piezas está en `/superadmin/rediseno/piezas` (solo superadministración, y solo con el diseño encendido para esa cuenta).
 
+## Medidas
+
+Son las compactas de `GUIA-DISENO.md` (29 de diciembre de 2026) y las vigila `tests/rediseno.test.ts`. Para lo que la guía no lista
+(interruptor, menús, avisos, relleno de tarjetas) mandan los números de `demo/codigo/app.css`.
+
+- Todo va en `rem`. Nada baja de 12, y 12 es solo para etiquetas, contadores y rótulos. `text-caption` mide 13 porque también escribe ayudas,
+  errores y precios tachados.
+- Donde se usa el dedo (`pointer: coarse`), las piezas de menos de 44 llevan un área invisible que las completa. Un enlace o botón que no sea
+  una de esas piezas se la tiene que dar él mismo.
+- En iPhone los campos escriben a 16, para que la página no se acerque sola.
+
 ## Bordes
 
 El gris de línea de la guía (`#E7E4ED`) no llega al mínimo de contraste del proyecto (1.4:1), así que separa filas y nada más (`--rd-linea`).

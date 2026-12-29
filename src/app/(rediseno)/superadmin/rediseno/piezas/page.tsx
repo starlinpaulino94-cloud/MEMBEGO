@@ -28,7 +28,7 @@ export default async function PiezasPage({ searchParams }: { searchParams: Promi
         <PageHeader
           title="Piezas del diseño nuevo"
           description="Los textos y las cifras son de relleno. Aquí nada se guarda."
-          back={<Link className="font-semibold text-primary" href="/superadmin/rediseno">Volver al interruptor</Link>}
+          back={<Link className="inline-flex min-h-11 items-center font-semibold text-primary" href="/superadmin/rediseno">Volver al interruptor</Link>}
           action={superficie === 'panel' ? <ThemeToggle /> : undefined}
           nav={
             <nav aria-label="Dónde se usan" className="flex flex-wrap gap-2">

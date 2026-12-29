@@ -260,9 +260,9 @@ export function GaleriaPiezas({ superficie }: { superficie: SuperficieRediseno }
           </DropdownMenu>
         </Fila>
         {superficie === 'panel' && (
-          <nav aria-label="Muestra del menú del panel" className="grid w-60 gap-1 rounded-2xl bg-sidebar p-3 text-sidebar-foreground">
+          <nav aria-label="Muestra del menú del panel" className="grid w-[13.375rem] gap-1 rounded-2xl bg-sidebar p-2.5 text-sidebar-foreground">
             {['Elegido', 'Con pendientes', 'Otra sección'].map((t, i) => (
-              <span key={t} aria-current={i === 0 ? 'page' : undefined} className="flex min-h-11 items-center justify-between rounded-xl px-3.5 font-semibold aria-[current]:bg-sidebar-selected aria-[current]:text-sidebar-selected-foreground">
+              <span key={t} aria-current={i === 0 ? 'page' : undefined} className="flex min-h-[2.375rem] items-center justify-between rounded-xl px-3 font-semibold aria-[current]:bg-sidebar-selected aria-[current]:text-sidebar-selected-foreground">
                 {t}
                 {i === 1 && <span data-slot="contador">1</span>}
               </span>

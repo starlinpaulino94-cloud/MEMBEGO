@@ -175,3 +175,67 @@ test('los colores son los de GUIA-DISENO.md', () => {
     assert.ok(real.every((v, i) => Math.abs(v - esperado[i]) <= 1), `${token} = ${real} y la guía dice ${esperado}`)
   }
 })
+
+// ── 4. Las medidas compactas de la guía (29 de diciembre de 2026) ───────────
+
+/** Lo que declara una regla de `rediseno.css`, buscada por el texto exacto de su selector. La primera que aparece: la de base. */
+function declarado(selector: string, propiedad: string): string | undefined {
+  const i = CSS_LIMPIO.indexOf(`${selector} {`)
+  assert.ok(i >= 0, `no existe la regla ${selector}`)
+  const cuerpo = CSS_LIMPIO.slice(CSS_LIMPIO.indexOf('{', i) + 1, CSS_LIMPIO.indexOf('}', i))
+  return cuerpo.match(new RegExp(`(?:^|[;\\s])${propiedad}:\\s*([^;]+);`))?.[1]
+}
+const BOTON = '& [data-variant]:where([data-size])'
+const CAMPO = '& :is([data-slot="input"], [data-slot="select-nativo"], [data-slot="select-trigger"], [data-slot="textarea"])'
+
+test('las medidas son las de GUIA-DISENO.md', () => {
+  const guia: [que: string, selector: string, propiedad: string, px: number][] = [
+    ['texto', '& body', 'font-size', 14],
+    ['título de pantalla del cliente', '& .text-h1', 'font-size', 20],
+    ['sección del cliente', '& .text-h2', 'font-size', 18],
+    ['cifra grande', '& .text-kpi', 'font-size', 23],
+    ['precio de tarjeta', '& [data-slot="price"][data-size="lg"] > span', 'font-size', 16],
+    ['precio de ficha', '& [data-slot="price"][data-size="xl"] > span', 'font-size', 30],
+    ['título de tarjeta', '& [data-slot="card-title"]', 'font-size', 16],
+    ['tabla', '& [data-slot="tabla"] table', 'font-size', 13],
+    ['botón pequeño', `${BOTON}:not([data-variant="link"])`, 'min-height', 38],
+    ['botón principal', `${BOTON}:is([data-size="lg"], [data-size="xl"]):not([data-variant="link"])`, 'min-height', 46],
+    ['botón de ícono', `${BOTON}:is([data-size="icon"], [data-size="icon-sm"])`, 'height', 40],
+    ['campo', CAMPO, 'min-height', 44],
+    ['radio del campo', CAMPO, 'border-radius', 13],
+    ['chip', '& [data-slot="chip"]', 'min-height', 38],
+    ['radio del chip', '& [data-slot="chip"]', 'border-radius', 13],
+    ['radio de la etiqueta', '& [data-slot="promo-badge"]', 'border-radius', 7],
+    ['radio del botón principal', ':root:has([data-rediseno])', '--rd-radio-boton', 16],
+  ]
+  // Los tokens de radio viven en el segundo bloque `:root:has([data-rediseno])`: se leen aparte.
+  const token = (n: string) => CSS_LIMPIO.match(new RegExp(`${n}:\\s*([\\d.]+rem)`))?.[1]
+  for (const [que, selector, propiedad, px] of guia) {
+    const valor = propiedad.startsWith('--') ? token(propiedad) : declarado(selector, propiedad)
+    assert.equal(valor, `${px / 16}rem`, que)
+  }
+  assert.equal(token('--rd-radio-tarjeta'), `${21 / 16}rem`)
+  assert.equal(token('--rd-radio-hoja'), `${30 / 16}rem`)
+  const panel = CSS_LIMPIO.slice(CSS_LIMPIO.lastIndexOf(':root:has([data-rediseno="panel"])'))
+  assert.match(panel, /--rd-radio-tarjeta: 1\.4375rem;[\s\S]*?\.text-h1 \{ font-size: 1\.5625rem; \}/, 'tarjeta 23 y título 25 en el panel')
+})
+
+test('ninguna letra baja de 12, todas respetan el tamaño del teléfono, y 12 no se usa en ayudas, errores ni precios', () => {
+  const letras = [...CSS_LIMPIO.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim())
+  assert.ok(letras.length > 30, 'no se leyeron los tamaños')
+  for (const l of letras.filter((v) => v !== 'max(1rem, 16px)')) {
+    assert.match(l, /^[\d.]+rem$/, `${l}: los tamaños van en rem`)
+    assert.ok(parseFloat(l) >= 0.75, `${l} es menos de 12`)
+  }
+  // `text-caption` escribe la ayuda y el error de cada campo, y el precio tachado.
+  assert.equal(declarado('& :is(.text-small, .text-caption)', 'font-size'), '0.8125rem')
+  assert.match(readFileSync('packages/ui/src/ui/campo.tsx', 'utf8'), /id=\{idError\} role="alert" className="text-caption/)
+  assert.match(CSS_LIMPIO, /@supports \(-webkit-touch-callout: none\) \{[^}]*font-size: max\(1rem, 16px\)/, 'en iPhone los campos van a 16')
+})
+
+test('lo que se toca con el dedo responde en 44 como mínimo, aunque se vea más pequeño', () => {
+  const dedo = CSS_LIMPIO.slice(CSS_LIMPIO.indexOf('@media (pointer: coarse)'))
+  const inset = (re: RegExp) => 2 * 16 * parseFloat(dedo.match(re)![1])
+  assert.ok(38 + inset(/data-slot="chip"\][^{]*::after \{[^}]*inset: -([\d.]+)rem;/) >= 44, 'botón, chip y selector')
+  assert.ok(26 + inset(/data-slot="switch"\]::after \{[^}]*inset: -([\d.]+)rem 0;/) >= 44, 'interruptor')
+})
