@@ -141,7 +141,25 @@ test('la lista de «Mis negocios» es de Cuenta; la página de un negocio es de 
   assert.deepEqual(encendidos('/cliente/empresas/mi-negocio'), ['Explorar'])
   const menu = readFileSync('src/app/(cliente)/cliente/menu/page.tsx', 'utf8')
   assert.match(menu, /MIS_NEGOCIOS: Fila = \{ href: '\/cliente\/empresas'/)
-  assert.match(menu, /disenoNuevo \? \[MIS_NEGOCIOS, \.\.\.FILAS\] : FILAS/, 'ya no está en la barra: tiene que ir de primera en Cuenta')
+  assert.match(menu, /disenoNuevo \? filasDeCuenta\(\) : FILAS/, 'apagado, el Menú queda como hoy')
+  assert.match(menu, /\[MIS_NEGOCIOS, \.\.\.FILAS, \.\.\.FILAS_NUEVAS\]/, 'ya no está en la barra: tiene que ir de primera en Cuenta')
+})
+
+test('lo que salió del Inicio nuevo tiene su entrada en Cuenta', () => {
+  const menu = readFileSync('src/app/(cliente)/cliente/menu/page.tsx', 'utf8')
+  for (const ruta of ['empresas', 'planes', 'novedades', 'invita-y-gana', 'excursiones', 'cerca', 'cupones', 'bonos', 'mis-promociones', 'pedidos']) {
+    assert.ok(menu.includes(`href: '/cliente/${ruta}'`), `/cliente/${ruta} se queda sin entrada`)
+  }
+  assert.match(menu, /SIEMPRE_EN_CUENTA = new Set\(\[\.\.\.FILAS_NUEVAS\.map\(\(f\) => f\.href\), '\/cliente\/invita-y-gana'\]\)/)
+})
+
+test('el Inicio nuevo pinta solo las secciones de la demo', () => {
+  const inicio = readFileSync('src/components/cliente/inicio-nuevo/InicioNuevo.tsx', 'utf8')
+  const bloques = [...inicio.matchAll(/id="(inicio-[a-z-]+)"/g)].map((m) => m[1])
+  assert.deepEqual(bloques, ['inicio-relampago', 'inicio-membresia', 'inicio-menos', 'inicio-negocios'])
+  for (const ruta of ['/cliente/empresas', '/cliente/planes', '/cliente/novedades', '/cliente/excursiones', '/cliente/invita-y-gana']) {
+    assert.ok(!inicio.includes(ruta), `${ruta} no la dibuja la demo en el Inicio`)
+  }
 })
 
 test('el marco nuevo conserva todo lo que hace el de hoy', () => {
@@ -151,7 +169,6 @@ test('el marco nuevo conserva todo lo que hace el de hoy', () => {
     'action="/cliente/buscar"',
     'role="search"',
     'id="buscador-membego"',
-    '<BotonVoz inputId="buscador-membego"',
     'href="/cliente/novedades"',
     'data-testid="campana-avisos"',
     'data-testid="campana-sin-leer"',
@@ -164,6 +181,9 @@ test('el marco nuevo conserva todo lo que hace el de hoy', () => {
     assert.ok(hoy.includes(cosa), `el marco de hoy ya no tiene ${cosa}: actualiza los dos`)
     assert.ok(marco.includes(cosa), `falta ${cosa}`)
   }
+  // Lo único que no lleva: la demo no dibuja el micrófono (decisión de Starlin, 30-12-2026). Apagado, sigue.
+  assert.ok(hoy.includes('<BotonVoz inputId="buscador-membego"'))
+  assert.ok(!marco.includes('BotonVoz'))
   assert.match(marco, /<ExcursionCarritoWrapper>[\s\S]*<NavegacionCliente[\s\S]*<BarraCliente \/>[\s\S]*<\/ExcursionCarritoWrapper>/)
   const barra = sinComentarios(readFileSync('src/components/layout/BarraCliente.tsx', 'utf8'))
   assert.match(barra, /unidades \+ items\.length/, 'un solo carrito: productos y excursiones')

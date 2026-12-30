@@ -31,18 +31,19 @@ Sin la variable no se consulta la base.
 
 `src/app/(cliente)/layout.tsx` elige el marco: `MarcoCliente` encendido, `CustomerShell` apagado. Los dos reciben lo mismo y hacen lo mismo; una
 función que se añada a uno va también al otro (lo vigila `tests/rediseno.test.ts`). La barra flotante y la fila de computadora leen
-`DESTINOS_CLIENTE_NUEVO`: Inicio, Explorar, Mi QR, Carrito y Cuenta. «Cuenta» es `/cliente/menu` con todas sus filas y «Mis negocios» de primera.
+`DESTINOS_CLIENTE_NUEVO`: Inicio, Explorar, Mi QR, Carrito y Cuenta. «Cuenta» es `/cliente/menu` con todas sus filas, «Mis negocios» de primera
+y las de `FILAS_NUEVAS` (cupones, bonos, beneficios, pedidos, cerca y excursiones).
 El hueco de la barra sale de `--dock-inferior`, que `rediseno.css` cambia dentro del ámbito. Las pantallas de dentro que aún no tienen su diseño
 toman los colores, letras y piezas nuevas, y se rehacen en su fase.
 
 ### El Inicio
 
 `/cliente/inicio` carga los mismos datos para los dos diseños y pinta `InicioNuevo` (`src/components/cliente/inicio-nuevo/`) o `InicioRetail`.
-Orden: banners, categorías, «Tu membresía» con «Mis negocios», «Relámpago», «Ofertas para ti», descuentos y los bloques de siempre. Las reglas
-puras están en `src/modules/home/inicio-nuevo.ts` (`tests/inicio-nuevo.test.ts`):
+Lleva SOLO las 12 secciones de la demo (`docs/rediseno/REGLA-NO-INVENTAR.md`); lo que el Inicio de hoy tiene de más se entra por Cuenta o
+Explorar, y lo vigila `tests/rediseno.test.ts`. Las reglas puras están en `src/modules/home/inicio-nuevo.ts` (`tests/inicio-nuevo.test.ts`):
 
-- «Relámpago» son solo ofertas que vencen en 7 días o menos, cada una con su propio tiempo; sin ninguna, no aparece. No repite las del carrusel
-  si hay otras.
+- «Relámpago» son solo ofertas que vencen en 7 días o menos; sin ninguna, no aparece. No repite las del carrusel si hay otras. El reloj cuenta
+  hasta la primera que vence, que es la primera tarjeta. «% vendido» sale solo si la oferta tiene cupones ya obtenidos.
 - El precio anterior se tacha solo cuando existe (ofertas con descuento); si no, queda el porcentaje.
 - Las fotos de las categorías salen solo de ofertas públicas y vigentes; sin foto, el icono.
 

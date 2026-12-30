@@ -1,9 +1,15 @@
 import Link from 'next/link'
 import {
+  BadgeCheck,
+  BadgePercent,
+  Compass,
   LayoutGrid,
+  MapPin,
+  Package,
   WalletCards,
   CalendarDays,
   Ticket,
+  TicketPercent,
   ReceiptText,
   LifeBuoy,
   LogOut,
@@ -66,6 +72,30 @@ const FILAS: Fila[] = [
 /** Con el diseño nuevo «Mis negocios» sale de la barra de abajo: aquí va de primera. */
 const MIS_NEGOCIOS: Fila = { href: '/cliente/empresas', label: 'Mis negocios', icon: Store, seccion: 'Mi cuenta' }
 
+/**
+ * Las filas que el diseño nuevo suma a Cuenta: funciones que se quedaban sin entrada al dejar el Inicio solo con lo que
+ * dibuja la demo. Salen al final de su sección.
+ */
+const FILAS_NUEVAS: Fila[] = [
+  { href: '/cliente/cupones', label: 'Cupones', icon: TicketPercent, seccion: 'Ahorrar' },
+  { href: '/cliente/bonos', label: 'Bonos y códigos', icon: BadgePercent, seccion: 'Ahorrar' },
+  { href: '/cliente/mis-promociones', label: 'Mis beneficios', icon: BadgeCheck, seccion: 'Mis cosas' },
+  { href: '/cliente/pedidos', label: 'Mis pedidos', icon: Package, seccion: 'Mis cosas' },
+  { href: '/cliente/cerca', label: 'Cerca de mí', icon: MapPin, seccion: 'Descubrir' },
+  { href: '/cliente/excursiones', label: 'Excursiones', icon: Compass, seccion: 'Descubrir' },
+]
+
+/**
+ * En el diseño nuevo estas filas no se esconden aunque el negocio activo no tenga nada: son de la persona, no de un negocio, y
+ * aquí está su única entrada.
+ */
+const SIEMPRE_EN_CUENTA = new Set([...FILAS_NUEVAS.map((f) => f.href), '/cliente/invita-y-gana'])
+
+function filasDeCuenta(): Fila[] {
+  const todas = [MIS_NEGOCIOS, ...FILAS, ...FILAS_NUEVAS]
+  return [...new Set(todas.map((f) => f.seccion))].flatMap((s) => todas.filter((f) => f.seccion === s))
+}
+
 export default async function MenuPage() {
   const user = await requireRole('CLIENTE')
   const [categorias, ocultas, perfil, disenoNuevo] = await Promise.all([
@@ -88,7 +118,7 @@ export default async function MenuPage() {
       ? await getOnboardingCliente(user.metadata.dbUserId, user.supabaseId).catch(() => null)
       : null
   const oculto = new Set(ocultas)
-  const filas = (disenoNuevo ? [MIS_NEGOCIOS, ...FILAS] : FILAS).filter((f) => !oculto.has(f.href))
+  const filas = (disenoNuevo ? filasDeCuenta() : FILAS).filter((f) => !oculto.has(f.href) || (disenoNuevo && SIEMPRE_EN_CUENTA.has(f.href)))
   // Las ocultas ya salieron en el filtro: una sección vacía no se renderiza.
   const secciones: { titulo: string; filas: typeof filas }[] = []
   for (const f of filas) {

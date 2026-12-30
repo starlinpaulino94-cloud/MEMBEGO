@@ -1,9 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { OfertaPublica } from '../src/modules/deals/publico-nucleo'
-import { filasDeNegocios, aProductoDelInicio, menosDe, pedidoEnCamino, sellosDeMembresia, precioCorto, relampagoDelInicio, selloDeDescuento, tiempoRestante } from '../src/modules/home/inicio-nuevo'
+import { aProductoDelInicio, menosDe, partesDelReloj, pedidoEnCamino, sellosDeMembresia, precioCorto, relampagoDelInicio, selloDeDescuento } from '../src/modules/home/inicio-nuevo'
 import type { PromoNovedadItem } from '../src/modules/home/vista'
-import type { NegocioEnMiLista } from '../src/modules/social/mis-negocios'
 
 const AHORA = new Date('2027-01-10T12:00:00Z')
 const enHoras = (h: number) => new Date(AHORA.getTime() + h * 3_600_000).toISOString()
@@ -50,11 +49,23 @@ test('Relámpago: como mucho cinco', () => {
   assert.equal(relampagoDelInicio({ promos, ofertas: [], heroes: [], ahora: AHORA }).length, 5)
 })
 
-test('cada oferta dice su propio tiempo, sin prometer de más', () => {
-  assert.equal(tiempoRestante(enHoras(6 * 24 + 20), AHORA), 'Quedan 6 días')
-  assert.equal(tiempoRestante(enHoras(47), AHORA), 'Queda 1 día')
-  assert.equal(tiempoRestante(enHoras(5.9), AHORA), 'Quedan 5 h')
-  assert.equal(tiempoRestante(enHoras(0.5), AHORA), 'Quedan 30 min')
+test('el reloj de Relámpago cuenta hasta una fecha real y se queda en cero al vencer', () => {
+  const reloj = (h: number) => partesDelReloj(enHoras(h), AHORA.getTime())
+  assert.deepEqual(reloj(5.5), ['05', '30', '00'])
+  assert.deepEqual(reloj(47), ['47', '00', '00'])
+  assert.deepEqual(reloj(150), ['150', '00', '00'])
+  assert.deepEqual(reloj(-1), ['00', '00', '00'])
+  assert.deepEqual(partesDelReloj(enHoras(1), AHORA.getTime() + 1_500), ['00', '59', '58'])
+})
+
+test('Relámpago: «% vendido» solo con el dato real de la oferta', () => {
+  const lista = relampagoDelInicio({
+    promos: [promo('p', 48)],
+    ofertas: [{ ...oferta('con-dato', 5), vendido: 40 }, oferta('sin-dato', 6)],
+    heroes: [],
+    ahora: AHORA,
+  })
+  assert.deepEqual(lista.map((o) => [o.id, o.vendido]), [['con-dato', 40], ['sin-dato', null], ['p', null]])
 })
 
 test('el sello del descuento', () => {
@@ -63,25 +74,6 @@ test('el sello del descuento', () => {
   assert.equal(selloDeDescuento('2×1'), '2×1')
   assert.equal(selloDeDescuento('-0%'), null)
   assert.equal(selloDeDescuento(null), null)
-})
-
-test('«Mis negocios»: primero donde hay membresía; lo que pide atención se dice antes que las ofertas', () => {
-  const negocio = (id: string, texto: string, activa: boolean, ofertasParaMi: number, esCliente = activa) =>
-    ({ company: { id, name: id, slug: id, logoUrl: null }, estado: { texto, activa }, ofertasParaMi, esCliente, sigo: !esCliente }) as NegocioEnMiLista
-  const filas = filasDeNegocios([
-    negocio('sigue', 'La sigues · planes desde RD$1,100', false, 0),
-    negocio('pendiente', 'Plata: falta el pago', false, 3, true),
-    negocio('miembro', 'Plata activo · ilimitado', true, 2),
-    negocio('cuarto', 'La sigues', false, 1),
-  ])
-  assert.deepEqual(
-    filas.map((f) => [f.id, f.linea, f.etiqueta]),
-    [
-      ['miembro', '2 ofertas para ti', 'Miembro'],
-      ['pendiente', 'Plata: falta el pago', 'Cliente'],
-      ['sigue', 'La sigues · planes desde RD$1,100', 'Sigues'],
-    ]
-  )
 })
 
 test('el precio no lleva «.00», pero sí sus centavos cuando los tiene', () => {
