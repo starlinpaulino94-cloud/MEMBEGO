@@ -140,6 +140,8 @@
   --rd-sombra-barra: 0 10px 30px -6px oklch(0.22 0.09 294 / 30%), 0 0 0 1px oklch(0.22 0.09 294 / 6%);
   /* La barra mide 59 y flota a 10 del borde; el resto es lo que «Mi QR» sobresale. De aquí salen el hueco del contenido y los avisos. */
   --dock-inferior: 5.5rem;
+  /* Al moverse con el teclado, lo enfocado no queda detrás del encabezado ni de las barras. */
+  scroll-padding-block: 4.5rem calc(var(--dock-inferior) + 4.5rem);
 
   /* La ficha de una excursión tiene su propia barra de reservar abajo: la de navegar la taparía a medias. */
   &:has([data-barra-accion]) [data-barra-cliente] { display: none; }
@@ -577,7 +579,7 @@
 
   /* El pedido en camino */
   & .ini-vivo { position: fixed; right: 0.625rem; bottom: calc(var(--dock-inferior) + env(safe-area-inset-bottom, 0px) + 0.25rem); left: 0.625rem; z-index: 20; display: flex; align-items: center; gap: 0.5625rem; max-width: 26rem; margin-inline: auto; padding: 0.4375rem 0.6875rem 0.4375rem 0.4375rem; border-radius: 1.125rem; background: var(--ini-tinta); box-shadow: 0 10px 24px -8px #000a; color: #fff; transition: transform 0.25s, opacity 0.25s; }
-  & .ini-vivo[data-fuera] { transform: translateY(5.625rem); opacity: 0; pointer-events: none; }
+  & .ini-vivo[data-fuera] { transform: translateY(5.625rem); opacity: 0; pointer-events: none; visibility: hidden; transition: transform 0.25s, opacity 0.25s, visibility 0s 0.25s; }
   & .ini-vivo .ini-foto { width: 2.375rem; height: 2.375rem; flex: none; border-radius: 0.75rem; }
   & .ini-vivo-texto { flex: 1; min-width: 0; }
   & .ini-vivo-texto b { display: block; overflow: hidden; font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }

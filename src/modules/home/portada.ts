@@ -4,7 +4,7 @@
  * Un solo diseño: foto completa sin letras, título arriba y abajo el logo, el negocio, una línea corta y un botón.
  * Una pieza sin foto limpia no sale: nunca se pone texto sobre una imagen que ya lo trae.
  */
-import { textoSobre } from './banner-formatos'
+import { aRgb } from './banner-formatos'
 
 export const MAX_TITULO_PORTADA = 38
 export const MAX_LINEA_PORTADA = 32
@@ -60,6 +60,17 @@ export function filtrarPortada(tarjetas: readonly TarjetaPortadaVista[], filtro:
   return tarjetas.filter((t) => (filtro === 'ofertas' ? t.esOferta : t.categorias?.includes(filtro)))
 }
 
+/**
+ * El texto del encabezado sobre el color de la tarjeta: blanco solo mientras se lea (4,5 : 1); en tonos medios y claros, oscuro.
+ * No usa `textoSobre`, el de los banners: ese deja blanco hasta fondos donde apenas se ve, y un color sacado de la foto puede caer ahí.
+ */
+export function tintaDelEncabezado(color: string): 'claro' | 'oscuro' {
+  const rgb = aRgb(color)
+  if (!rgb) return 'claro'
+  const [r, g, b] = rgb.map((c) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.19 ? 'oscuro' : 'claro'
+}
+
 export function tarjetasDePortada(
   heroes: readonly { href: string; empresa: string; colorFondo?: string | null; color: string | null; portada?: DatosPortada | null }[],
 ): TarjetaPortadaVista[] {
@@ -68,7 +79,7 @@ export function tarjetasDePortada(
     const p = h.portada
     if (!p?.foto || !p.titulo) return
     const color = [h.colorFondo, h.color].find((c): c is string => !!c && COLOR_SEGURO.test(c)) ?? POR_DEFECTO
-    tarjetas.push({ ...p, foto: p.foto, clave: `${i}-${h.href}`, negocio: h.empresa, href: h.href, color, tinta: textoSobre(color) })
+    tarjetas.push({ ...p, foto: p.foto, clave: `${i}-${h.href}`, negocio: h.empresa, href: h.href, color, tinta: tintaDelEncabezado(color) })
   })
   return tarjetas
 }

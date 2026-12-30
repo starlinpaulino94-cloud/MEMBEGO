@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { armarCola, type AjusteBanner, type PiezaBanner, fotoDePortada, heroDePieza } from '../src/modules/home/banner-hero'
-import { botonDePieza, filtrarPortada, fotoDeBannerPropio, iniciales, lineaDePieza, tarjetasDePortada } from '../src/modules/home/portada'
+import { botonDePieza, filtrarPortada, fotoDeBannerPropio, iniciales, lineaDePieza, tarjetasDePortada, tintaDelEncabezado } from '../src/modules/home/portada'
 
 /**
  * LA PORTADA DEL INICIO NUEVO (docs/rediseno/INICIO-IGUAL-A-LA-DEMO.md): nunca se pone texto sobre una imagen que ya lo trae, y
@@ -58,4 +58,12 @@ test('las iniciales de un negocio sin logo', () => {
   assert.equal(iniciales('Flores del Este'), 'FE')
   assert.equal(iniciales('Barbería 27'), 'B2')
   assert.equal(iniciales('Piel'), 'PI')
+})
+
+test('el texto del encabezado se lee sobre cualquier color que salga de una foto', () => {
+  // Los de la demo se quedan como ella los pinta.
+  for (const color of ['#B4540F', '#045E86', '#7A2A0C', '#1F5F78', '#4B1FD1']) assert.equal(tintaDelEncabezado(color), 'claro', color)
+  assert.equal(tintaDelEncabezado('#A9DCC6'), 'oscuro')
+  // Un tono medio o claro: en blanco no llegaría a 4,5 : 1.
+  for (const color of ['#9E9E9E', '#4CAF50', '#E0A030', 'hsl(45 90% 55%)']) assert.equal(tintaDelEncabezado(color), 'oscuro', color)
 })
