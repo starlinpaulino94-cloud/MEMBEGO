@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { ChevronRight, Search } from 'lucide-react'
-import { Foto } from '@/components/cliente/inicio/Modulo'
+import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
 import { ORDENES, ordenesDeExplorar, type OrdenDeCategoria, type TarjetaDeDescuento } from '@/modules/descubrir/reglas'
 import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
@@ -24,7 +24,7 @@ export interface NegocioDeExplorar {
 function Circulo({ href, foto, nombre }: { href: string; foto: string | null; nombre: string }) {
   return (
     <Link href={href}>
-      <Foto src={foto} nombre={nombre} sizes="4.25rem" className="des-exr-foto" />
+      <FotoProducto src={foto} nombre={nombre} sizes="4.25rem" className="des-exr-foto" />
       <span>{nombre}</span>
     </Link>
   )
@@ -110,7 +110,7 @@ export function Explorar({
               <div className="ini-rail des-exo-fila">
                 {descuentos.map((t) => (
                   <Link key={t.id} href={t.href} className="des-exo">
-                    <Foto src={t.imagen} nombre={t.nombre} sizes="6rem" className="des-exo-foto" />
+                    <FotoProducto src={t.imagen} nombre={t.nombre} sizes="6rem" className="des-exo-foto" />
                     <b className="ini-pr">
                       <span className="sr-only">{t.nombre}, </span>
                       {t.precio}

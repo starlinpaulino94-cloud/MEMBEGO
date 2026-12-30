@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Flame, Search } from 'lucide-react'
-import { Foto } from '@/components/cliente/inicio/Modulo'
+import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import type { NombreConFoto } from '@/modules/descubrir/reglas'
 
 /** «Popular ahora»: los productos con más pedidos. Sin pedidos suficientes la lista llega vacía y no se pinta. */
@@ -16,7 +16,7 @@ export function Populares({ populares }: { populares: readonly NombreConFoto[] }
           <li key={p.nombre}>
             <Link href={`/cliente/buscar?q=${encodeURIComponent(p.nombre)}`} className="des-bt">
               {p.imagen ? (
-                <Foto src={p.imagen} nombre={p.nombre} sizes="4.25rem" className="des-bt-foto" />
+                <FotoProducto src={p.imagen} nombre={p.nombre} sizes="4.25rem" className="des-bt-foto" />
               ) : (
                 <span className="des-bt-foto des-sin-foto">
                   <Search aria-hidden />

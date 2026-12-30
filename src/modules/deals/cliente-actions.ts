@@ -35,7 +35,8 @@ import { empresaOfreceOfertas } from './publico'
 import { motivoNoReclamarEnTx, reclamarOfertaEnTx } from './service'
 
 export type ResultadoReclamo =
-  | { ok: true; pedidoId: string; code: string | null; repetido: boolean; ahorro: string | null }
+  /** `vigente`: el cupón se puede usar. Solo es falso en uno repetido que ya se canjeó, se canceló o venció. */
+  | { ok: true; pedidoId: string; code: string | null; repetido: boolean; vigente: boolean; ahorro: string | null }
   | { ok: false; error: string; sinSesion?: boolean; requiereVehiculo?: true; empresaId?: string }
 
 function aError(e: unknown): { ok: false; error: string } {
@@ -127,11 +128,11 @@ export async function reclamarOferta(entrada: { dealId: string; sucursalId: stri
           console.error('[deals-cliente] aviso a la empresa', e instanceof Error ? e.message : e)
         }
       })
-      return { ok: true, pedidoId: r.orderId, code: r.orderCode, repetido: false, ahorro: r.savings }
+      return { ok: true, pedidoId: r.orderId, code: r.orderCode, repetido: false, vigente: true, ahorro: r.savings }
     } catch (e) {
       // Ya la tenía: se le lleva a su pedido (clic doble, otra pestaña, volver a la oferta).
       if (e instanceof OfertaError && e.codigo === 'YA_RECLAMADA' && e.datos?.orderId) {
-        return { ok: true, pedidoId: e.datos.orderId, code: null, repetido: true, ahorro: null }
+        return { ok: true, pedidoId: e.datos.orderId, code: null, repetido: true, vigente: e.datos.status === 'CLAIMED', ahorro: null }
       }
       throw e
     }

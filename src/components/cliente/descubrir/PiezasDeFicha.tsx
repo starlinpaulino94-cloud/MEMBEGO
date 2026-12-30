@@ -1,9 +1,9 @@
 'use client'
 
-import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronLeft, Package } from 'lucide-react'
+import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { CarritoDelEncabezado } from '@/components/layout/BarraCliente'
 
 /** Volver a donde se estaba; si se llegó directo (un enlace compartido), a `respaldo`. */
@@ -32,9 +32,7 @@ export function Galeria({ fotos, nombre, respaldo }: { fotos: readonly string[];
       <div className="des-gal" tabIndex={fotos.length > 1 ? 0 : undefined} role={fotos.length > 1 ? 'group' : undefined} aria-label={fotos.length > 1 ? `Fotos de ${nombre}` : undefined}>
         {fotos.length > 0 ? (
           fotos.map((f, i) => (
-            <span key={f} className="des-gal-foto">
-              <Image src={f} alt={i === 0 ? nombre : ''} fill className="object-cover" sizes="(min-width: 64rem) 32rem, 100vw" priority={i === 0} />
-            </span>
+            <FotoProducto key={f} src={f} nombre={nombre} alt={i === 0 ? nombre : ''} sizes="(min-width: 64rem) 32rem, 100vw" className="des-gal-foto" priority={i === 0} />
           ))
         ) : (
           <span className="des-gal-foto des-sin-foto">

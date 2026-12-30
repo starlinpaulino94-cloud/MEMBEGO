@@ -244,7 +244,7 @@ export function excursionComoProducto(
  * QUÉ OFERTA ENSEÑA LA FICHA Y CÓMO SE OBTIENE. La que la persona tocó manda sobre la mejor, salvo que no le toque (ya la usó, es
  * solo para nuevos): entonces la ficha dice por qué y vende al precio que sí le toca.
  *
- * `comoCupon` = el botón de abajo dice «Obtener oferta» y crea el cupón, porque el carrito no la aplicaría: el negocio no vende por
+ * `comoCupon` = el botón de abajo crea el cupón («Obtener oferta», o «Reservar por…» si hay agenda), porque el carrito no la aplicaría: el negocio no vende por
  * el carrito, el servicio se reserva en la agenda, viene de una campaña (el mérito solo viaja en el cupón) o el carrito usa otra.
  */
 export function ofertaEnLaFicha<O extends { id: string; varianteId: string; ahorro: string }>(d: {
@@ -260,6 +260,36 @@ export function ofertaEnLaFicha<O extends { id: string; varianteId: string; ahor
   const oferta = d.pedida && leToca(d.pedida) ? d.pedida : d.mejor
   if (!oferta) return { oferta: null, comoCupon: false }
   return { oferta, comoCupon: !d.vendePorCarrito || d.reservaEnAgenda || (d.deCampana && oferta.id === d.pedida?.id) || !enElCarrito(oferta) }
+}
+
+/** Con qué precio reserva cada opción de un servicio: el cupón que la persona ya tiene, o la oferta que se obtiene al tocar. */
+export interface OfertaAlReservar {
+  readonly precio: string
+  readonly dealId: string
+  /** El pedido del cupón que ya tiene. Sin él, el botón obtiene la oferta primero. */
+  readonly cuponId?: string
+  readonly sucursales: readonly { id: string; nombre: string }[]
+}
+
+/**
+ * `ofertas` va de más barata a más cara y solo trae las que le tocan a la persona. La que se enseña arriba (`oferta`) manda en su
+ * opción; un cupón ya obtenido gana a cualquier oferta que no sea más barata: es la misma, y no se obtiene dos veces.
+ */
+export function ofertasAlReservar<
+  O extends { id: string; varianteId: string; precioAhora: string; sucursales: readonly { id: string; nombre: string }[] },
+  C extends { pedidoId: string; dealId: string; varianteId: string; precio: string },
+>(d: { oferta: O | null; ofertas: readonly O[]; cupones: readonly C[] }): { porVariante: Record<string, OfertaAlReservar>; cupon: C | null } {
+  const porVariante: Record<string, OfertaAlReservar> = {}
+  for (const o of [...(d.oferta ? [d.oferta] : []), ...d.ofertas]) porVariante[o.varianteId] ??= { precio: o.precioAhora, dealId: o.id, sucursales: o.sucursales }
+  let cupon: C | null = null
+  for (const c of d.cupones) {
+    const otra = porVariante[c.varianteId]
+    if (otra && (otra.cuponId || (otra.dealId !== c.dealId && Number(otra.precio) < Number(c.precio)))) continue
+    porVariante[c.varianteId] = { precio: c.precio, dealId: c.dealId, cuponId: c.pedidoId, sucursales: [] }
+    // Arriba se enseña el cupón, salvo que la oferta que se tocó sea de otra opción o más barata.
+    if (!cupon && (!d.oferta || d.oferta.varianteId === c.varianteId)) cupon = c
+  }
+  return { porVariante, cupon }
 }
 
 /** Una promoción guardada con la tarjeta de producto de la demo. Al tocarla se abre la promoción. */

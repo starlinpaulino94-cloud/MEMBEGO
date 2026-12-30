@@ -214,9 +214,34 @@ export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userI
     map.setView([lat, lng], zoom)
   }
 
+  /** Diseño nuevo · los botones y el buscador que flotan sobre el mapa: lo que tapan no cuenta como mapa visible. */
+  const controlesRef = useRef<HTMLDivElement | null>(null)
+  /** Diseño nuevo · la zona de la última búsqueda, sin filtros: filtrar busca en ella, no en el trozo que el encuadre dejó a la vista. */
+  const zonaRef = useRef<string | null>(null)
+
+  /** Diseño nuevo · deja TODOS los negocios en la parte del mapa que no tapan los controles. */
+  const encuadrar = (items: readonly SucursalCercana[]) => {
+    const map = mapRef.current
+    const L = LRef.current
+    if (!map || !L || items.length === 0) return
+    const controles = controlesRef.current
+    const arriba = controles ? controles.offsetTop + controles.offsetHeight : 0
+    moviendoRef.current = true
+    map.fitBounds(L.latLngBounds(items.map((s) => [s.latitud, s.longitud] as [number, number])), {
+      // El pin mide 38 × 40 y se apoya en su punta; abajo a la derecha están los botones de acercar.
+      paddingTopLeft: [28, arriba + 48],
+      paddingBottomRight: [60, 28],
+      maxZoom: 15,
+      animate: false,
+    })
+  }
+
   // ── Llamada a la API con abort (sin claves fantasma ni carreras) ───────────
   const buscar = useCallback(
-    async (params: URLSearchParams, opts?: { reCentrar?: boolean }) => {
+    async (params: URLSearchParams, opts?: { reCentrar?: boolean; sinEncuadrar?: boolean }) => {
+      const zona = new URLSearchParams(params)
+      zona.delete('filtros')
+      zonaRef.current = zona.toString()
       abortRef.current?.abort()
       const ctrl = new AbortController()
       abortRef.current = ctrl
@@ -265,6 +290,7 @@ export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userI
         ) {
           centrarEn(data.ubicacion.lat, data.ubicacion.lng, ZOOM_POR_RADIO[radioKm ?? 5] ?? 12)
         }
+        if (nuevo && !opts?.sinEncuadrar) encuadrar(items)
         return data as ResultadoCercanos
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') return null
@@ -274,7 +300,7 @@ export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userI
         setCargando(false)
       }
     },
-    [radioKm]
+    [radioKm, nuevo]
   )
 
   // ── Refrescar con el viewport ACTUAL (movimiento del mapa / filtros) ───────
@@ -304,7 +330,8 @@ export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userI
       p.set('lng', String(anclaRef.current.lng))
     }
     if (Object.keys(filtros).length) p.set('filtros', JSON.stringify(filtros))
-    void buscar(p)
+    // Quien mueve el mapa manda: no se le devuelve al encuadre.
+    void buscar(p, { sinEncuadrar: true })
   }, [contexto, filtros, buscar])
 
   const refrescarRef = useRef(refrescarViewport)
@@ -647,10 +674,22 @@ export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userI
 
   // Cuando cambian los filtros, se refresca el viewport actual (no se mueve).
   useEffect(() => {
-    if (!mapRef.current) return
+    if (!mapRef.current || nuevo) return
     const t = setTimeout(() => refrescarViewport(), 50)
     return () => clearTimeout(t)
-  }, [filtros, refrescarViewport])
+  }, [filtros, refrescarViewport, nuevo])
+
+  // Diseño nuevo: al filtrar se busca en la misma zona y se encuadra lo que salga.
+  const buscarRef = useRef(buscar)
+  useEffect(() => {
+    buscarRef.current = buscar
+  }, [buscar])
+  useEffect(() => {
+    if (!nuevo || !mapRef.current || !zonaRef.current) return
+    const p = new URLSearchParams(zonaRef.current)
+    if (Object.keys(filtros).length) p.set('filtros', JSON.stringify(filtros))
+    void buscarRef.current(p)
+  }, [filtros, nuevo])
 
   /** Aceptar consentimiento desde el aviso y reintentar. */
   const permitirConsentimiento = async () => {
@@ -679,12 +718,6 @@ export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userI
     seleccionar(s)
     const map = mapRef.current
     if (map) map.flyTo([s.latitud, s.longitud], Math.max(map.getZoom(), 15), { duration: 0.6 })
-  }
-
-  // En un teléfono, el mapa queda arriba de la lista: se vuelve a él para ver el negocio señalado.
-  const verEnElMapa = (s: SucursalCercana) => {
-    marcarEnMapa(s)
-    containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }
 
   return (
@@ -728,7 +761,7 @@ export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userI
             buscador en `top-14`: al envolverse las pills en pantallas estrechas
             se montaban encima del campo. Apilados en un contenedor, el hueco lo
             reparte el `gap` y no hay colisión posible. */}
-        <div className="pointer-events-none absolute inset-x-3 top-3 z-[500] flex flex-col gap-2 sm:w-[min(340px,calc(100%-24px))]">
+        <div ref={controlesRef} className="pointer-events-none absolute inset-x-3 top-3 z-[500] flex flex-col gap-2 sm:w-[min(340px,calc(100%-24px))]">
         <div className="pointer-events-auto flex flex-wrap gap-2">
           {userId && (
             <button

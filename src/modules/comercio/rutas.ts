@@ -118,10 +118,11 @@ export function rutaDeRegistro(destino: string): string {
 
 /**
  * Reservar un servicio desde su ficha: la agenda de ESE negocio, con el servicio (y lo que la persona ya escribió) puesto y el
- * camino de vuelta al producto.
+ * camino de vuelta al producto. `cuponId`: el pedido de la oferta con la que reserva.
  */
-export function rutaDeReserva(d: { empresaSlug: string; servicio: string; volver: string; sucursalId?: string; nota?: string }): string {
+export function rutaDeReserva(d: { empresaSlug: string; servicio: string; volver: string; sucursalId?: string; nota?: string; cuponId?: string }): string {
   const q = new URLSearchParams({ empresa: d.empresaSlug, servicio: [d.servicio, d.nota?.trim()].filter(Boolean).join('. '), retorno: d.volver })
   if (d.sucursalId) q.set('sucursal', d.sucursalId)
+  if (d.cuponId) q.set('cupon', d.cuponId)
   return `/cliente/citas?${q}`
 }

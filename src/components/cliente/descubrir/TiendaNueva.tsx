@@ -82,6 +82,17 @@ function Sucursal({ s }: { s: SucursalPublic }) {
   )
 }
 
+/** La tarjeta de «Noticias y eventos» de la demo. */
+function Novedad({ cuando, titulo, texto }: { cuando?: string; titulo: string; texto: string }) {
+  return (
+    <article className="des-c">
+      {cuando ? <p className="ini-mut">{cuando}</p> : null}
+      <h3>{titulo}</h3>
+      <p>{texto}</p>
+    </article>
+  )
+}
+
 /**
  * LA TIENDA DE UN NEGOCIO, igual a la demo: portada, hoja con el logo y «Seguir», y pestañas Productos, Membresías, Opiniones y
  * Más. Recibe lo mismo que el perfil de hoy (`CompanyProfile` en la app); lo que la demo no dibuja no se pinta, y está anotado en
@@ -176,7 +187,7 @@ export async function TiendaNueva({
           {
             id: 'productos',
             nombre: 'Productos',
-            anclas: ['ofertas', 'beneficios', 'catalogo', 'excursiones'],
+            anclas: ['ofertas', 'catalogo', 'excursiones'],
             panel: (
               <>
                 {promotions.map((p) => (
@@ -203,28 +214,39 @@ export async function TiendaNueva({
           {
             id: 'membresias',
             nombre: 'Membresías',
-            anclas: ['membresias'],
-            panel:
-              planes.length === 0 ? (
-                <Vacio texto="Esta tienda no tiene membresías" />
-              ) : (
-                planes.map((plan) => (
-                  <Link key={plan.id} href={`/cliente/planes/${plan.id}`} className="des-c">
-                    <span className="des-plan">
-                      <Foto src={plan.imagenUrl ?? company.bannerUrl ?? company.logoUrl} nombre={plan.nombre} sizes="3.125rem" className="des-mini" />
-                      <span className="des-x">
-                        <b>{plan.nombre}</b>
-                        <span className="ini-mut">{company.name}</span>
+            anclas: ['membresias', 'beneficios'],
+            panel: (
+              <>
+                {planes.length === 0 ? (
+                  <Vacio texto="Esta tienda no tiene membresías" />
+                ) : (
+                  planes.map((plan) => (
+                    <Link key={plan.id} href={`/cliente/planes/${plan.id}`} className="des-c">
+                      <span className="des-plan">
+                        <Foto src={plan.imagenUrl ?? company.bannerUrl ?? company.logoUrl} nombre={plan.nombre} sizes="3.125rem" className="des-mini" />
+                        <span className="des-x">
+                          <b>{plan.nombre}</b>
+                          <span className="ini-mut">{company.name}</span>
+                        </span>
+                        <span className="des-der">
+                          <b className="ini-pr">{precioCorto(plan.precio.toFixed(2), prefs?.moneda ?? 'DOP')}</b>
+                          <span className="ini-mut">{plan.vigenciaDias === 30 ? 'al mes' : `por ${plan.vigenciaDias} días`}</span>
+                        </span>
                       </span>
-                      <span className="des-der">
-                        <b className="ini-pr">{precioCorto(plan.precio.toFixed(2), prefs?.moneda ?? 'DOP')}</b>
-                        <span className="ini-mut">{plan.vigenciaDias === 30 ? 'al mes' : `por ${plan.vigenciaDias} días`}</span>
-                      </span>
-                    </span>
-                    {plan.beneficios.length > 0 || plan.descripcion ? <span className="des-desc">{plan.beneficios.length > 0 ? `${plan.beneficios.join('. ')}.` : plan.descripcion}</span> : null}
-                  </Link>
-                ))
-              ),
+                      {plan.beneficios.length > 0 || plan.descripcion ? <span className="des-desc">{plan.beneficios.length > 0 ? `${plan.beneficios.join('. ')}.` : plan.descripcion}</span> : null}
+                    </Link>
+                  ))
+                )}
+                {posts.beneficios.length > 0 ? (
+                  <section id="beneficios" className="tie-seccion">
+                    <h2 className="des-sec">Beneficios para miembros</h2>
+                    {posts.beneficios.map((b) => (
+                      <Novedad key={b.id} titulo={b.titulo} texto={b.contenido} />
+                    ))}
+                  </section>
+                ) : null}
+              </>
+            ),
           },
           {
             id: 'opiniones',
@@ -275,11 +297,7 @@ export async function TiendaNueva({
                   <section id="noticias" className="tie-seccion">
                     <h2 className="des-sec">Noticias y eventos</h2>
                     {novedades.map((n) => (
-                      <article key={n.id} className="des-c">
-                        {n.cuando ? <p className="ini-mut">{n.cuando}</p> : null}
-                        <h3>{n.titulo}</h3>
-                        <p>{n.texto}</p>
-                      </article>
+                      <Novedad key={n.id} cuando={n.cuando} titulo={n.titulo} texto={n.texto} />
                     ))}
                   </section>
                 ) : null}

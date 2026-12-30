@@ -8,12 +8,14 @@ import {
   fotoDeBusqueda,
   lineaDeNegocio,
   ofertaEnLaFicha,
+  ofertasAlReservar,
   ordenDe,
   ordenarProductos,
   partesDeSugerencia,
   sugerencias,
 } from '../src/modules/descubrir/reglas'
 import { rutaDeReserva } from '../src/modules/comercio/rutas'
+import { citaFueraDelCupon, servicioConCupon } from '../src/modules/citas/cupon'
 import type { ProductoDelInicio } from '../src/modules/home/inicio-nuevo'
 
 const NOMBRES = ['Jeans rectos, tiro alto', 'Vestido de lino', 'Pantalón jean', 'Jeans rectos', 'Blazer camel']
@@ -114,7 +116,7 @@ test('con carrito: la oferta se paga en el carrito, sin cupón', () => {
   assert.deepEqual(ofertaEnLaFicha(base), { oferta: deVitrina, comoCupon: false })
 })
 
-test('sin carrito, con agenda, desde una campaña o si el carrito usaría otra: el botón es «Obtener oferta»', () => {
+test('sin carrito, con agenda, desde una campaña o si el carrito usaría otra: la oferta se obtiene como cupón', () => {
   assert.equal(ofertaEnLaFicha({ ...base, vendePorCarrito: false }).comoCupon, true)
   assert.equal(ofertaEnLaFicha({ ...base, reservaEnAgenda: true }).comoCupon, true)
   assert.equal(ofertaEnLaFicha({ ...base, deCampana: true }).comoCupon, true)
@@ -130,4 +132,42 @@ test('«Reservar» lleva a Citas con el negocio, el servicio y la vuelta al prod
   const u = new URL(rutaDeReserva({ empresaSlug: 'piel', servicio: 'Facial', volver: '/cliente/empresas/piel/catalogo/facial' }), 'https://x')
   assert.equal(u.pathname, '/cliente/citas')
   assert.deepEqual([u.searchParams.get('empresa'), u.searchParams.get('servicio'), u.searchParams.get('retorno')], ['piel', 'Facial', '/cliente/empresas/piel/catalogo/facial'])
+})
+
+test('reservar con oferta: cada opción lleva la suya y la que se tocó manda', () => {
+  const suc = [{ id: 's1', nombre: 'Centro' }]
+  const barata = { id: 'd1', varianteId: 'v1', precioAhora: '600.00', sucursales: suc }
+  const tocada = { id: 'd2', varianteId: 'v1', precioAhora: '680.00', sucursales: suc }
+  const otra = { id: 'd3', varianteId: 'v2', precioAhora: '900.00', sucursales: suc }
+  const r = ofertasAlReservar({ oferta: tocada, ofertas: [barata, otra], cupones: [] })
+  assert.deepEqual(r, { porVariante: { v1: { precio: '680.00', dealId: 'd2', sucursales: suc }, v2: { precio: '900.00', dealId: 'd3', sucursales: suc } }, cupon: null })
+})
+
+test('reservar con oferta: el cupón ya obtenido se vuelve a usar, no se obtiene otro', () => {
+  const oferta = { id: 'd1', varianteId: 'v1', precioAhora: '680.00', sucursales: [] }
+  const cupon = { pedidoId: 'p1', dealId: 'd1', varianteId: 'v1', precio: '680.00' }
+  // Aunque la oferta se haya acabado o ya no se le anuncie.
+  for (const o of [oferta, null]) {
+    const r = ofertasAlReservar({ oferta: o, ofertas: [], cupones: [cupon] })
+    assert.equal(r.porVariante.v1!.cuponId, 'p1')
+    assert.equal(r.porVariante.v1!.precio, '680.00')
+    assert.equal(r.cupon, cupon)
+  }
+  // Otra oferta más barata sí le gana.
+  const mejor = ofertasAlReservar({ oferta: { ...oferta, id: 'd9', precioAhora: '500.00' }, ofertas: [], cupones: [cupon] })
+  assert.deepEqual([mejor.porVariante.v1!.dealId, mejor.porVariante.v1!.cuponId, mejor.cupon], ['d9', undefined, null])
+})
+
+test('la cita guarda el código del cupón al final del servicio, una sola vez y sin pasarse del límite', () => {
+  assert.equal(servicioConCupon('Corte', 'MB-1'), 'Corte. Cupón MB-1')
+  assert.equal(servicioConCupon('Corte. Cupón MB-1', 'MB-1'), 'Corte. Cupón MB-1')
+  assert.equal(servicioConCupon(null, 'MB-1'), 'Cupón MB-1')
+  const largo = servicioConCupon('x'.repeat(400), 'MB-1')
+  assert.ok(largo.length <= 300 && largo.endsWith('Cupón MB-1'))
+})
+
+test('un turno que empieza cuando el cupón ya venció va al precio normal', () => {
+  const vence = new Date('2026-12-31T20:00:00Z')
+  assert.equal(citaFueraDelCupon(new Date('2026-12-31T19:59:00Z'), vence), false)
+  assert.equal(citaFueraDelCupon(vence, vence), true)
 })

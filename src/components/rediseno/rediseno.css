@@ -487,6 +487,11 @@
   & .ini-puntos i { width: 0.4375rem; height: 0.4375rem; border-radius: 0.4375rem; background: #d3cedd; transition: width 0.3s, background-color 0.3s; }
   & .ini-puntos i[data-activo] { width: 1.4375rem; background: var(--ini-tinta); }
 
+  /* Foto de producto con el fondo blanco o transparente: completa, con margen y sobre un color suave (`FotoProducto`). */
+  & [data-fondo] { isolation: isolate; }
+  & [data-fondo] img { padding: 7%; mix-blend-mode: multiply; object-fit: contain; }
+  & [data-midiendo] img { opacity: 0; }
+
   & .ini-rail { display: flex; gap: 0.625rem; padding: 0.25rem var(--ini-borde); overflow-x: auto; scroll-padding-inline: var(--ini-borde); scrollbar-width: none; }
   & .ini-rail > * { flex: none; }
   & .ini-red { width: 4.5rem; margin-inline: -0.3125rem; font-size: 0.75rem; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
@@ -654,7 +659,6 @@
   & .des-sin-foto { display: grid; place-items: center; background: var(--card); color: var(--ini-suave); }
   & .des-bv { position: relative; display: block; width: 6.0625rem; }
   & .des-bv-foto { position: relative; display: block; height: 6.0625rem; overflow: hidden; border-radius: 1.25rem; background: var(--card); }
-  & .des-bv-foto img { object-fit: cover; }
   & .des-bv .ini-pt { bottom: 0.375rem; left: 0.375rem; padding: 0.125rem 0.4375rem; border-radius: 0.5rem; font-size: 0.8125rem; }
 
   /* El cuerpo de Explorar y de los resultados */
@@ -770,6 +774,7 @@
   & .des-gal-caja { position: relative; }
   & .des-gal { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   & .des-gal-foto { position: relative; flex: none; width: 100%; height: 23.375rem; background: var(--card); scroll-snap-align: start; }
+  & .des-gal-foto[data-fondo] img { padding: 22% 12% 14%; }
   & .des-sobre { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 0.625rem); right: 0.625rem; left: 0.625rem; display: flex; gap: 0.5rem; }
   & .des-sobre > :nth-child(2) { margin-left: auto; }
   & .des-bola { background: #fff; box-shadow: 0 3px 10px #0003; color: var(--ini-tinta); }
@@ -838,9 +843,9 @@
   & .des-corazon[aria-pressed="true"] svg { fill: currentColor; }
   & .des-foto { display: block; height: 12.8125rem; border-radius: 1.3125rem; }
   & .des-arte-vacio { height: 12.8125rem; border-radius: 1.3125rem; }
-  /* El arte se ve entero: suele llevar el precio y las condiciones escritos. */
+  /* Recortada como la demo: el precio y las condiciones van escritos debajo, no dentro de la foto. */
   & .des-arte { display: flex; gap: 0.625rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  & .des-arte img { flex: none; width: 100%; height: auto; align-self: flex-start; border-radius: 1.3125rem; scroll-snap-align: start; }
+  & .des-arte img { flex: none; width: 100%; height: 12.8125rem; border-radius: 1.3125rem; object-fit: cover; scroll-snap-align: start; }
   & .des-datos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
   & .des .des-datos h2 { font-family: var(--rd-letra-titulo); font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
   & .des-cuanto { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
@@ -861,7 +866,6 @@
     /* Dos columnas: fotos a la izquierda, datos a la derecha, y el botón en su sitio en vez de fijo. */
     & .des-ficha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; column-gap: 1.5rem; padding-bottom: 0; }
     & .des-ficha { padding-top: 1rem; }
-    & .des-arte img { width: auto; max-width: 100%; max-height: 34rem; margin-inline: auto; }
     /* En computadora el carrito ya está en el menú de arriba: no se repite sobre la foto. */
     & .des-sobre .des-bolsa { display: none; }
     & .des-gal { border-radius: 1.625rem; }

@@ -12,7 +12,7 @@ import type { PrecioParaLaPersona } from '@/modules/checkout/service'
  * consulta y llevan a la app mediante `TraspasoALaApp`. La guardia
  * `tests/separacion-landing-app.test.ts` lo vigila.
  */
-export function CompraDeLaFicha({ ficha, precios, nuevo }: { ficha: FichaDeItemDatos; precios: Record<string, PrecioParaLaPersona>; nuevo?: Pick<FichaDeCompra, 'agenda' | 'obtener'> }) {
+export function CompraDeLaFicha({ ficha, precios, nuevo }: { ficha: FichaDeItemDatos; precios: Record<string, PrecioParaLaPersona>; nuevo?: Pick<FichaDeCompra, 'agenda' | 'obtener' | 'inicial'> }) {
   const { item, pedido, servicio } = ficha
   // En el diseño nuevo también se opera sin carrito: lo que se reserva en la agenda o se obtiene como cupón.
   const sinCarrito = Boolean(nuevo?.agenda || nuevo?.obtener)

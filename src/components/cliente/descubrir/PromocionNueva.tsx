@@ -48,8 +48,7 @@ export function PromocionNueva({
           {fotos.length > 0 ? (
             <div className="des-arte" tabIndex={fotos.length > 1 ? 0 : undefined} role={fotos.length > 1 ? 'group' : undefined} aria-label={fotos.length > 1 ? `Fotos de ${promotion.titulo}` : undefined}>
               {fotos.map((f, i) => (
-                // El arte se ve entero, a su proporción: suele llevar texto y recortarlo lo estropea.
-                // eslint-disable-next-line @next/next/no-img-element -- la proporción no se conoce por adelantado
+                // eslint-disable-next-line @next/next/no-img-element -- el arte puede venir de cualquier dominio
                 <img key={f} src={f} alt={i === 0 ? promotion.titulo : ''} />
               ))}
             </div>

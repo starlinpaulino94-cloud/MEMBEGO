@@ -1,11 +1,10 @@
 'use client'
 
-import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Search, Trash2, X } from 'lucide-react'
-import { Foto } from '@/components/cliente/inicio/Modulo'
+import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { Avatar } from '@/components/cliente/inicio-nuevo/TarjetaPortada'
 import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
 import { productosVistos } from '@/modules/descubrir/actions'
@@ -227,7 +226,7 @@ export function BuscadorNuevo({
                     <li key={t}>
                       <button type="button" className="des-bt" onClick={() => buscar(t)}>
                         {foto ? (
-                          <Foto src={foto} nombre={t} sizes="4.25rem" className="des-bt-foto" />
+                          <FotoProducto src={foto} nombre={t} sizes="4.25rem" className="des-bt-foto" />
                         ) : (
                           <span className="des-bt-foto des-sin-foto">
                             <Search aria-hidden />
@@ -252,9 +251,7 @@ export function BuscadorNuevo({
                 {vistos.slice(0, 10).map((p) => (
                   <li key={p.id}>
                     <Link href={p.href} className="des-bv" aria-label={p.precio ? `${p.nombre}, ${p.precio}` : p.nombre}>
-                      <span className="des-bv-foto">
-                        {p.imagen ? <Image src={p.imagen} alt="" fill sizes="6rem" /> : null}
-                      </span>
+                      <FotoProducto src={p.imagen} nombre={p.nombre} sizes="6rem" className="des-bv-foto" />
                       {p.precio ? <span className="ini-pt">{p.precio}</span> : null}
                     </Link>
                   </li>

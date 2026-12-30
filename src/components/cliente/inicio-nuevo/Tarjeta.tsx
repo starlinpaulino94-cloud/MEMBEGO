@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Check, Clock, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Foto } from '@/components/cliente/inicio/Modulo'
+import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { useCarrito } from '@/components/checkout/useCarrito'
 import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
 
@@ -27,7 +27,7 @@ export function TarjetaProducto({ p, nota, sinBoton }: { p: ProductoDelInicio; n
   return (
     <article className="ini-p" data-testid="producto-inicio">
       <Link href={p.href}>
-        <Foto src={p.imagen} nombre={p.nombre} sizes="(min-width: 1024px) 14rem, 48vw" className="ini-foto" />
+        <FotoProducto src={p.imagen} nombre={p.nombre} sizes="(min-width: 1024px) 14rem, 48vw" className="ini-foto" />
         <span className="ini-n">{p.nombre}</span>
         {p.precio ? <span className="ini-pr">{p.precio}</span> : null}{' '}
         {p.antes ? (

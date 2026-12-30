@@ -165,7 +165,6 @@ export default async function PlanDetalleClientePage({
   //    En ese caso, no se ofrece "mejorar" — solo la compra normal.
   const hasMembershipInThisCompany = !!membership
   // En el diseño nuevo la tienda trae aquí para elegir el plan, así que se puede elegir en los mismos casos que en su botón «Obtener» de siempre.
-  // Además, al elegir nace la membresía «pendiente»: si el botón se quitara entonces, se llevaría consigo la hoja de pago que acaba de abrir.
   const puedeElegir =
     !membership ||
     (['PENDIENTE', 'RECHAZADA', 'VENCIDA', 'CANCELADA'].includes(membership.estado) && (await redisenoEncendido(user.email)))
@@ -250,7 +249,7 @@ export default async function PlanDetalleClientePage({
 
         <div className="space-y-6 p-6 sm:p-8">
           {/* ── Bloque de relación ───────────────────────────────────────── */}
-          {!puedeElegir ? (
+          {!puedeElegir && (
             <div className="space-y-4">
               {isSamePlan ? (
                 /* Ya tiene ESTE plan */
@@ -405,18 +404,18 @@ export default async function PlanDetalleClientePage({
                 </div>
               )}
             </div>
-          ) : (
-            /* Sin membresía vigente en esta empresa → CTA a la compra */
-            <div id="comprar" className="flex flex-col gap-3 sm:flex-row sm:items-start">
-              {compra}
-              <Button asChild variant="outline" className="flex-1 min-h-12 rounded-full">
-                <Link href={`/cliente/empresas/${planBase.company.slug}`}>
-                  <Store className="mr-2 h-4 w-4" />
-                  Ver empresa
-                </Link>
-              </Button>
-            </div>
           )}
+          {/* La compra. Cuando no toca se ESCONDE, no se quita: la hoja de pago vive dentro del botón, y esta página se vuelve a
+              pintar al elegir el plan, al enviar el comprobante y al aprobarse la tarjeta. Quitarlo la cerraba en la cara. */}
+          <div id="comprar" className={puedeElegir ? 'flex flex-col gap-3 sm:flex-row sm:items-start' : 'hidden'}>
+            {compra}
+            <Button asChild variant="outline" className="flex-1 min-h-12 rounded-full">
+              <Link href={`/cliente/empresas/${planBase.company.slug}`}>
+                <Store className="mr-2 h-4 w-4" />
+                Ver empresa
+              </Link>
+            </Button>
+          </div>
 
           {/* ── Qué incluye ──────────────────────────────────────────────── */}
           <div className="rounded-xl bg-muted p-5">

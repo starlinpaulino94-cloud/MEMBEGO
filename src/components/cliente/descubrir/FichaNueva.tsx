@@ -6,6 +6,8 @@ import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
 import { ETIQUETA_DISPONIBILIDAD } from '@/modules/catalog/publico-nucleo'
 import { rutaDeEmpresa, rutaDeOfertaMembego } from '@/modules/comercio/rutas'
 import type { FichaDeItemDatos } from '@/modules/comercio/ficha-item'
+import { porcentajeDeAhorro } from '@/modules/comercio/vitrina'
+import type { CuponVivo } from '@/modules/deals/cupon-reserva'
 import { MAX_MAS_DE, type NegocioDeFicha, type Parecidos } from '@/modules/descubrir/datos'
 import { precioCorto } from '@/modules/home/inicio-nuevo'
 import { Galeria } from './PiezasDeFicha'
@@ -40,6 +42,7 @@ export function FichaNueva({
   parecidos,
   compra,
   porCarrito,
+  cupon = null,
 }: {
   ficha: FichaDeItemDatos
   negocio: NegocioDeFicha | null
@@ -48,15 +51,19 @@ export function FichaNueva({
   compra: ReactNode
   /** El precio de oferta se aplica solo en el carrito; si no, se obtiene como cupón. */
   porCarrito: boolean
+  /** La oferta de este servicio que la persona ya obtuvo y no ha usado: ese es su precio. */
+  cupon?: CuponVivo | null
 }) {
   const { item, ofertaSlug, mejorOferta, pct, agotado } = ficha
   const { comercial } = item
   const respaldo = `${rutaDeEmpresa('app', ofertaSlug ? (comercial.canje.slug ?? item.company.slug) : item.company.slug)}`
-  const viva = mejorOferta && !agotado ? mejorOferta : null
+  const suCupon = agotado ? null : cupon
+  const viva = mejorOferta && !agotado && !suCupon ? mejorOferta : null
   const unica = item.variants.length === 1 ? item.variants[0]! : null
-  const precio = viva ? viva.precioAhora : item.priceFrom
-  const antes = viva ? viva.precioAntes : (unica?.compareAtPrice ?? null)
-  const etiqueta = viva ? (pct ? `-${pct} %` : viva.etiqueta) : ofertaSlug && comercial.modo !== 'MEMBEGO_GIFT' ? 'Precio Membego' : null
+  const precio = suCupon ? suCupon.precio : viva ? viva.precioAhora : item.priceFrom
+  const antes = suCupon ? suCupon.precioAntes : viva ? viva.precioAntes : (unica?.compareAtPrice ?? null)
+  const rebaja = suCupon ? porcentajeDeAhorro({ precioAntes: suCupon.precioAntes, precioAhora: suCupon.precio }) : null
+  const etiqueta = suCupon ? (rebaja ? `-${rebaja} %` : null) : viva ? (pct ? `-${pct} %` : viva.etiqueta) : ofertaSlug && comercial.modo !== 'MEMBEGO_GIFT' ? 'Precio Membego' : null
   // Condiciones que cambian lo que la persona recibe: no se omiten, van en el aviso de la demo.
   const condiciones = viva
     ? [
@@ -81,7 +88,7 @@ export function FichaNueva({
           ) : precio != null ? (
             <>
               <span className="des-precio">
-                {item.hasVariants && !viva ? <span className="ini-mut des-desde">Desde </span> : null}
+                {item.hasVariants && !viva && !suCupon ? <span className="ini-mut des-desde">Desde </span> : null}
                 {precioCorto(String(precio), item.currency)}
               </span>
               {antes != null && Number(antes) > Number(precio) ? (
@@ -136,6 +143,11 @@ export function FichaNueva({
               ))}
             </div>
           </>
+        ) : null}
+        {suCupon ? (
+          <p className="des-aviso des-amarillo" data-testid="cupon-obtenido">
+            Ya tienes esta oferta{item.hasVariants ? ` para «${suCupon.opcion}»` : ''}. Vale hasta el {fecha(suCupon.vence.toISOString())}, una sola vez.
+          </p>
         ) : null}
         {ficha.notaOferta && !agotado ? (
           <p className="des-aviso" data-testid="nota-oferta">

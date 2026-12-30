@@ -15,7 +15,8 @@ import { AccionObtenerOferta } from '@/components/deals/AccionObtenerOferta'
 import { getAgendaConfig } from '@/modules/citas/queries'
 import { rutaDeItem } from '@/modules/comercio/rutas'
 import { porcentajeDeAhorro } from '@/modules/comercio/vitrina'
-import { ofertaEnLaFicha } from '@/modules/descubrir/reglas'
+import { cuponesVivos } from '@/modules/deals/cupon-reserva'
+import { ofertaEnLaFicha, ofertasAlReservar } from '@/modules/descubrir/reglas'
 
 interface Props {
   params: Promise<{ companySlug: string; itemSlug: string }>
@@ -65,7 +66,10 @@ export default async function FichaDeItemEnLaAppPage({ params, searchParams }: P
     const base = rutaDeItem('app', ficha.item.company.slug, ficha.item.slug)
     const consulta = new URLSearchParams({ ...(oferta && oferta.id === ofertaId ? { oferta: oferta.id } : {}), ...(oferta && campaignId ? { campaign: campaignId } : {}) }).toString()
     const aqui = consulta ? `${base}?${consulta}` : base
-    const vista = { ...ficha, mejorOferta: oferta, pct: oferta ? porcentajeDeAhorro(oferta) : null, notaOferta: oferta ? null : ficha.notaOferta }
+    // Con agenda, la oferta se obtiene al reservar: el cupón que la persona ya tiene cuenta como su precio, aunque la oferta se haya acabado.
+    const cupones = agenda?.activa && negocio ? await cuponesVivos(negocio.id, user.supabaseId, { varianteIds: ficha.item.variants.map((v) => v.id) }).catch(() => []) : []
+    const reserva = ofertasAlReservar({ oferta, ofertas: ficha.ofertas, cupones })
+    const vista = { ...ficha, mejorOferta: oferta, pct: oferta ? porcentajeDeAhorro(oferta) : null, notaOferta: oferta || reserva.cupon ? null : ficha.notaOferta }
     return (
       <>
         {/* El historial de navegación del buscador nuevo, solo en este teléfono. */}
@@ -75,12 +79,14 @@ export default async function FichaDeItemEnLaAppPage({ params, searchParams }: P
           negocio={negocio}
           parecidos={parecidos}
           porCarrito={!comoCupon}
+          cupon={reserva.cupon}
           compra={CompraDeLaFicha({
             ficha,
             precios,
             nuevo: {
-              agenda: agenda?.activa ? { volver: aqui } : null,
-              obtener: oferta && comoCupon && !ficha.agotado ? <AccionObtenerOferta oferta={oferta} retorno={aqui} campaignId={campaignId} nuevo /> : null,
+              agenda: agenda?.activa ? { volver: aqui, ofertas: reserva.porVariante, campaignId } : null,
+              inicial: reserva.cupon?.varianteId ?? oferta?.varianteId,
+              obtener: oferta && comoCupon && !ficha.agotado && !agenda?.activa ? <AccionObtenerOferta oferta={oferta} retorno={aqui} campaignId={campaignId} nuevo /> : null,
             },
           })}
         />

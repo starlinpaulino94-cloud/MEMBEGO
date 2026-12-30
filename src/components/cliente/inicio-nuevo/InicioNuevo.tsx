@@ -18,6 +18,7 @@ import {
 } from '@/modules/home/inicio-nuevo'
 import { tarjetasDePortada } from '@/modules/home/portada'
 import type { EmpresaScrollItem, InicioVista } from '@/modules/home/vista'
+import { FotoProducto } from './FotoProducto'
 import { PedidoEnCamino } from './PedidoEnCamino'
 import { PortadaYElegido } from './PortadaYElegido'
 import { Reloj } from './Reloj'
@@ -52,7 +53,7 @@ function Categorias({ categorias, fotos }: { categorias: InicioVista['categorias
         return (
           <Link key={c.id} href={`/cliente/explorar?category=${encodeURIComponent(c.slug)}`} className="ini-red">
             {foto ? (
-              <Foto src={foto} nombre={c.name} sizes="4rem" className="ini-foto" />
+              <FotoProducto src={foto} nombre={c.name} sizes="4rem" className="ini-foto" />
             ) : (
               <span className={`ini-foto flex items-center justify-center text-vibe-deep ${colorDeCategoria(c.slug)}`}>
                 <Icono className="size-7" strokeWidth={1.6} aria-hidden />
@@ -85,7 +86,7 @@ function Relampago({ data, ofertas }: { data: InicioVista; ofertas: readonly Ofe
       <div className="ini-rail">
         {lista.map((o) => (
           <Link key={`${o.tipo}-${o.id}`} href={o.href} className="ini-of">
-            <Foto src={o.imagen} nombre={o.empresa} sizes="8rem" className="ini-foto" />
+            <FotoProducto src={o.imagen} nombre={o.empresa} sizes="8rem" className="ini-foto" />
             <span className="ini-pr block">{o.precio ?? o.titulo}</span>
             {o.precioAntes ? (
               <s className="ini-old block">
@@ -157,7 +158,7 @@ function Bento({ productos }: { productos: readonly ProductoDelInicio[] }) {
       <div className="ini-bento">
         {productos.map((p) => (
           <Link key={p.id} href={p.href} aria-label={`${p.nombre} · ${p.precio}`}>
-            <Foto src={p.imagen} nombre={p.nombre} sizes="(min-width: 1024px) 18rem, 55vw" className="ini-foto" />
+            <FotoProducto src={p.imagen} nombre={p.nombre} sizes="(min-width: 1024px) 18rem, 55vw" className="ini-foto" />
             <span className="ini-pt" data-rebajado={p.antes ? '' : undefined}>
               {p.precio}
             </span>
