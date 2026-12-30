@@ -631,6 +631,10 @@ export async function activarYCobrarTarjetaGuardadaCon3DS(input: {
     profile = actualizado
   }
 
+  if (!profile.token) {
+    return { estado: 'error', motivo: 'La tarjeta ya no está disponible en CardNET. Elige otra o agrega una nueva.' }
+  }
+
   return iniciarCobroCon3DS({
     objetivo: {
       companyId: target.companyId,
