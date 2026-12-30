@@ -5,6 +5,8 @@ import {
   cardnetTokensConfigurado,
   probarSesionTokens,
   ambienteConfigurado,
+  usarPurchase3ds,
+  indicadorReto3ds,
 } from '@/lib/payments/cardnet-tokens'
 import { paymentLimiter, paymentSessionLimiter, getClientIdentifier } from '@/lib/rate-limit'
 import { diagnosticarLlaveServicio } from '@/lib/supabase/llave-servicio'
@@ -104,6 +106,9 @@ export async function GET(req: NextRequest) {
     ambienteVariable: process.env.CARDNET_TOKENS_AMBIENTE ?? '(sin definir)',
     ambiente: ambienteConfigurado().ambiente,
     ambienteReconocido: ambienteConfigurado().reconocido,
+    usar3ds: usarPurchase3ds(),
+    challengeInd3ds: indicadorReto3ds(),
+    vaultConfigurada: Boolean(process.env.CARDNET_VAULT_KEY?.trim()),
     /**
      * QUÉ PRODUCTO DE CARDNET ESTÁ CONFIGURADO — y cuál usa de verdad la
      * pantalla de pago.

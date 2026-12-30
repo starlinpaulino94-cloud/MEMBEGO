@@ -9,7 +9,12 @@ import {
   cobrarConToken,
   consultarClienteCardnet,
   activarPerfilCardnet,
+  usarPurchase3ds,
 } from '@/lib/payments/cardnet-tokens'
+import {
+  iniciarCobroCon3DS,
+  type DeviceDataNavegador,
+} from '@/modules/pagos/cardnet3dsToken'
 import {
   MENSAJE_ACTIVACION_PENDIENTE,
   mismoPerfilCardnet,
@@ -41,19 +46,10 @@ import { conciliarCobroWebEnDuda, revisarCobroWebPrevio } from '@/modules/pagos/
  */
 
 export type CobroTokenResultado =
-  | { estado: 'aprobado'; compraId: string | null; membershipId: string | null }
-  /**
-   * La pasarela contestó CS012 (`PROFILE_MUST_BE_ACTIVATED_FIRST`): la tarjeta
-   * existe pero todavía no está activada. NO es un rechazo del banco — falta
-   * que el cliente teclee el código de 6 caracteres del microcargo. Ver
-   * `exigeActivacionPrimero` en cardnet-tokens-core.ts.
-   */
+  | { estado: 'aprobado'; compraId: string | null; membershipId: string | null; perfil?: PerfilCobrado | null }
+  /** Respuesta HTTP 201 de `Purchase3DS` (v1.9 §8.4): redirigir ventana completa al banco. */
+  | { estado: 'reto_3ds'; challengeUrl: string; challengeToken: string; intentoId: string }
   | { estado: 'pendiente_activacion'; motivo: string; ultimos4: string | null }
-  /**
-   * NO SE SABE si el cobro salió: la pasarela no contestó (o ya hay un cobro de
-   * este producto sin cerrar). NO es un rechazo y la pantalla NO debe invitar a
-   * pagar de nuevo: el cobro se comprueba contra CardNET (`cobroWebDudoso.ts`).
-   */
   | { estado: 'en_verificacion'; motivo: string }
   | { estado: 'rechazado'; motivo: string }
   | { estado: 'error'; motivo: string }
@@ -78,6 +74,55 @@ export async function puedeCobrarToken(companyId: string): Promise<boolean> {
 }
 
 /**
+ * Resuelve el `PaymentProfile` del cliente en CardNET para completar trazabilidad
+ * (`marca`, `bin`, `ultimos4`, `vencMes`, `vencAnio`) y referencias de guardado.
+ */
+async function resolverPerfilPorToken(input: {
+  companyId: string
+  clienteId: string
+  emailCliente?: string | null
+  customerId?: string | null
+  trxToken: string
+}): Promise<PerfilCobrado | null> {
+  const cliente = await conEmpresa(input.companyId, (tx) =>
+    tx.cliente.findUnique({
+      where: { id: input.clienteId },
+      select: { email: true, cardnetCustomerId: true },
+    })
+  ).catch(() => null)
+  const resolvedCustomerId =
+    input.customerId?.trim() || customerIdGuardadoUtilizable(cliente?.cardnetCustomerId)
+  if (!resolvedCustomerId) return null
+
+  const consulta = await consultarClienteCardnet(resolvedCustomerId).catch(() => null)
+  if (!consulta) return null
+
+  const emailEsperado = (input.emailCliente ?? cliente?.email ?? '').trim().toLowerCase()
+  if (
+    emailEsperado &&
+    (!consulta.email || consulta.email.trim().toLowerCase() !== emailEsperado)
+  ) {
+    return null
+  }
+
+  const porToken = consulta.perfiles.find((p) => p.token && p.token === input.trxToken)
+  const habilitados = consulta.perfiles.filter((p) => p.habilitado && p.token)
+  const elegido = porToken ?? habilitados[habilitados.length - 1] ?? null
+  if (!elegido) return null
+
+  return {
+    customerId: resolvedCustomerId,
+    paymentProfileId: elegido.paymentProfileId,
+    token: elegido.token,
+    marca: elegido.marca,
+    bin: elegido.bin ?? null,
+    ultimos4: elegido.ultimos4,
+    vencMes: elegido.vencMes,
+    vencAnio: elegido.vencAnio,
+  }
+}
+
+/**
  * Cobra un objetivo (membresía o compra) con el token del iframe. Registra el
  * intento, cobra, y activa el producto si aprobó — todo con el monto de la base.
  */
@@ -86,14 +131,15 @@ export async function cobrarObjetivoConToken(input: {
   trxToken: string
   clienteIp: string
   userAgent?: string | null
-  /**
-   * CustomerId de CardNET al que pertenece el token, cuando quien llama ya lo
-   * verificó (el cobro por perfil). Viaja en el Purchase —como en la app— para
-   * que la compra quede a nombre de ese cliente y se pueda consultar después.
-   * El cobro con el token suelto del iframe no lo manda: no cambia lo que hoy
-   * funciona en producción.
-   */
+  acceptHeader?: string | null
+  deviceData?: DeviceDataNavegador | null
+  /** Trazabilidad de la tarjeta usada cuando el llamador ya consultó el perfil (v1.9 §7.2.1). */
+  tarjeta?: { marca?: string | null; bin?: string | null; ultimos4?: string | null } | null
   customerId?: string | null
+  emailCliente?: string | null
+  guardarTarjeta?: boolean
+  paymentProfileId?: string | null
+  perfilResuelto?: PerfilCobrado | null
 }): Promise<CobroTokenResultado> {
   if (!getTokensConfig() || !(await puedeCobrarToken(input.objetivo.companyId))) {
     return { estado: 'error', motivo: 'El pago con tarjeta no está disponible.' }
@@ -102,11 +148,54 @@ export async function cobrarObjetivoConToken(input: {
     return { estado: 'error', motivo: 'No se recibió una tarjeta válida. Intenta de nuevo.' }
   }
 
+  const perfilEfectivo =
+    input.perfilResuelto ??
+    (!input.tarjeta || input.guardarTarjeta
+      ? await resolverPerfilPorToken({
+          companyId: input.objetivo.companyId,
+          clienteId: input.objetivo.clienteId,
+          emailCliente: input.emailCliente,
+          customerId: input.customerId,
+          trxToken: input.trxToken,
+        }).catch(() => null)
+      : null)
+  const tarjetaEfectiva =
+    input.tarjeta ??
+    (perfilEfectivo
+      ? {
+          marca: perfilEfectivo.marca,
+          bin: perfilEfectivo.bin ?? null,
+          ultimos4: perfilEfectivo.ultimos4,
+        }
+      : null)
+  const customerIdEfectivo = input.customerId?.trim() || perfilEfectivo?.customerId || null
+  const paymentProfileIdEfectivo = input.paymentProfileId ?? perfilEfectivo?.paymentProfileId ?? null
+
+  // v1.9 cap. 8: si `CARDNET_TOKENS_USAR_3DS="true"` y el navegador envió `DeviceData`, cobrar por `Purchase3DS`.
+  if (usarPurchase3ds() && input.deviceData) {
+    const res3ds = await iniciarCobroCon3DS({
+      objetivo: input.objetivo,
+      trxToken: input.trxToken,
+      clienteIp: input.clienteIp,
+      userAgent: input.userAgent,
+      acceptHeader: input.acceptHeader,
+      deviceData: input.deviceData,
+      customerId: customerIdEfectivo,
+      tarjeta: tarjetaEfectiva,
+      guardarTarjeta: input.guardarTarjeta === true,
+      paymentProfileId: paymentProfileIdEfectivo,
+    })
+    if (res3ds.estado === 'aprobado') {
+      return { ...res3ds, perfil: perfilEfectivo }
+    }
+    return res3ds
+  }
+
   // LA PUERTA. Antes de pedir dinero: ¿hay un cobro anterior de este mismo
   // producto en curso, en duda o cobrado sin entregar? Va ANTES de calcular el
   // monto: si CardNET acaba de confirmar el cobro anterior, el producto ya está
   // entregado y «no hay nada que pagar» se leería como un rechazo.
-  const customerId = input.customerId?.trim() || null
+  const customerId = customerIdEfectivo
   const puerta = await revisarCobroWebPrevio(input.objetivo, { customerId })
   if (puerta.paso === 'no_disponible') {
     return { estado: 'error', motivo: 'No se pudo comprobar el estado de tu pago. Intenta de nuevo en un momento.' }
@@ -118,6 +207,7 @@ export async function cobrarObjetivoConToken(input: {
       estado: 'aprobado',
       compraId: input.objetivo.compraId ?? null,
       membershipId: input.objetivo.membershipId ?? null,
+      perfil: perfilEfectivo,
     }
   }
 
@@ -142,6 +232,7 @@ export async function cobrarObjetivoConToken(input: {
     // la respuesta no llega. También es lo que distingue un cobro con token de
     // los demás intentos web (ver `cobroWebDudosoStore.ts`).
     cardnetUniqueId: purchaseUniqueId,
+    tarjeta: tarjetaEfectiva,
   })
 
   let cobro: Awaited<ReturnType<typeof cobrarConToken>> | null = null
@@ -151,6 +242,7 @@ export async function cobrarObjetivoConToken(input: {
       pesos: monto.pesos,
       orden: intento.id,
       clienteIp: input.clienteIp,
+      userAgent: input.userAgent,
       purchaseUniqueId,
       ...(customerId ? { customerId } : {}),
     })
@@ -208,10 +300,14 @@ export async function cobrarObjetivoConToken(input: {
     autorizacion: cobro.autorizacion,
     motivo: cobro.motivo,
     crudo: cobro.crudo,
+    cardnetPurchaseId: cobro.purchaseId ?? null,
+    cardnetTransactionId: cobro.transactionId ?? null,
+    tarjeta: tarjetaEfectiva,
+    threeDS: cobro.threeDS ?? null,
   })
 
   if (res.ok) {
-    return { estado: 'aprobado', compraId: res.compraId, membershipId: res.membershipId }
+    return { estado: 'aprobado', compraId: res.compraId, membershipId: res.membershipId, perfil: perfilEfectivo }
   }
   // SEGUNDA fuente de la pantalla de activación, y la más fiable.
   //
@@ -270,11 +366,15 @@ export interface PerfilCobrado {
   paymentProfileId: string | null
   token: string | null
   marca: string | null
+  bin?: string | null
   ultimos4: string | null
+  vencMes?: number | null
+  vencAnio?: number | null
 }
 
 export type ConfirmacionPerfilResultado =
   | { estado: 'aprobado'; compraId: string | null; membershipId: string | null; perfil: PerfilCobrado }
+  | { estado: 'reto_3ds'; challengeUrl: string; challengeToken: string; intentoId: string }
   | { estado: 'sin_tarjeta' }
   | { estado: 'en_proceso' }
   | { estado: 'sin_pendiente' }
@@ -312,7 +412,10 @@ export async function cobrarPendienteConPerfil(input: {
   emailCliente: string
   clienteIp: string
   userAgent?: string | null
+  acceptHeader?: string | null
+  deviceData?: DeviceDataNavegador | null
   conteoAntes?: number | null
+  guardarTarjeta?: boolean
   /**
    * CustomerId de la sesión de captura, si el navegador lo trae. Con él la
    * consulta es un GET puro — CRÍTICO mientras la ventana está abierta: un
@@ -418,25 +521,42 @@ export async function cobrarPendienteConPerfil(input: {
     }
   }
 
+  const perfilCobrado: PerfilCobrado = {
+    customerId,
+    paymentProfileId: perfil.paymentProfileId,
+    token: perfil.token,
+    marca: perfil.marca,
+    bin: perfil.bin ?? null,
+    ultimos4: perfil.ultimos4,
+    vencMes: perfil.vencMes,
+    vencAnio: perfil.vencAnio,
+  }
+
   const res = await cobrarObjetivoConToken({
     objetivo: input.objetivo,
     trxToken: perfil.token,
     clienteIp: input.clienteIp,
     userAgent: input.userAgent,
+    acceptHeader: input.acceptHeader,
+    deviceData: input.deviceData,
+    tarjeta: { marca: perfil.marca, bin: perfil.bin ?? null, ultimos4: perfil.ultimos4 },
     // El token es de un perfil de ESTE Customer (verificado arriba por email o
     // leído de la ficha): la compra viaja a su nombre, como en la app.
     customerId,
+    emailCliente: input.emailCliente,
+    guardarTarjeta: input.guardarTarjeta === true,
+    paymentProfileId: perfil.paymentProfileId,
+    perfilResuelto: perfilCobrado,
   })
+  if (res.estado === 'reto_3ds') {
+    return res
+  }
   if (res.estado === 'aprobado') {
     return {
-      ...res,
-      perfil: {
-        customerId,
-        paymentProfileId: perfil.paymentProfileId,
-        token: perfil.token,
-        marca: perfil.marca,
-        ultimos4: perfil.ultimos4,
-      },
+      estado: 'aprobado',
+      compraId: res.compraId,
+      membershipId: res.membershipId,
+      perfil: perfilCobrado,
     }
   }
   // El cobro llegó a CS012: aquí SÍ se sabe de qué tarjeta se trata, así que
@@ -459,6 +579,8 @@ export type ActivacionResultado =
       /** Referencias del perfil cobrado (para «guardar tarjeta», como en el cobro). */
       perfil: PerfilCobrado
     }
+  /** Respuesta HTTP 201 de `Purchase3DS` (v1.9 §8.4): redirigir ventana completa al banco. */
+  | { estado: 'reto_3ds'; challengeUrl: string; challengeToken: string; intentoId: string }
   /** Activó, pero el cobro posterior no aprobó (o no había qué cobrar). */
   | { estado: 'activada_sin_cobro'; motivo: string }
   /** Activó, y el cobro posterior quedó sin respuesta: se está comprobando. No se invita a pagar otra vez. */
@@ -488,6 +610,9 @@ export async function activarTarjetaPendiente(input: {
   codigo: string
   clienteIp: string
   userAgent?: string | null
+  acceptHeader?: string | null
+  deviceData?: DeviceDataNavegador | null
+  guardarTarjeta?: boolean
   customerId?: string | null
   conteoAntes?: number | null
 }): Promise<ActivacionResultado> {
@@ -558,10 +683,14 @@ export async function activarTarjetaPendiente(input: {
       emailCliente: input.emailCliente,
       clienteIp: input.clienteIp,
       userAgent: input.userAgent,
+      acceptHeader: input.acceptHeader,
+      deviceData: input.deviceData,
+      guardarTarjeta: input.guardarTarjeta === true,
       conteoAntes: 0,
       customerId,
       consultaPrevia: consultaAntes,
     })
+    if (cobroDirecto.estado === 'reto_3ds') return cobroDirecto
     if (cobroDirecto.estado === 'aprobado') {
       return {
         estado: 'aprobado',
@@ -708,10 +837,14 @@ export async function activarTarjetaPendiente(input: {
     emailCliente: input.emailCliente,
     clienteIp: input.clienteIp,
     userAgent: input.userAgent,
+    acceptHeader: input.acceptHeader,
+    deviceData: input.deviceData,
+    guardarTarjeta: input.guardarTarjeta === true,
     conteoAntes: 0,
     customerId,
     consultaPrevia: consultaParaCobro,
   })
+  if (cobro.estado === 'reto_3ds') return cobro
   if (cobro.estado === 'aprobado') {
     return {
       estado: 'aprobado',

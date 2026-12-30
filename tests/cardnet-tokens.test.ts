@@ -32,13 +32,11 @@ import {
  * token nunca queda en claro en un log.
  */
 
-test('urlsTokens usa los hosts del MANUAL §11, no un middleware ajeno', () => {
-  // Manual técnico v1.7 §11. El §3.1 prohíbe además cargar la librería desde
-  // un host de terceros: si el SDK y la ventana de captura quedan en dominios
-  // distintos, el token no puede volver del iframe y el cobro nunca ocurre.
+test('urlsTokens usa los hosts oficiales de CardNET v1.9, no un middleware ajeno', () => {
+  // Manual técnico v1.9 §3.2 / §14.1–§14.2: pruebas vive en labservicios.cardnet.com.do.
   const qa = urlsTokens('pruebas')
-  assert.equal(qa.api, 'https://lab.cardnet.com.do/servicios/tokens/v1/api')
-  assert.equal(qa.capture, 'https://lab.cardnet.com.do/servicios/tokens/v1/Capture/')
+  assert.equal(qa.api, 'https://labservicios.cardnet.com.do/servicios/tokens/v1/api')
+  assert.equal(qa.capture, 'https://labservicios.cardnet.com.do/servicios/tokens/v1/Capture/')
 
   const prod = urlsTokens('produccion')
   assert.equal(prod.api, 'https://servicios.cardnet.com.do/servicios/tokens/v1/api')

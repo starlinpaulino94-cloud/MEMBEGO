@@ -1,9 +1,9 @@
 import 'server-only'
 import { logErrorBd } from '@/lib/prisma-errors'
-import { consultarComprasCardnet } from '@/lib/payments/cardnet-tokens'
+import { consultarCompraPorId, consultarComprasCardnet } from '@/lib/payments/cardnet-tokens'
 import { interpretarCompraToken, referenciaCobro } from '@/lib/payments/cardnet-tokens-core'
 import { customerIdGuardadoUtilizable } from '@/lib/payments/cardnet-customer-guardado'
-import { veredictoDeCompra } from '@/modules/pagos/cardnetClientCore'
+import { purchaseDecision, veredictoDeCompra, type VeredictoDeCompra } from '@/modules/pagos/cardnetClientCore'
 import type { ObjetivoPago } from '@/modules/pagos/cardnet3ds'
 import { reintentarEntrega } from '@/modules/pagos/intentos'
 import { situacionDeIntentoPrevio } from '@/modules/pagos/cobroWebPolitica'
@@ -71,25 +71,42 @@ export async function conciliarCobroWebEnDuda(
   const enDuda = i.estado === 'CREADO' || (i.estado === 'ERROR' && i.clasificacion === 'incierto')
   if (!enDuda) return 'sigue_dudosa'
 
-  const customerId = opciones.customerId?.trim() || customerIdGuardadoUtilizable(i.customerIdGuardado)
-  if (!customerId) return 'sigue_dudosa'
-
   const ahora = opciones.ahora ?? new Date()
-  const esperado = {
-    customerId,
-    orderNumber: referenciaCobro(i.id),
-    uniqueId: i.cardnetUniqueId,
-    from: new Date(i.createdAt.getTime() - DIA_MS),
-    to: new Date(ahora.getTime() + DIA_MS),
+  let veredicto: VeredictoDeCompra = { kind: 'unknown' }
+
+  // v1.9 §7.5: si ya tenemos `PurchaseId`, consultar directo por id.
+  if (i.cardnetPurchaseId) {
+    const porId = await consultarCompraPorId(i.cardnetPurchaseId).catch(() => null)
+    if (porId?.ok) {
+      const decision = purchaseDecision(porId.status, porId.json)
+      if (decision.kind === 'approved') {
+        veredicto = { kind: 'approved', authorization: decision.authorization, fila: porId.json }
+      } else if (decision.kind === 'declined') {
+        veredicto = { kind: 'declined', fila: porId.json }
+      }
+    }
   }
-  const consulta = await consultarComprasCardnet({
-    customerId: esperado.customerId,
-    from: fechaConsulta(esperado.from),
-    to: fechaConsulta(esperado.to),
-    orderNumber: esperado.orderNumber,
-  }).catch(() => null)
-  if (!consulta?.ok) return 'sigue_dudosa'
-  const veredicto = veredictoDeCompra(consulta.json, esperado)
+
+  if (veredicto.kind === 'unknown') {
+    const customerId = opciones.customerId?.trim() || customerIdGuardadoUtilizable(i.customerIdGuardado)
+    if (!customerId) return 'sigue_dudosa'
+
+    const esperado = {
+      customerId,
+      orderNumber: referenciaCobro(i.id),
+      uniqueId: i.cardnetUniqueId,
+      from: new Date(i.createdAt.getTime() - DIA_MS),
+      to: new Date(ahora.getTime() + DIA_MS),
+    }
+    const consulta = await consultarComprasCardnet({
+      customerId: esperado.customerId,
+      from: fechaConsulta(esperado.from),
+      to: fechaConsulta(esperado.to),
+      orderNumber: esperado.orderNumber,
+    }).catch(() => null)
+    if (!consulta?.ok) return 'sigue_dudosa'
+    veredicto = veredictoDeCompra(consulta.json, esperado)
+  }
 
   if (veredicto.kind === 'approved') {
     const marcado = await registrarCobroWebAprobado(i, veredicto.authorization, veredicto.fila, 'automatico')

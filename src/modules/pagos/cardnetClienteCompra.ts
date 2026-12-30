@@ -4,7 +4,7 @@ import { consultarClienteCardnet, consultarComprasCardnet } from '@/lib/payments
 import { referenciaCobro } from '@/lib/payments/cardnet-tokens-core'
 import { guardarTarjeta } from '@/modules/pagos/cardnetTokenGuardado'
 import { TEXTO_VERSION_GUARDAR_MOVIL } from '@/modules/pagos/consentimientosCore'
-import type { PerfilPagoCardnet } from '@/lib/payments/cardnet-tokens-core'
+import { interpretarCompraToken, sinSensibles, type PerfilPagoCardnet } from '@/lib/payments/cardnet-tokens-core'
 import { confirmarIntento, reintentarEntrega } from '@/modules/pagos/intentos'
 import {
   CARDNET_SESSION_STATES,
@@ -73,8 +73,14 @@ export async function searchPurchase(session: LoadedCardnetSession): Promise<{
 
 export async function markDefiniteDecline(
   session: LoadedCardnetSession,
-  intentId: string
+  intentId: string,
+  payload?: unknown
 ): Promise<CardnetReply> {
+  const interpretado = payload ? interpretarCompraToken(payload) : null
+  const respuestaSegura =
+    payload && typeof payload === 'object' && !Array.isArray(payload)
+      ? (sinSensibles(payload as Record<string, unknown>) as never)
+      : undefined
   const transitioned = await conEmpresa(session.companyId, async (tx) => {
     const attempt = await tx.pagoIntento.updateMany({
       where: {
@@ -82,7 +88,13 @@ export async function markDefiniteDecline(
         activadoAt: null,
         estado: { in: ['CREADO', 'REDIRIGIDO'] },
       },
-      data: { estado: 'RECHAZADO', motivoRechazo: 'CardNET confirmó el rechazo.' },
+      data: {
+        estado: 'RECHAZADO',
+        motivoRechazo: interpretado?.motivo ?? 'CardNET confirmó el rechazo.',
+        ...(interpretado?.purchaseId ? { cardnetPurchaseId: interpretado.purchaseId } : {}),
+        ...(interpretado?.transactionId ? { cardnetTransactionId: interpretado.transactionId } : {}),
+        ...(respuestaSegura !== undefined ? { respuesta: respuestaSegura } : {}),
+      },
     })
     if (attempt.count !== 1) return false
 
@@ -167,12 +179,16 @@ export async function finishApproval(
   authorization: string | null,
   purchasePayload: unknown
 ): Promise<CardnetReply> {
+  const interpretado = purchasePayload ? interpretarCompraToken(purchasePayload) : null
   const result = await confirmarIntento(intentId, {
     aprobada: true,
     autorizacion: authorization,
     motivo: null,
     crudo: { flujo: 'cardnet-cliente', resultado: 'aprobado' },
     montoCobrado: purchaseAmountPesos(purchasePayload),
+    cardnetPurchaseId: interpretado?.purchaseId ?? null,
+    cardnetTransactionId: interpretado?.transactionId ?? null,
+    threeDS: interpretado?.threeDS ?? null,
   }).catch(() => null)
   let deliveryState = result?.ok ? result.entrega : null
   if (deliveryState && deliveryState !== 'COMPLETADA') {
@@ -212,7 +228,7 @@ export async function interpretPurchase(
   if (decision.kind === 'approved') {
     return finishApproval(session, intentId, decision.authorization, payload)
   }
-  if (decision.kind === 'declined') return markDefiniteDecline(session, intentId)
+  if (decision.kind === 'declined') return markDefiniteDecline(session, intentId, payload)
   if (decision.kind === 'activation_required') {
     if (session.estado === CARDNET_SESSION_STATES.ACTIVATION_REQUIRED) {
       return success(200, { status: 'activation_required' })

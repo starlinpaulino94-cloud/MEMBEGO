@@ -56,6 +56,25 @@ export interface CrearIntentoInput {
    * después por ESTE cobro si la respuesta no llega (`cobroWebDudoso.ts`).
    */
   cardnetUniqueId?: string | null
+  /** Identificador de conciliación enviado en `Purchase3DS` (`IntegratorTxId`, v1.9 §8.3). */
+  integratorTxId?: string | null
+  /** Trazabilidad de la tarjeta usada (v1.9 §7.2.1). Nunca PAN ni CVV. */
+  tarjeta?: { marca?: string | null; bin?: string | null; ultimos4?: string | null } | null
+}
+
+function sanearBin(bin: string | null | undefined): string | null {
+  const v = (bin ?? '').trim()
+  return /^\d{6,8}$/.test(v) ? v : null
+}
+
+function sanearUltimos4(u4: string | null | undefined): string | null {
+  const v = (u4 ?? '').trim()
+  return /^\d{4}$/.test(v) ? v : null
+}
+
+function sanearMarca(marca: string | null | undefined): string | null {
+  const v = (marca ?? '').trim().slice(0, 32)
+  return v || null
 }
 
 /**
@@ -85,6 +104,10 @@ export async function crearIntento(input: CrearIntentoInput) {
         userAgent: input.userAgent ?? null,
         canal: input.canal ?? null,
         cardnetUniqueId: input.cardnetUniqueId ?? null,
+        integratorTxId: input.integratorTxId ?? null,
+        tarjetaMarca: sanearMarca(input.tarjeta?.marca),
+        tarjetaBin: sanearBin(input.tarjeta?.bin),
+        tarjetaUltimos4: sanearUltimos4(input.tarjeta?.ultimos4),
       },
     })
   )
@@ -124,6 +147,14 @@ export interface ResultadoVerificado {
   crudo: unknown
   /** Monto que la pasarela dice haber cobrado, si lo reporta. */
   montoCobrado?: number | null
+  /** Identificador de compra en CardNET (v1.9 §11.5). */
+  cardnetPurchaseId?: string | null
+  /** Identificador de transacción en CardNET (v1.9 §11.7). */
+  cardnetTransactionId?: string | null
+  /** Trazabilidad de la tarjeta usada (v1.9 §7.2.1). Nunca PAN ni CVV. */
+  tarjeta?: { marca?: string | null; bin?: string | null; ultimos4?: string | null } | null
+  /** Resultado de autenticación 3D Secure (v1.9 §11.11). */
+  threeDS?: { status?: string | null; eci?: string | null; route?: string | null } | null
 }
 
 export type EntregaEstado = 'COMPLETADA' | 'PENDIENTE' | 'FALLIDA'
@@ -323,6 +354,15 @@ export async function confirmarIntento(
           estado: 'RECHAZADO',
           motivoRechazo: resultado.motivo ?? 'La pasarela rechazó la transacción.',
           respuesta: (resultado.crudo ?? null) as never,
+          ...(resultado.cardnetPurchaseId ? { cardnetPurchaseId: resultado.cardnetPurchaseId } : {}),
+          ...(resultado.cardnetTransactionId ? { cardnetTransactionId: resultado.cardnetTransactionId } : {}),
+          ...(resultado.threeDS
+            ? {
+                threeDsEstado: resultado.threeDS.status ?? null,
+                threeDsEci: resultado.threeDS.eci ?? null,
+                threeDsRuta: resultado.threeDS.route ?? null,
+              }
+            : {}),
         },
       })
     ).catch(anotarFallo('pagos:confirmarIntento:rechazo', { intentoId }))
@@ -374,6 +414,18 @@ export async function confirmarIntento(
         fulfillmentIntentos: { increment: 1 },
         autorizacion: resultado.autorizacion,
         respuesta: (resultado.crudo ?? null) as never,
+        ...(resultado.cardnetPurchaseId ? { cardnetPurchaseId: resultado.cardnetPurchaseId } : {}),
+        ...(resultado.cardnetTransactionId ? { cardnetTransactionId: resultado.cardnetTransactionId } : {}),
+        ...(resultado.tarjeta?.marca ? { tarjetaMarca: sanearMarca(resultado.tarjeta.marca) } : {}),
+        ...(resultado.tarjeta?.bin ? { tarjetaBin: sanearBin(resultado.tarjeta.bin) } : {}),
+        ...(resultado.tarjeta?.ultimos4 ? { tarjetaUltimos4: sanearUltimos4(resultado.tarjeta.ultimos4) } : {}),
+        ...(resultado.threeDS
+          ? {
+              threeDsEstado: resultado.threeDS.status ?? null,
+              threeDsEci: resultado.threeDS.eci ?? null,
+              threeDsRuta: resultado.threeDS.route ?? null,
+            }
+          : {}),
       },
     })
   )

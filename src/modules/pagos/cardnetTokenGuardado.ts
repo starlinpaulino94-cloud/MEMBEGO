@@ -8,6 +8,7 @@ import { puedeCobrarToken } from '@/modules/pagos/cardnetToken'
 import {
   cobrarConCredencialGuardada,
   borrarPerfilCardnet,
+  actualizarPerfilCardnet,
 } from '@/lib/payments/cardnet-tokens'
 import { cifrarTokenCardnet, descifrarTokenCardnet } from '@/lib/payments/cardnet-vault'
 import { tarjetaCardnetVencida } from '@/modules/pagos/cardnet-expiracion'
@@ -203,6 +204,64 @@ export async function establecerTarjetaPredeterminada(id: string, clienteId: str
     await tx.tarjetaTokenizada.update({ where: { id: tarjeta.id }, data: { predeterminada: true } })
     return true
   })
+}
+
+/**
+ * Actualiza el vencimiento de una tarjeta guardada (`PaymentProfileUpdate`, CardNET v1.9 §6.4.1).
+ * Si CardNET deja el perfil deshabilitado tras la actualización (Anexo C), informa `requiereActivacion: true`.
+ */
+export async function actualizarVencimientoTarjeta(input: {
+  id: string
+  clienteId: string
+  companyId: string
+  vencMes: number
+  vencAnio: number
+}): Promise<{ ok: true; requiereActivacion: boolean } | { ok: false; error: string }> {
+  if (!Number.isInteger(input.vencMes) || input.vencMes < 1 || input.vencMes > 12) {
+    return { ok: false, error: 'El mes de vencimiento debe estar entre 1 y 12.' }
+  }
+  if (!Number.isInteger(input.vencAnio) || input.vencAnio < 2000 || input.vencAnio > 2100) {
+    return { ok: false, error: 'El año de vencimiento no es válido.' }
+  }
+  if (tarjetaCardnetVencida(input.vencMes, input.vencAnio)) {
+    return { ok: false, error: 'La nueva fecha de vencimiento ya está vencida.' }
+  }
+
+  const tarjeta = await conEmpresa(input.companyId, (tx) =>
+    tx.tarjetaTokenizada.findFirst({
+      where: {
+        id: input.id,
+        companyId: input.companyId,
+        clienteId: input.clienteId,
+        activa: true,
+        eliminacionPendiente: false,
+      },
+      select: { id: true, customerId: true, paymentProfileId: true },
+    })
+  )
+  if (!tarjeta) return { ok: false, error: 'Tarjeta no encontrada.' }
+  if (!tarjeta.paymentProfileId) {
+    return { ok: false, error: 'Esta tarjeta no tiene perfil registrado para actualizar en CardNET.' }
+  }
+
+  const expiration = `${input.vencAnio}${String(input.vencMes).padStart(2, '0')}`
+  const res = await actualizarPerfilCardnet({
+    customerId: tarjeta.customerId,
+    paymentProfileId: tarjeta.paymentProfileId,
+    expiration,
+    enable: true,
+  })
+  if (!res.ok) {
+    return { ok: false, error: res.errores[0]?.mensaje || 'No se pudo actualizar el vencimiento en CardNET.' }
+  }
+
+  await conEmpresa(input.companyId, (tx) =>
+    tx.tarjetaTokenizada.update({
+      where: { id: tarjeta.id },
+      data: { vencMes: input.vencMes, vencAnio: input.vencAnio },
+    })
+  )
+  return { ok: true, requiereActivacion: res.habilitado === false }
 }
 
 /** El cliente quita su tarjeta: se desactiva, se borra en CardNET y se apaga la renovación. */
@@ -941,6 +1000,17 @@ export async function renovarMembresiaPorTarjeta(
         fulfillmentIntentos: { increment: 1 },
         autorizacion: cobro.autorizacion,
         respuesta: (cobro.crudo ?? null) as never,
+        ...(cobro.purchaseId ? { cardnetPurchaseId: cobro.purchaseId } : {}),
+        ...(cobro.transactionId ? { cardnetTransactionId: cobro.transactionId } : {}),
+        ...(tarjeta.marca ? { tarjetaMarca: tarjeta.marca.slice(0, 32) } : {}),
+        ...(tarjeta.ultimos4 && /^\d{4}$/.test(tarjeta.ultimos4) ? { tarjetaUltimos4: tarjeta.ultimos4 } : {}),
+        ...(cobro.threeDS
+          ? {
+              threeDsEstado: cobro.threeDS.status ?? null,
+              threeDsEci: cobro.threeDS.eci ?? null,
+              threeDsRuta: cobro.threeDS.route ?? null,
+            }
+          : {}),
       },
     })
   )

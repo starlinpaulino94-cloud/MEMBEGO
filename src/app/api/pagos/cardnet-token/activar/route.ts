@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { paymentLimiter, getClientIdentifier } from '@/lib/rate-limit'
 import { activarTarjetaPendiente } from '@/modules/pagos/cardnetToken'
+import { deviceDataNavegadorSchema } from '@/modules/pagos/cardnet3dsToken'
 import { normalizarCodigoActivacion } from '@/lib/payments/cardnet-tokens-core'
 import { logErrorBd } from '@/lib/prisma-errors'
 import { TEXTO_VERSION_GUARDAR_WEB } from '@/modules/pagos/consentimientosCore'
@@ -83,6 +84,7 @@ export async function POST(req: NextRequest) {
     })
   }
 
+  const parsedDevice = deviceDataNavegadorSchema.safeParse(cuerpo.deviceData)
   try {
     const res = await activarTarjetaPendiente({
       objetivo: {
@@ -95,8 +97,20 @@ export async function POST(req: NextRequest) {
       codigo,
       clienteIp: id,
       userAgent: req.headers.get('user-agent'),
+      acceptHeader: req.headers.get('accept'),
+      deviceData: parsedDevice.success ? parsedDevice.data : null,
+      guardarTarjeta: guardar,
       customerId,
     })
+
+    if (res.estado === 'reto_3ds') {
+      return NextResponse.json({
+        estado: res.estado,
+        challengeUrl: res.challengeUrl,
+        challengeToken: res.challengeToken,
+        intentoId: res.intentoId,
+      })
+    }
 
     if (res.estado === 'aprobado') {
       // «Guardar tarjeta» funciona igual llegando por activación que por el
@@ -111,6 +125,8 @@ export async function POST(req: NextRequest) {
           token: res.perfil.token,
           marca: res.perfil.marca,
           ultimos4: res.perfil.ultimos4,
+          vencMes: res.perfil.vencMes ?? null,
+          vencAnio: res.perfil.vencAnio ?? null,
           // Lo que el cliente aceptó al marcar «guardar»: el texto que la pantalla web muestra.
           consentimiento: {
             textoVersion: TEXTO_VERSION_GUARDAR_WEB,

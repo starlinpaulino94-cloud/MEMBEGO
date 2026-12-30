@@ -106,7 +106,7 @@ export function urlsTokens(ambiente: AmbienteTokens): {
 function baseDe(ambiente: AmbienteTokens): string {
   return ambiente === 'produccion'
     ? 'https://servicios.cardnet.com.do/servicios/tokens/v1'
-    : 'https://lab.cardnet.com.do/servicios/tokens/v1'
+    : 'https://labservicios.cardnet.com.do/servicios/tokens/v1'
 }
 
 /**
@@ -151,10 +151,7 @@ export function apiCandidatos(ambiente: AmbienteTokens): string[] {
   if (fijo) return [fijo.replace(/\/$/, '')]
   return ambiente === 'produccion'
     ? ['https://servicios.cardnet.com.do/servicios/tokens/v1/api']
-    : [
-        'https://lab.cardnet.com.do/servicios/tokens/v1/api',
-        'https://labservicios.cardnet.com.do/servicios/tokens/v1/api',
-      ]
+    : ['https://labservicios.cardnet.com.do/servicios/tokens/v1/api']
 }
 
 /**
@@ -199,29 +196,21 @@ export interface ResultadoCompraToken {
   /** Mensaje corto para el cliente (sin filtrar detalle del banco). */
   motivo: string | null
   /**
-   * El servicio dijo que la tarjeta todavía no está activada (CS012). No es un
+   * El servicio dijo que la tarjeta todavía no está activada (CS012 / TK014). No es un
    * rechazo del banco: falta que el cliente teclee su código de 6 caracteres.
    */
   requiereActivacion: boolean
+  /** Identificador de la compra en CardNET (v1.9 §11.5). */
+  purchaseId?: string | null
+  /** Identificador de la transacción en CardNET (v1.9 §11.7). */
+  transactionId?: string | null
+  /** Datos de autenticación 3D Secure cuando aplican (v1.9 §11.11). */
+  threeDS?: { status: string | null; eci: string | null; route: string | null } | null
 }
 
 /**
- * CS012 · PROFILE_MUST_BE_ACTIVATED_FIRST — «El PaymentProfile aún no ha sido
- * activado» (tabla de códigos de error del manual §9.1).
- *
- * POR QUÉ SE MIRA ESTE ERROR Y NO SOLO EL CAMPO `Enabled`
- *
- * La pantalla del código de activación se decidía SOLO por `Enabled: false` en
- * el listado de perfiles. Ese campo es «Solo Lectura» en el manual (§7.4), pero
- * no está garantizado que venga en toda respuesta — y cuando no viene, el
- * parser asume habilitado (a propósito: un campo ausente no debe bloquear un
- * cobro que sí habría pasado). El resultado es el peor de los dos mundos: se
- * intenta cobrar, el servicio responde CS012, y al cliente le sale un error
- * genérico en vez del campo donde escribir el código que su banco acaba de
- * mandarle.
- *
- * Este error es la fuente MÁS FIABLE: no es un campo que puede faltar, es la
- * respuesta explícita del servicio a la pregunta exacta.
+ * CS012 (`PROFILE_MUST_BE_ACTIVATED_FIRST`) y TK014 (`TOKEN_PAYMENT_MEDIA_DISABLED`)
+ * indican que el medio de pago existe pero no ha sido activado (manual v1.9 §6.3.3, §13.6).
  */
 export function exigeActivacionPrimero(
   errores: { codigo: string; mensaje: string }[]
@@ -231,7 +220,9 @@ export function exigeActivacionPrimero(
     const mensaje = (e.mensaje ?? '').trim().toUpperCase()
     return (
       codigo === 'CS012' ||
+      codigo === 'TK014' ||
       mensaje.includes('PROFILE_MUST_BE_ACTIVATED') ||
+      mensaje.includes('TOKEN_PAYMENT_MEDIA_DISABLED') ||
       mensaje.includes('MUST BE ACTIVATED')
     )
   })
@@ -319,8 +310,21 @@ function esCodigoDeEmisor(codigo: string): boolean {
 export const MENSAJE_FALLO_PASARELA =
   'El pago no se pudo completar por un problema de la pasarela, no de tu tarjeta. No se te hizo ningún cargo. Intenta de nuevo en unos minutos.'
 
+function pasoAutorizacion(transaccion: unknown): string {
+  const tx = (transaccion ?? {}) as Record<string, unknown>
+  const pasos = Array.isArray(tx.Steps) ? tx.Steps : []
+  let ultima = ''
+  for (const crudo of pasos) {
+    if (!crudo || typeof crudo !== 'object') continue
+    const p = crudo as Record<string, unknown>
+    const auth = p.AuthorizationCode ?? p.authorizationCode ?? p.ApprovalCode ?? p.approvalCode
+    if (auth != null && String(auth).trim()) ultima = String(auth).trim()
+  }
+  return ultima
+}
+
 /**
- * Interpreta la respuesta del Purchase (manual §7.2 · §9.2 · §10.6).
+ * Interpreta la respuesta del Purchase (manual v1.9 §7.2 · §11.5 · §11.7 · §12.4).
  *
  * Ante la duda NO aprueba: activar producto por una respuesta ambigua es
  * regalar mercancía, y es un error que solo se descubre cuadrando la caja.
@@ -350,7 +354,7 @@ export function interpretarCompraToken(resp: unknown): ResultadoCompraToken {
   const aprobadaBool = r.Approved === true || r.approved === true || r.IsApproved === true
   const codigoOk = codigo === '00' || codigo === '000'
 
-  // El estado final de la transacción (§10.6). Es el dato más fiable de todos:
+  // El estado final de la transacción (§12.4). Es el dato más fiable de todos:
   // manda sobre cualquier otro indicio. Un 2 (Pending) o un 3 (Preauthorized)
   // NO son cobros — el dinero aún no está — y aprobar ahí entregaría producto
   // sin haber cobrado.
@@ -360,13 +364,33 @@ export function interpretarCompraToken(resp: unknown): ResultadoCompraToken {
   const estadoConocido = Number.isFinite(estadoTx)
   const estadoAprueba = estadoTx === TRANSACTION_STATUS.APROBADA
 
+  // v1.9 §11.7: la aprobación viene en `Transaction.ApprovalCode` y `Steps[].AuthorizationCode`.
   const autorizacion =
+    s(tx.ApprovalCode) ||
+    s(r.ApprovalCode) ||
     s(r.AuthorizationCode) ||
     s(tx.AuthorizationCode) ||
+    pasoAutorizacion(tx) ||
     s(r.Authorization) ||
     s(r['approval-code']) ||
     s(r.RRN) ||
     null
+
+  const purchaseId = s(r.PurchaseId ?? r.purchaseId) || null
+  const transactionId = s(tx.TransactionID ?? tx.TransactionId ?? r.TransactionID ?? r.transactionId) || null
+  const threeDsCrudo =
+    r.ThreeDS && typeof r.ThreeDS === 'object'
+      ? (r.ThreeDS as Record<string, unknown>)
+      : r.threeDS && typeof r.threeDS === 'object'
+        ? (r.threeDS as Record<string, unknown>)
+        : null
+  const threeDS = threeDsCrudo
+    ? {
+        status: s(threeDsCrudo.Status ?? threeDsCrudo.status) || null,
+        eci: s(threeDsCrudo.Eci ?? threeDsCrudo.eci) || null,
+        route: s(threeDsCrudo.Route ?? threeDsCrudo.route) || null,
+      }
+    : null
 
   // Con errores del proveedor NUNCA se aprueba, diga lo que diga el resto. Un
   // paso fallido tampoco puede convivir con una aprobación.
@@ -386,29 +410,9 @@ export function interpretarCompraToken(resp: unknown): ResultadoCompraToken {
     // cliente: es lo que hay que mandarle a CardNET cuando toca reclamar.
     codigo: codigo || (aprobada ? '00' : ''),
     motivo,
-    /**
-     * EL TEXTO DE ACTIVACIÓN Y LA PANTALLA DE ACTIVACIÓN VAN JUNTOS. SIEMPRE.
-     *
-     * Este flag decide a qué pantalla va el cliente; `motivo` decide qué lee.
-     * Se calculaban por caminos distintos y podían contradecirse — y se
-     * contradecían:
-     *
-     *   · `mensajeDeError` traduce el código PR001 («el medio de pago existe
-     *     pero no está habilitado», confirmado en vivo) al texto de activación.
-     *   · `exigeActivacionPrimero` mira solo CS012, así que ante PR001 decía
-     *     que no hacía falta activar nada.
-     *
-     * Resultado, con una captura de producción delante: la tarjeta a la
-     * espera de su código producía la tarjeta roja de «PAGO RECHAZADO», con
-     * el texto que explica cómo activarla, la frase «no se aplicó ningún
-     * cargo»… y ningún campo donde escribir el código. Un callejón sin salida
-     * que además desmiente lo que la pantalla anterior acaba de decir.
-     *
-     * La regla ya no se deduce dos veces: si lo que el cliente va a LEER es
-     * el texto de activación, entonces esto es una activación pendiente y va
-     * a la pantalla que tiene el campo. No amplía la detección ni un caso —
-     * `motivo` ya había decidido—: impide que las dos respuestas difieran.
-     */
+    purchaseId,
+    transactionId,
+    threeDS,
     requiereActivacion:
       !aprobada && (exigeActivacionPrimero(errores) || motivo === MENSAJE_ACTIVACION_PENDIENTE),
   }
@@ -517,7 +521,7 @@ function mensajeDeError(codigo: string, mensaje: string): string {
   // existe pero no está habilitado (confirmado en vivo, 05/08/2026). Se empareja
   // por código antes que por texto: el texto puede cambiar de redacción o de
   // idioma, el código no.
-  if (codigo === 'PR001') return MENSAJE_ACTIVACION_PENDIENTE
+  if (codigo === 'PR001' || codigo === 'TK014' || codigo === 'CS012') return MENSAJE_ACTIVACION_PENDIENTE
   if (/token.*(no|sin).*activ|activ.*pendiente|not.*activ/i.test(mensaje)) {
     return MENSAJE_ACTIVACION_PENDIENTE
   }
@@ -534,6 +538,8 @@ function mensajeCompra(codigo: string, r: Record<string, unknown>): string {
   const conocidos: Record<string, string> = {
     '05': 'Tu banco rechazó la tarjeta.',
     '14': 'El número de tarjeta no es válido.',
+    '33': 'La tarjeta está vencida.',
+    '39': 'El número de tarjeta no es válido.',
     '41': 'Tarjeta reportada. Contacta a tu banco.',
     '42': 'Cuenta inválida. Contacta a tu banco.',
     '43': 'Tarjeta reportada. Contacta a tu banco.',
@@ -785,6 +791,14 @@ export interface PerfilPagoCardnet {
   habilitado: boolean
   vencMes?: number | null
   vencAnio?: number | null
+  /** Primeros 6 dígitos (v1.9 §11.2, trazabilidad de reclamos §7.2.1). */
+  bin?: string | null
+  /** Nombre del tarjetahabiente (v1.9 §11.2). */
+  titular?: string | null
+  /** Banco emisor cuando CardNET lo informa (v1.9 §11.2). */
+  bancoEmisor?: string | null
+  /** Identificador de marca/medio de pago (v1.9 §12.5: 1 Visa, 2 MC, 3 Amex). */
+  paymentMediaId?: number | null
 }
 
 /** Saca los perfiles de pago de la respuesta de `GET /Customer/{id}`. */
@@ -877,23 +891,72 @@ export function extraerPerfiles(json: Record<string, unknown>): PerfilPagoCardne
       // Solo un `false` explícito deshabilita. Un campo ausente no puede
       // bloquear un cobro que sí habría pasado.
       const enabled = p.Enabled ?? p.enabled ?? p.IsEnabled
-        const expiration = s('Expiration', 'CardExpiration', 'expiration')
-        const vencMesRaw = s('CardExpMonth', 'ExpirationMonth')
-        const vencAnioRaw = s('CardExpYear', 'ExpirationYear')
-        const expiracion = expiration?.match(/^(\d{4})(\d{2})$/)
-        const vencMes = Number(vencMesRaw ?? expiracion?.[2])
-        const vencAnio = Number(vencAnioRaw ?? expiracion?.[1])
+      const expiration = s('Expiration', 'CardExpiration', 'expiration')
+      const vencMesRaw = s('CardExpMonth', 'ExpirationMonth')
+      const vencAnioRaw = s('CardExpYear', 'ExpirationYear')
+      const expiracion = expiration?.match(/^(\d{4})(\d{2})$/)
+      const vencMes = Number(vencMesRaw ?? expiracion?.[2])
+      const vencAnio = Number(vencAnioRaw ?? expiracion?.[1])
+      const binRaw = s('Bin', 'bin')
+      const paymentMediaRaw = Number(s('PaymentMediaId', 'paymentMediaId') ?? NaN)
       return {
         paymentProfileId: s('PaymentProfileId', 'ProfileId', 'Id', 'id'),
         token: s('Token', 'TrxToken', 'PWToken', 'token'),
         marca: s('Brand', 'CardBrand', 'CardType', 'Franchise'),
         ultimos4,
         habilitado: enabled !== false && enabled !== 'false',
-          vencMes: Number.isInteger(vencMes) && vencMes >= 1 && vencMes <= 12 ? vencMes : null,
-          vencAnio: Number.isInteger(vencAnio) && vencAnio >= 2000 ? vencAnio : null,
+        vencMes: Number.isInteger(vencMes) && vencMes >= 1 && vencMes <= 12 ? vencMes : null,
+        vencAnio: Number.isInteger(vencAnio) && vencAnio >= 2000 ? vencAnio : null,
+        bin: binRaw && /^\d{6,8}$/.test(binRaw) ? binRaw : null,
+        titular: s('CardOwner', 'Owner', 'cardOwner'),
+        bancoEmisor: s('IssuerBank', 'issuerBank'),
+        paymentMediaId: Number.isInteger(paymentMediaRaw) && paymentMediaRaw > 0 ? paymentMediaRaw : null,
       }
     })
     .filter((p) => Boolean(p.token || p.paymentProfileId))
+}
+
+/** Devolución normalizada de `Response.RefundList` (v1.9 §9.3, §11.9). */
+export interface DevolucionCardnetItem {
+  refundId: string | null
+  amountCents: number | null
+  status: string | null
+  approvalCode: string | null
+  created: string | null
+}
+
+/** Extrae y normaliza `RefundList` desde la respuesta de `refund` / `refund_settled` / `GET /purchase/{id}`. */
+export function interpretarDevoluciones(json: unknown): DevolucionCardnetItem[] {
+  const raw = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>
+  const { datos } = desenvolverRespuesta(raw)
+  const lista = datos.RefundList ?? datos.refundList
+  if (!Array.isArray(lista)) return []
+  return lista
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .map((item) => {
+      const s = (v: unknown) => (v == null ? '' : String(v)).trim() || null
+      const amount = Number(item.Amount ?? item.amount ?? NaN)
+      return {
+        refundId: s(item.RefundId ?? item.refundId),
+        amountCents: Number.isFinite(amount) ? Math.round(amount) : null,
+        status: s(item.Status ?? item.status),
+        approvalCode: s(item.ApprovalCode ?? item.approvalCode),
+        created: s(item.Created ?? item.created),
+      }
+    })
+}
+
+/** Indica si una compra ya fue capturada tras `commit` buscando el paso `CardNet Checkout` (v1.9 §7.6.2). */
+export function tienePasoCheckout(json: unknown): boolean {
+  const raw = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>
+  const { datos } = desenvolverRespuesta(raw)
+  const tx = (datos.Transaction && typeof datos.Transaction === 'object' ? datos.Transaction : {}) as Record<string, unknown>
+  const pasos = Array.isArray(tx.Steps) ? tx.Steps : []
+  return pasos.some((p) => {
+    if (!p || typeof p !== 'object') return false
+    const nombre = String((p as Record<string, unknown>).Step ?? '').trim().toLowerCase()
+    return nombre.includes('cardnet checkout')
+  })
 }
 
 /**
