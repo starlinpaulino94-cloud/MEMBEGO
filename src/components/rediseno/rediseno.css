@@ -489,8 +489,8 @@
 
   & .ini-rail { display: flex; gap: 0.625rem; padding: 0.25rem var(--ini-borde); overflow-x: auto; scroll-padding-inline: var(--ini-borde); scrollbar-width: none; }
   & .ini-rail > * { flex: none; }
-  & .ini-red { width: 3.875rem; font-size: 0.75rem; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
-  & .ini-red .ini-foto { width: 3.875rem; height: 3.875rem; margin-bottom: 0.375rem; border-radius: 1.3125rem; }
+  & .ini-red { width: 4.5rem; margin-inline: -0.3125rem; font-size: 0.75rem; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+  & .ini-red .ini-foto { width: 3.875rem; height: 3.875rem; margin: 0 auto 0.375rem; border-radius: 1.3125rem; }
 
   & .ini-blk { padding-top: 1.125rem; }
   & .ini-fila { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0 var(--ini-borde); }
@@ -670,7 +670,7 @@
   & .des-ext > .des-busca { flex: 1; }
   & .des-expl { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr); align-items: start; }
   & .des-exn { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 3.4375rem); max-height: calc(100dvh - 9rem); overflow: hidden auto; border-radius: 0 1.125rem 1.125rem 0; background: var(--card); scrollbar-width: none; }
-  & .des-exn a { position: relative; display: flex; align-items: center; min-height: 3.25rem; padding: 0.5rem 0.375rem 0.5rem 0.8125rem; font-size: 0.8125rem; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
+  & .des-exn a { position: relative; display: flex; align-items: center; min-height: 3.25rem; padding: 0.5rem 0 0.5rem 0.8125rem; font-size: 0.8125rem; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
   & .des-exn a[aria-current="page"] { background: #fff; font-weight: 700; }
   & .des-exn a[aria-current="page"]::before { content: ""; position: absolute; top: 0.875rem; bottom: 0.875rem; left: 0; width: 0.25rem; border-radius: 0 0.25rem 0.25rem 0; background: var(--primary); }
   & .des-exc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5625rem; padding: 0.25rem 0.8125rem 0.75rem 0.75rem; }
