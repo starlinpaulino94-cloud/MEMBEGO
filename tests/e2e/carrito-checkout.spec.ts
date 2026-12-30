@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
+import { comprarDesdeLaFicha } from './ficha-arnes'
 
 /**
  * CHECKOUT DEL MARKETPLACE · de punta a punta (F8).
@@ -58,14 +59,7 @@ test.describe('Checkout del marketplace · recorrido', () => {
 
   async function agregar(p: Page, url: string, cantidad: string) {
     await p.goto(url)
-    // Un producto se agrega; un servicio se «reserva», que lo agrega y lleva a la pantalla de pago.
-    const form = p.getByRole('form', { name: /Agregar al carrito|Reservar este servicio/ })
-    await expect(form).toBeVisible()
-    await form.getByLabel('Cantidad').fill(cantidad)
-    const esReserva = (await form.getByRole('button', { name: 'Reservar' }).count()) > 0
-    await form.getByRole('button', { name: /Agregar al carrito|Reservar/ }).click()
-    if (esReserva) await expect(p).toHaveURL(/\/cliente\/carrito\/pagar\//)
-    else await expect(p.getByText('Agregado al carrito.').first()).toBeVisible()
+    await comprarDesdeLaFicha(p, cantidad)
   }
 
   async function prepararLector(p: Page) {

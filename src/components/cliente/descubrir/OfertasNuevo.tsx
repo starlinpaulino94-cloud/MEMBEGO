@@ -54,7 +54,7 @@ export function PromocionGrande({ p }: { p: PromotionPublic }) {
   )
 }
 
-/** Los planes de todos los negocios, con su precio de catálogo. Se contratan en la tienda de cada uno. */
+/** Los planes de todos los negocios, con su precio de catálogo. Al tocar uno se abre el plan. */
 export function PlanesDeNegocios({ planes }: { planes: readonly PlanConEmpresa[] }) {
   if (planes.length === 0) {
     return (
@@ -67,7 +67,7 @@ export function PlanesDeNegocios({ planes }: { planes: readonly PlanConEmpresa[]
     <ul className="des-lista-c">
       {planes.map((p) => (
         <li key={p.id}>
-          <Link href={`/cliente/empresas/${p.company.slug}#membresias`} className="des-c">
+          <Link href={`/cliente/planes/${p.id}`} className="des-c">
             <span className="des-plan">
               <Foto src={p.imagenUrl ?? p.company.logoUrl} nombre={p.nombre} sizes="3.125rem" className="des-mini" />
               <span className="des-x">

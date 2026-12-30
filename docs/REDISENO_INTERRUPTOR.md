@@ -47,6 +47,20 @@ Explorar, y lo vigila `tests/rediseno.test.ts`. Las reglas puras están en `src/
 - El precio anterior se tacha solo cuando existe (ofertas con descuento); si no, queda el porcentaje.
 - Las fotos de las categorías salen solo de ofertas públicas y vigentes; sin foto, el icono.
 
+### Descubrir (fase 3)
+
+Manda `docs/rediseno/REGLA-NO-INVENTAR.md`: lo que la demo no dibuja no se inventa. Un dato de más se omite; una pantalla entera que falta se
+deja como hoy; precios, condiciones y avisos legales salen con la pieza de avisos; y ninguna función se queda sin entrada.
+
+- **Una oferta abre su producto** con esa oferta delante (`rutaDeOfertaEnProducto`, `?oferta=`). El botón fijo es el del carrito; si la oferta
+  necesita cupón (viene de una campaña, hay agenda o el carrito usa otra mejor) es «Obtener oferta», la misma acción de siempre. La pantalla
+  propia `/cliente/ofertas/[dealId]` sigue como hoy para los enlaces compartidos.
+- **Un servicio con agenda** lleva a Citas con el negocio y el servicio puestos, y permite volver (`rutaDeReserva`). Sin agenda va al carrito.
+- **Las excursiones** salen con la tarjeta de producto en la tienda, Explorar y Buscar, y su lista está en Cuenta.
+- **Guardar una promoción** es el corazón de la ficha; se ven en `/cliente/guardados`. El **negocio favorito** se marca en Mis negocios.
+- **Una campaña sin foto** usa la de una oferta participante o la portada del negocio; sin ninguna no sale en la lista, pero su enlace abre.
+- «Lo más pedido» y «Popular ahora» salen solo de pedidos reales; sin suficientes, no se dicen.
+
 La galería de piezas está en `/superadmin/rediseno/piezas` (solo superadministración, y solo con el diseño encendido para esa cuenta).
 
 ## Medidas

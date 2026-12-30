@@ -2,6 +2,7 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 import { asegurarUsuario, cerrarPrisma, cookieDeSesion, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, type RolE2E } from './supply-v2-sesion'
 import { empresaCatalogo, type EmpresaCatalogo } from './catalogo-arnes'
 import { ofertasDeSupply, type OfertaSembrada } from './puente-arnes'
+import { conDisenoNuevo } from './ficha-arnes'
 
 /**
  * SEPARACIÓN LANDING · APP — F4: ofertas Membego, membresías, campañas y regalos de empresa.
@@ -244,7 +245,11 @@ test.describe('Separación F4 · Supply y regalos: la landing informa, la app op
     const { ctx, page: pc } = await conSesion(browser, 'separacionCliente2', null, clienteInvitado)
     await pc.goto('/cliente/campanas')
     await expect(pc.getByRole('heading', { level: 1, name: /^Campañas( y promociones)?$/ })).toBeVisible()
-    await expect(pc.getByTestId('link-mis-cupones')).toHaveAttribute('href', '/cliente/cupones')
+    // En el diseño nuevo la lista son solo las campañas (la demo no lleva el enlace): a los cupones se entra por Cuenta.
+    if (await conDisenoNuevo(pc)) {
+      await pc.goto('/cliente/menu')
+      await expect(pc.getByRole('main').locator('a[href="/cliente/cupones"]')).toBeVisible()
+    } else await expect(pc.getByTestId('link-mis-cupones')).toHaveAttribute('href', '/cliente/cupones')
     await ctx.close()
   })
 
@@ -258,7 +263,7 @@ test.describe('Separación F4 · Supply y regalos: la landing informa, la app op
 
     const ajeno = await conSesion(browser, 'separacionCliente', null, clienteAjeno)
     await ajeno.page.goto(appRegalo())
-    await expect(ajeno.page.getByText('Tu cuenta no aplica para esta promoción')).toBeVisible()
+    await expect(ajeno.page.getByRole('heading', { name: 'Tu cuenta no aplica para esta promoción' })).toBeVisible()
     expect(await ajeno.page.content()).not.toContain(TITULO_REGALO)
     await ajeno.page.goto(`/cliente/oferta/NO-EXISTE-${sufijo}`)
     await expect(ajeno.page.getByText('Esta oferta ya no existe')).toBeVisible()

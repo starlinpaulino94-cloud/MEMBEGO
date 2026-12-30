@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, publicarSinDestacar, sucursalSembrada, type EmpresaCatalogo } from './catalogo-arnes'
+import { comprarDesdeLaFicha, conDisenoNuevo, esperarPrecioDeCompra } from './ficha-arnes'
 
 /**
  * EXPERIENCIA COMERCIAL · de punta a punta, por la INTERFAZ (2026-10-08).
@@ -230,9 +231,17 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await p.goto(`/cliente/explorar?ver=productos&q=${encodeURIComponent(sufijo)}`)
     await expect(p.getByRole('link', { name: new RegExp(PRODUCTO) })).toBeVisible()
     await p.goto(`/cliente/explorar?ver=ofertas&q=${encodeURIComponent(sufijo)}`)
-    await expect(p.getByRole('article', { name: PROMO })).toBeVisible()
-    await p.goto('/cliente/inicio')
-    await expect(p.getByRole('heading', { name: 'Con descuento hoy' })).toBeVisible()
+    if (await conDisenoNuevo(p)) {
+      // El diseño nuevo enseña la oferta con la tarjeta de su producto, que abre la ficha con ESA oferta delante.
+      const tarjeta = p.getByRole('link', { name: new RegExp(PRODUCTO) }).first()
+      await expect(tarjeta).toHaveAttribute('href', new RegExp(`/cliente/empresas/${empresa.slug}/catalogo/${slugItem}\\?oferta=`))
+      await expect(p.getByText('RD$9,600').first()).toBeVisible()
+      await expect(p.getByText('RD$12,000').first()).toBeVisible()
+    } else {
+      await expect(p.getByRole('article', { name: PROMO })).toBeVisible()
+      await p.goto('/cliente/inicio')
+      await expect(p.getByRole('heading', { name: 'Con descuento hoy' })).toBeVisible()
+    }
     await ctx.close()
   })
 
@@ -243,11 +252,8 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await entrarComo(ctx, 'pedidosCliente', BASE)
     // La compra se hace en la ficha de la APP.
     await p.goto(`/cliente/empresas/${empresa.slug}/catalogo/${slugItem}`)
-    const form = p.getByRole('form', { name: 'Agregar al carrito' })
-    await expect(form.getByTestId('compra-precio')).toContainText('RD$9,600.00')
-    await form.getByLabel('Cantidad').fill('2')
-    await form.getByRole('button', { name: 'Agregar al carrito' }).click()
-    await expect(p.getByText('Agregado al carrito.').first()).toBeVisible()
+    await esperarPrecioDeCompra(p, 'RD$9,600.00')
+    await comprarDesdeLaFicha(p, '2')
     // Un solo precio: el carrito y el pago dicen lo mismo que la ficha (oferta en una de las dos unidades).
     await p.goto('/cliente/carrito')
     await expect(p.getByTestId(`carrito-${empresa.slug}`).getByText('RD$21,600.00').first()).toBeVisible()

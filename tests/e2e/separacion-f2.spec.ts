@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, type RolE2E } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo } from './catalogo-arnes'
+import { comprarDesdeLaFicha, esperarPrecioDeCompra } from './ficha-arnes'
 
 /**
  * SEPARACIÓN LANDING · APP — F2: producto, servicio, oferta, carrito y pago viven en la app.
@@ -209,15 +210,11 @@ test.describe('Separación F2 · la landing informa, la app opera', () => {
     await expect(page.getByRole('heading', { level: 1, name: PRODUCTO })).toBeVisible()
     // Un solo camino de compra, con el precio de la oferta: nada de «Obtener oferta» aparte.
     await expect(page.getByRole('button', { name: 'Obtener oferta' })).toHaveCount(0)
-    // Dentro del formulario visible: mientras la página llega por partes hay un instante con una copia oculta.
-    await expect(page.getByRole('form', { name: 'Agregar al carrito' }).getByTestId('compra-precio')).toContainText('RD$800.00')
+    await esperarPrecioDeCompra(page, 'RD$800.00')
     await expect(page.locator('[data-testid=carrito-icono]:visible')).toBeVisible()
     await expect(page.getByTestId('carrito-contador')).toHaveCount(0)
 
-    const form = page.getByRole('form', { name: 'Agregar al carrito' })
-    await form.getByLabel('Cantidad').fill('3')
-    await form.getByRole('button', { name: 'Agregar al carrito' }).click()
-    await expect(page.getByText('Agregado al carrito.').first()).toBeVisible()
+    await comprarDesdeLaFicha(page, '3')
     await expect(page.locator('[data-testid=carrito-contador]:visible')).toHaveText('3')
 
     await page.locator('[data-testid=carrito-icono]:visible').click()
@@ -233,7 +230,7 @@ test.describe('Separación F2 · la landing informa, la app opera', () => {
   test('en la app: el servicio muestra «Reservar» y la ficha ajena o inexistente da «no encontrado»', async ({ browser }) => {
     const { ctx, page } = await conSesion(browser, 'separacionCliente2')
     await page.goto(app(slugServicio))
-    await expect(page.getByRole('form', { name: 'Reservar este servicio' }).getByRole('button', { name: 'Reservar' })).toBeVisible()
+    await expect(page.getByRole('form', { name: 'Reservar este servicio' }).getByRole('button', { name: /^Reservar( por RD\$[\d,]+)?$/ })).toBeVisible()
     await page.goto(`/cliente/empresas/${empresa.slug}/catalogo/no-existe-${sufijo}`)
     await expect(page.getByText(/no encontr/i).first()).toBeVisible()
     await ctx.close()

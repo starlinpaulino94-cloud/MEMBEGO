@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo } from './catalogo-arnes'
+import { comprarDesdeLaFicha } from './ficha-arnes'
 
 /**
  * CAPTURAS DE LA EXPERIENCIA COMERCIAL (auditoría visual).
@@ -119,10 +120,7 @@ test.describe('Capturas · experiencia comercial', () => {
     }
     // Separación landing/app (F2): el carrito y el pago viven en la app. Se llena el carrito por la interfaz.
     await p.goto(`/cliente/empresas/${empresa.slug}/catalogo/${slugItem}`)
-    const agregar = p.getByRole('form', { name: 'Agregar al carrito' })
-    await agregar.getByLabel('Cantidad').fill('2')
-    await agregar.getByRole('button', { name: 'Agregar al carrito' }).click()
-    await p.getByText('Agregado al carrito.').first().waitFor()
+    await comprarDesdeLaFicha(p, '2')
     await foto(p, 'cliente-producto-con-carrito', pr)
     for (const [ruta, nombre] of [
       ['/cliente/carrito', 'cliente-carrito'],
