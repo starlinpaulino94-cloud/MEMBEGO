@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test'
+import { diaLocal } from '../../src/modules/reportes/rango'
 import { asegurarUsuario, cookieDeSesion, cerrarPrisma, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 
 /**
@@ -158,6 +159,10 @@ test('en la página del negocio, «Seguir» abre sus ofertas reservadas y se res
   // Se reserva en ESTE negocio aunque la sesión no lo tenga como activo.
   await main.locator('#citas').getByRole('link', { name: 'Reservar cita' }).click()
   await expect(page).toHaveURL(new RegExp(`/cliente/citas\\?empresa=${e.slug}`))
+  // Se reserva MAÑANA: de noche (hora dominicana) hoy ya no quedan turnos con la anticipación mínima y la prueba fallaba por la hora.
+  const manana = diaLocal(new Date(Date.now() + 86_400_000), 'America/Santo_Domingo')
+  await page.locator(`a[href*="fecha=${manana}"]`).click()
+  await expect(page).toHaveURL(new RegExp(`fecha=${manana}`))
   await page.getByRole('button', { name: /^Reservar a las / }).and(page.locator(':not([disabled])')).first().click()
   await page.getByRole('dialog').getByRole('button', { name: /confirmar|reservar/i }).click()
   await expect.poll(() => db.cita.count({ where: { companyId: e.companyId, cliente: { supabaseId: usuario.supabaseId } } })).toBe(1)
