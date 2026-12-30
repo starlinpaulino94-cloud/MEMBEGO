@@ -10,14 +10,12 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { useExcursionCart } from '@/components/excursiones/ExcursionCarritoContext'
 import { reservarCarritoAction } from '@/modules/excursiones/reservas/cliente-actions'
-import { PasarelaSimuladaModal } from '@/components/excursiones/PasarelaSimuladaModal'
 import { formatMoney } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import {
   Trash2,
   CalendarDays,
   Clock,
-  CreditCard,
   Banknote,
   Check,
   Loader2,
@@ -49,8 +47,6 @@ export function CheckoutExcursiones({ isAuthenticated }: CheckoutExcursionesProp
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [paso, setPaso] = useState<Paso>('resumen')
-  const [metodoPago, setMetodoPago] = useState<'DESTINO' | 'ONLINE_SIMULADO'>('DESTINO')
-  const [isModalPagoOpen, setIsModalPagoOpen] = useState(false)
 
   const moneda = useMemo(() => items[0]?.moneda || 'DOP', [items])
   const totalItems = useMemo(() => items.length, [items])
@@ -74,7 +70,7 @@ export function CheckoutExcursiones({ isAuthenticated }: CheckoutExcursionesProp
     )
   }
 
-  const doCheckout = (metodo: 'DESTINO' | 'ONLINE_SIMULADO') => {
+  const doCheckout = () => {
     startTransition(async () => {
       const payload = items.map((item) => ({
         excursionId: item.excursionId,
@@ -86,7 +82,7 @@ export function CheckoutExcursiones({ isAuthenticated }: CheckoutExcursionesProp
         notas: item.notas || '',
       }))
 
-      const res = await reservarCarritoAction(payload, metodo)
+      const res = await reservarCarritoAction(payload)
 
       if (res.error) {
         if (res.error.includes('iniciar sesión') || res.error === 'unauthenticated') {
@@ -115,11 +111,7 @@ export function CheckoutExcursiones({ isAuthenticated }: CheckoutExcursionesProp
       router.push(rutaDeLogin(RUTA_CARRITO_EXCURSIONES))
       return
     }
-    if (metodoPago === 'ONLINE_SIMULADO') {
-      setIsModalPagoOpen(true)
-    } else {
-      doCheckout('DESTINO')
-    }
+    doCheckout()
   }
 
   const handlePasoSiguiente = () => {
@@ -294,45 +286,13 @@ export function CheckoutExcursiones({ isAuthenticated }: CheckoutExcursionesProp
           <div className="space-y-6">
             <h2 className="text-lg font-bold">Método de Pago</h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setMetodoPago('DESTINO')}
-                className={`flex flex-col items-start gap-1 p-4 rounded-xl border text-left transition ${
-                  metodoPago === 'DESTINO'
-                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                    : 'border-border bg-muted/20 hover:bg-muted/50'
-                }`}
-              >
-                <div className="flex items-center gap-2 font-semibold text-foreground">
-                  <Banknote className="h-5 w-5 text-success" />
-                  Pagar en Destino
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  Pagas el día del tour en el punto de encuentro.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMetodoPago('ONLINE_SIMULADO')}
-                className={`flex flex-col items-start gap-1 p-4 rounded-xl border text-left transition ${
-                  metodoPago === 'ONLINE_SIMULADO'
-                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                    : 'border-border bg-muted/20 hover:bg-muted/50'
-                }`}
-              >
-                <div className="flex items-center gap-2 font-semibold text-foreground">
-                  <CreditCard className="h-5 w-5 text-primary" />
-                  Pagar en Línea
-                  <span className="text-xs bg-warning/15 text-warning px-1.5 py-0.5 rounded font-bold">
-                    Prueba
-                  </span>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  Tarjeta de crédito/débito. Emisión inmediata de QR.
-                </p>
-              </button>
+            {/* Una sola forma de pago: se dice, no se elige. */}
+            <div className="flex flex-col items-start gap-1 rounded-xl border border-primary bg-primary/5 p-4 ring-1 ring-primary">
+              <p className="flex items-center gap-2 font-semibold text-foreground">
+                <Banknote className="h-5 w-5 text-success" />
+                Pagar en Destino
+              </p>
+              <p className="text-sm text-muted-foreground">Pagas el día del tour en el punto de encuentro.</p>
             </div>
 
             {/* Resumen rápido */}
@@ -343,9 +303,7 @@ export function CheckoutExcursiones({ isAuthenticated }: CheckoutExcursionesProp
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Método de pago</span>
-                <span className="font-semibold">
-                  {metodoPago === 'DESTINO' ? 'En destino' : 'En línea'}
-                </span>
+                <span className="font-semibold">En destino</span>
               </div>
             </div>
 
@@ -396,16 +354,10 @@ export function CheckoutExcursiones({ isAuthenticated }: CheckoutExcursionesProp
             <div className="rounded-xl border bg-card/50 p-4">
               <p className="text-sm text-muted-foreground">Método de pago</p>
               <p className="font-semibold mt-1 flex items-center gap-2">
-                {metodoPago === 'DESTINO' ? (
-                  <><Banknote className="h-4 w-4 text-success" /> Pago en destino</>
-                ) : (
-                  <><CreditCard className="h-4 w-4 text-primary" /> Pago en línea (simulado)</>
-                )}
+                <Banknote className="h-4 w-4 text-success" /> Pago en destino
               </p>
               <p className="text-xs text-muted-foreground mt-1">
-                {metodoPago === 'ONLINE_SIMULADO'
-                  ? 'Se emitirá un código QR de abordaje inmediatamente.'
-                  : 'Pagarás cada excursión en su punto de encuentro el día asignado.'}
+                Pagarás cada excursión en su punto de encuentro el día asignado.
               </p>
             </div>
 
@@ -458,11 +410,6 @@ export function CheckoutExcursiones({ isAuthenticated }: CheckoutExcursionesProp
                   </>
                 ) : !isAuthenticated ? (
                   'Iniciar sesión para reservar'
-                ) : metodoPago === 'ONLINE_SIMULADO' ? (
-                  <span className="flex items-center gap-2">
-                    <CreditCard className="h-4 w-4" />
-                    Pagar y Confirmar
-                  </span>
                 ) : (
                   'Confirmar Reservas'
                 )}
@@ -471,24 +418,6 @@ export function CheckoutExcursiones({ isAuthenticated }: CheckoutExcursionesProp
           </div>
         )}
       </div>
-
-      {/* Modal de Pago Online Simulado */}
-      <PasarelaSimuladaModal
-        isOpen={isModalPagoOpen}
-        onClose={() => setIsModalPagoOpen(false)}
-        onConfirmPayment={async () => {
-          setIsModalPagoOpen(false)
-          doCheckout('ONLINE_SIMULADO')
-        }}
-        montoTotal={subtotal}
-        moneda={moneda}
-        tituloConcepto={`Carrito (${totalItems} ${totalItems === 1 ? 'excursión' : 'excursiones'})`}
-        detallesItems={items.map((item) => ({
-          nombre: item.nombreExcursion,
-          cantidad: item.adultos + item.ninos,
-          subtotal: item.adultos * item.precioAdulto + item.ninos * item.precioNino,
-        }))}
-      />
     </div>
   )
 }
