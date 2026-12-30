@@ -59,6 +59,12 @@ export const HeroSlide = z
     colorPanel: z.enum(COLORES_PANEL).default(COLOR_PANEL_POR_DEFECTO),
     /** Bajo la tarjeta: negocio y botón. No aplica a «Texto encima», que ya los lleva dentro. */
     mostrarPie: z.boolean().default(true),
+    /** `false` = guardada pero apagada: no sale en ningún diseño. */
+    activa: z.boolean().default(true),
+    /** La empresa confirmó que la foto no tiene letras, precios ni logos (portada del diseño nuevo). */
+    fotoSinLetras: z.boolean().default(false),
+    /** Portada del diseño nuevo: letras oscuras para una foto clara. */
+    letrasOscuras: z.boolean().default(false),
     /** Solo destino `catalogo`: los productos y servicios de la colección, en orden. */
     itemIds: z.array(z.string().min(1).max(64)).max(MAX_ITEMS_BANNER).default([]),
   })

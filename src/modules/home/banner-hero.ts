@@ -22,6 +22,7 @@ import {
   type OrigenBanner,
   type PiezaOrdenable,
 } from './banner-formatos'
+import { botonDePieza, lineaDePieza } from './portada'
 import type { HeroInicio } from './vista'
 
 /** Una pieza publicada, ya reducida a lo que el banner necesita. */
@@ -37,7 +38,13 @@ export interface PiezaBanner {
     /** Color de marca `#rrggbb`, si la empresa lo fijó. */
     readonly colorMarca: string | null
     readonly rubro: CategoriaNegocio | null
+    readonly logo?: string | null
+    readonly categorias?: readonly string[]
   }
+  /** La foto SIN letras de la pieza (portada del diseño nuevo). Una promoción no la tiene: su imagen trae texto. */
+  readonly fotoLimpia?: string | null
+  /** Un producto del catálogo que se reserva. */
+  readonly servicio?: boolean
   readonly titulo: string
   readonly subtitulo: string
   readonly imagen: string | null
@@ -68,6 +75,9 @@ export interface AjusteBanner {
 }
 
 export const SIN_AJUSTE: AjusteBanner = { plantilla: null, fijado: false, oculto: false, orden: 0, colorDominante: null }
+
+/** La foto que puede ir en la portada: solo la que se sabe sin letras. */
+export const fotoDePortada = (p: PiezaBanner): string | null => p.fotoLimpia ?? null
 
 /** La plantilla que lleva la pieza: la que la empresa eligió, o la automática. */
 export function plantillaDePieza(p: PiezaBanner, ajuste: AjusteBanner): FormatoBanner {
@@ -140,6 +150,17 @@ export function heroDePieza(p: PiezaBanner, plantilla: FormatoBanner, ajuste: Aj
     detalle: p.detalle,
     colorFondo: colorDeFondo({ dominante: ajuste.colorDominante, marca: p.empresa.colorMarca, rubro }),
     origen: { tipo: p.origen, id: p.id },
+    portada: {
+      foto: fotoDePortada(p),
+      titulo: p.titulo,
+      linea: lineaDePieza(p),
+      boton: botonDePieza(p.origen, { servicio: p.servicio, comida: rubro === 'RESTAURANTE' }),
+      letrasOscuras: false,
+      logo: p.empresa.logo ?? null,
+      colorNegocio: p.empresa.colorMarca,
+      categorias: p.empresa.categorias ?? [],
+      esOferta: p.origen === 'PROMOCION' || p.origen === 'OFERTA',
+    },
   }
 }
 

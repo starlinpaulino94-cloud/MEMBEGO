@@ -60,7 +60,7 @@ test.describe('Flujos de Reserva de Excursiones', () => {
 
     // 5. Hay UN solo carrito (sin cajón lateral): el aviso lleva al carrito de la app, que muestra la excursión.
     await expect(page.getByText('Excursión agregada al carrito.').first()).toBeVisible()
-    await page.getByTestId('carrito-icono').click()
+    await page.locator('[data-testid=carrito-icono]:visible').click()
     await expect(page).toHaveURL(/\/cliente\/carrito$/)
     await expect(page.getByTestId('carrito-excursiones')).toBeVisible()
     await page.getByRole('link', { name: 'Revisar y reservar' }).click()

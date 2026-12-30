@@ -56,7 +56,7 @@ test('el inicio de la app lleva a las fichas de la app, y la API móvil conserva
   assert.match(lectura, /espacio: Espacio = 'publico'/, 'por defecto, el público: la API móvil no cambia de contrato')
   assert.match(lectura, /rutaDeExcursion\(espacio, e\.company\.slug, e\.slug\)/)
   assert.match(sinComentarios('src/modules/home/hero-publico.ts'), /rutaDeExcursion\(espacio, empresa\.slug, excursion\.slug\)/)
-  assert.match(sinComentarios('src/app/(cliente)/cliente/inicio/page.tsx'), /getInicioVista\(user, categoria, 'app'\)/)
+  assert.match(sinComentarios('src/app/(cliente)/cliente/inicio/page.tsx'), /getInicioVista\(user, disenoNuevo \? undefined : categoria, 'app', \{ portada: disenoNuevo \}\)/)
   assert.doesNotMatch(sinComentarios('src/app/api/v1/cliente/inicio/route.ts'), /'app'/, 'la API de la app móvil no pasa el espacio de la web')
 })
 

@@ -5,6 +5,7 @@ import { conEmpresa } from '../../src/lib/tenant'
 import { crearItemEnTx } from '../../src/modules/catalog/service'
 import { InventarioError } from '../../src/modules/inventory/errores'
 import { registrarEntradaMultipleEnTx } from '../../src/modules/inventory/service'
+import { diaLocal } from '../../src/modules/reportes/rango'
 import {
   buscarProductosParaOrdenEnTx,
   ordenDeEntradaEnTx,
@@ -1034,7 +1035,9 @@ test('33 · la lista de órdenes filtra por estado, proveedor, sucursal, texto y
   assert.deepEqual(await numeros({ proveedorId: s1.proveedorId, q: 'nota rara' }), [b.numero], 'por nota')
   assert.deepEqual(await numeros({ q: a.numero }), [a.numero], 'por número')
   assert.deepEqual(await numeros({ q: 'listado dos' }), [d.numero, c.numero], 'por nombre del proveedor')
-  const hoy = new Date().toISOString().slice(0, 10)
+  // El filtro cuenta días en la zona del negocio: con la fecha UTC, de 8 p. m. a medianoche en República Dominicana se pedía
+  // «mañana» y no salía ninguna orden.
+  const hoy = diaLocal(new Date(), zona)
   assert.deepEqual(await numeros({ proveedorId: s1.proveedorId, desde: hoy, hasta: hoy }), [b.numero, a.numero])
   assert.deepEqual(await numeros({ proveedorId: s1.proveedorId, hasta: '2000-01-01' }), [])
   assert.deepEqual(await numeros({ proveedorId: s1.proveedorId, desde: '2999-01-01' }), [])

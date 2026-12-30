@@ -15,6 +15,9 @@ export function leerSlidesEditor(config: unknown) {
     colorPanel: slide.colorPanel,
     mostrarPie: slide.mostrarPie,
     itemIds: slide.itemIds,
+    activa: slide.activa,
+    fotoSinLetras: slide.fotoSinLetras,
+    letrasOscuras: slide.letrasOscuras,
   }))
 }
 

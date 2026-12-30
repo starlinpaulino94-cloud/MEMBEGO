@@ -206,9 +206,12 @@ test('el color dominante solo se baja de nuestro propio almacenamiento', () => {
 
 test('el inicio usa la cola automática y conserva el respaldo; los banners a medida van primero', () => {
   const src = fuente('src/modules/home/lectura.ts')
-  assert.match(src, /getHeroesAutomaticos\(espacio\)/)
+  // La portada del diseño nuevo pide la cola de piezas con foto sin letras (`portada`); apagada, la de siempre.
+  assert.match(src, /getHeroesAutomaticos\(espacio, \{ portada \}\)/)
   assert.match(src, /heroesAuto\.length > 0 \? \[\] : await heroesPorDefecto/)
-  assert.match(src, /combinarHeroes\(heroesPublicados, \[\.\.\.heroesAuto, \.\.\.heroesPromos\], MAX_CARRUSEL\)/)
+  // Con la portada nueva van delante las tarjetas con foto sin letras; apagada no se leen y el orden es el de siempre.
+  assert.match(src, /const tarjetas = portada \? await getTarjetasDePortada\(espacio\)/)
+  assert.match(src, /combinarHeroes\(\[\.\.\.tarjetas, \.\.\.heroesPublicados\], \[\.\.\.heroesAuto, \.\.\.heroesPromos\], MAX_CARRUSEL\)/)
 })
 
 test('al publicar algo se pregunta si se destaca: promoción, producto o servicio y oferta', () => {

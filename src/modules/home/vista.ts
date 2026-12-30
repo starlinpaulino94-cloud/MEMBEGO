@@ -1,4 +1,5 @@
 import type { ColorPanel, FormatoBanner } from './banner-formatos'
+import type { DatosPortada } from './portada'
 import type { TipoBloque } from './esquema'
 
 /**
@@ -101,6 +102,8 @@ export interface HeroInicio {
   readonly detalle?: string | null
   /** Fondo de las plantillas con panel de color: el dominante de la foto, el de marca o el del rubro. `#rrggbb` o `hsl()`. */
   readonly colorFondo?: string | null
+  /** Lo que pinta la portada del diseño nuevo. Ausente = esta tarjeta no sale en ella. */
+  readonly portada?: DatosPortada | null
   /** De qué pieza nació un banner automático; ausente = banner a medida o relleno. */
   readonly origen?: { readonly tipo: 'PROMOCION' | 'CATALOGO' | 'OFERTA' | 'PLAN'; readonly id: string }
 }
@@ -213,6 +216,8 @@ export interface PromoNovedadItem {
   readonly esPrivadaMiembros: boolean
   readonly esDeMiEmpresa: boolean
   readonly motivo: 'afinidad' | 'exclusiva' | 'descuento' | 'vencimiento'
+  /** Se vende en línea y ya no queda: no se anuncia como relámpago. */
+  readonly agotada?: boolean
 }
 
 export interface PromocionesNovedadesVista {
@@ -220,6 +225,8 @@ export interface PromocionesNovedadesVista {
   readonly exclusivas: readonly PromoNovedadItem[]
   readonly descuentos: readonly PromoNovedadItem[]
   readonly porVencer: readonly PromoNovedadItem[]
+  /** Para el Relámpago del rediseño: `porVencer` y además las públicas que vencen pronto aunque no sean de la persona ni nuevas. */
+  readonly relampago?: readonly PromoNovedadItem[]
   readonly total: number
 }
 

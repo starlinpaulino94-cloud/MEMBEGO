@@ -30,7 +30,7 @@ const sinSuscripcion = () => () => {}
  * Usa el reconocimiento del propio navegador; donde no existe, el micrófono no
  * se pinta: un botón que no hace nada es peor que no tenerlo.
  */
-export function BotonVoz({ inputId }: { inputId: string }) {
+export function BotonVoz({ inputId, className }: { inputId: string; className?: string }) {
   const soportado = useSyncExternalStore(sinSuscripcion, () => constructorDeVoz() !== null, () => false)
   const [escuchando, setEscuchando] = useState(false)
   const actual = useRef<Reconocedor | null>(null)
@@ -80,6 +80,7 @@ export function BotonVoz({ inputId }: { inputId: string }) {
       aria-pressed={escuchando}
       className={cn(
         'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-vibe-deep outline-none focus-visible:ring-2 focus-visible:ring-vibe-violet',
+        className,
         escuchando && 'animate-pulse bg-vibe-chip',
       )}
     >

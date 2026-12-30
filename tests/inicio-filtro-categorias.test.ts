@@ -19,7 +19,7 @@ test('getInicioVista admite categoriaSlug como segundo argumento y lo refleja', 
   const lectura = leer('src/modules/home/lectura.ts')
   assert.match(
     lectura,
-    /export async function getInicioVista\(\s*user:\s*SessionUser,\s*categoriaSlug\?: string,\s*espacio: Espacio = 'publico'\s*\)/,
+    /export async function getInicioVista\(\s*user:\s*SessionUser,\s*categoriaSlug\?: string,\s*espacio: Espacio = 'publico',\s*(?:\/\*\*[^*]*\*\/\s*)?\{ portada = false \}: \{ portada\?: boolean \} = \{\}\s*\)/,
     'getInicioVista debe admitir categoriaSlug opcional'
   )
   assert.match(
@@ -62,9 +62,11 @@ test('InicioCliente (page.tsx) lee searchParams y los pasa a getInicioVista', ()
   )
   assert.match(
     page,
-    /getInicioVista\(user,\s*categoria(?:,\s*'app')?\)/,
+    // Con el diseño nuevo la categoría filtra en la pantalla (botones de «Elegido para ti»): al servidor va sin ella.
+    /getInicioVista\(user,\s*disenoNuevo \? undefined : categoria,\s*'app',\s*\{ portada: disenoNuevo \}\)/,
     'InicioCliente debe pasar la categoría a getInicioVista'
   )
+  assert.match(page, /filtroInicial=\{[^}]*categoria/, 'y el Inicio nuevo arranca filtrado por ella')
 })
 
 test('InicioComercial propaga categoriaActiva a los bloques hijos', () => {

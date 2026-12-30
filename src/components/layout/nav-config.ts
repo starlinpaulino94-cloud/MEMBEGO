@@ -2364,6 +2364,7 @@ export function destinosDe(item: NavLink): NavLink[] {
 const ETIQUETAS_SEGMENTO: Record<string, string> = {
   nuevo: 'Nuevo',
   nueva: 'Nueva',
+  portada: 'Portada',
   nuevos: 'Nuevos',
   editar: 'Editar',
   plantillas: 'Plantillas',

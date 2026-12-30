@@ -13,6 +13,7 @@ import {
   SIN_AJUSTE,
   armarCola,
   estaVigente,
+  fotoDePortada,
   heroDePieza,
   plantillaDePieza,
   type AjusteBanner,
@@ -47,6 +48,8 @@ interface DatosEmpresa {
   slug: string
   colorMarca: string | null
   rubro: CategoriaNegocio | null
+  logo: string | null
+  categorias: string[]
 }
 
 function colorMarcaValido(c: string | null): string | null {
@@ -61,7 +64,7 @@ async function leerEmpresas(filtro: { ids?: string[]; slugs?: string[] }): Promi
         ...(filtro.ids ? { id: { in: filtro.ids } } : {}),
         ...(filtro.slugs ? { slug: { in: filtro.slugs } } : {}),
       },
-      select: { id: true, name: true, slug: true, colorPrimario: true, type: true, tipoNegocioCodigo: true, capacidades: true },
+      select: { id: true, name: true, slug: true, logoUrl: true, categories: { select: { category: { select: { slug: true } } } }, colorPrimario: true, type: true, tipoNegocioCodigo: true, capacidades: true },
     })
   )
   const mapa = new Map<string, DatosEmpresa>()
@@ -71,6 +74,8 @@ async function leerEmpresas(filtro: { ids?: string[]; slugs?: string[] }): Promi
       nombre: f.name,
       slug: f.slug,
       colorMarca: colorMarcaValido(f.colorPrimario),
+      logo: f.logoUrl,
+      categorias: f.categories.map((c) => c.category.slug),
       rubro: capacidadesDeEmpresa({ type: f.type, tipoNegocioCodigo: f.tipoNegocioCodigo, capacidades: f.capacidades }).categoria,
     })
   }
@@ -151,7 +156,7 @@ export async function leerPiezasPublicas(
     ...p,
     clave: `${p.origen}:${p.id}`,
     companyId: p.empresa.id,
-    empresa: { nombre: p.empresa.nombre, slug: p.empresa.slug, colorMarca: p.empresa.colorMarca, rubro: p.empresa.rubro },
+    empresa: { nombre: p.empresa.nombre, slug: p.empresa.slug, colorMarca: p.empresa.colorMarca, rubro: p.empresa.rubro, logo: p.empresa.logo, categorias: p.empresa.categorias },
   })
 
   for (const p of promos) {
@@ -190,6 +195,8 @@ export async function leerPiezasPublicas(
         titulo: n.item.name,
         subtitulo: '',
         imagen: n.imagenes[0] ?? n.item.imageUrl,
+        fotoLimpia: n.imagenes[0] ?? n.item.imageUrl,
+        servicio: n.item.type === 'SERVICE',
         imagenes: n.imagenes,
         precio: n.item.priceFrom != null ? `${n.item.hasVariants ? 'Desde ' : ''}${formatearPrecio(n.item.priceFrom, n.item.currency)}` : null,
         precioAntes: null,
@@ -213,6 +220,7 @@ export async function leerPiezasPublicas(
         titulo: o.title || o.itemName,
         subtitulo: o.itemName,
         imagen: o.imageUrl,
+        fotoLimpia: o.imageUrl,
         imagenes: o.imageUrl ? [o.imageUrl] : [],
         precio: formatearPrecio(o.precioAhora, o.currency),
         precioAntes: formatearPrecio(o.precioAntes, o.currency),
@@ -237,6 +245,7 @@ export async function leerPiezasPublicas(
         titulo: p.nombre,
         subtitulo: p.descripcion ?? '',
         imagen: p.imagenUrl,
+        fotoLimpia: p.imagenUrl,
         imagenes: p.imagenUrl ? [p.imagenUrl] : [],
         precio: precioPlan(Number(p.precio), p.vigenciaDias),
         precioAntes: null,
@@ -281,15 +290,18 @@ const PLANTILLAS_CON_COLOR: readonly FormatoBanner[] = ['PRECIO_GRANDE', 'ANTES_
  */
 async function completarColores(
   elegidas: { pieza: PiezaBanner; plantilla: FormatoBanner; ajuste: AjusteBanner }[],
+  portada: boolean,
 ): Promise<void> {
+  // La portada tiñe el encabezado con el color de cada foto; el diseño de hoy solo lo usa en dos plantillas.
+  const fotoDe = (e: { pieza: PiezaBanner }) => (portada ? fotoDePortada(e.pieza) : e.pieza.imagen)
   const pendientes = elegidas
-    .filter((e) => PLANTILLAS_CON_COLOR.includes(e.plantilla) && e.pieza.imagen && !e.ajuste.colorDominante)
+    .filter((e) => (portada || PLANTILLAS_CON_COLOR.includes(e.plantilla)) && fotoDe(e) && !e.ajuste.colorDominante)
     .slice(0, MAX_COLORES_POR_PASADA)
   const base = `${getSupabaseUrl().replace(/\/+$/, '')}/storage/v1/object/public/`
   await Promise.all(
     pendientes.map(async (e) => {
       try {
-        const color = await colorDominanteDeUrl(e.pieza.imagen!, base)
+        const color = await colorDominanteDeUrl(fotoDe(e)!, base)
         if (!color) return
         ;(e as { ajuste: AjusteBanner }).ajuste = { ...e.ajuste, colorDominante: color }
         await sinEmpresa('banners: guardar el color dominante calculado de una pieza', (tx) =>
@@ -307,12 +319,14 @@ async function completarColores(
 }
 
 /** La cola ya ordenada, con tope por empresa y tope total. */
-export async function heroesAutomaticosSinCache(espacio: Espacio, ahora = new Date()): Promise<HeroInicio[]> {
-  const piezas = await leerPiezasPublicas(espacio, ahora, { paraGuardar: true })
-  if (piezas.length === 0) return []
-  const ajustes = await leerAjustes([...new Set(piezas.map((p) => p.companyId))])
+export async function heroesAutomaticosSinCache(espacio: Espacio, ahora = new Date(), { portada = false } = {}): Promise<HeroInicio[]> {
+  const todas = await leerPiezasPublicas(espacio, ahora, { paraGuardar: true })
+  if (todas.length === 0) return []
+  const ajustes = await leerAjustes([...new Set(todas.map((p) => p.companyId))])
+  // La portada descarta ANTES de repartir los cupos las piezas sin foto limpia: no ocupan sitio.
+  const piezas = portada ? todas.filter((p) => fotoDePortada(p)) : todas
   const elegidas = armarCola(piezas, ajustes, ahora)
-  await completarColores(elegidas)
+  await completarColores(elegidas, portada)
   return elegidas.map((e) => heroDePieza(e.pieza, e.plantilla, e.ajuste))
 }
 
@@ -363,8 +377,8 @@ export async function filasDeCarrusel(companyId: string, ahora = new Date()): Pr
  * después de pintar la cáscara: por eso la revalidación va protegida
  * (`cacheProtegida`).
  */
-export async function getHeroesAutomaticos(espacio: Espacio): Promise<HeroInicio[]> {
-  return cacheProtegida(() => heroesAutomaticosSinCache(espacio), ['home-novedades-auto', espacio], {
+export async function getHeroesAutomaticos(espacio: Espacio, { portada = false } = {}): Promise<HeroInicio[]> {
+  return cacheProtegida(() => heroesAutomaticosSinCache(espacio, new Date(), { portada }), ['home-novedades-auto', espacio, portada ? 'portada' : 'banners'], {
     revalidate: 120,
     tags: [MARKETPLACE_TAG],
   })()

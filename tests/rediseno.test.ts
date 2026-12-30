@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { auditarRediseno, leerTokens as leerTokensSinTipar } from '../scripts/contraste.mjs'
+import { DESTINOS_CLIENTE, DESTINOS_CLIENTE_NUEVO, esDestinoActivo } from '../src/components/layout/destinos-cliente'
 import {
   MAX_CUENTAS_REDISENO,
   REDISENO_APAGADO,
@@ -93,15 +94,116 @@ test('los estilos y las letras nuevas solo entran por `AmbitoRediseno`', () => {
 })
 
 /**
- * QUIÉN ENCIENDE EL ÁMBITO. En la fase 1, solo la página interna de piezas. Cada fase añade aquí las suyas, junto con su
- * comparación de capturas con el interruptor apagado.
+ * QUIÉN ENCIENDE EL ÁMBITO. En la fase 1, la página interna de piezas; en la 2, el portal del cliente entero (su marco: encabezado y
+ * barra). Cada fase añade aquí las suyas, junto con su comparación de capturas con el interruptor apagado.
  */
-const PANTALLAS_CON_REDISENO = ['src/app/(rediseno)/superadmin/rediseno/piezas/page.tsx']
+const PANTALLAS_CON_REDISENO = ['src/app/(admin)/admin/personalizacion/portada/layout.tsx', 'src/app/(cliente)/layout.tsx', 'src/app/(rediseno)/superadmin/rediseno/piezas/page.tsx']
+const PUERTA = 'src/components/rediseno/PuertaRediseno.tsx'
 
 test('solo las pantallas ya rediseñadas usan el ámbito, y todas preguntan antes por el interruptor', () => {
-  const usan = archivos('src').filter((f) => f.endsWith('.tsx') && /rediseno\/AmbitoRediseno'/.test(readFileSync(f, 'utf8'))).sort()
+  const usan = archivos('src').filter((f) => f.endsWith('.tsx') && f !== PUERTA && /rediseno\/(?:AmbitoRediseno|PuertaRediseno)'/.test(readFileSync(f, 'utf8'))).sort()
   assert.deepEqual(usan, PANTALLAS_CON_REDISENO)
   for (const f of usan) assert.match(readFileSync(f, 'utf8'), /redisenoEncendido\(/, f)
+})
+
+test('una pantalla que hoy tiene otro diseño entra por la puerta que se carga aparte: apagado, no descarga los estilos nuevos', () => {
+  assert.match(readFileSync(PUERTA, 'utf8'), /dynamic\(\(\) => import\('\.\/AmbitoRediseno'\)/)
+  const layout = readFileSync('src/app/(cliente)/layout.tsx', 'utf8')
+  assert.match(layout, /<PuertaRediseno superficie="cliente">/)
+  assert.doesNotMatch(layout, /AmbitoRediseno/, 'importarlo directo mete `rediseno.css` en la página de todos')
+})
+
+// ── 2b. El marco del cliente (fase 2) ───────────────────────────────────────
+
+const nuevo = (label: string) => DESTINOS_CLIENTE_NUEVO.find((d) => d.label === label)!
+const encendidos = (ruta: string) => DESTINOS_CLIENTE_NUEVO.filter((d) => esDestinoActivo(ruta, d)).map((d) => d.label)
+
+test('la barra nueva son los cinco aprobados, en ese orden', () => {
+  assert.deepEqual(DESTINOS_CLIENTE_NUEVO.map((d) => d.label), ['Inicio', 'Explorar', 'Mi QR', 'Carrito', 'Cuenta'])
+  assert.equal(nuevo('Carrito').href, '/cliente/carrito')
+  assert.equal(nuevo('Cuenta').href, '/cliente/menu', '«Cuenta» es el Menú de hoy: ninguna de sus filas se pierde')
+})
+
+test('cada pantalla del cliente enciende como mucho un destino, y ninguna que hoy encienda uno se queda sin ninguno', () => {
+  const raiz = 'src/app/(cliente)'
+  const rutas = archivos(raiz)
+    .filter((f) => f.endsWith('/page.tsx'))
+    .map((f) => f.slice(raiz.length, -'/page.tsx'.length).replace(/\/\([^)]+\)/g, '').replace(/\[[^\]]+\]/g, 'x'))
+  assert.ok(rutas.length > 40, 'no se leyeron las pantallas')
+  for (const r of rutas) {
+    assert.ok(encendidos(r).length <= 1, `${r} enciende ${encendidos(r).join(' y ')}`)
+    if (DESTINOS_CLIENTE.some((d) => esDestinoActivo(r, d))) assert.equal(encendidos(r).length, 1, `${r} no enciende ninguno`)
+  }
+})
+
+test('la lista de «Mis negocios» es de Cuenta; la página de un negocio es de Explorar', () => {
+  assert.deepEqual(encendidos('/cliente/empresas'), ['Cuenta'])
+  assert.deepEqual(encendidos('/cliente/empresas/mi-negocio'), ['Explorar'])
+  const menu = readFileSync('src/app/(cliente)/cliente/menu/page.tsx', 'utf8')
+  assert.match(menu, /MIS_NEGOCIOS: Fila = \{ href: '\/cliente\/empresas'/)
+  assert.match(menu, /disenoNuevo \? filasDeCuenta\(\) : FILAS/, 'apagado, el Menú queda como hoy')
+  assert.match(menu, /\[MIS_NEGOCIOS, \.\.\.FILAS, \.\.\.FILAS_NUEVAS\]/, 'ya no está en la barra: tiene que ir de primera en Cuenta')
+})
+
+test('lo que salió del Inicio nuevo tiene su entrada en Cuenta', () => {
+  const menu = readFileSync('src/app/(cliente)/cliente/menu/page.tsx', 'utf8')
+  for (const ruta of ['empresas', 'planes', 'novedades', 'invita-y-gana', 'excursiones', 'cerca', 'cupones', 'bonos', 'mis-promociones', 'pedidos']) {
+    assert.ok(menu.includes(`href: '/cliente/${ruta}'`), `/cliente/${ruta} se queda sin entrada`)
+  }
+  assert.match(menu, /SIEMPRE_EN_CUENTA = new Set\(\[\.\.\.FILAS_NUEVAS\.map\(\(f\) => f\.href\), '\/cliente\/invita-y-gana'\]\)/)
+})
+
+test('el Inicio nuevo pinta solo las secciones de la demo', () => {
+  const inicio = readFileSync('src/components/cliente/inicio-nuevo/InicioNuevo.tsx', 'utf8')
+  const bloques = [...inicio.matchAll(/id="(inicio-[a-z-]+)"/g)].map((m) => m[1])
+  assert.deepEqual(bloques, ['inicio-relampago', 'inicio-membresia', 'inicio-menos', 'inicio-negocios'])
+  for (const ruta of ['/cliente/empresas', '/cliente/planes', '/cliente/novedades', '/cliente/excursiones', '/cliente/invita-y-gana']) {
+    assert.ok(!inicio.includes(ruta), `${ruta} no la dibuja la demo en el Inicio`)
+  }
+})
+
+test('el marco nuevo conserva todo lo que hace el de hoy', () => {
+  const hoy = sinComentarios(readFileSync('src/components/layout/CustomerShell.tsx', 'utf8'))
+  const marco = sinComentarios(readFileSync('src/components/layout/MarcoCliente.tsx', 'utf8'))
+  for (const cosa of [
+    'action="/cliente/buscar"',
+    'role="search"',
+    'id="buscador-membego"',
+    'href="/cliente/novedades"',
+    'data-testid="campana-avisos"',
+    'data-testid="campana-sin-leer"',
+    'href="/cliente/cerca"',
+    '<BannerDemo ',
+    '<NotificacionesPush flotante />',
+    'con-dock-inferior',
+    '<SentryUserSync',
+  ]) {
+    assert.ok(hoy.includes(cosa), `el marco de hoy ya no tiene ${cosa}: actualiza los dos`)
+    assert.ok(marco.includes(cosa), `falta ${cosa}`)
+  }
+  // Lo único que no lleva: la demo no dibuja el micrófono (decisión de Starlin, 30-12-2026). Apagado, sigue.
+  assert.ok(hoy.includes('<BotonVoz inputId="buscador-membego"'))
+  assert.ok(!marco.includes('BotonVoz'))
+  assert.match(marco, /<ExcursionCarritoWrapper>[\s\S]*<NavegacionCliente[\s\S]*<BarraCliente \/>[\s\S]*<\/ExcursionCarritoWrapper>/)
+  const barra = sinComentarios(readFileSync('src/components/layout/BarraCliente.tsx', 'utf8'))
+  assert.match(barra, /unidades \+ items\.length/, 'un solo carrito: productos y excursiones')
+  assert.match(barra, /aria-current=\{activo \? 'page' : undefined\}/)
+  assert.match(barra, /safe-area-inset-bottom/)
+  assert.match(CSS_LIMPIO, /--dock-inferior: 5\.5rem/, 'la barra flotante es más alta: el hueco del contenido y los avisos salen de aquí')
+})
+
+/** Archivos ya pasados al diseño nuevo. Sus letras salen de las clases de la guía (`text-h1`…`text-overline`), no de tamaños sueltos. */
+const YA_REDISENADOS = [
+  'src/components/layout/MarcoCliente.tsx',
+  'src/components/layout/BarraCliente.tsx',
+  ...archivos('src/components/cliente/inicio-nuevo'),
+]
+
+test('lo ya rediseñado no lleva tamaños de letra puestos a mano', () => {
+  for (const f of YA_REDISENADOS) {
+    const src = sinComentarios(readFileSync(f, 'utf8')).replace('supports-[-webkit-touch-callout:none]:text-base', '')
+    assert.deepEqual(src.match(/\btext-(?:xs|sm|base|lg|\d?xl|\[[\d.]+(?:px|rem)\])(?![\w-])/g) ?? [], [], f)
+  }
 })
 
 test('cada regla de `rediseno.css` cuelga del ámbito', () => {
@@ -238,4 +340,18 @@ test('lo que se toca con el dedo responde en 44 como mínimo, aunque se vea más
   const inset = (re: RegExp) => 2 * 16 * parseFloat(dedo.match(re)![1])
   assert.ok(38 + inset(/data-slot="chip"\][^{]*::after \{[^}]*inset: -([\d.]+)rem;/) >= 44, 'botón, chip y selector')
   assert.ok(26 + inset(/data-slot="switch"\]::after \{[^}]*inset: -([\d.]+)rem 0;/) >= 44, 'interruptor')
+})
+
+test('con el diseño nuevo, lo que es fijo dentro de una pantalla se queda en la pantalla y los avisos tienen su estilo', () => {
+  // La transición de entrada con `both` deja una transformación puesta: la barra de pedido, la de reservar y la felicitación
+  // acababan al final de la página. Con «reducir movimiento» no se nota, así que una captura no basta para vigilarlo.
+  assert.match(CSS, /\.animate-slide-up \{ animation-fill-mode: backwards; \}/)
+  for (const [ruta, pieza] of [
+    ['src/components/system/AvisoFlotante.tsx', 'aviso-flotante'],
+    ['src/components/system/InstalarApp.tsx', 'aviso-instalar'],
+    ['src/components/invitaciones/CelebracionOverlay.tsx', 'celebracion'],
+  ]) {
+    assert.ok(readFileSync(ruta, 'utf8').includes(`data-pieza="${pieza}"`), ruta)
+    assert.ok(CSS.includes(`[data-pieza="${pieza}"]`), pieza)
+  }
 })

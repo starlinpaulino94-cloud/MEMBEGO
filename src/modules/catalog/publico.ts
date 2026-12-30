@@ -236,6 +236,45 @@ export async function catalogoDeEmpresasRelacionadas(companyId: string, limite =
 }
 
 /** Una novedad del catálogo: el resumen público más lo que el carrusel del inicio necesita para ordenarla. */
+export interface ItemDelInicio extends ItemPublicoDetalle {
+  /** La variante que da el «desde»: la que se agrega al carrito desde la tarjeta. */
+  varianteId: string | null
+  /** Variantes a la venta: con más de una hay que elegir en la ficha. */
+  opciones: number
+  /** Slugs de las categorías de NEGOCIO de su empresa (los filtros del Inicio). */
+  categorias: string[]
+}
+
+/** Lo publicado por todas las empresas, para «Elegido para ti» y «Menos de …» del Inicio. */
+export async function itemsDelInicio(limite = MAX_ITEMS_PUBLICOS): Promise<ItemDelInicio[]> {
+  const tope = Math.min(Math.max(limite, 1), MAX_ITEMS_PUBLICOS)
+  const candidatas = await sinEmpresa('inicio: empresas con catálogo público', (tx) =>
+    tx.catalogItem.findMany({ where: { company: EMPRESA_VISIBLE, ...itemVisible(new Date()) }, distinct: ['companyId'], select: { companyId: true } })
+  )
+  const permitidas = [...(await conCatalogo(candidatas.map((c) => c.companyId)))]
+  if (permitidas.length === 0) return []
+  const filas = await sinEmpresa('inicio: productos y servicios publicados', (tx) =>
+    tx.catalogItem.findMany({
+      where: { companyId: { in: permitidas }, company: EMPRESA_VISIBLE, ...itemVisible(new Date()) },
+      include: {
+        ...INCLUIR,
+        company: { select: { ...INCLUIR.company.select, categories: { select: { category: { select: { slug: true, active: true } } } } } },
+      },
+      orderBy: [{ publishedAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
+      take: tope,
+    })
+  )
+  const salida: ItemDelInicio[] = []
+  for (const f of filas) {
+    const d = aDetallePublico(f)
+    if (!d) continue
+    const disponibles = d.variants.filter((v) => v.available)
+    const desde = disponibles.find((v) => v.price === d.priceFrom) ?? disponibles[0] ?? null
+    salida.push({ ...d, varianteId: desde?.id ?? null, opciones: disponibles.length, categorias: f.company.categories.filter((c) => c.category.active).map((c) => c.category.slug) })
+  }
+  return salida
+}
+
 export interface NovedadDeCatalogo {
   item: ItemPublicoResumen
   companyId: string

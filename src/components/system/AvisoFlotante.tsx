@@ -68,7 +68,7 @@ export function AvisoFlotante({
       className="fixed inset-x-0 z-40 px-3"
       style={{ bottom: 'calc(var(--dock-inferior) + env(safe-area-inset-bottom, 0px) + 0.75rem)' }}
     >
-      <div className={cn('animate-slide-up relative mx-auto flex max-w-md items-center gap-3 overflow-hidden rounded-2xl p-3 pb-4 shadow-xl', className)}>
+      <div data-pieza="aviso-flotante" className={cn('animate-slide-up relative mx-auto flex max-w-md items-center gap-3 overflow-hidden rounded-2xl p-3 pb-4 shadow-xl', className)}>
         {children}
         <button
           type="button"

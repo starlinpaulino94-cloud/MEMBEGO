@@ -18,6 +18,7 @@ import { admiteAudienciaHome } from './audiencia'
 import { heroPublico } from './hero-publico'
 import { MAX_CARRUSEL, combinarHeroes, panelAutomatico } from './banner-formatos'
 import { getHeroesAutomaticos } from './novedades-auto'
+import { getTarjetasDePortada } from './tarjetas-portada-datos'
 import { seleccionarNovedadesHero } from './novedades'
 import { contextoHeroPorDefecto, duracionLegible, hechosDeEmpresas, totalesVitrina } from './vitrina'
 import type {
@@ -280,7 +281,9 @@ async function heroesPorDefecto(
 export async function getInicioVista(
   user: SessionUser,
   categoriaSlug?: string,
-  espacio: Espacio = 'publico'
+  espacio: Espacio = 'publico',
+  /** El diseño nuevo solo enseña en la portada lo que tiene una foto sin letras. */
+  { portada = false }: { portada?: boolean } = {}
 ): Promise<InicioVista> {
   const publicada = await composicionAdmitida(user).catch(() => null)
   const tipos: readonly TipoBloque[] = publicada?.tipos ?? TIPOS_BLOQUE
@@ -616,6 +619,7 @@ export async function getInicioVista(
       esPrivadaMiembros: p.visibilidad === 'privada',
       esDeMiEmpresa: misEmpresasIds.has(p.company.id),
       motivo,
+      agotada: Boolean(p.venta?.agotada),
     }
   }
 
@@ -701,18 +705,28 @@ export async function getInicioVista(
     }
   }
 
+  // El Relámpago del rediseño no puede depender de a quién sigue la persona: suma las públicas que vencen pronto.
+  const relampago = [
+    ...porVencer,
+    ...(promoFeed?.expiranPronto ?? [])
+      .filter((p) => !porVencerVistos.has(p.id) && (!categoriaSlug || empresasIdsDeCategoria.has(p.company.id)))
+      .map((p) => armarPromoItem(p, 'vencimiento')),
+  ]
+
   const promocionesNovedades: PromocionesNovedadesVista = {
     paraTi,
     exclusivas,
     descuentos,
     porVencer,
+    relampago,
     total: pool.length,
   }
 
   // Las promociones activas alimentan el Hero principal en la sección de novedades
   const heroesPublicados = publicada
     ? (await Promise.all(publicada.slides.map((slide) => heroPublico(publicada.companyId, slide, espacio)))).filter(
-      (h): h is HeroInicio => h !== null
+      // La portada del diseño nuevo no enseña lo que no tiene foto sin letras.
+      (h): h is HeroInicio => h !== null && (!portada || Boolean(h.portada?.foto))
     )
     : []
 
@@ -720,11 +734,14 @@ export async function getInicioVista(
   // servicios, ofertas, planes), de lo más reciente a lo más viejo, con la imagen
   // y el color de cada pieza. Si no hay nada que enseñar, el respaldo de siempre:
   // las promociones destacadas.
-  const heroesAuto = await getHeroesAutomaticos(espacio).catch(() => [] as HeroInicio[])
+  const heroesAuto = await getHeroesAutomaticos(espacio, { portada }).catch(() => [] as HeroInicio[])
   const heroesPromos = heroesAuto.length > 0 ? [] : await heroesPorDefecto(paraTi.length > 0 ? paraTi : pool, 4)
 
+  // Con la portada nueva van delante las tarjetas que las empresas armaron con su foto sin letras.
+  const tarjetas = portada ? await getTarjetasDePortada(espacio).catch(() => [] as HeroInicio[]) : []
+
   // Los banners a medida del negocio van primero; la cola automática rellena hasta seis.
-  const heroes = combinarHeroes(heroesPublicados, [...heroesAuto, ...heroesPromos], MAX_CARRUSEL)
+  const heroes = combinarHeroes([...tarjetas, ...heroesPublicados], [...heroesAuto, ...heroesPromos], MAX_CARRUSEL)
 
   // Tarjeta relámpago del rediseño
   const urgentes = pool

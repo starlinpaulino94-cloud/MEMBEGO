@@ -27,7 +27,7 @@ export function OnboardingClienteFirstVisit({ onboarding }: { onboarding: Onboar
   if (!visible || onboarding.completados === onboarding.total) return null
 
   return (
-    <div className="relative">
+    <div data-con-cierre className="relative">
       <button
         type="button"
         onClick={snooze}

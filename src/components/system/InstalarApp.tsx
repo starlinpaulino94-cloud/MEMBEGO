@@ -80,6 +80,7 @@ export function InstalarApp() {
       role="dialog"
       aria-label="Instalar MembeGo"
       className="theme-landing fixed inset-x-0 bottom-0 z-toast px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:bottom-4 sm:left-auto sm:right-4 sm:max-w-sm sm:px-0 sm:pb-0"
+      data-pieza="aviso-instalar"
       data-testid="aviso-instalar"
     >
       <div className="rounded-2xl border border-border bg-card p-3 text-foreground shadow-xl">

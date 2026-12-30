@@ -20,6 +20,10 @@ export interface DestinoCliente {
   readonly label: string
   /** Prefijos extra que también marcan este destino como activo. */
   readonly match?: readonly string[]
+  /** Rutas que lo activan solo tal cual, sin lo que cuelga de ellas. */
+  readonly exactas?: readonly string[]
+  /** Rutas de las que lo activa solo lo que cuelga, no ellas mismas. */
+  readonly hijasDe?: readonly string[]
 }
 
 export const DESTINOS_CLIENTE: readonly DestinoCliente[] = [
@@ -51,8 +55,75 @@ export const DESTINOS_CLIENTE: readonly DestinoCliente[] = [
   },
 ]
 
+/**
+ * LOS CINCO DEL DISEÑO NUEVO (decisión 1, aprobada el 29-12-2026): Inicio · Explorar · Mi QR · Carrito · Cuenta. Solo se usan con el
+ * interruptor encendido (`MarcoCliente`). Las rutas son las mismas de arriba:
+ *  · «Explorar» es el Marketplace con otro nombre, y se enciende también al mirar la página de un negocio.
+ *  · «Cuenta» es el Menú: conserva todas sus filas y lleva «Mis negocios» de primera, que ya no está en la barra.
+ *  · «Carrito» baja del encabezado.
+ */
+export const DESTINOS_CLIENTE_NUEVO: readonly DestinoCliente[] = [
+  { href: '/cliente/inicio', label: 'Inicio' },
+  {
+    href: '/cliente/explorar?ver=ofertas',
+    label: 'Explorar',
+    match: [
+      '/cliente/explorar',
+      '/cliente/buscar',
+      '/cliente/promociones',
+      '/cliente/ofertas',
+      '/cliente/oferta',
+      '/cliente/cerca',
+      '/cliente/campanas',
+      '/cliente/excursiones',
+      '/cliente/planes',
+      '/cliente/ofertas-membego',
+      '/cliente/membresias-membego',
+    ],
+    hijasDe: ['/cliente/empresas'],
+  },
+  {
+    href: '/cliente/qr',
+    label: 'Mi QR',
+    match: ['/membresia', '/mis-membresias', '/cliente/mis-promociones'],
+  },
+  { href: '/cliente/carrito', label: 'Carrito' },
+  {
+    href: '/cliente/menu',
+    label: 'Cuenta',
+    match: [
+      '/cliente/perfil',
+      '/cliente/ajustes',
+      '/cliente/identidad',
+      '/cliente/pagos',
+      '/cliente/pedidos',
+      '/cliente/compras',
+      '/cliente/historial',
+      '/cliente/visitas',
+      '/cliente/citas',
+      '/cliente/mis-excursiones',
+      '/cliente/vehiculos',
+      '/cliente/regalos',
+      '/cliente/bonos',
+      '/cliente/cupones',
+      '/cliente/fidelizacion',
+      '/cliente/ruleta',
+      '/cliente/invita-y-gana',
+      '/cliente/referidos',
+      '/cliente/intereses',
+      '/cliente/ayuda',
+    ],
+    exactas: ['/cliente/empresas'],
+  },
+]
+
 /** Una ruta activa el destino si es él o cuelga de él (o de sus prefijos). La consulta del `href` no cuenta. */
 export function esDestinoActivo(pathname: string, destino: DestinoCliente): boolean {
   const bajo = (base: string) => pathname === base || pathname.startsWith(base + '/')
-  return bajo(destino.href.split('?')[0]!) || (destino.match ?? []).some(bajo)
+  return (
+    bajo(destino.href.split('?')[0]!) ||
+    (destino.match ?? []).some(bajo) ||
+    (destino.exactas ?? []).includes(pathname) ||
+    (destino.hijasDe ?? []).some((base) => pathname.startsWith(base + '/'))
+  )
 }

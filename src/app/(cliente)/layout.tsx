@@ -6,8 +6,11 @@ import { Inter } from 'next/font/google'
 import { requireRole } from '@/lib/auth/guards'
 import { sinEmpresa } from '@/lib/tenant'
 import { CustomerShell } from '@/components/layout/CustomerShell'
+import { MarcoCliente } from '@/components/layout/MarcoCliente'
+import { PuertaRediseno } from '@/components/rediseno/PuertaRediseno'
 import { LocationService } from '@/modules/geo/ubicaciones/service'
 import { nombreSiEsDemo } from '@/modules/demo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 const inter = Inter({ variable: '--font-inter', subsets: ['latin'] })
 
@@ -56,7 +59,7 @@ export default async function ClienteLayout({
   }
 
   const user = await requireRole('CLIENTE')
-  const [ubicacion, demo, avisosSinLeer] = await Promise.all([
+  const [ubicacion, demo, avisosSinLeer, disenoNuevo] = await Promise.all([
     user.metadata.dbUserId
       ? LocationService.primaria(user.metadata.dbUserId).catch(() => null)
       : Promise.resolve(null),
@@ -71,8 +74,28 @@ export default async function ClienteLayout({
           tx.notificacion.count({ where: { userId: user.metadata.dbUserId, leida: false, ...NOTIFICACIONES_VISIBLES } })
         ).catch(() => 0)
       : Promise.resolve(0),
+    redisenoEncendido(user.email),
   ])
   const zona = ubicacion?.sector?.name ?? ubicacion?.city?.name ?? null
+
+  if (disenoNuevo) {
+    return (
+      <PuertaRediseno superficie="cliente">
+        <MarcoCliente
+          email={user.email}
+          dbUserId={user.metadata.dbUserId}
+          role={user.metadata.role}
+          companyId={user.metadata.companyId ?? null}
+          // Como en la demo: el nombre que la persona le puso a su ubicación («Casa»), y si no, el sector.
+          zonaLabel={ubicacion?.label && ubicacion.label !== 'Otra' ? ubicacion.label : zona}
+          demoNombre={demo ?? null}
+          avisosSinLeer={avisosSinLeer}
+        >
+          {children}
+        </MarcoCliente>
+      </PuertaRediseno>
+    )
+  }
 
   return (
     <div className={`${inter.variable} retail min-h-screen bg-background text-foreground`}>

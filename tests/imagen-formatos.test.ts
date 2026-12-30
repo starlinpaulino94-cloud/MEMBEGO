@@ -29,7 +29,7 @@ const cerca = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <=
 
 test('cada sección tiene UN formato coherente: proporción = ancho/alto de la salida, y umbrales con sentido', () => {
   const ids = Object.keys(FORMATOS)
-  assert.deepEqual(ids.sort(), ['avatar', 'banner', 'bannerInicio', 'catalogo', 'compartir', 'excursion', 'fondo', 'galeria', 'logo', 'plan', 'promocion'])
+  assert.deepEqual(ids.sort(), ['avatar', 'banner', 'bannerInicio', 'catalogo', 'compartir', 'excursion', 'fondo', 'galeria', 'logo', 'plan', 'portadaInicio', 'promocion'])
   for (const f of Object.values(FORMATOS)) {
     cerca(f.aspecto, f.salida.ancho / f.salida.alto)
     assert.ok(f.minimoPx > 0 && f.minimoPx < f.recomendadoPx, f.id)
@@ -40,6 +40,7 @@ test('cada sección tiene UN formato coherente: proporción = ancho/alto de la s
 
 test('el banner del Inicio es vertical 4:5, la proporción de la tarjeta del carrusel', () => {
   cerca(FORMATOS.bannerInicio.aspecto, 4 / 5)
+  cerca(FORMATOS.portadaInicio.aspecto, 1080 / 1130)
   assert.deepEqual(FORMATOS.bannerInicio.salida, { ancho: 1080, alto: 1350 })
 })
 
