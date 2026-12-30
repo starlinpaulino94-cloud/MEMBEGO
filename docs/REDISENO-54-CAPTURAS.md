@@ -2,7 +2,7 @@
 
 Revisión del 30 de diciembre de 2026. Son las capturas de `docs/rediseno/capturas/paneles/` que `DETALLE-EMPRESA-Y-ADMIN.md` no une a ninguna ruta. Cada una se miró y se comparó con el código de `claude/rediseno-fase-3` (7a147a93), sin abrir la app.
 
-**No se programó nada.** Lo que falta se decide abajo, en "Preguntas para Starlin".
+**No se programó nada.** Starlin ya decidió cada punto: ver "Decisiones de Starlin", abajo.
 
 Este archivo está fuera de `docs/rediseno/` porque esa carpeta se reemplaza entera con cada paquete.
 
@@ -53,20 +53,78 @@ Este archivo está fuera de `docs/rediseno/` porque esa carpeta se reemplaza ent
 
 Al rediseñar la caja: `emp--app_caja---abrir` no enseña la **sucursal**, que hoy es obligatoria. Sí sale en `emp--cj_cierre--crear`, así que se conserva.
 
-## Preguntas para Starlin
+## Decisiones de Starlin (30 de diciembre de 2026)
 
-Ninguna detiene las fases 2 y 3. Cada una hace falta antes de su fase.
+Nada de esto se programa todavía. Cada punto se hace en su fase, con su plan aprobado antes. Lo que dice "pendiente" no se dibuja ni lleva un botón que no funcione. Estas decisiones mandan sobre lo que enseñe la demo.
 
-| # | Pregunta | Recomendación | Puntos | Antes de la fase |
-|---|---|---|---|---|
-| A | ¿Hacemos Mesas y reservas? | Responder primero las decisiones de `COMER-EN-EL-LOCAL.md` | 1 | 4B |
-| B | ¿Hacemos "Visitas de hoy" con Revertir? | Sí, con motivo obligatorio y solo para quien tenga permiso. Sin tiempo promedio | 4 | 6 |
-| C | ¿Se podrán editar o eliminar cajas, movimientos y visitas? | No. Son registros de dinero: se deja solo la consulta | 4, 5 | 6 |
-| D | ¿La empresa enciende sus aplicaciones o lo sigue haciendo Administración? | Que la empresa las pida y Administración apruebe, si alguna se va a cobrar | 8 | 8 |
-| E | ¿Completamos la caja: mixto en mostrador, cuadre de otros empleados y días, Excel, motivo y compartir? | Sí. El cuadre de otros, solo para dueño y gerente | 6, 13 a 16 | 8 |
-| F | ¿Administración verá todos los pedidos y resolverá reclamos? | La lista, sí. Los reclamos necesitan antes una regla: quién devuelve el dinero y en qué plazo | 2, 3 | 9 |
-| G | ¿Un solo porcentaje de comisión para todas o uno por empresa? | Uno por empresa, como hoy, con un valor general para las nuevas | 10 | 9 |
-| H | ¿Hacemos los interruptores de Sistema y la entrega a domicilio? | Los otros dos, sí. La entrega a domicilio es un proyecto aparte | 9 | 9 |
-| I | ¿Administración manejará categorías y el orden de la portada? | Sí | 11 | 9 |
-| J | ¿Los tres acuerdos de la demo reemplazan a los de hoy? | No. Usar los de hoy con nombres más claros y sumar la calculadora | 12 | 9 |
-| K | ¿Qué ve el mostrador: pedidos, cola, visitas, imprimir, foto y contraseña? | Pedidos, cola e imprimir, según el permiso de cada empleado. La foto puede esperar | 7, 17 a 19 | 10 |
+### A. Mesas y reservas: sí (fase 4B)
+
+- Las maneja Membego, en el sistema principal. Un restaurante usa Membego o `apps/restaurant`, nunca los dos.
+- Se empieza sin adelanto para grupos grandes.
+- Pedido de quien ya está en la mesa: sin comisión al principio. Si reservó o pidió antes de llegar: comisión normal.
+- Tarjeta desde la mesa: solo cuando CardNET esté activo.
+
+### B. Visitas de hoy: sí, con Revertir (fases 6 y 10)
+
+- Motivo obligatorio, solo con permiso, y queda guardado quién lo hizo y cuándo.
+- Al revertir, el uso vuelve al cliente una sola vez.
+- Sin tiempo promedio.
+
+### C. Editar o eliminar cajas, movimientos y visitas: no (fases 6, 8 y 10)
+
+- Un error de caja se corrige con otro movimiento y su motivo. Una visita, con Revertir.
+- No se copian de la demo los botones Editar y Eliminar en esas pantallas.
+
+### D. Aplicaciones: la empresa la solicita y Administración aprueba (fase 8)
+
+- Las que ya están encendidas siguen igual.
+
+### E. Caja: sí a todo (fase 8)
+
+- Pago mixto en mostrador, cuadre de otros empleados y otros días, tarjeta separada de "Otro", Excel, motivo de reimpresión y compartir.
+- El cuadre de otros es solo para dueño y gerente.
+- Se conservan la sucursal al abrir caja y el tamaño A4, aunque la demo no los enseñe.
+
+### F. Pedidos y reclamos (fase 9)
+
+- La lista de todos los pedidos: sí, con filtros y Excel.
+- Reclamos: todavía no. Antes de la fase 9 hay que proponerle a Starlin la regla: quién responde primero, en qué plazo y quién devuelve el dinero.
+
+### G. Comisión: una por empresa, más un valor general para las nuevas (fase 9)
+
+- Cambiar el valor general no toca a las empresas que ya existen.
+
+### H. Sistema (fase 9)
+
+- Sí a "Aceptar empresas nuevas" y "Pago con tarjeta en pedidos". El de tarjeta no se puede encender si CardNET no está activo.
+- Entrega a domicilio: es un proyecto aparte. No se dibuja en ningún sitio, tampoco al pagar (fase 4).
+- Pendiente: el rol de soporte limitado.
+
+### I. Categorías y portada: sí (fase 9)
+
+- Administración puede editar, poner foto, ordenar y ocultar.
+- Ocultar una categoría no borra sus productos ni los saca del buscador.
+
+### J. Acuerdos: se quedan los de hoy (fase 9)
+
+- Con nombres más claros y la calculadora "Qué arriesgas". No se cambian los acuerdos ya firmados.
+- Pendiente: "Descuento patrocinado".
+
+### K. Mostrador (fase 10)
+
+- Pedidos, cola, visitas de hoy e imprimir la factura, según el permiso de cada empleado.
+- No se le dan permisos nuevos a nadie automáticamente.
+- La foto y el cambio de contraseña se quedan como están hoy.
+
+### Por fase
+
+| Fase | Decisiones |
+|---|---|
+| 4 | H: sin entrega a domicilio al pagar |
+| 4B | A |
+| 6 | B, C |
+| 8 | C, D, E |
+| 9 | F, G, H, I, J |
+| 10 | B, C, K |
+
+Pendiente, sin dibujar: reclamos de pedidos, rol de soporte limitado, "Descuento patrocinado" y entrega a domicilio.
