@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
+import { diaLocal } from '../../src/modules/reportes/rango'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo } from './catalogo-arnes'
 
 /**
@@ -44,7 +45,9 @@ const PRODUCTO = `Crema con lotes E2E ${sufijo}`
 const OTRO = `Jabón con lotes E2E ${sufijo}`
 const SIN_LOTES = `Cinta sin lotes E2E ${sufijo}`
 
-const dia = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+// La pantalla cuenta los días en la zona del negocio: con la fecha UTC, de 8 p. m. a medianoche en República Dominicana todo
+// quedaba corrido un día.
+const dia = (n: number) => diaLocal(new Date(Date.now() + n * 86_400_000), 'America/Santo_Domingo')
 const VIEJO = dia(-10)
 const PRONTO = dia(10)
 const LEJANO = dia(400)
