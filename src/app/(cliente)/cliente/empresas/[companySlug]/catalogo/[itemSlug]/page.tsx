@@ -9,6 +9,9 @@ import { FichaDeItem } from '@/components/catalogo/FichaDeItem'
 import { CompraDeLaFicha } from '@/components/catalogo/AccionesDeCompra'
 import { RegistrarVisto } from '@/components/cliente/descubrir/RegistrarVisto'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { FichaNueva } from '@/components/cliente/descubrir/FichaNueva'
+import { negocioDeFicha, parecidosA } from '@/modules/descubrir/datos'
+import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
 
 interface Props {
   params: Promise<{ companySlug: string; itemSlug: string }>
@@ -37,11 +40,22 @@ export default async function FichaDeItemEnLaAppPage({ params }: Props) {
   if (!publica) notFound()
   const precios = publica.ofertas.length > 0 ? await preciosDeLaFichaParaMi(publica.item.company.slug, publica.item.variants.map((v) => v.id)) : {}
   const ficha = paraLaPersona(publica, precios)
-  return (
-    <>
-      {/* El historial de navegación del buscador nuevo, solo en este teléfono. */}
-      {(await redisenoEncendido(user.email)) ? <RegistrarVisto id={ficha.item.id} quien={user.supabaseId} /> : null}
-      <FichaDeItem ficha={ficha} espacio="app" ranuraOferta={null} ranuraCompra={<CompraDeLaFicha ficha={ficha} precios={precios} />} />
-    </>
-  )
+  if (await redisenoEncendido(user.email)) {
+    const negocio = await negocioDeFicha(ficha.item.company.slug)
+    const ids = negocio ? await parecidosA(ficha.item.id, negocio) : []
+    const porId = new Map((ids.length > 0 ? await cargarProductos({ ids }) : []).map((p) => [p.id, p]))
+    return (
+      <>
+        {/* El historial de navegación del buscador nuevo, solo en este teléfono. */}
+        <RegistrarVisto id={ficha.item.id} quien={user.supabaseId} />
+        <FichaNueva
+          ficha={ficha}
+          negocio={negocio}
+          parecidos={ids.flatMap((id) => porId.get(id) ?? [])}
+          compra={ficha.pedido?.habilitado ? <CompraDeLaFicha ficha={ficha} precios={precios} nuevo /> : null}
+        />
+      </>
+    )
+  }
+  return <FichaDeItem ficha={ficha} espacio="app" ranuraOferta={null} ranuraCompra={<CompraDeLaFicha ficha={ficha} precios={precios} />} />
 }

@@ -4,7 +4,7 @@
  * Las sugerencias salen de nombres PÚBLICOS (productos, negocios y categorías). Nunca de promociones: una privada o exclusiva
  * no puede asomar por el buscador.
  */
-import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
+import { precioCorto, type ProductoDelInicio } from '@/modules/home/inicio-nuevo'
 
 export const MAX_SUGERENCIAS = 8
 export const MAX_RECIENTES = 12
@@ -95,4 +95,68 @@ export function ordenarProductos(
 export function lineaDeNegocio(calificacion: number | null | undefined, ciudad: string | null | undefined): string {
   const nota = calificacion && calificacion > 0 ? `${Number(calificacion).toFixed(1)} de 5` : null
   return [nota, ciudad].filter(Boolean).join(' · ')
+}
+
+// ── Ofertas: la tarjeta de «Con descuento hoy» ─────────────────────────────
+
+export interface TarjetaDeDescuento {
+  readonly id: string
+  /** El título de la oferta: nombra la tarjeta para quien usa lector de pantalla. */
+  readonly titulo: string
+  readonly nombre: string
+  readonly negocio: string
+  readonly empresaSlug: string
+  readonly imagen: string | null
+  readonly href: string
+  readonly precio: string
+  readonly antes: string | null
+  readonly etiqueta: string | null
+  /** Por qué el precio de oferta no es el suyo (ya la usó, es solo para nuevos…). */
+  readonly nota: string | null
+  readonly paraTi: boolean
+  readonly servicio: boolean
+  /** La opción que se agrega desde la tarjeta. `null` = hay que abrir la oferta. */
+  readonly varianteId: string | null
+}
+
+export const SIN_TU_PRECIO = 'El precio de oferta no se aplica a tu compra'
+
+/**
+ * La tarjeta de una oferta con el precio de QUIEN MIRA (el mismo resumen que el carrito). Sin ese dato —negocio sin pedidos u
+ * opción agotada— se enseña lo público y no se puede agregar desde la tarjeta.
+ */
+export function aTarjetaDeDescuento(
+  o: {
+    id: string; title: string; itemName: string; variantName: string; varianteId: string; currency: string; precioAntes: string
+    precioAhora: string; imageUrl: string | null; empresa: { slug: string; name: string }; paraTi?: boolean
+  },
+  extra: {
+    mio: { precio: string; oferta: { ahorro: string } | null; notaOferta: string | null } | undefined
+    item: { type: string; imageUrl: string | null } | undefined
+    recibePedidos: boolean
+  },
+): TarjetaDeDescuento {
+  const { mio, item, recibePedidos } = extra
+  const sinSuPrecio = mio !== undefined && !mio.oferta
+  const precio = Number(mio?.precio ?? o.precioAhora)
+  const antes = Number(o.precioAntes)
+  const rebajado = !sinSuPrecio && antes > precio
+  const porcentaje = rebajado ? Math.round((1 - precio / antes) * 100) : 0
+  const servicio = item?.type === 'SERVICE'
+  return {
+    id: o.id,
+    titulo: o.title,
+    nombre: o.variantName && o.variantName !== o.itemName ? `${o.itemName} · ${o.variantName}` : o.itemName,
+    negocio: o.empresa.name,
+    empresaSlug: o.empresa.slug,
+    imagen: o.imageUrl ?? item?.imageUrl ?? null,
+    href: `/cliente/ofertas/${encodeURIComponent(o.id)}`,
+    precio: precioCorto(precio.toFixed(2), o.currency),
+    antes: rebajado ? precioCorto(antes.toFixed(2), o.currency) : null,
+    etiqueta: porcentaje > 0 ? `-${porcentaje} %` : null,
+    nota: sinSuPrecio ? (mio.notaOferta ?? SIN_TU_PRECIO) : null,
+    paraTi: o.paraTi === true,
+    servicio,
+    varianteId: recibePedidos && mio && item && !servicio ? o.varianteId : null,
+  }
 }

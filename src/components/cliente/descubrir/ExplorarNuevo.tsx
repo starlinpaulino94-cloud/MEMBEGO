@@ -1,31 +1,18 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { ChevronLeft, LayoutGrid, Search } from 'lucide-react'
+import { LayoutGrid, Search } from 'lucide-react'
 import { Foto } from '@/components/cliente/inicio/Modulo'
 import { ICONOS } from '@/components/cliente/inicio/VibeCategorias'
 import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
 import { colorDeCategoria } from '@/modules/home/categorias-color'
 import { ORDENES, type OrdenDeCategoria } from '@/modules/descubrir/reglas'
 import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
+import { Titulo } from './Titulo'
 
 export interface CategoriaDeExplorar {
   readonly id: string
   readonly slug: string
   readonly name: string
-}
-
-/** El título de cada pantalla de Explorar, con el botón de volver cuando se llegó desde otra. */
-function Titulo({ texto, volver }: { texto: string; volver?: string }) {
-  return (
-    <div className="des-tit">
-      {volver ? (
-        <Link href={volver} className="des-ico" aria-label="Volver">
-          <ChevronLeft aria-hidden />
-        </Link>
-      ) : null}
-      <h1>{texto}</h1>
-    </div>
-  )
 }
 
 /** El buscador gris de la demo: no escribe aquí, abre la pantalla de buscar. */

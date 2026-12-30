@@ -110,7 +110,7 @@ test.describe('Fase 4 · conversión desde el mapa', () => {
     await expect(page).toHaveURL(detalleUrl)
     await page.locator('a[href^="/cliente/promociones/"]').first().click()
     await expect(page).toHaveURL(/\/cliente\/promociones\/[a-z0-9-]+\?retorno=/)
-    await page.getByRole('button', { name: /adquirir promoción/i }).click()
+    await page.getByRole('button', { name: /adquirir promoción|obtener cupón|^comprar$/i }).click()
     await page.getByRole('button', { name: /activar ahora|continuar al pago/i }).click()
     await expect(page).toHaveURL(/\/cliente\/mis-promociones\/[a-z0-9-]+\?retorno=/)
 

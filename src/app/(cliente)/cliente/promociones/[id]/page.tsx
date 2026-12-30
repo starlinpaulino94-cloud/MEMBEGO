@@ -1,6 +1,9 @@
 import { notFound } from 'next/navigation'
 import { requireRole } from '@/lib/auth/guards'
-import { getPromotionDetail } from '@/modules/marketplace/cached'
+import { getPromotionDetail, getResenasEmpresa } from '@/modules/marketplace/cached'
+import { PromocionNueva } from '@/components/cliente/descubrir/PromocionNueva'
+import { negocioDeFicha } from '@/modules/descubrir/datos'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { estadoLimiteCliente } from '@/modules/promociones/compra'
 import { fichaEnEmpresa } from '@/modules/cliente/afiliacion'
 import { PromotionDetail } from '@/components/marketplace/PromotionDetail'
@@ -58,28 +61,36 @@ export default async function ClientePromocionPage({
       ? await estadoLimiteCliente(miFicha, promotion.id, promotion.venta.limitePorCliente)
       : { limite: null, adquiridas: 0, alcanzado: false }
 
-  return (
-    <PromotionDetail
-      mode="app"
-      promotion={promotion}
+  const nuevo = await redisenoEncendido(user.email)
+  const boton = (venta: NonNullable<typeof promotion.venta>) => (
+    <ComprarPromoButton
+      nuevo={nuevo}
+      promocionId={promotion.id}
+      precio={venta.precio}
+      agotada={venta.agotada}
+      yaAdquirida={limite.alcanzado}
+      unSoloUso={venta.limitePorCliente === 1}
       retorno={retorno}
-        comprarSlot={
-        promotion.venta ? (
-          <ComprarPromoButton
-            promocionId={promotion.id}
-            precio={promotion.venta.precio}
-            agotada={promotion.venta.agotada}
-            yaAdquirida={limite.alcanzado}
-            unSoloUso={promotion.venta.limitePorCliente === 1}
-            retorno={retorno}
-            // Negocio que la persona todavía no tiene: el botón lo dice antes de
-            // pulsarlo. Empezar a seguir a alguien es un efecto que se avisa, no
-            // una letra pequeña.
-            empresaNueva={!esMiEmpresa && !miFicha}
-            empresa={promotion.company.name}
-          />
-        ) : undefined
-      }
+      // Negocio que la persona todavía no tiene: el botón lo dice antes de
+      // pulsarlo. Empezar a seguir a alguien es un efecto que se avisa, no
+      // una letra pequeña.
+      empresaNueva={!esMiEmpresa && !miFicha}
+      empresa={promotion.company.name}
     />
   )
+
+  if (nuevo) {
+    const [negocio, resenas] = await Promise.all([negocioDeFicha(promotion.company.slug), getResenasEmpresa(promotion.company.id)])
+    return (
+      <PromocionNueva
+        promotion={promotion}
+        retorno={retorno}
+        comprarSlot={promotion.venta ? boton(promotion.venta) : undefined}
+        negocio={negocio}
+        resenas={resenas}
+      />
+    )
+  }
+
+  return <PromotionDetail mode="app" promotion={promotion} retorno={retorno} comprarSlot={promotion.venta ? boton(promotion.venta) : undefined} />
 }

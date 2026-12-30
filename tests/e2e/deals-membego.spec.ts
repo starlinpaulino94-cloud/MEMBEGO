@@ -50,7 +50,11 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     await p.goto(url)
     const tarjeta = p.getByRole('article', { name: TITULO })
     await expect(tarjeta).toBeVisible()
-    await tarjeta.getByRole('button', { name: 'Obtener oferta' }).click()
+    const boton = tarjeta.getByRole('button', { name: 'Obtener oferta' })
+    if (await boton.count()) return boton.click()
+    // Diseño nuevo: la tarjeta abre la oferta y se obtiene allí.
+    await tarjeta.getByRole('link').first().click()
+    await p.getByRole('button', { name: 'Obtener oferta' }).click()
   }
 
   test('prepara: una empresa con ofertas, catálogo y pedidos; otra con catálogo y pedidos pero SIN ofertas', async () => {
@@ -292,7 +296,7 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     await p3.goto(OFERTAS_EN_LA_APP)
     const tarjeta = p3.getByRole('article', { name: TITULO })
     if (await tarjeta.count()) {
-      await tarjeta.getByRole('button', { name: 'Obtener oferta' }).click()
+      await obtener(p3, OFERTAS_EN_LA_APP)
       await expect(p3.getByText(/se agotó/).first()).toBeVisible({ timeout: 20_000 })
     }
     expect(await prismaDeArnes().dealClaim.count({ where: { dealId } })).toBe(2)

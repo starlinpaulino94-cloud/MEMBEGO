@@ -18,6 +18,9 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ExplorarCategoria, ExplorarLista, ExplorarPortada } from '@/components/cliente/descubrir/ExplorarNuevo'
 import { NegociosLista } from '@/components/cliente/descubrir/NegociosLista'
+import { CabeceraDeOfertas } from '@/components/cliente/descubrir/OfertasNuevo'
+import { TarjetaDescuento } from '@/components/cliente/descubrir/TarjetaDescuento'
+import { tarjetasDeDescuento } from '@/modules/descubrir/datos'
 import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
 import { ordenarProductos, ordenDe } from '@/modules/descubrir/reglas'
 import { cargarProductos, fotosDeCategorias } from '@/modules/home/inicio-nuevo-datos'
@@ -155,6 +158,48 @@ export default async function ExplorarPage({
 
   // ── Diseño nuevo: las pantallas de la demo, con estos mismos datos ───────
   if (await redisenoEncendido(user.email)) {
+    // «Ofertas» es la pantalla de la demo con sus tres pestañas; las promociones van en la suya.
+    if (ver === 'ofertas') {
+      const tarjetas = await tarjetasDeDescuento(ofertas)
+      return (
+        <div className="ini des" data-sin-encabezado="explorar">
+          <CabeceraDeOfertas activa="descuento" q={search} categoria={categoriaNegocio ?? ''} />
+          <div className="des-pad">
+            {search ? (
+              <p className="des-filtro">
+                <span>
+                  Para «<b>{search}</b>»
+                </span>
+                <Link href={href({ q: null })} className="ini-lnk">
+                  Quitar
+                </Link>
+              </p>
+            ) : null}
+            {categorias.length > 0 ? (
+              <nav aria-label="Categorías" className="des-chips">
+                {[{ id: 'todas', slug: null, name: 'Todas' }, ...categorias].map((c) => (
+                  <Link key={c.id} href={href({ category: c.slug })} className="des-chip" aria-current={(c.slug ?? '') === (categoriaNegocio ?? '') ? 'page' : undefined}>
+                    {c.name}
+                  </Link>
+                ))}
+              </nav>
+            ) : null}
+            {tarjetas.length > 0 ? (
+              <div className="ini-mas des-sin-borde">
+                {tarjetas.map((t) => (
+                  <TarjetaDescuento key={t.id} t={t} />
+                ))}
+              </div>
+            ) : (
+              <div className="ini-vacio">
+                <h2 className="des-sec">{search ? `Sin ofertas para «${search}»` : 'Por ahora no hay ofertas con descuento'}</h2>
+              </div>
+            )}
+          </div>
+        </div>
+      )
+    }
+
     const lista =
       companies.length > 0 ? (
         <NegociosLista negocios={companies} seguidasIds={[...seguidas]} />
@@ -188,22 +233,7 @@ export default async function ExplorarPage({
     }
 
     let contenido = lista
-    if (ver === 'ofertas') {
-      contenido = (
-        <>
-          <Link href="/cliente/promociones" className="des-chip des-suelto">
-            Guardadas y de tus negocios
-          </Link>
-          {promociones.length + ofertas.length > 0 ? (
-            rejillaDeOfertas
-          ) : (
-            <div className="ini-vacio">
-              <h2 className="des-sec">{search ? `Sin ofertas para «${search}»` : 'Por ahora no hay ofertas disponibles'}</h2>
-            </div>
-          )}
-        </>
-      )
-    } else if (ver !== 'negocios') {
+    if (ver !== 'negocios') {
       // Las mismas tarjetas del Inicio, en el orden de la lista y con el precio de esta persona.
       const porId = new Map((await cargarProductos({ ids: items.items.map((i) => i.id) })).map((p) => [p.id, p]))
       const productos = items.items.flatMap((i) => porId.get(i.id) ?? [])
@@ -226,7 +256,7 @@ export default async function ExplorarPage({
     }
     return (
       <ExplorarLista
-        titulo={ver === 'negocios' ? 'Negocios' : ver === 'ofertas' ? 'Ofertas' : ver === 'servicios' ? 'Servicios' : 'Productos'}
+        titulo={ver === 'negocios' ? 'Negocios' : ver === 'servicios' ? 'Servicios' : 'Productos'}
         categorias={categorias}
         categoriaActiva={categoriaActiva?.slug ?? ''}
         hrefDeCategoria={(slug) => href({ category: slug })}

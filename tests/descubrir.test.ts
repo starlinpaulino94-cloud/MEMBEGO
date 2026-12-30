@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   alFrente,
+  aTarjetaDeDescuento,
+  SIN_TU_PRECIO,
   fotoDeBusqueda,
   lineaDeNegocio,
   ordenDe,
@@ -65,4 +67,37 @@ test('un negocio sin calificaciones no enseña ninguna inventada', () => {
 test('las sugerencias nunca salen de promociones: solo de productos, negocios y categorías públicas', () => {
   const datos = readFileSync('src/modules/descubrir/datos.ts', 'utf8')
   assert.doesNotMatch(datos, /promocion\.|deal\.|ofertasPublicas/i)
+})
+
+// ── Ofertas: el precio de la tarjeta es el de quien mira ───────────────────
+
+const oferta = {
+  id: 'd1', title: 'Labial a mitad', itemName: 'Labial mate', variantName: 'Labial mate', varianteId: 'v1', currency: 'DOP',
+  precioAntes: '650.00', precioAhora: '325.00', imageUrl: null, empresa: { slug: 'piel', name: 'Piel Clara' },
+}
+const articulo = { type: 'PHYSICAL_PRODUCT', imageUrl: '/foto.webp' }
+
+test('la tarjeta de una oferta enseña el precio de esta persona y deja agregar el producto', () => {
+  const t = aTarjetaDeDescuento(oferta, { mio: { precio: '325.00', oferta: { ahorro: '325.00' }, notaOferta: null }, item: articulo, recibePedidos: true })
+  assert.equal(t.precio, 'RD$325')
+  assert.equal(t.antes, 'RD$650')
+  assert.equal(t.etiqueta, '-50 %')
+  assert.equal(t.varianteId, 'v1')
+  assert.equal(t.imagen, '/foto.webp')
+  assert.equal(t.href, '/cliente/ofertas/d1')
+})
+
+test('si la oferta ya no le rebaja, la tarjeta no promete descuento y dice por qué', () => {
+  const t = aTarjetaDeDescuento(oferta, { mio: { precio: '650.00', oferta: null, notaOferta: null }, item: articulo, recibePedidos: true })
+  assert.equal(t.precio, 'RD$650')
+  assert.equal(t.antes, null)
+  assert.equal(t.etiqueta, null)
+  assert.equal(t.nota, SIN_TU_PRECIO)
+})
+
+test('un servicio, o un negocio que no recibe pedidos, se abre en vez de agregarse', () => {
+  const mio = { precio: '325.00', oferta: { ahorro: '325.00' }, notaOferta: null }
+  assert.equal(aTarjetaDeDescuento(oferta, { mio, item: { type: 'SERVICE', imageUrl: null }, recibePedidos: true }).varianteId, null)
+  assert.equal(aTarjetaDeDescuento(oferta, { mio, item: articulo, recibePedidos: false }).varianteId, null)
+  assert.equal(aTarjetaDeDescuento(oferta, { mio: undefined, item: articulo, recibePedidos: true }).varianteId, null)
 })
