@@ -127,7 +127,7 @@ test('la barra separa el Marketplace de Mis negocios, y cada negocio se abre des
   }
   await expect(page.getByRole('heading', { name: 'Mis negocios' })).toBeVisible()
   const fila = page.getByRole('link', { name: new RegExp(`Recorrido barra ${SUFIJO}`) })
-  await expect(fila).toContainText(nuevo ? 'La sigues' : 'La sigues · planes desde')
+  await expect(fila).toContainText(nuevo ? 'Lo sigues' : 'La sigues · planes desde')
   await fila.click()
   await expect(page).toHaveURL(new RegExp(`/cliente/empresas/${e.slug}$`))
 })

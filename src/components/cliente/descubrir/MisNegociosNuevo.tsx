@@ -20,7 +20,7 @@ export function MisNegociosNuevo({ negocios, error }: { negocios: readonly Negoc
             <ul className="des-lista-c">
               {negocios.map(({ company, esFavorita, estado }) => (
                 <li key={company.id} className="des-fila-fav">
-                  <FotoFila foto={company.bannerUrl ?? company.logoUrl} titulo={company.name} linea={estado.activa ? 'Eres miembro' : estado.texto.split(' · planes desde')[0]!} href={`/cliente/empresas/${company.slug}`} />
+                  <FotoFila foto={company.bannerUrl ?? company.logoUrl} titulo={company.name} linea={estado.activa ? 'Eres miembro' : estado.texto.split(' · planes desde')[0]!.replace('La sigues', 'Lo sigues')} href={`/cliente/empresas/${company.slug}`} />
                   <BotonFavorito companyId={company.id} nombre={company.name} favorita={esFavorita} />
                 </li>
               ))}

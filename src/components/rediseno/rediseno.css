@@ -700,7 +700,7 @@
   & .des-bl1 .ini-mut { white-space: normal; }
   & .des-filas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; }
   & .des-fue { width: 1rem; height: 1rem; color: #e4570b; }
-  & .des-capa { display: grid; gap: 0.625rem; padding: 1.125rem 0.9375rem calc(env(safe-area-inset-bottom, 0px) + 0.9375rem); }
+  & .des-capa { margin: 0; min-height: 0; display: grid; gap: 0.625rem; padding: 1.125rem 0.9375rem calc(env(safe-area-inset-bottom, 0px) + 0.9375rem); }
   & .des-interruptores { padding-block: 0.25rem; }
   & .des-interruptores > * { display: flex; align-items: center; justify-content: space-between; gap: 0.625rem; min-height: 3rem; }
   & .des-interruptores > * + * { border-top: 1px solid #1a0f3a14; }
@@ -848,7 +848,7 @@
   & .des-compartir { display: flex; justify-content: center; }
   & .des-compartir > div { width: 100%; }
   & .des-compartir > :is(button, div) > svg, & .des-compartir > div > button > svg { display: none; }
-  & .des-compartir > button, & .des-compartir > div > button { width: 100%; min-height: 2.875rem; padding-block: 0.625rem; border-radius: 1rem; background: var(--accent); box-shadow: none; color: var(--primary); font-family: var(--rd-letra-titulo); font-size: 0.9375rem; }
+  & .des-compartir > button, & .des-compartir > div > button { width: 100%; min-height: 2.875rem; padding-block: 0.625rem; border: 0; border-radius: 1rem; background: var(--accent); box-shadow: none; color: var(--primary); font-family: var(--rd-letra-titulo); font-size: 0.9375rem; }
 
   & .des-condiciones { display: grid; gap: 0.5rem; }
   & .des-condiciones li { display: flex; align-items: flex-start; gap: 0.5rem; }

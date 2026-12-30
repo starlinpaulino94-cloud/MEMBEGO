@@ -898,7 +898,7 @@ export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userI
           </div>
         )}
         {error && error.codigo !== 'consentimiento_requerido' && (
-          <div className={`absolute inset-x-3 z-[500] mx-auto max-w-md rounded-xl border border-warning/40 bg-warning/10 p-3 text-small text-warning elevation-3 backdrop-blur lg:bottom-16 ${nuevo ? 'bottom-16' : 'bottom-[8.5rem]'}`}>
+          <div className={`absolute inset-x-3 z-[500] mx-auto max-w-md rounded-xl border p-3 text-small elevation-3 lg:bottom-16 ${nuevo ? 'bottom-16 border-border bg-card text-foreground' : 'bottom-[8.5rem] border-warning/40 bg-warning/10 text-warning backdrop-blur'}`}>
             {error.mensaje}
           </div>
         )}

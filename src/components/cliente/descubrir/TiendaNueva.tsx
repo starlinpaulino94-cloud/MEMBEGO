@@ -47,6 +47,9 @@ const DIA = { timeZone: 'America/Santo_Domingo', day: 'numeric', month: 'long' }
 const dia = (d: Date | string) => new Intl.DateTimeFormat('es-DO', DIA).format(new Date(d))
 const diaYHora = (d: Date | string) => new Intl.DateTimeFormat('es-DO', { ...DIA, hour: 'numeric', minute: '2-digit' }).format(new Date(d))
 
+/** «08:00–18:00» como lo escribe la demo: «8:00 a. m. a 6:00 p. m.». */
+const horaDeDoce = (texto: string | null) =>
+  texto?.replace(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g, (_, h: string, m: string) => `${Number(h) % 12 || 12}:${m} ${Number(h) < 12 ? 'a. m.' : 'p. m.'}`).replaceAll('–', ' a ') ?? null
 const abiertoAhora = (s: SucursalPublic) => estaAbierto(s.horarioDetallado as HorarioDetallado | null)
 
 function Sucursal({ s }: { s: SucursalPublic }) {
@@ -116,7 +119,7 @@ export async function TiendaNueva({
   const lugar = [company.ciudad, company.provincia].filter(Boolean).join(', ')
   const conHorario = sucursales?.find((s) => abiertoAhora(s) !== null) ?? null
   const abierto = conHorario ? abiertoAhora(conHorario) : null
-  const horario = company.horario || (conHorario ? textoHorarioHoy(conHorario.horarioDetallado as HorarioDetallado | null) : null)
+  const horario = company.horario || (conHorario ? horaDeDoce(textoHorarioHoy(conHorario.horarioDetallado as HorarioDetallado | null)) : null)
   const novedades = [
     ...posts.eventos.map((e) => ({ id: e.id, cuando: [e.fechaEvento ? diaYHora(e.fechaEvento) : null, e.lugar].filter(Boolean).join(' · '), titulo: e.titulo, texto: e.contenido })),
     ...posts.noticias.map((n) => ({ id: n.id, cuando: dia(n.publicadaEn), titulo: n.titulo, texto: n.contenido })),
