@@ -64,6 +64,7 @@ export function FollowButton({ companyId, companyName, redirectTo }: FollowButto
         onClick={() =>
           router.push(`/login?redirect=${encodeURIComponent(redirectTo)}`)
         }
+        data-siguiendo="false"
         className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-primary/30 bg-card px-5 py-3 text-label-lg text-primary transition-colors duration-fast hover:bg-brand-primary-soft sm:w-auto"
       >
         <Plus className="h-4 w-4" aria-hidden /> Seguir empresa
@@ -121,6 +122,7 @@ export function FollowButton({ companyId, companyName, redirectTo }: FollowButto
       <button
         onClick={handleFollow}
         disabled={pending}
+        data-siguiendo={following}
         className={`inline-flex flex-1 items-center justify-center gap-2 rounded-full px-5 py-3 text-label-lg transition-colors duration-fast disabled:opacity-60 sm:flex-none ${
           following
             ? 'border border-border bg-card text-foreground hover:border-primary/40'

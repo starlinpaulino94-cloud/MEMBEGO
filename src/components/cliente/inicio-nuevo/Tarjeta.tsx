@@ -9,7 +9,7 @@ import { useCarrito } from '@/components/checkout/useCarrito'
 import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
 
 /** La tarjeta de producto de la demo: foto, nombre, precio de quien mira, negocio y el botón redondo. */
-export function TarjetaProducto({ p }: { p: ProductoDelInicio }) {
+export function TarjetaProducto({ p, nota, sinBoton }: { p: ProductoDelInicio; nota?: string | null; sinBoton?: boolean }) {
   const router = useRouter()
   const { agregar } = useCarrito()
   const [agregado, setAgregado] = useState(false)
@@ -37,15 +37,18 @@ export function TarjetaProducto({ p }: { p: ProductoDelInicio }) {
           </s>
         ) : null}
         <span className="ini-mut">{p.negocio}</span>
+        {nota ? <span className="ini-mut">{nota}</span> : null}
       </Link>
       {p.etiqueta ? (
         <span className="ini-tag" data-membego={p.etiqueta.startsWith('-') ? undefined : ''}>
           {p.etiqueta}
         </span>
       ) : null}
-      <button type="button" className="ini-ag" onClick={alTocar} aria-label={`${p.servicio ? 'Reservar' : 'Agregar'} ${p.nombre}`}>
-        <Icono className="size-[1.375rem]" aria-hidden />
-      </button>
+      {sinBoton ? null : (
+        <button type="button" className="ini-ag" onClick={alTocar} aria-label={`${p.servicio ? 'Reservar' : 'Agregar'} ${p.nombre}`}>
+          <Icono className="size-[1.375rem]" aria-hidden />
+        </button>
+      )}
     </article>
   )
 }

@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input'
 import { EmptyState } from '@/components/system/EmptyState'
 import { RailOverflowHint } from '@/components/ui/RailOverflowHint'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
+import { FilaCercana } from '@/components/cliente/descubrir/FilaCercana'
 import { cn } from '@/lib/utils'
 import { COLOR_MARCA_POR_DEFECTO, brandDisplayForeground, normalizeCompanyBrandColor } from '@/lib/company-branding'
 import {
@@ -141,7 +142,8 @@ function urlImagenSegura(url: string | null): string | null {
   return null
 }
 
-export function MapaCercaDeMi({ userId }: { userId: string | null }) {
+export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null; nuevo?: boolean }) {
+  // `nuevo` = la pantalla de la demo: el mapa en su caja y la lista debajo, sin hoja inferior.
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<LeafletMap | null>(null)
   const clusterRef = useRef<{ clear: () => void; add: (m: unknown) => void } | null>(null)
@@ -314,11 +316,13 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
    */
   const seleccionar = useCallback((s: SucursalCercana) => {
     setSeleccionado(s.id)
+    // Con la lista debajo del mapa, bajar hasta la fila en un teléfono escondería el mapa y su tarjeta.
+    if (nuevo && !window.matchMedia('(min-width: 64rem)').matches) return
     document.getElementById(`cercano-${s.id}`)?.scrollIntoView({
       behavior: 'smooth',
       block: 'nearest',
     })
-  }, [])
+  }, [nuevo])
 
   // ── Dibujar marcadores (clusters) y popups desde `resultados` ──────────────
   const pintarMarcadores = useCallback((cluster: { clear: () => void; add: (m: unknown) => void }, items: SucursalCercana[]) => {
@@ -671,16 +675,22 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
     if (map) map.flyTo([s.latitud, s.longitud], Math.max(map.getZoom(), 15), { duration: 0.6 })
   }
 
+  // En un teléfono, el mapa queda arriba de la lista: se vuelve a él para ver el negocio señalado.
+  const verEnElMapa = (s: SucursalCercana) => {
+    marcarEnMapa(s)
+    containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
+
   return (
-    <div className="lg:grid lg:gap-4 lg:px-8 lg:py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+    <div className={nuevo ? 'cer-cuerpo' : 'lg:grid lg:gap-4 lg:px-8 lg:py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]'}>
       {/* ── Mapa ──────────────────────────────────────────────────────────────
           En móvil ocupa el alto útil completo (menos el header del shell y la
           barra inferior) y sin bordes: es la pantalla. En escritorio vuelve a
           ser un panel con su tarjeta al lado. */}
-      <section className="relative overflow-hidden lg:rounded-xl lg:border lg:border-border">
+      <section className={nuevo ? 'cer-caja relative overflow-hidden' : 'relative overflow-hidden lg:rounded-xl lg:border lg:border-border'}>
         <div
           ref={containerRef}
-          className="h-[calc(100svh-3.5rem-4.5rem)] w-full lg:h-[calc(100vh-8rem)]"
+          className={nuevo ? 'cer-mapa w-full' : 'h-[calc(100svh-3.5rem-4.5rem)] w-full lg:h-[calc(100vh-8rem)]'}
         />
 
         {/* LOS z-[500] Y z-[600] DE ESTE ARCHIVO SE QUEDAN, Y NO ES DESCUIDO.
@@ -820,7 +830,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
           // `flex-wrap` partía las seis opciones en dos filas y el control
           // acababa siendo un bloque que tapaba medio mapa. En una sola línea
           // que se desplaza, ocupa el alto de una píldora y se sigue leyendo.
-          <div className="no-scrollbar absolute bottom-[4.75rem] left-1/2 z-[500] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 gap-1 overflow-x-auto rounded-full border border-border bg-card/95 p-1 elevation-2 backdrop-blur lg:bottom-3">
+          <div className={cn('no-scrollbar absolute left-1/2 z-[500] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 gap-1 overflow-x-auto rounded-full border border-border bg-card/95 p-1 elevation-2 backdrop-blur lg:bottom-3', nuevo ? 'bottom-3' : 'bottom-[4.75rem]')}>
             {RADIOS.map((km) => (
               <button
                 key={km}
@@ -851,7 +861,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
             Solo en móvil: en escritorio su fila ya se resalta en la columna
             de al lado, y una tarjeta encima taparía el mapa sin aportar. */}
         {negocioSeleccionado && !error && (
-          <div className="absolute inset-x-3 bottom-[8.5rem] z-[600] lg:hidden">
+          <div className={cn('absolute inset-x-3 z-[600] lg:hidden', nuevo ? 'bottom-16' : 'bottom-[8.5rem]')}>
             <TarjetaSeleccionado
               s={negocioSeleccionado}
               onCerrar={() => setSeleccionado(null)}
@@ -861,7 +871,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
 
         {/* Estado: consentimiento / errores */}
         {error?.codigo === 'consentimiento_requerido' && (
-          <div className="absolute inset-x-3 bottom-[8.5rem] z-[500] mx-auto max-w-md rounded-xl border border-border bg-card/95 p-4 elevation-3 backdrop-blur lg:bottom-16">
+          <div className={cn('absolute inset-x-3 z-[500] mx-auto max-w-md rounded-xl border border-border bg-card/95 p-4 elevation-3 backdrop-blur lg:bottom-16', nuevo ? 'bottom-16' : 'bottom-[8.5rem]')}>
             <p className="text-h4">Autoriza el uso de tu ubicación</p>
             <p className="mt-1 text-caption">
               Solo usamos tu ubicación para mostrarte negocios cercanos. Nunca la compartimos con otras empresas.
@@ -873,7 +883,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
           </div>
         )}
         {error && error.codigo !== 'consentimiento_requerido' && (
-          <div className="absolute inset-x-3 bottom-[8.5rem] z-[500] mx-auto max-w-md rounded-xl border border-warning/40 bg-warning/10 p-3 text-small text-warning elevation-3 backdrop-blur lg:bottom-16">
+          <div className={cn('absolute inset-x-3 z-[500] mx-auto max-w-md rounded-xl border border-warning/40 bg-warning/10 p-3 text-small text-warning elevation-3 backdrop-blur lg:bottom-16', nuevo ? 'bottom-16' : 'bottom-[8.5rem]')}>
             {error.mensaje}
           </div>
         )}
@@ -881,7 +891,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
 
       {/* ── Filtros + Lista ───────────────────────────────────────────────────
           Escritorio: columna fija al lado del mapa. */}
-      <section className="hidden flex-col gap-3 lg:flex">
+      <section className={nuevo ? 'cer-lista flex flex-col gap-3' : 'hidden flex-col gap-3 lg:flex'} aria-label={nuevo ? 'Negocios cerca' : undefined}>
         <ChipsFiltro filtros={filtros} onToggle={toggleFiltro} />
 
         <div className="flex items-center justify-between text-sm">
@@ -907,49 +917,55 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
           />
         ) : (
           <ul className="flex flex-col gap-2.5 lg:max-h-[calc(100vh-300px)] lg:overflow-auto lg:pr-1">
-            {resultados.map((s) => (
-              <TarjetaNegocio key={s.id} s={s} activa={seleccionado === s.id} onAbrir={marcarEnMapa} />
-            ))}
+            {resultados.map((s) =>
+              nuevo ? (
+                <FilaCercana key={s.id} s={s} activa={seleccionado === s.id} onAbrir={verEnElMapa} />
+              ) : (
+                <TarjetaNegocio key={s.id} s={s} activa={seleccionado === s.id} onAbrir={marcarEnMapa} />
+              )
+            )}
           </ul>
         )}
       </section>
 
       {/* ── Móvil: los mismos resultados, en hoja inferior ───────────────── */}
-      <MobileBottomSheet
-        abierta={hojaAbierta}
-        onToggle={setHojaAbierta}
-        titulo="Negocios cerca"
-        resumen={
-          cargando
-            ? 'Actualizando…'
-            : `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'}`
-        }
-      >
-        {/* Los filtros vivían SOLO en la columna de escritorio: en un teléfono
-            no había forma de acotar la búsqueda. */}
-        <div className="sticky top-0 z-10 -mx-4 bg-card px-4 pb-3 pt-1">
-          <ChipsFiltro filtros={filtros} onToggle={toggleFiltro} />
-        </div>
-        {resultados.length === 0 && !cargando && !error ? (
-          <p className="py-6 text-center text-small text-muted-foreground">
-            Sin negocios aquí. Muévete en el mapa o quita filtros.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2.5 pb-4">
-            {resultados.map((s) => (
-              <TarjetaNegocio
-                key={s.id}
-                s={s}
-                activa={seleccionado === s.id}
-                onAbrir={(x) => {
-                  marcarEnMapa(x)
-                  setHojaAbierta(false)
-                }}
-              />
-            ))}
-          </ul>
-        )}
-      </MobileBottomSheet>
+      {nuevo ? null : (
+        <MobileBottomSheet
+          abierta={hojaAbierta}
+          onToggle={setHojaAbierta}
+          titulo="Negocios cerca"
+          resumen={
+            cargando
+              ? 'Actualizando…'
+              : `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'}`
+          }
+        >
+          {/* Los filtros vivían SOLO en la columna de escritorio: en un teléfono
+              no había forma de acotar la búsqueda. */}
+          <div className="sticky top-0 z-10 -mx-4 bg-card px-4 pb-3 pt-1">
+            <ChipsFiltro filtros={filtros} onToggle={toggleFiltro} />
+          </div>
+          {resultados.length === 0 && !cargando && !error ? (
+            <p className="py-6 text-center text-small text-muted-foreground">
+              Sin negocios aquí. Muévete en el mapa o quita filtros.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2.5 pb-4">
+              {resultados.map((s) => (
+                <TarjetaNegocio
+                  key={s.id}
+                  s={s}
+                  activa={seleccionado === s.id}
+                  onAbrir={(x) => {
+                    marcarEnMapa(x)
+                    setHojaAbierta(false)
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+        </MobileBottomSheet>
+      )}
     </div>
   )
 }

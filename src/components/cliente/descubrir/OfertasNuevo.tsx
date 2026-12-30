@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { Foto } from '@/components/cliente/inicio/Modulo'
@@ -47,29 +48,36 @@ function etiquetaDe(p: PromotionPublic): string | null {
   return p.descuento ? formatDescuento(p.descuento, p.tipo) : null
 }
 
+/** Una promoción como tarjeta grande de la demo. `children` es lo que va encima de la foto (el corazón de guardar). */
+export function PromocionGrande({ p, href, children }: { p: PromotionPublic; href: string; children?: ReactNode }) {
+  const etiqueta = etiquetaDe(p)
+  return (
+    <article className="des-edi-caja" aria-label={p.titulo}>
+      <Link href={href} className="des-edi" data-sin-foto={p.imagenUrl ? undefined : ''}>
+        {p.imagenUrl ? <Foto src={p.imagenUrl} nombre={p.titulo} sizes="(min-width: 64rem) 30rem, 100vw" className="des-edi-foto" /> : null}
+        <h3>{p.titulo}</h3>
+        <span className="des-edi-pie">
+          <span>
+            {p.company.name}
+            {p.paraTi ? ' · Para ti' : ''}
+          </span>
+          {etiqueta ? <span className="ini-tag">{etiqueta}</span> : null}
+        </span>
+      </Link>
+      {children}
+    </article>
+  )
+}
+
 /** Las promociones, como las tarjetas grandes de la demo. El corazón de guardar se conserva. */
 export function PromocionesGrandes({ promociones, guardadasIds }: { promociones: readonly PromotionPublic[]; guardadasIds: ReadonlySet<string> }) {
   return (
     <div className="des-edis">
-      {promociones.map((p) => {
-        const etiqueta = etiquetaDe(p)
-        return (
-          <article key={p.id} className="des-edi-caja" aria-label={p.titulo}>
-            <Link href={`/cliente/promociones/${p.id}`} className="des-edi" data-sin-foto={p.imagenUrl ? undefined : ''}>
-              {p.imagenUrl ? <Foto src={p.imagenUrl} nombre={p.titulo} sizes="(min-width: 64rem) 30rem, 100vw" className="des-edi-foto" /> : null}
-              <h3>{p.titulo}</h3>
-              <span className="des-edi-pie">
-                <span>
-                  {p.company.name}
-                  {p.paraTi ? ' · Para ti' : ''}
-                </span>
-                {etiqueta ? <span className="ini-tag">{etiqueta}</span> : null}
-              </span>
-            </Link>
-            <SavePromoButton promocionId={p.id} guardada={guardadasIds.has(p.id)} />
-          </article>
-        )
-      })}
+      {promociones.map((p) => (
+        <PromocionGrande key={p.id} p={p} href={`/cliente/promociones/${p.id}`}>
+          <SavePromoButton promocionId={p.id} guardada={guardadasIds.has(p.id)} />
+        </PromocionGrande>
+      ))}
     </div>
   )
 }

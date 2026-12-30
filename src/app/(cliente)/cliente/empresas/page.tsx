@@ -3,6 +3,8 @@ import { Store, AlertCircle, Search } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
 import { getMisNegocios } from '@/modules/social/mis-negocios'
 import { MisNegociosList } from '@/components/cliente/MisNegociosList'
+import { MisNegociosNuevo } from '@/components/cliente/descubrir/MisNegociosNuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { EmptyState } from '@/components/system/EmptyState'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
@@ -22,6 +24,8 @@ export default async function MisNegociosPage() {
     loadError = true
     console.error('[cliente-empresas]', e)
   }
+
+  if (await redisenoEncendido(user.email)) return <MisNegociosNuevo negocios={negocios} error={loadError} />
 
   return (
     <div className="space-y-6">

@@ -843,3 +843,111 @@
     & .des-parecidos { grid-column: 1 / -1; }
   }
 }
+
+/* 10 · LA TIENDA DE UN NEGOCIO. Portada, hoja con el logo y «Seguir», y las pestañas de la demo. */
+:root:has([data-rediseno]) {
+  & .tie { padding-bottom: 1rem; }
+  & .tie[data-con-cita] { padding-bottom: 5rem; }
+  & .tie-portada { position: relative; height: 13.4375rem; overflow: hidden; background: var(--primary); }
+  & .tie-portada .tie-banner { position: absolute; inset: 0; }
+  & .tie-volver { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 0.625rem); left: 0.625rem; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; }
+  & .tie-hoja { gap: 0.625rem; }
+  & .tie-cabeza { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.625rem; }
+  & .tie-logo { position: relative; display: grid; flex: none; place-items: center; width: 4rem; height: 4rem; margin-top: -3.1875rem; overflow: hidden; border-radius: 1.3125rem; background: var(--primary); box-shadow: 0 0 0 5px var(--background); color: #fff; font-family: var(--rd-letra-titulo); font-size: 1.25rem; font-weight: 800; }
+  & .tie-logo-foto { position: absolute; inset: 0; }
+  /* «Seguir», la estrella de favorita y su aviso: los de siempre, con la forma de la demo. */
+  & .tie-seguir { min-width: 0; max-width: 15rem; text-align: right; }
+  & .tie-seguir > * { width: auto; }
+  & .tie-seguir button { min-height: 2.375rem; padding-block: 0.375rem; font-size: 0.875rem; font-weight: 700; }
+  & .tie-seguir div > div { justify-content: flex-end; }
+  & .tie-seguir div > button:first-child { flex: none; padding-inline: 0.9375rem; }
+  /* Como en la demo: violeta lleno para seguir, violeta claro cuando ya se sigue. */
+  & .tie-seguir button[data-siguiendo="false"] { border-color: var(--primary); background: var(--primary); color: #fff; }
+  & .tie-seguir button[data-siguiendo="true"] { border-color: var(--accent); background: var(--accent); color: var(--primary); }
+  & .tie .des-etiquetas > span { display: inline-block; }
+  & .tie .des-etiquetas > span::first-letter { text-transform: uppercase; }
+  & .tie-seguir p { margin-left: auto; font-size: 0.75rem; }
+  & .tie-nota { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+  & .tie-nota svg { width: 1.0625rem; height: 1.0625rem; fill: #e09a00; color: #e09a00; }
+  & .tie-nota .ini-mut { white-space: normal; }
+  & .tie-hoja .ini-mut, & .tie-panel .ini-mut { white-space: normal; }
+  & .tie-hoja > p[class*="rounded"] { margin: 0; }
+  & .tie-hoja .des-aviso svg { display: inline; width: 1rem; height: 1rem; vertical-align: -0.1875rem; }
+  & .tie-cta form, & .tie-cta a { width: 100%; }
+  & .tie-cta :is(button[type="submit"], a) { min-height: 2.875rem; justify-content: center; border-radius: 1rem; }
+  & .tie-cta p { margin-top: 0.375rem; color: var(--ini-suave); font-size: 0.75rem; text-align: center; }
+
+  & .tie-tabs { display: flex; gap: 0.25rem; padding: 0.625rem 0.5rem 0.25rem; overflow-x: auto; scrollbar-width: none; }
+  & .tie-tabs button { position: relative; flex: none; min-height: 2.5rem; padding: 0 0.875rem; border-radius: 5.0625rem; color: var(--ini-suave); font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+  & .tie-tabs button[aria-selected="true"] { background: var(--ini-tinta); color: #fff; }
+  & .tie-tabs button::after { content: ""; position: absolute; inset: -0.125rem 0; }
+  & .tie-panel { padding: 0.375rem var(--ini-borde) 0; scroll-margin-top: 1rem; }
+  & .tie-panel > * + * { margin-top: 0.875rem; }
+  & .tie-seccion { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; scroll-margin-top: 1rem; }
+  & .tie-seccion > .ini-mas { min-width: 0; padding: 0; }
+  & .des .tie-panel .des-sec { margin-bottom: 0; }
+  & .des .tie-panel :is(h3) { font-family: var(--rd-letra-titulo); font-size: 1rem; font-weight: 700; }
+  & .des .tie-panel .des-edi h3 { font-size: 1.25rem; font-weight: 800; }
+  & .tie-fila .tie-flecha { flex: none; width: 1.0625rem; height: 1.0625rem; }
+  & a.des-c.tie-fila { display: flex; }
+  & .tie-panel [data-agotada] { opacity: 0.6; }
+  & .tie-plan > p { font-size: 0.8125rem; }
+  & .tie-popular { justify-self: start; }
+  & .tie-incluye { display: grid; gap: 0.25rem; color: var(--ini-suave); font-size: 0.8125rem; }
+  & .tie-incluye li { display: flex; align-items: flex-start; gap: 0.375rem; }
+  & .tie-incluye svg { flex: none; width: 1rem; height: 1rem; margin-top: 0.0625rem; color: var(--primary); }
+  & .tie-ver-plan { justify-content: center; }
+  /* «Obtener», como el botón principal de la demo. Con sus dos atributos para ganar a la variante `outline` del sistema. */
+  & .tie-plan form > [data-variant][data-size] { width: 100%; min-height: 2.875rem; border-radius: 1rem; background: var(--primary); color: #fff; font-size: 0.9375rem; }
+  & .tie-plan fieldset [data-variant][data-size] { background: var(--background); }
+  & .tie-fotos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; }
+  & .tie-foto { position: relative; display: block; aspect-ratio: 1; overflow: hidden; border-radius: 0.8125rem; }
+  & .tie-sucursales > * { margin-top: 0; }
+  & .tie-sucursales section { margin-top: 0; }
+
+  /* «Reservar cita» siempre a la vista: en el teléfono, sobre la barra de abajo. */
+  & .tie-cita { position: fixed; right: 0.625rem; bottom: calc(var(--dock-inferior) + env(safe-area-inset-bottom, 0px) + 0.375rem); left: 0.625rem; z-index: 20; max-width: 26rem; margin-inline: auto; }
+  & .tie-cita .des-cta { box-shadow: 0 10px 24px -10px #000a; }
+
+  @media (min-width: 64rem) {
+    & .tie { width: 100%; max-width: 64rem; margin-inline: auto; padding-top: 1rem; }
+    & .tie, & .tie[data-con-cita] { padding-bottom: 0; }
+    & .tie-portada { height: 17rem; border-radius: 1.625rem; }
+    & .des-hoja.tie-hoja { margin: -1.75rem 0 0; padding: 1.125rem var(--ini-borde) 0; }
+    & .tie-hoja > :not(.tie-cabeza, .tie-sucursales) { max-width: 40rem; }
+    & .tie-fotos { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    & .tie-cita { position: static; margin: 0; max-width: 20rem; }
+  }
+}
+
+/* 11 · MIS NEGOCIOS Y CERCA DE MÍ. Filas con foto; el mapa de siempre en la caja donde la demo dibuja su radar. */
+:root:has([data-rediseno]) {
+  & .des a.des-c.des-plan { display: flex; }
+  & .des-flecha { flex: none; width: 0.9375rem; height: 0.9375rem; }
+  & .des-estrella { display: inline; width: 0.875rem; height: 0.875rem; margin-left: 0.25rem; fill: #e09a00; color: #e09a00; vertical-align: -0.0625rem; }
+  & .des .ini-mut[data-activa] { color: var(--success); font-weight: 600; }
+
+  & .cer-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; padding: 0.25rem var(--ini-borde) 1rem; }
+  & .cer-caja { border-radius: 1.875rem; }
+  & .cer-mapa { height: min(31rem, 66svh); }
+  & .cer-lista { min-width: 0; }
+  & .cer-lista ul { list-style: none; }
+  & .cer-fila { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.375rem; }
+  & .cer-fila[data-activa] { box-shadow: inset 0 0 0 2px var(--primary); }
+  & .cer-km { flex: none; font-family: var(--rd-letra-titulo); font-size: 0.875rem; font-weight: 700; }
+  & .cer-nota { display: flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; font-weight: 700; }
+  & .cer-nota svg { width: 0.8125rem; height: 0.8125rem; fill: #e09a00; color: #e09a00; }
+  & .cer-datos { display: flex; flex-wrap: wrap; gap: 0.3125rem; }
+  & .cer-datos span { padding: 0.125rem 0.5rem; border-radius: 5.0625rem; background: var(--background); font-size: 0.75rem; font-weight: 600; }
+  & .cer-oferta { color: var(--primary); font-size: 0.8125rem; font-weight: 600; }
+  & .cer-acciones { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+  & .cer-acciones > * { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 0.375rem; min-height: 2.5rem; padding: 0 0.75rem; border-radius: 5.0625rem; background: var(--background); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; }
+  & .cer-acciones > a { background: var(--accent); color: var(--primary); }
+  & .cer-acciones svg { width: 0.9375rem; height: 0.9375rem; }
+
+  @media (min-width: 64rem) {
+    & .cer { width: 100%; max-width: 72rem; margin-inline: auto; }
+    & .cer-cuerpo { grid-template-columns: minmax(0, 1fr) minmax(0, 23.75rem); align-items: start; gap: 1rem; }
+    & .cer-mapa { height: calc(100vh - 12rem); }
+  }
+}

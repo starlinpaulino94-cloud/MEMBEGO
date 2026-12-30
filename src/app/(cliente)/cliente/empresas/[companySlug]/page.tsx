@@ -4,6 +4,8 @@ import { ObtenerPlanBoton } from '@/components/membresia/ObtenerPlanBoton'
 import { notFound } from 'next/navigation'
 import { requireRole } from '@/lib/auth/guards'
 import { CompanyProfile } from '@/components/marketplace/CompanyProfile'
+import { TiendaNueva } from '@/components/cliente/descubrir/TiendaNueva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { CtaEmpresa } from '@/components/cliente/CtaEmpresa'
 import { fichaEnEmpresa } from '@/modules/cliente/afiliacion'
 import { contarOfertasReservadas, getPromocionesDeEmpresaParaMi, getSeguidasIds } from '@/modules/social/queries'
@@ -164,8 +166,11 @@ export default async function ClienteEmpresaPage({
     rutaPlanes,
   })
 
+  // Con el diseño nuevo, la tienda de la demo: recibe exactamente lo mismo que el perfil de hoy.
+  const Vista = (await redisenoEncendido(user.email)) ? TiendaNueva : CompanyProfile
+
   return (
-    <CompanyProfile
+    <Vista
       mode="app"
       company={company}
       stats={stats}
@@ -176,6 +181,7 @@ export default async function ClienteEmpresaPage({
       accionDePlan={(planId, destacado) => (
         <ObtenerPlanBoton planId={planId} variant={destacado ? 'default' : 'outline'} />
       )}
+      planesCta={planesCta}
       ctaSlot={
         <CtaEmpresa
           companySlug={company.slug}

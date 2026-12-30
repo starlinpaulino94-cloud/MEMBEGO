@@ -34,6 +34,8 @@ export interface FilaSucursalCercana {
   empresaNombre: string
   empresaSlug: string
   logoUrl: string | null
+  portadaUrl: string | null
+  descripcion: string | null
   colorPrimario: string | null
   tipo: string
   direccion: string | null
@@ -143,6 +145,7 @@ function distanciaDesde(postgis: boolean, lat: Prisma.Sql, lng: Prisma.Sql, alia
 const COLUMNAS_BASE = Prisma.sql`
   s.id, s.nombre, s."companyId" AS "empresaId",
   c.name AS "empresaNombre", c.slug AS "empresaSlug", c."logoUrl",
+  c."bannerUrl" AS "portadaUrl", c.description AS descripcion,
   c."colorPrimario" AS "colorPrimario",
   c.type AS tipo, s.direccion, s.telefono, s.latitud, s.longitud,
   s."ciudadTexto" AS ciudad, s."sectorTexto" AS sector,
@@ -316,6 +319,8 @@ function filaADto(f: FilaSucursalCercana): SucursalCercana {
     empresaNombre: f.empresaNombre,
     empresaSlug: f.empresaSlug,
     logoUrl: f.logoUrl,
+    portadaUrl: f.portadaUrl,
+    descripcion: f.descripcion,
     colorPrimario: f.colorPrimario,
     tipo: f.tipo,
     direccion: f.direccion,
