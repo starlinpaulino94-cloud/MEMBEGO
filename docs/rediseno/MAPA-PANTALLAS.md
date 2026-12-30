@@ -6,6 +6,36 @@ La última columna es el nombre de la pantalla en la demo. Para verla: abre `dem
 
 Las rutas (URL) actuales se conservan. Si una fase propone cambiar alguna, necesita redirección y aprobación.
 
+## Pantallas del cliente completadas el 30 de diciembre
+
+Estas estaban resumidas en la demo y ahora están completas. Si ya se construyó una con diseño propio, se cambia por la de la demo. Las capturas están en `capturas/cliente/` y empiezan con ese número.
+
+| Función | Pantalla en la demo | Capturas |
+|---|---|---|
+| Pagar un plan, beneficio o regalo | `pago` | 26, 94, 95 |
+| Mis tarjetas | `tarjetas` | 63 |
+| Detalle de mi membresía | `mimembresia` | 39, 112, 113 |
+| Detalle de un plan | `plan` | 41 |
+| Regalos | `regalos` | 52, 99 |
+| Enviar un regalo | `regalar` | 53 |
+| Detalle de una excursión | `excursion` | 17 |
+| Pagar una excursión | `pagaexc` | 18 |
+| Boleto y cambio de pasajeros | `boletos` | 57, 58, 111 |
+| Detalle de una cita | `citas` | 54, 110 |
+| Comprar una oferta Membego | `compram` | 25 |
+| Usar un beneficio, código de 5 minutos | `beneficios` | 35, 36, 108 |
+| Detalle de una campaña | `campana` | 20 |
+| Monto ajustado y transferencia de un pedido | `pedido` | 31, 116 |
+| Perfil | `perfil` | 70 |
+| Ubicación | `ubicacion` | 71 |
+| Pagos y factura | `pagos`, `factura` | 61, 62, 65 |
+| Ayuda y guía | `ayuda`, `guia` | 76, 77 |
+| Entrar, crear cuenta y confirmar correo | `acceso`, `registro`, `confirma` | 80, 81, 82 |
+| Recuperar y nueva contraseña | `recuperar`, `nuevaclave` | 83, 84 |
+| Filtros de búsqueda | `buscar` | 114 |
+| Tienda, pestaña Más | `tienda` | 96 |
+| Cargando, vacío, error y avisos | `piezas` | 93, 115 |
+
 ## Fase 2. Marco e Inicio (1 funciones)
 
 | Función de hoy | Rutas actuales | Pantalla en la demo |

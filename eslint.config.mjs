@@ -74,6 +74,10 @@ const eslintConfig = [
       // sus propias pruebas; lo que sí se vigila desde aquí es que su contrato
       // no se separe del nuestro (`tests/connect-zapier.test.ts`).
       'integrations/**',
+      // El código de la demo del rediseño es MATERIAL DE REFERENCIA: no se
+      // ejecuta ni se despliega, y se reemplaza entero con cada paquete nuevo.
+      // Corregirlo aquí duraría hasta el paquete siguiente.
+      'docs/rediseno/**',
     ],
   },
 ]

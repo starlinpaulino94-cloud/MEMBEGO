@@ -143,12 +143,12 @@ const pagosDe = es => { const l = ['Efectivo', 'Transferencia', 'Tarjeta'].filte
 const pagoDe = es => { const l = pagosDe(es); return l.includes(S.f.pg) ? S.f.pg : l[0]; };
 const entDe = () => D().reg.entrega ? S.f.ent || 'casa' : 'recoger';
 const linea = (p, q) => { const x = precio(p); return x.m * (x.o?.t === '2x1' ? Math.ceil(q / 2) : q); };
-const totPed = d => d.its.reduce((s, i) => s + i.pr * i.q, 0) + d.env - (d.dc || 0);
+const totPed = d => d.its.reduce((s, i) => s + i.pr * i.q, 0) + d.env + (d.prop || 0) - (d.dc || 0) - (d.aj?.ok ? d.its.reduce((s, i) => s + i.pr * i.q, 0) - d.aj.v : 0);
 // Lo que vende la tienda. Si el descuento es de Membego, la tienda cobra completo.
-const vende = d => totPed(d) - d.env + (d.dm ? d.dc : 0);
+const vende = d => totPed(d) - d.env - (d.prop || 0) + (d.dm ? d.dc : 0);
 const EST = { nuevo: ['Por aceptar', 'a'], prep: ['Preparando', 'v'], camino: ['En camino', 'v'], listo: ['Listo para recoger', 'v'], ok: ['Entregado', 'g'], no: ['Cancelado', 'r'] };
-const estado = d => `<span class="e ${EST[d.est][1]}">${d.ent === 'cita' && d.est === 'prep' ? 'Cita confirmada' : d.ent === 'cita' && d.est === 'ok' ? 'Realizada' : EST[d.est][0]}</span>`;
-const ENT = { casa: 'Entrega a domicilio', recoger: 'Recoge en la tienda', cita: 'Cita en el local' };
+const estado = d => d.ent === 'local' ? `<span class="e ${estL(d)[1]}">${estL(d)[0]}</span>` : `<span class="e ${EST[d.est][1]}">${d.ent === 'cita' && d.est === 'prep' ? 'Cita confirmada' : d.ent === 'cita' && d.est === 'ok' ? 'Realizada' : EST[d.est][0]}</span>`;
+const ENT = { casa: 'Entrega a domicilio', recoger: 'Recoge en la tienda', cita: 'Cita en el local', local: 'Come en el local' };
 
 const ICO = {
   pts: '<g fill="currentColor" stroke="none"><circle cx="12" cy="5" r="1.900"/><circle cx="12" cy="12" r="1.900"/><circle cx="12" cy="19" r="1.900"/></g>', lis: '<path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/>', arr: '<path d="M6 15l6-6 6 6"/>', reg: '<path d="M4 12h16v8H4zM3 8h18v4H3zM12 8v12M12 8C8 8 7 3.500 9.500 3.500S12 8 12 8zM12 8c4 0 5-4.500 2.500-4.500S12 8 12 8z"/>', tar: '<rect x="3" y="5" width="18" height="14" rx="2.500"/><path d="M3 10h18M7 15h4"/>', ban: '<path d="M4 9l8-5 8 5zM6 9v8M10 9v8M14 9v8M18 9v8M4 20h16"/>', bil: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.500"/><path d="M6.500 12h.01M17.500 12h.01"/>',
@@ -156,7 +156,7 @@ const ICO = {
   casa: '<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>', cat: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
   qr: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 8h3v3H8zM13 13h3v3h-3z"/>', car: '<path d="M3 4h2l2.500 11h10L20 7H6"/><circle cx="9" cy="19" r="1.500"/><circle cx="16" cy="19" r="1.500"/>',
   yo: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>', bus: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', camp: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8zM10 20h4"/>',
-  pin: '<path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>', izq: '<path d="M15 5l-7 7 7 7"/>', der: '<path d="M9 5l7 7-7 7"/>', cor: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', est: '<path d="M12 3l2.800 6 6.200.700-4.600 4.300 1.300 6.300L12 17l-5.700 3.300 1.300-6.300L3 9.700 9.200 9z"/>', ok: '<path d="M4 12l5 6L20 6"/>', mas: '<path d="M12 5v14M5 12h14"/>', rayo: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', moto: '<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l2-9h-3M4 11h6l2 6"/>', bolsa: '<path d="M5 8h14l1 13H4zM8 8a4 4 0 0 1 8 0"/>', hora: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', aba: '<path d="M6 9l6 6 6-6"/>'
+  mes: '<path d="M3 9h18M6 9l-1.500 10M18 9l1.500 10M12 9v10M9 19h6M8 5h8"/>', pin: '<path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>', izq: '<path d="M15 5l-7 7 7 7"/>', der: '<path d="M9 5l7 7-7 7"/>', cor: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', est: '<path d="M12 3l2.800 6 6.200.700-4.600 4.300 1.300 6.300L12 17l-5.700 3.300 1.300-6.300L3 9.700 9.200 9z"/>', ok: '<path d="M4 12l5 6L20 6"/>', mas: '<path d="M12 5v14M5 12h14"/>', rayo: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', moto: '<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l2-9h-3M4 11h6l2 6"/>', bolsa: '<path d="M5 8h14l1 13H4zM8 8a4 4 0 0 1 8 0"/>', hora: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', aba: '<path d="M6 9l6 6 6-6"/>'
 };
 const ic = (n, z = 21, lleno) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="${lleno ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICO[n]}</svg>`;
 

@@ -1,6 +1,6 @@
 # Inicio igual a la demo
 
-Aprobado por Starlin el 29 de diciembre de 2026. **Si algo de este archivo choca con el plan o con una tarjeta de Trello, manda este archivo.**
+Aprobado por Starlin el 29 de diciembre de 2026. **Si algo de este archivo choca con el plan o con una tarjeta de Trello, manda este archivo.** Por encima solo está `REGLA-NO-INVENTAR.md`.
 
 ## La regla
 
@@ -25,7 +25,7 @@ Con el diseño nuevo apagado, todo queda como hoy.
 | 11 | Elegido para ti | `.cats .mas` | Filtros y dos columnas |
 | 12 | Pedido en camino | `.vivo` | Solo si hay un pedido activo |
 
-Lo que tiene el Inicio de hoy y la demo no enseña (planes recomendados, invitación, Mis negocios, avisos flotantes y demás) **no se elimina**: va con estas mismas piezas, debajo de la sección 10, y se lista para que Starlin lo apruebe. Una sección sin datos no aparece.
+Lo que tiene el Inicio de hoy y la demo no enseña (planes recomendados, invitación, Mis negocios, avisos flotantes y demás) **no se dibuja en el Inicio**. La función sigue en su propia pantalla (Mis negocios, Planes, Ofertas, Excursiones, Invita y gana) y se anota en la lista de fin de etapa. Los avisos flotantes usan la pieza de la demo `piezas`. Una sección sin datos no aparece. (Cambiado el 30 de diciembre de 2026; antes decía que iban debajo de la sección 10.)
 
 ## Portada: un solo diseño
 

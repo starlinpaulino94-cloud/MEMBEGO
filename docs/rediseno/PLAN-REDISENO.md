@@ -46,6 +46,7 @@ Claude Code propone, Starlin decide. Cada una es una tarjeta en Trello y se nece
 5. Nunca `db push`, `migrate reset` ni datos de prueba contra producción.
 6. Cada pantalla cubre: cargando, vacía, con error, sin permiso, texto largo y muchos datos.
 7. Antes de cerrar una fase, se compara contra `MAPA-PANTALLAS.md`: ninguna ruta, acción o permiso perdido.
+8. Lo que no está en la demo no se inventa: se omite del diseño nuevo sin borrar la función, según `REGLA-NO-INVENTAR.md`.
 
 ## Una fase está lista cuando
 
@@ -55,6 +56,7 @@ Claude Code propone, Starlin decide. Cada una es una tarjeta en Trello y se nece
 - Con el interruptor apagado no cambió nada.
 - El PR explica en español sencillo qué cambió, qué riesgo tiene y cómo probarlo.
 - La tarjeta de Trello está en "Para revisar" con los enlaces.
+- Está entregada la lista "No estaba en la demo" de esa fase, aunque diga "Nada".
 
 ## Fases
 
@@ -68,16 +70,19 @@ Colores, letras, radios y sombras en un ámbito nuevo. Botón, campo, chip, etiq
 Encabezado, barra inferior, versión de escritorio e Inicio, **igual a la demo** según `INICIO-IGUAL-A-LA-DEMO.md`. La portada usa un solo diseño: foto sin letras y texto escrito en el formulario. Se conservan las funciones del editor de portada y los avisos flotantes; los formatos viejos quedan solo para el diseño apagado. Necesita la decisión 1.
 
 ### Fase 3. Descubrir
-Explorar, categorías, buscador, ofertas, detalle de promoción, producto, tienda, mis negocios, cerca de mí y campañas. Se respeta quién puede ver cada promoción.
+Explorar, categorías, buscador, ofertas, detalle de promoción, producto, tienda, mis negocios, cerca de mí y campañas. Se respeta quién puede ver cada promoción. Incluye Explorar nuevo y los productos en cada pantalla (`COMER-EN-EL-LOCAL.md`, parte 2).
 
 ### Fase 4. Comprar
-Carrito, pagar, pedido enviado, mis pedidos y seguimiento. Las excursiones siguen en el mismo carrito. Necesita las decisiones 2 a 6.
+Carrito, pagar, pedido enviado, mis pedidos y seguimiento. Las excursiones siguen en el mismo carrito. Necesita las decisiones 2 a 6. Incluye administrar y compartir el carrito (`COMER-EN-EL-LOCAL.md`, parte 3).
+
+### Fase 4B. Comer en el local y reservas
+La pregunta al ordenar, mesas, reservas y propina legal, según `COMER-EN-EL-LOCAL.md`, parte 1. Función nueva: lleva migración que solo agrega, en su propio PR, y necesita las cuatro decisiones de ese archivo.
 
 ### Fase 5. Cuenta del cliente
 Cuenta, Mi QR, membresías, beneficios, puntos, cupones, regalos, invita y gana, ruleta, citas, excursiones, visitas, pagos, vehículos, avisos, ayuda y ajustes.
 
 ### Fase 6. Empresa, núcleo
-Menú nuevo, resumen, pedidos, productos, membresías, clientes, marketing, reportes, dinero y ajustes. Permisos y capacidades por empresa intactos.
+Menú nuevo, resumen, pedidos, productos, membresías, clientes, marketing, reportes, dinero y ajustes. Permisos y capacidades por empresa intactos. Antes de empezar: `DETALLE-EMPRESA-Y-ADMIN.md` y `capturas/paneles/`.
 
 ### Fase 7. Crear oferta
 La pantalla de cuatro preguntas y la lista única. Traduce cada combinación al servicio que ya la maneja. Lo creado antes sigue apareciendo y se puede editar. Es la fase más delicada: primero una tabla que diga qué motor atiende cada combinación, aprobada antes de programar.
