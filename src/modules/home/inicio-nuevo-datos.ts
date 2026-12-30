@@ -1,6 +1,6 @@
 /**
- * LO QUE EL INICIO NUEVO LEE DE MÁS (docs/rediseno/INICIO-IGUAL-A-LA-DEMO.md): productos con el precio de cada persona, «Tu membresía»
- * y «Mis negocios», la foto de cada categoría, los negocios cercanos y el pedido en camino. Solo corre con el diseño encendido.
+ * LO QUE EL INICIO NUEVO LEE DE MÁS (docs/rediseno/INICIO-IGUAL-A-LA-DEMO.md): productos con el precio de cada persona, «Tu membresía»,
+ * la foto de cada categoría, los negocios cercanos y el pedido en camino. Solo corre con el diseño encendido.
  */
 import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { sinEmpresa } from '@/lib/tenant'
@@ -15,60 +15,41 @@ import { MARKETPLACE_TAG } from '@/modules/marketplace/cached'
 import { membresiaVigente } from '@/modules/membresia/vigencia'
 import { rutaDeItem } from '@/modules/comercio/rutas'
 import { EMPRESA_EN_VITRINA, promocionVigente } from '@/modules/promociones/vigencia'
-import { getMisNegocios } from '@/modules/social/mis-negocios'
 import type { SessionUser } from '@/types'
 import {
   aProductoDelInicio,
-  filasDeNegocios,
   pedidoEnCamino,
-  type FilaDeNegocio,
   type MembresiaDelInicio,
   type PedidoDelInicio,
   type ProductoDelInicio,
 } from './inicio-nuevo'
 import type { EmpresaScrollItem } from './vista'
 
-export interface MiBloque {
-  readonly membresia: MembresiaDelInicio | null
-  readonly negocios: readonly FilaDeNegocio[]
-  /** Negocios donde tiene membresía activa (su slug): para que «Miembro» diga lo mismo en todo el Inicio. */
-  readonly miembroDe: readonly string[]
-}
-
-/** La membresía activa más reciente y los tres primeros negocios de la persona. Si algo falla, ese trozo no se pinta. */
-export async function cargarMiBloque(user: SessionUser): Promise<MiBloque> {
-  const [negocios, membresia] = await Promise.all([
-    user.metadata.dbUserId ? getMisNegocios(user.metadata.dbUserId).catch(() => []) : Promise.resolve([]),
-    sinEmpresa('inicio: la membresía activa de la persona, en cualquier negocio', (tx) =>
-      tx.membership.findFirst({
-        where: { cliente: { supabaseId: user.supabaseId }, ...membresiaVigente() },
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          lavadosRestantes: true,
-          lavadosBonoRestantes: true,
-          plan: { select: { nombre: true, esIlimitado: true, lavadosIncluidos: true, imagenUrl: true } },
-          company: { select: { name: true, bannerUrl: true, logoUrl: true, type: true, tipoNegocioCodigo: true, capacidades: true } },
-        },
-      })
-    ).catch(() => null),
-  ])
-
+/** La membresía activa más reciente, en cualquier negocio. Si algo falla, esa sección no se pinta. */
+export async function cargarMiMembresia(user: SessionUser): Promise<MembresiaDelInicio | null> {
+  const membresia = await sinEmpresa('inicio: la membresía activa de la persona, en cualquier negocio', (tx) =>
+    tx.membership.findFirst({
+      where: { cliente: { supabaseId: user.supabaseId }, ...membresiaVigente() },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        lavadosRestantes: true,
+        lavadosBonoRestantes: true,
+        plan: { select: { nombre: true, esIlimitado: true, lavadosIncluidos: true, imagenUrl: true } },
+        company: { select: { name: true, bannerUrl: true, logoUrl: true, type: true, tipoNegocioCodigo: true, capacidades: true } },
+      },
+    })
+  ).catch(() => null)
+  if (!membresia) return null
   return {
-    membresia: membresia
-      ? {
-          id: membresia.id,
-          plan: membresia.plan.nombre,
-          empresa: membresia.company.name,
-          imagen: membresia.plan.imagenUrl ?? membresia.company.bannerUrl ?? membresia.company.logoUrl,
-          ilimitada: membresia.plan.esIlimitado,
-          incluidos: membresia.plan.lavadosIncluidos,
-          restantes: membresia.lavadosRestantes + membresia.lavadosBonoRestantes,
-          unidad: capacidadesDeEmpresa(membresia.company).categoria === 'CAR_WASH' ? 'lavado' : 'uso',
-        }
-      : null,
-    negocios: filasDeNegocios(negocios),
-    miembroDe: negocios.filter((n) => n.estado.activa).map((n) => n.company.slug),
+    id: membresia.id,
+    plan: membresia.plan.nombre,
+    empresa: membresia.company.name,
+    imagen: membresia.plan.imagenUrl ?? membresia.company.bannerUrl ?? membresia.company.logoUrl,
+    ilimitada: membresia.plan.esIlimitado,
+    incluidos: membresia.plan.lavadosIncluidos,
+    restantes: membresia.lavadosRestantes + membresia.lavadosBonoRestantes,
+    unidad: capacidadesDeEmpresa(membresia.company).categoria === 'CAR_WASH' ? 'lavado' : 'uso',
   }
 }
 

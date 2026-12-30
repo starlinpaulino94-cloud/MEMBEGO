@@ -6,7 +6,7 @@ import { getInicioVista } from '@/modules/home/lectura'
 import { ofertasPublicas } from '@/modules/deals/publico'
 import { InicioRetail } from '@/components/cliente/inicio/InicioRetail'
 import { InicioNuevo } from '@/components/cliente/inicio-nuevo/InicioNuevo'
-import { cargarMiBloque, cargarPedidoEnCamino, cargarProductos, fotosDeCategorias, negociosCercanos } from '@/modules/home/inicio-nuevo-datos'
+import { cargarMiMembresia, cargarPedidoEnCamino, cargarProductos, fotosDeCategorias, negociosCercanos } from '@/modules/home/inicio-nuevo-datos'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
@@ -54,8 +54,8 @@ export default async function InicioCliente({
   ])
   if (!disenoNuevo) return <InicioRetail comercial={comercial} personal={personal} ofertas={ofertas} />
 
-  const [miBloque, productos, fotos, negocios, pedido] = await Promise.all([
-    cargarMiBloque(user),
+  const [membresia, productos, fotos, negocios, pedido] = await Promise.all([
+    cargarMiMembresia(user),
     cargarProductos(),
     fotosDeCategorias(comercial.categorias.map((c) => c.slug)),
     negociosCercanos(user, comercial.empresasScroll),
@@ -66,7 +66,7 @@ export default async function InicioCliente({
       data={comercial}
       personal={personal}
       ofertas={ofertas}
-      miBloque={miBloque}
+      membresia={membresia}
       productos={productos}
       fotos={fotos}
       negocios={negocios}

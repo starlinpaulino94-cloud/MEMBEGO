@@ -2,19 +2,17 @@
  * LAS REGLAS DEL INICIO DEL DISEÑO NUEVO (aprobado 2026-12-29). Puro: sin Prisma ni Next, para probarlo entero.
  *
  * El orden es el de la demo (docs/rediseno/INICIO-IGUAL-A-LA-DEMO.md): portada, categorías, Relámpago, «Tu membresía», la foto
- * destacada, «Menos de RD$600», negocios cerca y «Elegido para ti». Lo que la demo no enseña va debajo de los negocios.
+ * destacada, «Menos de RD$600», negocios cerca y «Elegido para ti». Lo que la demo no enseña no va en el Inicio.
  */
 import { formatearPrecio, urlImagenCatalogo } from '@/modules/catalog/formato'
 import type { OfertaPublica } from '@/modules/deals/publico-nucleo'
-import type { NegocioEnMiLista } from '@/modules/social/mis-negocios'
 import { porcentajeDeDescuento } from './tarjetas-cortas'
 import type { HeroInicio, PromoNovedadItem } from './vista'
 
 export const DIAS_RELAMPAGO = 7
 export const MAX_RELAMPAGO = 5
 
-const HORA = 3_600_000
-const DIA = 24 * HORA
+const DIA = 24 * 3_600_000
 
 /** El precio sin los «.00» de adorno: «RD$450», pero «RD$450.50» se queda entero. */
 export const precioCorto = (monto: string, moneda: string): string => formatearPrecio(monto, moneda).replace(/\.00$/, '')
@@ -26,14 +24,11 @@ export function selloDeDescuento(texto: string | null): string | null {
   return texto.startsWith('RD$') ? `−${texto}` : texto
 }
 
-/** Lo que le queda a UNA oferta. Se redondea hacia abajo: nunca promete más tiempo del que hay. */
-export function tiempoRestante(hasta: string, ahora: Date): string {
-  const ms = Math.max(0, new Date(hasta).getTime() - ahora.getTime())
-  const dias = Math.floor(ms / DIA)
-  if (dias >= 1) return dias === 1 ? 'Queda 1 día' : `Quedan ${dias} días`
-  const horas = Math.floor(ms / HORA)
-  if (horas >= 1) return `Quedan ${horas} h`
-  return `Quedan ${Math.max(1, Math.floor(ms / 60_000))} min`
+/** «HH», «MM» y «SS» hasta una fecha. Las horas pasan de 24 cuando falta más de un día; vencida, se queda en cero. */
+export function partesDelReloj(hasta: string, ahora: number): [string, string, string] {
+  const s = Math.max(0, Math.floor((new Date(hasta).getTime() - ahora) / 1000))
+  const dos = (n: number) => String(n).padStart(2, '0')
+  return [dos(Math.floor(s / 3600)), dos(Math.floor(s / 60) % 60), dos(s % 60)]
 }
 
 export interface OfertaRelampago {
@@ -47,6 +42,8 @@ export interface OfertaRelampago {
   readonly precio: string | null
   /** El precio anterior, solo cuando existe de verdad (ofertas sobre el catálogo). */
   readonly precioAntes: string | null
+  /** Qué parte del cupo ya se obtuvo, de 1 a 100. `null` cuando no hay ese dato: no se inventa. */
+  readonly vendido: number | null
   readonly hasta: string
 }
 
@@ -77,7 +74,7 @@ export function relampagoDelInicio({
     if (p.agotada || !enPlazo(p.vigenciaHasta)) continue
     todas.push({
       id: p.id, tipo: 'PROMOCION', titulo: p.titulo, empresa: p.empresa.nombre, imagen: p.imagenUrl, href: p.href,
-      sello: selloDeDescuento(p.descuentoTexto), precio: p.precioTexto, precioAntes: null, hasta: p.vigenciaHasta,
+      sello: selloDeDescuento(p.descuentoTexto), precio: p.precioTexto, precioAntes: null, vendido: null, hasta: p.vigenciaHasta,
     })
   }
   for (const o of ofertas) {
@@ -88,6 +85,7 @@ export function relampagoDelInicio({
       sello: porcentaje > 0 ? `−${porcentaje}%` : null,
       precio: precioCorto(o.precioAhora, o.currency),
       precioAntes: porcentaje > 0 ? precioCorto(o.precioAntes, o.currency) : null,
+      vendido: o.vendido ?? null,
       hasta: o.endsAt,
     })
   }
@@ -97,37 +95,6 @@ export function relampagoDelInicio({
     heroes.some((h) => h.href === o.href || (h.origen?.tipo === o.tipo && h.origen.id === o.id))
   const otras = todas.filter((o) => !enBanner(o))
   return (otras.length > 0 ? otras : todas).slice(0, MAX_RELAMPAGO)
-}
-
-export interface FilaDeNegocio {
-  readonly id: string
-  readonly nombre: string
-  readonly href: string
-  readonly logo: string | null
-  readonly linea: string
-  readonly etiqueta: 'Miembro' | 'Sigues' | 'Cliente'
-}
-
-/** Un pago que espera algo, o una membresía vencida: eso se dice antes que las ofertas. */
-const PIDE_ATENCION = /pago|venció/
-
-/** Las filas de «Mis negocios» del Inicio: primero donde hay membresía activa, y con el mismo texto que su pantalla. */
-export function filasDeNegocios(negocios: readonly NegocioEnMiLista[], maximo = 3): FilaDeNegocio[] {
-  const peso = (n: NegocioEnMiLista) => (n.estado.activa ? 2 : n.esCliente ? 1 : 0)
-  return [...negocios]
-    .sort((a, b) => peso(b) - peso(a))
-    .slice(0, maximo)
-    .map((n) => ({
-      id: n.company.id,
-      nombre: n.company.name,
-      href: `/cliente/empresas/${n.company.slug}`,
-      logo: n.company.logoUrl,
-      linea:
-        !PIDE_ATENCION.test(n.estado.texto) && n.ofertasParaMi > 0
-          ? `${n.ofertasParaMi} ${n.ofertasParaMi === 1 ? 'oferta' : 'ofertas'} para ti`
-          : n.estado.texto,
-      etiqueta: n.estado.activa ? 'Miembro' : n.sigo ? 'Sigues' : 'Cliente',
-    }))
 }
 
 export interface MembresiaDelInicio {

@@ -76,6 +76,8 @@ export interface OfertaPublica {
   soloClientesNuevos: boolean
   /** Solo cuando quedan pocos (≤ 10): crea urgencia sin enseñar el tamaño de la oferta. */
   quedan: number | null
+  /** Porcentaje del cupo ya obtenido (1 a 100), sin decir de cuántas. No viene si nadie la ha obtenido. */
+  vendido?: number
   /** Quién vende y quién financia (§17): «Vendido por X · Promoción financiada por Membego». */
   comercial: PresentacionComercial
   /** Exclusiva en la que quien mira fue elegido (solo entonces llega hasta aquí): se marca «Para ti». */
@@ -125,6 +127,7 @@ export function aOfertaPublica(f: FilaDeOfertaPublica): OfertaPublica | null {
       deal: { sponsor: f.sponsor ?? 'MERCHANT' },
       sucursales: f.variant.item.company.sucursales.map((x) => ({ id: x.id, nombre: x.nombre })),
     }),
+    ...(f.claimsActive > 0 && f.maxClaims > 0 ? { vendido: Math.min(100, Math.max(1, Math.round((f.claimsActive / f.maxClaims) * 100))) } : {}),
     ...(f.visibilidad === 'exclusiva' ? { paraTi: true as const } : {}),
   }
 }

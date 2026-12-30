@@ -111,6 +111,12 @@ test('público: precios, ahorro y etiqueta salen del precio de la variante', () 
   assert.equal(o.endsAt, '2026-12-31T03:59:59.000Z')
 })
 
+test('«% vendido» sale de los cupones ya obtenidos, sin decir cuántos son', () => {
+  assert.equal(aOfertaPublica(fila({ claimsActive: 0 }))!.vendido, undefined)
+  assert.equal(aOfertaPublica(fila({ claimsActive: 40 }))!.vendido, 40)
+  assert.equal(aOfertaPublica(fila({ claimsActive: 1, maxClaims: 1000 }))!.vendido, 1)
+})
+
 test('público: LISTA BLANCA — ni el presupuesto, ni la cuota, ni lo reservado o gastado, ni la empresa interna salen', () => {
   const o = aOfertaPublica(fila({ budgetReserved: D(300), budgetSpent: D(700) }))
   assert.ok(o)

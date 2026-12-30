@@ -500,6 +500,8 @@
   /* Relámpago */
   & .ini-ray { margin-top: 1.25rem; padding: 1rem 0 1.125rem; background: var(--rd-amarillo); color: var(--ini-tinta); }
   & .ini-ray-titulo { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.5rem; }
+  & .ini-reloj { display: flex; gap: 0.25rem; font-family: var(--rd-letra-titulo); font-size: 0.9375rem; font-weight: 700; }
+  & .ini-reloj b { display: grid; place-items: center; min-width: 1.75rem; height: 1.75rem; padding-inline: 0.25rem; border-radius: 0.4375rem; background: var(--ini-tinta); color: #fff; font-variant-numeric: tabular-nums; }
   & .ini-ray .ini-rail { padding-top: 0.6875rem; }
   & .ini-of { position: relative; display: block; width: 7.875rem; padding: 0.375rem 0.375rem 0.625rem; border-radius: 1.25rem; background: #fff; text-align: left; }
   & .ini-of .ini-foto { height: 7.1875rem; margin-bottom: 0.4375rem; border-radius: 1rem; }
@@ -542,7 +544,6 @@
   & .ini-cov .ini-foto { height: 7.0625rem; border-radius: 1.3125rem; }
   & .ini-cov .ini-av { position: absolute; bottom: -0.8125rem; left: 0.625rem; }
   & .ini-cov b { display: block; margin-top: 1.125rem; overflow: hidden; font-size: 0.9375rem; text-overflow: ellipsis; white-space: nowrap; }
-  & .ini-cov b.ini-sin-logo { margin-top: 0.5rem; }
   & .ini-mut { display: block; overflow: hidden; color: var(--ini-suave); font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Elegido para ti */
@@ -568,14 +569,6 @@
   & .ini-tag { display: inline-block; padding: 0.1875rem 0.4375rem; border-radius: 0.4375rem; background: var(--rd-amarillo); color: var(--ini-tinta); font-size: 0.75rem; font-weight: 700; }
   & .ini-tag[data-membego] { background: var(--primary); color: #fff; }
   & .ini-vacio { display: grid; justify-items: center; gap: 0.6875rem; padding: 2.75rem 1.25rem; text-align: center; }
-
-  /* Filas (Mis negocios) y el aviso de invitar */
-  & .ini-lista { padding: 0.25rem var(--ini-borde) 0; }
-  & .ini-li { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 3rem; padding: 0.4375rem 0; border-bottom: 1px solid #1a0f3a14; text-align: left; }
-  & .ini-lista > :last-child .ini-li { border: 0; }
-  & .ini-li-texto { flex: 1; min-width: 0; }
-  & .ini-li-texto b { display: block; }
-  & .ini-aviso { display: flex; align-items: center; gap: 0.625rem; width: calc(100% - 2 * var(--ini-borde)); margin: 1.125rem var(--ini-borde) 0; padding: 0.6875rem 0.8125rem; border-radius: 1rem; background: #ece7ff; color: #33138f; font-size: 0.8125rem; font-weight: 600; }
 
   /* El pedido en camino */
   & .ini-vivo { position: fixed; right: 0.625rem; bottom: calc(var(--dock-inferior) + env(safe-area-inset-bottom, 0px) + 0.25rem); left: 0.625rem; z-index: 20; display: flex; align-items: center; gap: 0.5625rem; max-width: 26rem; margin-inline: auto; padding: 0.4375rem 0.6875rem 0.4375rem 0.4375rem; border-radius: 1.125rem; background: var(--ini-tinta); box-shadow: 0 10px 24px -8px #000a; color: #fff; transition: transform 0.25s, opacity 0.25s; }
