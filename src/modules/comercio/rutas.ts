@@ -29,6 +29,11 @@ export function rutaDeItem(espacio: Espacio, empresaSlug: string, itemSlug: stri
   return espacio === 'app' ? `/cliente/empresas/${empresaSlug}/catalogo/${itemSlug}` : `/empresas/${empresaSlug}/catalogo/${itemSlug}`
 }
 
+/** El producto con ESA oferta delante: la ficha la enseña aunque el producto tenga otra mejor. Solo existe en la app. */
+export function rutaDeOfertaEnProducto(o: { id: string; itemSlug: string; empresa: { slug: string } }): string {
+  return `${rutaDeItem('app', o.empresa.slug, o.itemSlug)}?oferta=${encodeURIComponent(o.id)}`
+}
+
 /**
  * La colección de un banner del Inicio: los productos y servicios que el
  * negocio le enganchó (`?i=` ids, `?t=` título). La página valida los ids.
@@ -109,4 +114,14 @@ export function rutaDeLogin(destino: string): string {
 /** Crear cuenta y volver a `destino`. */
 export function rutaDeRegistro(destino: string): string {
   return `/registro/cuenta?next=${encodeURIComponent(destino)}`
+}
+
+/**
+ * Reservar un servicio desde su ficha: la agenda de ESE negocio, con el servicio (y lo que la persona ya escribió) puesto y el
+ * camino de vuelta al producto.
+ */
+export function rutaDeReserva(d: { empresaSlug: string; servicio: string; volver: string; sucursalId?: string; nota?: string }): string {
+  const q = new URLSearchParams({ empresa: d.empresaSlug, servicio: [d.servicio, d.nota?.trim()].filter(Boolean).join('. '), retorno: d.volver })
+  if (d.sucursalId) q.set('sucursal', d.sucursalId)
+  return `/cliente/citas?${q}`
 }

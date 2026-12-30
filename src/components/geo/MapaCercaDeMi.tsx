@@ -78,6 +78,12 @@ const FILTROS: { key: FiltroBooleano; label: string }[] = [
   { key: 'soloMembresias', label: 'Membresías' },
   { key: 'abiertosAhora', label: 'Abierto ahora' },
 ]
+/** Los tres de la demo, en su orden. */
+const FILTROS_NUEVOS: typeof FILTROS = [
+  { key: 'abiertosAhora', label: 'Abierto ahora' },
+  { key: 'soloConOfertas', label: 'Con ofertas' },
+  { key: 'soloMembresias', label: 'Con membresías' },
+]
 
 /**
  * Mapa "Cerca de mí" (docs/GEOLOCALIZACION.md §13).
@@ -142,7 +148,7 @@ function urlImagenSegura(url: string | null): string | null {
   return null
 }
 
-export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null; nuevo?: boolean }) {
+export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userId: string | null; nuevo?: boolean; miembroDe?: readonly string[] }) {
   // `nuevo` = la pantalla de la demo: el mapa en su caja y la lista debajo, sin hoja inferior.
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<LeafletMap | null>(null)
@@ -687,6 +693,15 @@ export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null
           En móvil ocupa el alto útil completo (menos el header del shell y la
           barra inferior) y sin bordes: es la pantalla. En escritorio vuelve a
           ser un panel con su tarjeta al lado. */}
+      {nuevo ? (
+        <div className="des-chips cer-filtros">
+          {FILTROS_NUEVOS.map((f) => (
+            <button key={f.key} type="button" className="des-chip" aria-pressed={Boolean(filtros[f.key])} onClick={() => toggleFiltro(f.key)}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <section className={nuevo ? 'cer-caja relative overflow-hidden' : 'relative overflow-hidden lg:rounded-xl lg:border lg:border-border'}>
         <div
           ref={containerRef}
@@ -795,7 +810,7 @@ export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null
             la columna de filtros no se pinta. Dentro del mismo apilado que las
             pills y el buscador: antes flotaba en `top-16` y se solapaba con
             ellos en cuanto el buscador bajaba de línea. */}
-        {tiposVistos.length > 1 && (
+        {!nuevo && tiposVistos.length > 1 && (
           <div className="pointer-events-auto">
             <ul className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
               {tiposVistos.map((tipo) => {
@@ -824,13 +839,13 @@ export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null
         </div>
 
         {/* Radio (zoom) */}
-        {ubicacion && (
+        {ubicacion && !nuevo && (
           // `bottom-[4.75rem]` en móvil: la hoja asomada se come las 4 rem
           // inferiores del mapa y este control quedaba debajo del tirador.
           // `flex-wrap` partía las seis opciones en dos filas y el control
           // acababa siendo un bloque que tapaba medio mapa. En una sola línea
           // que se desplaza, ocupa el alto de una píldora y se sigue leyendo.
-          <div className={`no-scrollbar absolute left-1/2 z-[500] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 gap-1 overflow-x-auto rounded-full border border-border bg-card/95 p-1 elevation-2 backdrop-blur lg:bottom-3 ${nuevo ? 'bottom-3' : 'bottom-[4.75rem]'}`}>
+          <div className={`no-scrollbar absolute left-1/2 z-[500] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 gap-1 overflow-x-auto rounded-full border border-border bg-card/95 p-1 elevation-2 backdrop-blur lg:bottom-3 bottom-[4.75rem]`}>
             {RADIOS.map((km) => (
               <button
                 key={km}
@@ -892,9 +907,9 @@ export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null
       {/* ── Filtros + Lista ───────────────────────────────────────────────────
           Escritorio: columna fija al lado del mapa. */}
       <section className={nuevo ? 'cer-lista flex flex-col gap-3' : 'hidden flex-col gap-3 lg:flex'} aria-label={nuevo ? 'Negocios cerca' : undefined}>
-        <ChipsFiltro filtros={filtros} onToggle={toggleFiltro} />
+        {nuevo ? null : <ChipsFiltro filtros={filtros} onToggle={toggleFiltro} />}
 
-        <div className="flex items-center justify-between text-sm">
+        <div className={nuevo ? 'sr-only' : 'flex items-center justify-between text-sm'} role={nuevo ? 'status' : undefined}>
           <p className="text-muted-foreground">
             {ubicacion && (
               <span className="inline-flex items-center gap-1 font-medium text-foreground">
@@ -908,7 +923,11 @@ export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null
           </p>
         </div>
 
-        {resultados.length === 0 && !cargando && !error ? (
+        {nuevo && resultados.length === 0 && !cargando && !error ? (
+          <div className="ini-vacio">
+            <h2 className="des-sec">Sin negocios aquí</h2>
+          </div>
+        ) : resultados.length === 0 && !cargando && !error ? (
           <EmptyState
             icon={MapPin}
             title="Sin negocios aquí"
@@ -919,7 +938,7 @@ export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null
           <ul className="flex flex-col gap-2.5 lg:max-h-[calc(100vh-300px)] lg:overflow-auto lg:pr-1">
             {resultados.map((s) =>
               nuevo ? (
-                <FilaCercana key={s.id} s={s} activa={seleccionado === s.id} onAbrir={verEnElMapa} />
+                <FilaCercana key={s.id} s={s} activa={seleccionado === s.id} miembro={miembroDe.includes(s.empresaId)} />
               ) : (
                 <TarjetaNegocio key={s.id} s={s} activa={seleccionado === s.id} onAbrir={marcarEnMapa} />
               )

@@ -97,6 +97,7 @@ export const DESTINOS_CLIENTE_NUEVO: readonly DestinoCliente[] = [
       '/cliente/ajustes',
       '/cliente/identidad',
       '/cliente/pagos',
+      '/cliente/guardados',
       '/cliente/pedidos',
       '/cliente/compras',
       '/cliente/historial',

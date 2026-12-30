@@ -28,20 +28,23 @@ interface Props {
   companySlug: string
   sucursales: { id: string; nombre: string }[]
   transferencia: boolean
+  /** Lo que ya se eligió en la ficha de un servicio. */
+  sucursalInicial?: string
+  notaInicial?: string
 }
 
 /**
  * El pago del carrito de UN negocio. Muestra lo que el servidor dice que vale HOY, y al enviar crea el pedido
  * (que la empresa aceptará). No cobra: se paga al recoger o por transferencia que el negocio verifica.
  */
-export function PagarFormulario({ companySlug, sucursales, transferencia }: Props) {
+export function PagarFormulario({ companySlug, sucursales, transferencia, sucursalInicial, notaInicial = '' }: Props) {
   const router = useRouter()
   const { carrito, vaciar } = useCarrito()
   const lineas = lineasDe(carrito, companySlug)
   const [pending, start] = useTransition()
-  const [sucursalId, setSucursalId] = useState(sucursales.length === 1 ? sucursales[0].id : '')
+  const [sucursalId, setSucursalId] = useState(sucursales.length === 1 ? sucursales[0].id : (sucursales.find((s) => s.id === sucursalInicial)?.id ?? ''))
   const [metodo, setMetodo] = useState<MetodoCheckout>('AL_RECOGER')
-  const [notas, setNotas] = useState('')
+  const [notas, setNotas] = useState(notaInicial)
   const [enviado, setEnviado] = useState(false)
   // Sube cuando el servidor dice que el total ya no es el que se ve: se vuelve a pedir.
   const [version, setVersion] = useState(0)

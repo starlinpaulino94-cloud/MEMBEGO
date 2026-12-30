@@ -8,12 +8,12 @@ import { ChevronLeft, ChevronRight, Search, Trash2, X } from 'lucide-react'
 import { Foto } from '@/components/cliente/inicio/Modulo'
 import { Avatar } from '@/components/cliente/inicio-nuevo/TarjetaPortada'
 import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
-import { BotonVoz } from '@/components/layout/BotonVoz'
 import { productosVistos } from '@/modules/descubrir/actions'
 import type { Vocabulario } from '@/modules/descubrir/datos'
 import { alFrente, fotoDeBusqueda, MAX_RECIENTES, normalizar, partesDeSugerencia, sugerencias } from '@/modules/descubrir/reglas'
 import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
 import { guardarRecuerdos, leerRecuerdos, useRecuerdos } from './almacen'
+import { Populares } from './Populares'
 
 const CAMPO = 'buscar-membego'
 const aResultados = (q: string) => `/cliente/buscar?q=${encodeURIComponent(q)}`
@@ -37,7 +37,7 @@ function useVistos(quien: string): ProductoDelInicio[] | null {
 
 /**
  * BUSCAR, igual a la demo: al entrar, lo reciente y el historial; mientras se escribe, sugerencias con nombres reales; y al enviar,
- * los resultados que arma el servidor (`children`). La demo trae además «Popular ahora»: no hay con qué saberlo y no se muestra.
+ * los resultados que arma el servidor (`children`). «Popular ahora» sale de los pedidos de verdad; sin suficientes, no se pinta.
  */
 export function BuscadorNuevo({
   q,
@@ -75,8 +75,7 @@ export function BuscadorNuevo({
   }
   const enviar = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    // Del formulario y no del estado: el micrófono escribe en el campo sin pasar por React.
-    buscar(String(new FormData(e.currentTarget).get('q') ?? ''))
+    buscar(texto)
   }
   const volver = () => {
     if (editando && q) {
@@ -157,21 +156,18 @@ export function BuscadorNuevo({
               setEditando(true)
             }}
           />
-          {editando && texto ? (
-            <button
-              type="button"
-              className="des-bx"
-              aria-label="Borrar lo escrito"
-              onClick={() => {
-                setTexto('')
-                campo.current?.focus()
-              }}
-            >
-              <X aria-hidden />
-            </button>
-          ) : (
-            <BotonVoz inputId={CAMPO} className="des-voz size-10 text-(--ini-tinta)" />
-          )}
+          <button
+            type="button"
+            className="des-bx"
+            aria-label="Borrar lo escrito"
+            onClick={() => {
+              setTexto('')
+              setEditando(true)
+              campo.current?.focus()
+            }}
+          >
+            <X aria-hidden />
+          </button>
           <button type="submit" className="des-bir" aria-label="Buscar">
             <Search aria-hidden />
           </button>
@@ -196,7 +192,7 @@ export function BuscadorNuevo({
                 <Avatar nombre={n.nombre} logo={n.logo} />
                 <span>
                   {n.nombre}
-                  <span className="ini-mut">{n.ciudad ? `Negocio en ${n.ciudad}` : 'Negocio'}</span>
+                  <span className="ini-mut">{n.ciudad ? `Tienda en ${n.ciudad}` : 'Tienda'}</span>
                 </span>
               </Link>
             </li>
@@ -245,6 +241,7 @@ export function BuscadorNuevo({
               </ul>
             </section>
           ) : null}
+          <Populares populares={vocabulario.populares} />
           {vistos && vistos.length > 0 ? (
             <section className="des-bs" aria-labelledby="des-vistos">
               <Link href="/cliente/buscar?ver=vistos" className="des-bs-cabeza">

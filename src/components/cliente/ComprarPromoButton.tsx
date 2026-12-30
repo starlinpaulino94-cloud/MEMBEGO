@@ -81,9 +81,9 @@ export function ComprarPromoButton({
   if (yaAdquirida && nuevo) {
     return (
       <div className="grid gap-2">
-        <p className="des-aviso des-bien">Ya la adquiriste{unSoloUso ? ' · un solo uso' : ''}.</p>
+        <p className="des-aviso des-bien">Ya es tuyo. Está en Mi QR.</p>
         <Link href="/cliente/mis-promociones" className="des-cta">
-          Ver mis beneficios
+          Ver mi cupón
         </Link>
       </div>
     )

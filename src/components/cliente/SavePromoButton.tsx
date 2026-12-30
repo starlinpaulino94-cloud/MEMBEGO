@@ -9,10 +9,12 @@ import { toggleGuardarPromocion } from '@/modules/social/actions'
 interface SavePromoButtonProps {
   promocionId: string
   guardada: boolean
+  /** Diseño nuevo: el corazón de la ficha de la demo, sobre la foto. */
+  nuevo?: boolean
 }
 
 /** Corazón de guardar/quitar promoción; se superpone a la tarjeta. */
-export function SavePromoButton({ promocionId, guardada }: SavePromoButtonProps) {
+export function SavePromoButton({ promocionId, guardada, nuevo = false }: SavePromoButtonProps) {
   const router = useRouter()
   const [saved, setSaved] = useState(guardada)
   const [pending, startTransition] = useTransition()
@@ -30,6 +32,14 @@ export function SavePromoButton({ promocionId, guardada }: SavePromoButtonProps)
       )
       router.refresh()
     })
+  }
+
+  if (nuevo) {
+    return (
+      <button type="button" className="des-ico des-bola des-corazon" onClick={handleToggle} disabled={pending} aria-label={saved ? 'Quitar de guardados' : 'Guardar'} aria-pressed={saved}>
+        <Heart aria-hidden />
+      </button>
+    )
   }
 
   return (

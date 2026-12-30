@@ -17,8 +17,14 @@ export const dynamic = 'force-dynamic'
  * /cliente/carrito/pagar/[negocio] — el pago de UN negocio, dentro de la app. «No existe» y «no recibe pedidos» se
  * ven igual. Antes estaba en `/carrito/pagar/[negocio]`, en la landing; esa ruta ahora redirige aquí.
  */
-export default async function PagarCarritoPage({ params }: { params: Promise<{ companySlug: string }> }) {
-  const { companySlug } = await params
+export default async function PagarCarritoPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ companySlug: string }>
+  searchParams: Promise<{ sucursal?: string | string[]; nota?: string | string[] }>
+}) {
+  const [{ companySlug }, { sucursal, nota }] = await Promise.all([params, searchParams])
   const opciones = await opcionesDeCheckout(companySlug)
 
   if (!opciones) {
@@ -41,7 +47,13 @@ export default async function PagarCarritoPage({ params }: { params: Promise<{ c
       </p>
       <h1 className="mt-1 text-h1 text-foreground">Pagar · {opciones.nombre}</h1>
       <div className="mt-6">
-        <PagarFormulario companySlug={opciones.slug} sucursales={opciones.sucursales} transferencia={opciones.transferencia} />
+        <PagarFormulario
+          companySlug={opciones.slug}
+          sucursales={opciones.sucursales}
+          transferencia={opciones.transferencia}
+          sucursalInicial={typeof sucursal === 'string' ? sucursal : undefined}
+          notaInicial={typeof nota === 'string' ? nota.slice(0, 200) : undefined}
+        />
       </div>
     </div>
   )

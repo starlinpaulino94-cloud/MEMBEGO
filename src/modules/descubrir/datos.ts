@@ -11,7 +11,10 @@ import { rutaDeItem } from '@/modules/comercio/rutas'
 import { opcionesDePedidoPublico } from '@/modules/orders/publico'
 import { MARKETPLACE_TAG } from '@/modules/marketplace/cached'
 import { getCategoriesPublic, getCompaniesPublic } from '@/modules/marketplace/queries'
-import { aTarjetaDeDescuento, type NombreConFoto, type TarjetaDeDescuento } from './reglas'
+import { buscarExcursionesCliente } from '@/modules/excursiones/catalogo/cliente-queries'
+import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
+import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
+import { aTarjetaDeDescuento, excursionComoProducto, hayMasPedidos, type NombreConFoto, type TarjetaDeDescuento } from './reglas'
 
 export interface NegocioSugerido {
   readonly nombre: string
@@ -24,9 +27,16 @@ export interface Vocabulario {
   readonly productos: readonly NombreConFoto[]
   readonly negocios: readonly NegocioSugerido[]
   readonly categorias: readonly string[]
+  /** «Popular ahora»: lo que más se ha pedido. Vacío cuando no hay pedidos suficientes. */
+  readonly populares: readonly NombreConFoto[]
 }
 
+const MAX_POPULARES = 10
+
 async function leerVocabulario(): Promise<Vocabulario> {
+  const pedidos = await leerPedidosPorProducto()
+  const populares = hayMasPedidos(pedidos) ? Object.keys(pedidos).slice(0, MAX_POPULARES * 2) : []
+  const porId = new Map((populares.length > 0 ? await itemsDelInicio(undefined, { ids: populares }) : []).map((i) => [i.id, i]))
   const [productos, negocios, categorias] = await Promise.all([
     nombresPublicados(),
     getCompaniesPublic({ limit: 100 }),
@@ -36,14 +46,60 @@ async function leerVocabulario(): Promise<Vocabulario> {
     productos,
     negocios: negocios.map((n) => ({ nombre: n.name, href: `/cliente/empresas/${n.slug}`, logo: n.logoUrl, ciudad: n.ciudad })),
     categorias: categorias.map((c) => c.name),
+    populares: populares.flatMap((id) => porId.get(id) ?? []).slice(0, MAX_POPULARES).map((i) => ({ nombre: i.name.split(',')[0].toLowerCase(), imagen: i.imageUrl })),
   }
+}
+
+const DIAS_DE_PEDIDOS = 90
+
+/** Cuántos pedidos distintos lleva cada producto en los últimos 90 días, de más a menos. Los cancelados y devueltos no cuentan. */
+async function leerPedidosPorProducto(): Promise<Record<string, number>> {
+  const desde = new Date(Date.now() - DIAS_DE_PEDIDOS * 24 * 3_600_000)
+  const filas = await sinEmpresa('explorar: lo más pedido entre todos los negocios (solo conteos)', (tx) =>
+    tx.$queryRaw<{ id: string; pedidos: number }[]>`
+      SELECT v."itemId" AS id, COUNT(DISTINCT l."orderId")::int AS pedidos
+      FROM "membego_order_lines" l
+      JOIN "membego_orders" o ON o."id" = l."orderId"
+      JOIN "catalog_variants" v ON v."id" = l."catalogVariantId"
+      WHERE o."createdAt" >= ${desde} AND o."status" NOT IN ('CANCELLED', 'REFUNDED')
+      GROUP BY v."itemId"
+      ORDER BY pedidos DESC, v."itemId" ASC
+      LIMIT 200`
+  )
+  return Object.fromEntries(filas.map((f) => [f.id, f.pedidos]))
+}
+
+export function pedidosPorProducto(): Promise<Record<string, number>> {
+  return cacheProtegida(leerPedidosPorProducto, ['explorar-mas-pedidos'], { revalidate: 900, siFalla: () => ({}) })()
+}
+
+/** Las excursiones con salidas por delante, como tarjetas de producto, con las categorías de su negocio. */
+async function leerExcursiones(): Promise<ProductoDelInicio[]> {
+  const excursiones = await buscarExcursionesCliente({})
+  const slugs = [...new Set(excursiones.flatMap((e) => e.empresa?.slug ?? []))]
+  if (slugs.length === 0) return []
+  const empresas = await sinEmpresa('explorar: categorías de los negocios con excursiones', (tx) =>
+    tx.company.findMany({
+      where: { slug: { in: slugs }, isPublished: true, isActive: true, esDemo: false },
+      select: { slug: true, categories: { select: { category: { select: { slug: true, active: true } } } } },
+    })
+  )
+  const porSlug = new Map(empresas.map((c) => [c.slug, c.categories.filter((x) => x.category.active).map((x) => x.category.slug)]))
+  return excursiones.flatMap((e) => {
+    const categorias = porSlug.get(e.empresa?.slug ?? '')
+    return (categorias && excursionComoProducto(e, categorias)) || []
+  })
+}
+
+export function excursionesDeExplorar(): Promise<ProductoDelInicio[]> {
+  return cacheProtegida(leerExcursiones, ['explorar-excursiones'], { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => [] })()
 }
 
 export function vocabularioDelBuscador(): Promise<Vocabulario> {
   return cacheProtegida(leerVocabulario, ['buscador-vocabulario'], {
     revalidate: 300,
     tags: [MARKETPLACE_TAG],
-    siFalla: () => ({ productos: [], negocios: [], categorias: [] }),
+    siFalla: () => ({ productos: [], negocios: [], categorias: [], populares: [] }),
   })()
 }
 
@@ -72,6 +128,7 @@ export async function tarjetasDeDescuento(ofertas: readonly OfertaPublica[]): Pr
 }
 
 export interface NegocioDeFicha {
+  readonly id: string
   readonly nombre: string
   readonly slug: string
   readonly logo: string | null
@@ -87,13 +144,14 @@ export async function negocioDeFicha(slug: string): Promise<NegocioDeFicha | nul
     tx.company.findFirst({
       where: { slug, isPublished: true, isActive: true },
       select: {
-        name: true, slug: true, logoUrl: true, colorPrimario: true, ciudad: true, averageRating: true,
+        id: true, name: true, slug: true, logoUrl: true, colorPrimario: true, ciudad: true, averageRating: true,
         categories: { select: { category: { select: { slug: true, active: true } } } },
       },
     })
   ).catch(() => null)
   if (!c) return null
   return {
+    id: c.id,
     nombre: c.name,
     slug: c.slug,
     logo: c.logoUrl,
@@ -104,16 +162,32 @@ export async function negocioDeFicha(slug: string): Promise<NegocioDeFicha | nul
   }
 }
 
-export const MAX_PARECIDOS = 7
+export const MAX_MAS_DE = 7
+export const MAX_PARECIDOS = 10
 
-/** «También te puede gustar»: lo del mismo negocio primero y, después, lo de su categoría. Devuelve ids de productos. */
-export async function parecidosA(itemId: string, negocio: Pick<NegocioDeFicha, 'slug' | 'categorias'>): Promise<string[]> {
-  const categoria = negocio.categorias[0]
-  if (!categoria) return []
-  const items = await itemsDelInicio(undefined, { categoriaNegocio: categoria }).catch(() => [])
-  return items
-    .filter((i) => i.id !== itemId)
-    .sort((a, b) => Number(b.company.slug === negocio.slug) - Number(a.company.slug === negocio.slug))
-    .slice(0, MAX_PARECIDOS)
-    .map((i) => i.id)
+export interface Parecidos {
+  /** «Más de X»: lo demás que publica ese negocio. */
+  readonly delNegocio: readonly ProductoDelInicio[]
+  /** «También te puede gustar»: de otros negocios, primero lo de su misma categoría. */
+  readonly otros: readonly ProductoDelInicio[]
+}
+
+/** Lo que acompaña a una ficha. Lo agotado no se recomienda. */
+export async function parecidosA(itemId: string | null, negocio: Pick<NegocioDeFicha, 'slug' | 'categorias'>): Promise<Parecidos> {
+  const todos = (await cargarProductos().catch(() => [])).filter((p) => p.id !== itemId && !p.agotado)
+  const ajenos = todos.filter((p) => p.empresaSlug !== negocio.slug)
+  const suya = (p: ProductoDelInicio) => p.categorias.some((c) => negocio.categorias.includes(c))
+  return {
+    delNegocio: todos.filter((p) => p.empresaSlug === negocio.slug),
+    otros: [...ajenos.filter(suya), ...ajenos.filter((p) => !suya(p))].slice(0, MAX_PARECIDOS),
+  }
+}
+
+/** «Parecidos a lo que guardaste»: productos de los mismos tipos de negocio que las promociones guardadas. */
+export async function parecidosALoGuardado(slugs: readonly string[]): Promise<ProductoDelInicio[]> {
+  if (slugs.length === 0) return []
+  const todos = (await cargarProductos().catch(() => [])).filter((p) => !p.agotado)
+  const categorias = new Set(todos.filter((p) => slugs.includes(p.empresaSlug)).flatMap((p) => p.categorias))
+  const suyas = (p: ProductoDelInicio) => p.categorias.some((c) => categorias.has(c))
+  return [...todos.filter(suyas), ...todos.filter((p) => !suyas(p))].slice(0, MAX_PARECIDOS)
 }

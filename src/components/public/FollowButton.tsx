@@ -16,6 +16,8 @@ interface FollowButtonProps {
   companyName: string
   /** Ruta a la que volver tras iniciar sesión. */
   redirectTo: string
+  /** Diseño nuevo: solo la píldora «Seguir» / «Siguiendo». La favorita se marca en «Mis negocios». */
+  nuevo?: boolean
 }
 
 type Estado =
@@ -27,7 +29,7 @@ type Estado =
  * Botón "Seguir empresa" del perfil público. La página está cacheada, por lo
  * que el estado por-usuario se consulta al montar vía server action.
  */
-export function FollowButton({ companyId, companyName, redirectTo }: FollowButtonProps) {
+export function FollowButton({ companyId, companyName, redirectTo, nuevo = false }: FollowButtonProps) {
   const router = useRouter()
   const [estado, setEstado] = useState<Estado>({ status: 'loading' })
   const [pending, startTransition] = useTransition()
@@ -46,6 +48,44 @@ export function FollowButton({ companyId, companyName, redirectTo }: FollowButto
       cancelled = true
     }
   }, [companyId])
+
+  function handleFollow() {
+    if (estado.status !== 'ready') return
+    const { esFavorita } = estado
+    startTransition(async () => {
+      const res = await toggleSeguirEmpresa(companyId)
+      if (res.error) {
+        toast.error(res.error)
+        return
+      }
+      setEstado({
+        status: 'ready',
+        following: res.following ?? false,
+        // al dejar de seguir se pierde también la favorita
+        esFavorita: res.following ? esFavorita : false,
+      })
+      toast.success(
+        res.following
+          ? 'Ahora sigues esta empresa. Recibirás sus promociones y novedades.'
+          : 'Dejaste de seguir esta empresa.'
+      )
+      // Refresca la vista actual (feed, listas, contadores) sin recargar.
+      router.refresh()
+    })
+  }
+
+  if (nuevo && estado.status !== 'anon') {
+    const sigue = estado.status === 'ready' && estado.following
+    return (
+      <div className="tie-seguir">
+        <button type="button" onClick={handleFollow} disabled={pending || estado.status === 'loading'} data-siguiendo={sigue} className={`ini-pill${sigue ? ' des-claro' : ''}`}>
+          {sigue ? 'Siguiendo' : 'Seguir'}
+        </button>
+        {/* Qué datos verá el negocio: se dice antes de seguirlo, no se omite. */}
+        {estado.status === 'ready' && !sigue ? <p className="des-aviso">{avisoAlSeguir(companyName)}</p> : null}
+      </div>
+    )
+  }
 
   if (estado.status === 'loading') {
     return (
@@ -73,29 +113,6 @@ export function FollowButton({ companyId, companyName, redirectTo }: FollowButto
   }
 
   const { following, esFavorita } = estado
-
-  function handleFollow() {
-    startTransition(async () => {
-      const res = await toggleSeguirEmpresa(companyId)
-      if (res.error) {
-        toast.error(res.error)
-        return
-      }
-      setEstado({
-        status: 'ready',
-        following: res.following ?? false,
-        // al dejar de seguir se pierde también la favorita
-        esFavorita: res.following ? esFavorita : false,
-      })
-      toast.success(
-        res.following
-          ? 'Ahora sigues esta empresa. Recibirás sus promociones y novedades.'
-          : 'Dejaste de seguir esta empresa.'
-      )
-      // Refresca la vista actual (feed, listas, contadores) sin recargar.
-      router.refresh()
-    })
-  }
 
   function handleFavorita() {
     startTransition(async () => {

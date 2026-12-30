@@ -4,6 +4,7 @@
  * El orden es el de la demo (docs/rediseno/INICIO-IGUAL-A-LA-DEMO.md): portada, categorías, Relámpago, «Tu membresía», la foto
  * destacada, «Menos de RD$600», negocios cerca y «Elegido para ti». Lo que la demo no enseña no va en el Inicio.
  */
+import { rutaDeOfertaEnProducto } from '@/modules/comercio/rutas'
 import { formatearPrecio, urlImagenCatalogo } from '@/modules/catalog/formato'
 import type { OfertaPublica } from '@/modules/deals/publico-nucleo'
 import { porcentajeDeDescuento } from './tarjetas-cortas'
@@ -81,7 +82,7 @@ export function relampagoDelInicio({
     if (!enPlazo(o.endsAt)) continue
     const porcentaje = porcentajeDeDescuento(o.precioAntes, o.precioAhora)
     todas.push({
-      id: o.id, tipo: 'OFERTA', titulo: o.title, empresa: o.empresa.name, imagen: o.imageUrl, href: `/cliente/ofertas/${o.id}`,
+      id: o.id, tipo: 'OFERTA', titulo: o.title, empresa: o.empresa.name, imagen: o.imageUrl, href: rutaDeOfertaEnProducto(o),
       sello: porcentaje > 0 ? `−${porcentaje}%` : null,
       precio: precioCorto(o.precioAhora, o.currency),
       precioAntes: porcentaje > 0 ? precioCorto(o.precioAntes, o.currency) : null,
@@ -137,6 +138,7 @@ export interface ProductoDelInicio {
   /** «-15 %» o «Precio Membego». */
   readonly etiqueta: string | null
   readonly servicio: boolean
+  readonly agotado?: true
   /** La variante que se agrega desde la tarjeta. `null` = hay que abrir la ficha. */
   readonly varianteId: string | null
 }
@@ -171,6 +173,7 @@ export function aProductoDelInicio(
     antes: rebajado ? precioCorto(tachado.toFixed(2), item.currency) : null,
     etiqueta: porcentaje > 0 ? `-${porcentaje} %` : item.origen === 'SUPPLY' ? 'Precio Membego' : null,
     servicio,
+    ...(item.disponibilidad === 'AGOTADO' ? { agotado: true as const } : {}),
     // Los servicios se reservan en su ficha, y lo que tiene opciones se elige allí.
     varianteId: !servicio && !elegir && item.origen === 'EMPRESA' && item.disponibilidad !== 'AGOTADO' ? item.varianteId : null,
   }

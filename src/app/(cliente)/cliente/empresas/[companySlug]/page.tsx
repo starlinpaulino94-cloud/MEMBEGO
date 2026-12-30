@@ -167,7 +167,8 @@ export default async function ClienteEmpresaPage({
   })
 
   // Con el diseño nuevo, la tienda de la demo: recibe exactamente lo mismo que el perfil de hoy.
-  const Vista = (await redisenoEncendido(user.email)) ? TiendaNueva : CompanyProfile
+  const nuevo = await redisenoEncendido(user.email)
+  const Vista = nuevo ? TiendaNueva : CompanyProfile
 
   return (
     <Vista
@@ -238,7 +239,7 @@ export default async function ClienteEmpresaPage({
       catalogo={catalogo}
       ofertas={ofertas}
       accionDeOferta={(o) => <AccionObtenerOferta oferta={o} retorno={`/cliente/empresas/${company.slug}#ofertas`} />}
-      ranuraSeguir={<FollowButton key={String(sigo)} companyName={company.name} companyId={company.id} redirectTo={`/cliente/empresas/${company.slug}`} />}
+      ranuraSeguir={<FollowButton nuevo={nuevo} key={String(sigo)} companyName={company.name} companyId={company.id} redirectTo={`/cliente/empresas/${company.slug}`} />}
     />
   )
 }

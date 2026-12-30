@@ -1,10 +1,10 @@
 'use client'
 
-import { RUTA_CARRITO, rutaDePago } from '@/modules/comercio/rutas'
+import { RUTA_CARRITO, rutaDePago, rutaDeReserva } from '@/modules/comercio/rutas'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { Minus, Plus, ShoppingCart } from 'lucide-react'
+import { ShoppingBag, ShoppingCart } from 'lucide-react'
 import { precioCorto } from '@/modules/home/inicio-nuevo'
 import { toast } from 'sonner'
 import { MAX_CANTIDAD_POR_LINEA, lineasDe } from '@/modules/checkout/domain'
@@ -35,20 +35,33 @@ interface Props {
   variantes: OpcionVariante[]
   /** Un servicio se reserva: el botón lleva directo a elegir sucursal y enviar. */
   servicio: boolean
-  /** Ficha del diseño nuevo: opciones como botones, cantidad con − y +, y el botón fijo abajo. */
-  nuevo?: boolean
+  /** Ficha del diseño nuevo: opciones como botones y los botones fijos abajo. */
+  nuevo?: FichaDeCompra
+}
+
+/** Lo que la ficha del diseño nuevo necesita además. */
+export interface FichaDeCompra {
+  servicio: string
+  /** Donde se recoge o se atiende. */
+  sucursales: readonly { id: string; nombre: string }[]
+  /** Si el negocio tiene agenda activa, «Reservar» abre Citas; si no, se compra como siempre. La ruta es la de esta ficha. */
+  agenda: { volver: string } | null
+  /** «Obtener oferta»: cuando la oferta se obtiene como cupón y no la aplica el carrito. */
+  obtener: ReactNode
 }
 
 /**
  * El ÚNICO camino de compra de la ficha: «Agregar al carrito» (o «Reservar»). El precio que se enseña es informativo; en el
  * carrito y al pagar se vuelve a leer del catálogo, con la misma oferta.
  */
-export function AgregarAlCarrito({ companySlug, moneda, conVariantes, variantes, servicio, nuevo = false }: Props) {
+export function AgregarAlCarrito({ companySlug, moneda, conVariantes, variantes, servicio, nuevo }: Props) {
   const router = useRouter()
   const { carrito, agregar, fijar } = useCarrito()
   const disponibles = variantes.filter((v) => v.available)
   const [varianteId, setVarianteId] = useState(disponibles[0]?.id ?? '')
   const [cantidad, setCantidad] = useState('1')
+  const [sucursalId, setSucursalId] = useState('')
+  const [nota, setNota] = useState('')
   if (disponibles.length === 0) {
     if (!nuevo) return null
     return (
@@ -62,13 +75,18 @@ export function AgregarAlCarrito({ companySlug, moneda, conVariantes, variantes,
   const variante = disponibles.find((v) => v.id === varianteId) ?? disponibles[0]
   const titulo = servicio ? 'Reservar este servicio' : 'Agregar al carrito'
 
-  function enviar(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
+  const aPagar = () => {
+    const q = new URLSearchParams({ ...(sucursalId ? { sucursal: sucursalId } : {}), ...(nota.trim() ? { nota: nota.trim() } : {}) }).toString()
+    router.push(`${rutaDePago(companySlug)}${q ? `?${q}` : ''}`)
+  }
+
+  /** `directo`: reservar, o «Comprar» en la ficha nueva; en vez de quedarse aquí, pasa a elegir sucursal y enviar. */
+  function comprar(directo: boolean) {
     const n = Number(cantidad)
     // Reservar dos veces el mismo servicio (volver atrás y pulsar otra vez) no lo pide doble.
-    if (servicio && lineasDe(carrito, companySlug).some((l) => l.varianteId === variante.id)) {
-      fijar(companySlug, variante.id, n)
-      router.push(rutaDePago(companySlug))
+    if (directo && lineasDe(carrito, companySlug).some((l) => l.varianteId === variante.id)) {
+      if (servicio) fijar(companySlug, variante.id, n)
+      aPagar()
       return
     }
     const r = agregar(companySlug, variante.id, n)
@@ -76,16 +94,21 @@ export function AgregarAlCarrito({ companySlug, moneda, conVariantes, variantes,
       toast.error(r.error)
       return
     }
-    if (servicio) {
-      router.push(rutaDePago(companySlug))
+    if (directo) {
+      aPagar()
       return
     }
     toast.success('Agregado al carrito.', { action: { label: 'Ver carrito', onClick: () => router.push(RUTA_CARRITO) } })
   }
 
+  function enviar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (nuevo?.agenda) router.push(rutaDeReserva({ empresaSlug: companySlug, servicio: nuevo.servicio, volver: nuevo.agenda.volver, sucursalId, nota }))
+    else comprar(servicio)
+  }
+
   if (nuevo) {
-    const n = Number(cantidad) || 1
-    const fijarCantidad = (v: number) => setCantidad(String(Math.min(MAX_CANTIDAD_POR_LINEA, Math.max(1, v))))
+    const { sucursales, agenda, obtener } = nuevo
     return (
       <form onSubmit={enviar} className="des-compra" aria-label={titulo}>
         {conVariantes && (
@@ -100,29 +123,60 @@ export function AgregarAlCarrito({ companySlug, moneda, conVariantes, variantes,
             ))}
           </fieldset>
         )}
-        <div className="des-cantidad">
-          <label htmlFor="ac-cantidad">Cantidad</label>
-          <button type="button" className="des-ico des-seguir" onClick={() => fijarCantidad(n - 1)} disabled={n <= 1} aria-label="Quitar una">
-            <Minus aria-hidden />
-          </button>
-          <input id="ac-cantidad" name="cantidad" type="number" inputMode="numeric" min={1} max={MAX_CANTIDAD_POR_LINEA} step={1} required value={cantidad} onChange={(e) => setCantidad(e.target.value)} />
-          <button type="button" className="des-ico des-seguir" onClick={() => fijarCantidad(n + 1)} disabled={n >= MAX_CANTIDAD_POR_LINEA} aria-label="Agregar una">
-            <Plus aria-hidden />
-          </button>
-          <Link href={RUTA_CARRITO} className="ini-lnk des-fin">
-            Ver mi carrito
-          </Link>
-        </div>
-        {variante.precioConOferta && (
-          <p className="des-aviso" data-testid="compra-precio">
-            <b>{formatearMonto(variante.precioConOferta, moneda)}</b> con la oferta
-            {Number(cantidad) > 1 ? ` en 1 unidad; las demás a ${formatearMonto(variante.price, moneda)}` : ''}
-          </p>
-        )}
-        <div className="des-abajo">
-          <button type="submit" className="des-cta">
-            {servicio ? 'Reservar' : 'Agregar al carrito'}
-          </button>
+        {servicio ? (
+          <>
+            {/* Con «Obtener oferta» la sucursal se elige junto a su botón. */}
+            {sucursales.length > 1 && !obtener ? (
+              <label className="des-fl">
+                Sucursal
+                <select className="des-campo" value={sucursalId} onChange={(e) => setSucursalId(e.target.value)}>
+                  <option value="">Elige una</option>
+                  {sucursales.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {obtener && !agenda ? null : (
+              <label className="des-fl">
+                ¿Algo que deban saber?
+                <input className="des-campo" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={150} placeholder="Opcional" autoComplete="off" />
+              </label>
+            )}
+          </>
+        ) : sucursales.length > 0 ? (
+          <div className="des-op">
+            <ShoppingBag aria-hidden />
+            <b>Recoger</b>
+            <span>{sucursales.map((s) => s.nombre).join(' · ')}</span>
+          </div>
+        ) : null}
+        <div className={`des-abajo${(obtener ? agenda : !servicio) ? ' des-dos' : ''}`}>
+          {obtener ? (
+            <>
+              {agenda ? (
+                <button type="submit" className="des-cta des-claro">
+                  Reservar
+                </button>
+              ) : null}
+              {obtener}
+            </>
+          ) : servicio ? (
+            <button type="submit" className="des-cta">
+              Reservar por {precioCorto((agenda ? null : variante.precioConOferta) ?? variante.price, moneda)}
+            </button>
+          ) : (
+            <>
+              <button type="button" className="des-cta des-claro" onClick={() => comprar(true)}>
+                Comprar
+              </button>
+              <button type="submit" className="des-cta">
+                Agregar al carrito
+              </button>
+            </>
+          )}
         </div>
       </form>
     )

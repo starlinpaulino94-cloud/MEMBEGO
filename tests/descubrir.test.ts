@@ -7,11 +7,13 @@ import {
   SIN_TU_PRECIO,
   fotoDeBusqueda,
   lineaDeNegocio,
+  ofertaEnLaFicha,
   ordenDe,
   ordenarProductos,
   partesDeSugerencia,
   sugerencias,
 } from '../src/modules/descubrir/reglas'
+import { rutaDeReserva } from '../src/modules/comercio/rutas'
 import type { ProductoDelInicio } from '../src/modules/home/inicio-nuevo'
 
 const NOMBRES = ['Jeans rectos, tiro alto', 'Vestido de lino', 'Pantalón jean', 'Jeans rectos', 'Blazer camel']
@@ -72,7 +74,7 @@ test('las sugerencias nunca salen de promociones: solo de productos, negocios y 
 // ── Ofertas: el precio de la tarjeta es el de quien mira ───────────────────
 
 const oferta = {
-  id: 'd1', title: 'Labial a mitad', itemName: 'Labial mate', variantName: 'Labial mate', varianteId: 'v1', currency: 'DOP',
+  id: 'd1', itemName: 'Labial mate', itemSlug: 'labial-mate', variantName: 'Labial mate', varianteId: 'v1', currency: 'DOP',
   precioAntes: '650.00', precioAhora: '325.00', imageUrl: null, empresa: { slug: 'piel', name: 'Piel Clara' },
 }
 const articulo = { type: 'PHYSICAL_PRODUCT', imageUrl: '/foto.webp' }
@@ -84,7 +86,7 @@ test('la tarjeta de una oferta enseña el precio de esta persona y deja agregar 
   assert.equal(t.etiqueta, '-50 %')
   assert.equal(t.varianteId, 'v1')
   assert.equal(t.imagen, '/foto.webp')
-  assert.equal(t.href, '/cliente/ofertas/d1')
+  assert.equal(t.href, '/cliente/empresas/piel/catalogo/labial-mate?oferta=d1')
 })
 
 test('si la oferta ya no le rebaja, la tarjeta no promete descuento y dice por qué', () => {
@@ -100,4 +102,32 @@ test('un servicio, o un negocio que no recibe pedidos, se abre en vez de agregar
   assert.equal(aTarjetaDeDescuento(oferta, { mio, item: { type: 'SERVICE', imageUrl: null }, recibePedidos: true }).varianteId, null)
   assert.equal(aTarjetaDeDescuento(oferta, { mio, item: articulo, recibePedidos: false }).varianteId, null)
   assert.equal(aTarjetaDeDescuento(oferta, { mio: undefined, item: articulo, recibePedidos: true }).varianteId, null)
+})
+
+// ── La oferta dentro de la ficha del producto: con carrito y sin carrito ────
+
+const deVitrina = { id: 'd1', varianteId: 'v1', ahorro: '325.00' }
+const conPrecio = (ahorro: string | null, notaOferta: string | null = null) => ({ v1: { oferta: ahorro ? { ahorro } : null, notaOferta } })
+const base = { pedida: deVitrina, mejor: deVitrina, precios: conPrecio('325.00'), vendePorCarrito: true, reservaEnAgenda: false, deCampana: false }
+
+test('con carrito: la oferta se paga en el carrito, sin cupón', () => {
+  assert.deepEqual(ofertaEnLaFicha(base), { oferta: deVitrina, comoCupon: false })
+})
+
+test('sin carrito, con agenda, desde una campaña o si el carrito usaría otra: el botón es «Obtener oferta»', () => {
+  assert.equal(ofertaEnLaFicha({ ...base, vendePorCarrito: false }).comoCupon, true)
+  assert.equal(ofertaEnLaFicha({ ...base, reservaEnAgenda: true }).comoCupon, true)
+  assert.equal(ofertaEnLaFicha({ ...base, deCampana: true }).comoCupon, true)
+  assert.equal(ofertaEnLaFicha({ ...base, precios: conPrecio('400.00') }).comoCupon, true)
+})
+
+test('la oferta que ya no le toca no se enseña: se usa la mejor que sí, o ninguna', () => {
+  const usada = { ...base, precios: conPrecio(null, 'Ya usaste esta oferta.') }
+  assert.deepEqual(ofertaEnLaFicha({ ...usada, mejor: null }), { oferta: null, comoCupon: false })
+})
+
+test('«Reservar» lleva a Citas con el negocio, el servicio y la vuelta al producto', () => {
+  const u = new URL(rutaDeReserva({ empresaSlug: 'piel', servicio: 'Facial', volver: '/cliente/empresas/piel/catalogo/facial' }), 'https://x')
+  assert.equal(u.pathname, '/cliente/citas')
+  assert.deepEqual([u.searchParams.get('empresa'), u.searchParams.get('servicio'), u.searchParams.get('retorno')], ['piel', 'Facial', '/cliente/empresas/piel/catalogo/facial'])
 })

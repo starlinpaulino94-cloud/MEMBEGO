@@ -44,6 +44,8 @@ export function ReservarCita({
   compraId,
   compraTitulo,
   empresaId,
+  servicioInicial,
+  sucursalInicial,
 }: {
   fecha: string
   etiquetaFecha: string
@@ -61,6 +63,9 @@ export function ReservarCita({
   compraTitulo?: string | null
   /** Negocio elegido desde su página; sin él se reserva en el activo de la sesión. */
   empresaId?: string
+  /** Lo que se trae puesto desde la ficha de un servicio. */
+  servicioInicial?: string
+  sucursalInicial?: string
 }) {
   const [horaSeleccionada, setHoraSeleccionada] = useState<string | null>(null)
   const [state, formAction, pending] = useActionState(reservarCita, init)
@@ -162,7 +167,7 @@ export function ReservarCita({
                 <select
                   name="sucursalId"
                   required
-                  defaultValue=""
+                  defaultValue={sucursalInicial ?? ''}
                   className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="" disabled>
@@ -201,6 +206,7 @@ export function ReservarCita({
               ¿Qué necesitas? (opcional)
               <textarea
                 name="servicio"
+                defaultValue={servicioInicial}
                 rows={2}
                 maxLength={300}
                 placeholder="Ej.: lavado completo y aspirado"

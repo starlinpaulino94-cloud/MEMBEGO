@@ -31,8 +31,8 @@ import { SectionHeader } from '@/components/ui/section-header'
 import { SavePromoButton } from '@/components/cliente/SavePromoButton'
 import { Button } from '@/components/ui/button'
 import type { PromotionPublic } from '@/modules/marketplace/types'
-import { CabeceraDeOfertas, MasDeOfertas, PlanesDeNegocios, PromocionesGrandes } from '@/components/cliente/descubrir/OfertasNuevo'
-import { NegociosLista } from '@/components/cliente/descubrir/NegociosLista'
+import { CabeceraDeOfertas, MasDeOfertas, PlanesDeNegocios, PromocionGrande } from '@/components/cliente/descubrir/OfertasNuevo'
+import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
@@ -213,93 +213,26 @@ export default async function PromocionesDisponiblesPage({
     feed.expiranPronto.length === 0 &&
     feed.recomendadas.length === 0
 
-  // Diseño nuevo · la pestaña «Promociones» de la demo, con las mismas secciones y el mismo buscador.
+  // Diseño nuevo · la pestaña «Promociones» de la demo: una sola lista, sin repetir ninguna.
   if (nuevo) {
-    const secciones: [string, PromotionPublic[]][] = feed
-      ? [
-          ['Guardadas', guardadas],
-          ['De tus empresas', feed.misEmpresas],
-          ['Destacadas', feed.destacadas],
-          ['Nuevas', feed.nuevas],
-          ['Expiran pronto', feed.expiranPronto],
-          ['Recomendadas para ti', feed.recomendadas],
-        ]
-      : []
+    const publicas = feed ? await getPromotionsPublic({ limit: 60 }).catch(() => []) : []
+    const lista = feed
+      ? [...new Map([...feed.misEmpresas, ...feed.destacadas, ...feed.nuevas, ...feed.expiranPronto, ...feed.recomendadas, ...publicas].map((p) => [p.id, p])).values()]
+      : resultados
     return (
       <div className="ini des" data-sin-encabezado="explorar">
-        <CabeceraDeOfertas activa="promociones" q={q} categoria={categoria} />
+        <CabeceraDeOfertas activa="promociones" />
         <div className="des-pad">
-          <form action="/cliente/promociones" role="search">
-            {categoria && <input type="hidden" name="categoria" value={categoria} />}
-            {empresa && <input type="hidden" name="empresa" value={empresa} />}
-            <label className="des-busca">
-              <Search className="size-4 shrink-0" aria-hidden />
-              <input name="q" type="search" defaultValue={q} aria-label="Buscar ofertas" placeholder="Buscar promociones" />
-            </label>
-          </form>
-          {categorias.length > 0 && (
-            <nav aria-label="Categorías" className="des-chips">
-              {[{ slug: null, name: 'Todas' }, ...categorias].map((cat) => (
-                <Link key={cat.slug ?? 'todas'} href={hrefCon({ categoria: cat.slug })} className="des-chip" aria-current={cat.slug === (categoria || null) ? 'page' : undefined}>
-                  {cat.name}
-                </Link>
+          {loadError ? (
+            <Vacio texto="No pudimos cargar las promociones" href="/cliente/promociones" accion="Reintentar" />
+          ) : lista.length > 0 ? (
+            <div className="des-lista-c">
+              {lista.map((p) => (
+                <PromocionGrande key={p.id} p={p} />
               ))}
-            </nav>
-          )}
-
-          {loadError || (!buscando && !feed) ? (
-            <div className="ini-vacio">
-              <h2 className="des-sec">No pudimos cargar las promociones</h2>
-              <Link href="/cliente/promociones" className="ini-pill">
-                Reintentar
-              </Link>
             </div>
-          ) : buscando ? (
-            <>
-              <p role="status">
-                {resultados.length} {resultados.length === 1 ? 'oferta' : 'ofertas'}
-                {categoriaActiva ? ` en ${categoriaActiva.name}` : ''}
-                {q ? ` para «${q}»` : ''}
-              </p>
-              {resultados.length === 0 ? (
-                <div className="ini-vacio">
-                  <h2 className="des-sec">{q ? `Sin resultados para «${q}»` : 'Sin ofertas con esos filtros'}</h2>
-                  <Link href="/cliente/promociones" className="ini-pill">
-                    Ver todas
-                  </Link>
-                </div>
-              ) : (
-                <PromocionesGrandes promociones={resultados} guardadasIds={guardadasIds} />
-              )}
-            </>
           ) : (
-            <>
-              {secciones.map(([titulo, lista]) =>
-                lista.length > 0 ? (
-                  <section key={titulo} aria-label={titulo}>
-                    <h2 className="des-sec">{titulo}</h2>
-                    <PromocionesGrandes promociones={lista} guardadasIds={guardadasIds} />
-                  </section>
-                ) : null
-              )}
-              {sinPromos && guardadas.length === 0 && (
-                <div className="ini-vacio">
-                  <h2 className="des-sec">Sin promociones activas</h2>
-                  <p>Sigue empresas para recibir sus promociones apenas se publiquen.</p>
-                  <Link href="/cliente/explorar" className="ini-pill">
-                    Explorar empresas
-                  </Link>
-                </div>
-              )}
-              {feed && feed.empresasRecomendadas.length > 0 && (
-                <section aria-labelledby="des-descubrir">
-                  <h2 id="des-descubrir" className="des-sec">
-                    Descubrir empresas
-                  </h2>
-                  <NegociosLista negocios={feed.empresasRecomendadas} seguidasIds={[]} />
-                </section>
-              )}
-            </>
+            <Vacio texto={buscando ? 'No encontramos promociones con esa búsqueda' : 'Por ahora no hay promociones'} {...(buscando ? { href: '/cliente/promociones', accion: 'Ver todas' } : {})} />
           )}
           <MasDeOfertas />
         </div>

@@ -41,14 +41,17 @@ const idiomaDe = (c: CitaConEmpresa) => c.company.idioma ?? 'es-DO'
 export default async function CitasClientePage({
   searchParams,
 }: {
-  searchParams: Promise<{ fecha?: string; compra?: string; retorno?: string; empresa?: string }>
+  searchParams: Promise<{ fecha?: string; compra?: string; retorno?: string; empresa?: string; servicio?: string; sucursal?: string }>
 }) {
   const user = await requireRole('CLIENTE')
-  const { fecha, compra, retorno: retornoParam, empresa } = await searchParams
+  const { fecha, compra, retorno: retornoParam, empresa, servicio: servicioParam, sucursal } = await searchParams
   // Fase 4 · contexto de ubicación: quien agendó desde el mapa puede volver al
   // detalle de la empresa (sanitizado contra open redirect).
   const retorno = safeInternalPath(retornoParam, '/cliente/mis-promociones')
   const retornoParamQs = retornoParam ? `&retorno=${encodeURIComponent(retorno)}` : ''
+  // Quien llega desde la ficha de un servicio lo trae ya puesto (y su sucursal), y no lo pierde al cambiar de día ni al unirse.
+  const servicio = typeof servicioParam === 'string' ? servicioParam.slice(0, 300) : ''
+  const servicioQs = `${servicio ? `&servicio=${encodeURIComponent(servicio)}` : ''}${typeof sucursal === 'string' && sucursal ? `&sucursal=${encodeURIComponent(sucursal)}` : ''}`
 
   // `?empresa=` es quien llega desde la página de un negocio: se reserva en ESE, sea o no el activo de su sesión.
   const pedida = empresa
@@ -78,7 +81,7 @@ export default async function CitasClientePage({
           companyId={pedida.id}
           companyName={pedida.name}
           sigo={sigo}
-          redirectTo={`/cliente/citas?empresa=${pedida.slug}`}
+          redirectTo={`/cliente/citas?empresa=${pedida.slug}${servicioQs}${servicio ? retornoParamQs : ''}`}
         />
       </main>
     )
@@ -241,7 +244,7 @@ export default async function CitasClientePage({
             {diasAbiertos.map((d) => (
               <Link
                 key={d.ymd}
-                href={`/cliente/citas?fecha=${d.ymd}${compraParam}${retornoParamQs}${empresaQs}`}
+                href={`/cliente/citas?fecha=${d.ymd}${compraParam}${retornoParamQs}${empresaQs}${servicioQs}`}
                 aria-current={d.ymd === fechaSel ? 'date' : undefined}
                 className={cn(
                   'shrink-0 rounded-xl border px-3.5 py-2 text-sm font-semibold capitalize transition',
@@ -267,6 +270,8 @@ export default async function CitasClientePage({
               notas={cfg.notas}
               compraId={compraCanje?.id ?? null}
               empresaId={pedida?.id}
+              servicioInicial={servicio}
+              sucursalInicial={sucursales.some((s) => s.id === sucursal) ? sucursal : undefined}
               compraTitulo={compraCanje?.promocion?.titulo ?? null}
             />
           )}

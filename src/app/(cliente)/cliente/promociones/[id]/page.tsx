@@ -3,6 +3,8 @@ import { requireRole } from '@/lib/auth/guards'
 import { getPromotionDetail, getResenasEmpresa } from '@/modules/marketplace/cached'
 import { PromocionNueva } from '@/components/cliente/descubrir/PromocionNueva'
 import { negocioDeFicha } from '@/modules/descubrir/datos'
+import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
+import { getGuardadasIds } from '@/modules/social/queries'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { estadoLimiteCliente } from '@/modules/promociones/compra'
 import { fichaEnEmpresa } from '@/modules/cliente/afiliacion'
@@ -80,7 +82,12 @@ export default async function ClientePromocionPage({
   )
 
   if (nuevo) {
-    const [negocio, resenas] = await Promise.all([negocioDeFicha(promotion.company.slug), getResenasEmpresa(promotion.company.id)])
+    const [negocio, resenas, guardadas, productos] = await Promise.all([
+      negocioDeFicha(promotion.company.slug),
+      getResenasEmpresa(promotion.company.id),
+      getGuardadasIds(user.metadata.dbUserId).catch(() => new Set<string>()),
+      cargarProductos().catch(() => []),
+    ])
     return (
       <PromocionNueva
         promotion={promotion}
@@ -88,6 +95,8 @@ export default async function ClientePromocionPage({
         comprarSlot={promotion.venta ? boton(promotion.venta) : undefined}
         negocio={negocio}
         resenas={resenas}
+        guardada={guardadas.has(promotion.id)}
+        masDelNegocio={productos.filter((p) => p.empresaSlug === promotion.company.slug && !p.agotado)}
       />
     )
   }

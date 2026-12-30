@@ -11,13 +11,19 @@ import { RegistrarVisto } from '@/components/cliente/descubrir/RegistrarVisto'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { FichaNueva } from '@/components/cliente/descubrir/FichaNueva'
 import { negocioDeFicha, parecidosA } from '@/modules/descubrir/datos'
-import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
+import { AccionObtenerOferta } from '@/components/deals/AccionObtenerOferta'
+import { getAgendaConfig } from '@/modules/citas/queries'
+import { rutaDeItem } from '@/modules/comercio/rutas'
+import { porcentajeDeAhorro } from '@/modules/comercio/vitrina'
+import { ofertaEnLaFicha } from '@/modules/descubrir/reglas'
 
 interface Props {
   params: Promise<{ companySlug: string; itemSlug: string }>
+  /** `oferta`: la que se tocó para llegar aquí. `campaign`: la campaña de la que viene, que recibe el mérito del cupón. */
+  searchParams: Promise<{ oferta?: string | string[]; campaign?: string | string[] }>
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Pick<Props, 'params'>): Promise<Metadata> {
   const { companySlug, itemSlug } = await params
   const item = await getItemCatalogoPublico(companySlug, itemSlug)
   // La app no se indexa: su ficha es la de la landing, que es la que se comparte.
@@ -33,7 +39,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  * La sesión de CLIENTE la exige el layout de `/cliente`. «No existe» y «no es
  * público» se ven igual que en la landing: mismo cargador.
  */
-export default async function FichaDeItemEnLaAppPage({ params }: Props) {
+export default async function FichaDeItemEnLaAppPage({ params, searchParams }: Props) {
   const { companySlug, itemSlug } = await params
   const user = await requireRole('CLIENTE')
   const publica = await cargarFichaDeItem(companySlug, itemSlug, { supabaseId: user.supabaseId })
@@ -41,18 +47,42 @@ export default async function FichaDeItemEnLaAppPage({ params }: Props) {
   const precios = publica.ofertas.length > 0 ? await preciosDeLaFichaParaMi(publica.item.company.slug, publica.item.variants.map((v) => v.id)) : {}
   const ficha = paraLaPersona(publica, precios)
   if (await redisenoEncendido(user.email)) {
+    const { oferta: ofertaId, campaign } = await searchParams
+    const campaignId = typeof campaign === 'string' && campaign && campaign.length <= 60 ? campaign : undefined
     const negocio = await negocioDeFicha(ficha.item.company.slug)
-    const ids = negocio ? await parecidosA(ficha.item.id, negocio) : []
-    const porId = new Map((ids.length > 0 ? await cargarProductos({ ids }) : []).map((p) => [p.id, p]))
+    const [parecidos, agenda] = await Promise.all([
+      negocio ? parecidosA(ficha.item.id, negocio) : null,
+      ficha.servicio && negocio ? getAgendaConfig(negocio.id).catch(() => null) : null,
+    ])
+    const { oferta, comoCupon } = ofertaEnLaFicha({
+      pedida: publica.ofertas.find((o) => o.id === ofertaId) ?? null,
+      mejor: ficha.mejorOferta,
+      precios,
+      vendePorCarrito: Boolean(ficha.pedido?.habilitado),
+      reservaEnAgenda: Boolean(agenda?.activa),
+      deCampana: Boolean(campaignId),
+    })
+    const base = rutaDeItem('app', ficha.item.company.slug, ficha.item.slug)
+    const consulta = new URLSearchParams({ ...(oferta && oferta.id === ofertaId ? { oferta: oferta.id } : {}), ...(oferta && campaignId ? { campaign: campaignId } : {}) }).toString()
+    const aqui = consulta ? `${base}?${consulta}` : base
+    const vista = { ...ficha, mejorOferta: oferta, pct: oferta ? porcentajeDeAhorro(oferta) : null, notaOferta: oferta ? null : ficha.notaOferta }
     return (
       <>
         {/* El historial de navegación del buscador nuevo, solo en este teléfono. */}
         <RegistrarVisto id={ficha.item.id} quien={user.supabaseId} />
         <FichaNueva
-          ficha={ficha}
+          ficha={vista}
           negocio={negocio}
-          parecidos={ids.flatMap((id) => porId.get(id) ?? [])}
-          compra={ficha.pedido?.habilitado ? <CompraDeLaFicha ficha={ficha} precios={precios} nuevo /> : null}
+          parecidos={parecidos}
+          porCarrito={!comoCupon}
+          compra={CompraDeLaFicha({
+            ficha,
+            precios,
+            nuevo: {
+              agenda: agenda?.activa ? { volver: aqui } : null,
+              obtener: oferta && comoCupon && !ficha.agotado ? <AccionObtenerOferta oferta={oferta} retorno={aqui} campaignId={campaignId} nuevo /> : null,
+            },
+          })}
         />
       </>
     )
