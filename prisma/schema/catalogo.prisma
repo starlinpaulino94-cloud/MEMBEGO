@@ -101,6 +101,7 @@ model CatalogItem {
   variants   CatalogVariant[]
   images     CatalogItemImage[]
   categories CatalogItemCategory[]
+  guardadoPor ProductoGuardado[]
 
   @@unique([companyId, slug])
   /// Destino de las FK compuestas de las tablas hijas.

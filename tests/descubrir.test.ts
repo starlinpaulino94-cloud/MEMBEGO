@@ -13,6 +13,7 @@ import {
   ordenarProductos,
   partesDeSugerencia,
   sugerencias,
+  esTipoGuardado,
 } from '../src/modules/descubrir/reglas'
 import { rutaDeReserva } from '../src/modules/comercio/rutas'
 import { citaFueraDelCupon, servicioConCupon } from '../src/modules/citas/cupon'
@@ -170,4 +171,36 @@ test('un turno que empieza cuando el cupón ya venció va al precio normal', () 
   const vence = new Date('2026-12-31T20:00:00Z')
   assert.equal(citaFueraDelCupon(new Date('2026-12-31T19:59:00Z'), vence), false)
   assert.equal(citaFueraDelCupon(vence, vence), true)
+})
+
+// ── El corazón y «Guardados» ───────────────────────────────────────────────
+
+test('guardar con el corazón: de quién es lo dice la sesión, nunca el navegador, y se manda el estado final', () => {
+  const accion = readFileSync('src/modules/descubrir/actions.ts', 'utf8').split('export async function guardarProducto')[1]
+  assert.ok(accion, 'falta la acción del corazón')
+  assert.match(accion.split('{')[0], /\(tipo: TipoGuardado, id: string, guardar: boolean\)/, 'la acción no debe recibir un usuario')
+  assert.match(accion, /await getUser\(\)[\s\S]*role !== 'CLIENTE'[\s\S]*ponerGuardado\(user\.metadata\.dbUserId,/)
+  assert.ok(esTipoGuardado('producto') && esTipoGuardado('excursion'))
+  assert.ok(!esTipoGuardado('promocion') && !esTipoGuardado(null))
+})
+
+test('toda lectura y escritura de lo guardado va acotada a la persona y le declara a la base quién es', () => {
+  const codigo = readFileSync('src/modules/descubrir/guardados.ts', 'utf8')
+  const usos = [...codigo.matchAll(/conUsuario\(userId, \(tx\) =>\s*tx\.productoGuardado\.\w+\(([\s\S]*?)\)\s*\)/g)]
+  assert.equal(usos.length, (codigo.match(/productoGuardado\./g) ?? []).length, 'hay una consulta de guardados fuera de conUsuario')
+  for (const [, argumentos] of usos) assert.match(argumentos, /\{ userId/)
+})
+
+test('la tabla de guardados nace con RLS, y la política es la misma en la migración y en el archivo manual', () => {
+  const plano = (ruta: string) => readFileSync(ruta, 'utf8').replace(/--.*$/gm, '').replace(/\s+/g, ' ')
+  const migracion = plano('prisma/migrations/20261230_productos_guardados/migration.sql')
+  assert.match(migracion, /ALTER TABLE "productos_guardados" ENABLE ROW LEVEL SECURITY;/)
+  const politica = (sql: string) => sql.match(/CREATE POLICY membego_dueno ON "productos_guardados"[^;]+;/)?.[0]
+  assert.ok(politica(migracion))
+  assert.equal(politica(migracion), politica(plano('prisma/migrations_manual/2026-12-rls-guardados.sql')))
+})
+
+test('el corazón de una excursión solo sale con el diseño encendido', () => {
+  const pagina = readFileSync('src/app/(cliente)/cliente/empresas/[companySlug]/excursiones/[excursionSlug]/page.tsx', 'utf8')
+  assert.match(pagina, /redisenoEncendido\(user\.email\)\) \? user\.metadata\.dbUserId : null/)
 })

@@ -183,11 +183,21 @@ export async function parecidosA(itemId: string | null, negocio: Pick<NegocioDeF
   }
 }
 
-/** «Parecidos a lo que guardaste»: productos de los mismos tipos de negocio que las promociones guardadas. */
-export async function parecidosALoGuardado(slugs: readonly string[]): Promise<ProductoDelInicio[]> {
-  if (slugs.length === 0) return []
-  const todos = (await cargarProductos().catch(() => [])).filter((p) => !p.agotado)
-  const categorias = new Set(todos.filter((p) => slugs.includes(p.empresaSlug)).flatMap((p) => p.categorias))
+/** «Parecidos a lo que guardaste»: productos de los mismos tipos de negocio que lo guardado, sin repetirlo. */
+export async function parecidosALoGuardado(guardados: readonly ProductoDelInicio[]): Promise<ProductoDelInicio[]> {
+  if (guardados.length === 0) return []
+  const ya = new Set(guardados.map((g) => g.id))
+  const [todos, empresas] = await Promise.all([
+    cargarProductos().catch(() => []),
+    sinEmpresa('guardados: categorías de los negocios de lo guardado', (tx) =>
+      tx.company.findMany({
+        where: { slug: { in: [...new Set(guardados.map((g) => g.empresaSlug))] } },
+        select: { categories: { select: { category: { select: { slug: true, active: true } } } } },
+      })
+    ).catch(() => []),
+  ])
+  const candidatos = todos.filter((p) => !p.agotado && !ya.has(p.id))
+  const categorias = new Set(empresas.flatMap((e) => e.categories.filter((c) => c.category.active).map((c) => c.category.slug)))
   const suyas = (p: ProductoDelInicio) => p.categorias.some((c) => categorias.has(c))
-  return [...todos.filter(suyas), ...todos.filter((p) => !suyas(p))].slice(0, MAX_PARECIDOS)
+  return [...candidatos.filter(suyas), ...candidatos.filter((p) => !suyas(p))].slice(0, MAX_PARECIDOS)
 }

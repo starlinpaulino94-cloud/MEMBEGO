@@ -704,6 +704,7 @@ model User {
   preferenciasDeAviso PreferenciasDeAviso?
   follows          CompanyFollow[]
   promosGuardadas  PromocionGuardada[]
+  productosGuardados ProductoGuardado[]
   notasCliente     ClienteNota[]
   intereses        UserInteres[]
   empresasAcceso   UserCompanyAccess[]
