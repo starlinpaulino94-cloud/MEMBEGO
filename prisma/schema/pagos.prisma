@@ -54,13 +54,27 @@ model PagoIntento {
   /// Purchase.UniqueID de CardNET para el flujo móvil. Se genera y persiste
   /// antes del POST al proveedor para que cada reconciliación use la misma
   /// identidad idempotente.
-  cardnetUniqueId    String? @unique
-  /// Código de autorización que devuelve el procesador cuando aprueba.
-  autorizacion      String?
+  cardnetUniqueId      String? @unique
+  /// PurchaseId numérico devuelto por CardNET (v1.9 §11.5). Permite consultar, anular y devolver.
+  cardnetPurchaseId    String?
+  /// TransactionID devuelto por CardNET (v1.9 §11.7).
+  cardnetTransactionId String?
+  /// Identificador de conciliación enviado en `Purchase3DS` (`IntegratorTxId`, v1.9 §8.3).
+  integratorTxId       String? @unique
+  /// Trazabilidad de la tarjeta usada en el cobro (v1.9 §7.2.1). Nunca PAN ni CVV.
+  tarjetaMarca         String?
+  tarjetaBin           String?
+  tarjetaUltimos4      String?
+  /// Resultado de autenticación 3D Secure (`Status`, `Eci`, `Route`, v1.9 §11.11).
+  threeDsEstado        String?
+  threeDsEci           String?
+  threeDsRuta          String?
+  /// Código de autorización (`ApprovalCode` / `AuthorizationCode`).
+  autorizacion         String?
   /// Motivo del rechazo, tal como lo reporta la pasarela.
-  motivoRechazo     String?
+  motivoRechazo        String?
   /// Payload crudo del retorno. Evidencia ante disputas.
-  respuesta         Json?
+  respuesta            Json?
 
   /// Se llena cuando el PROCESADOR confirmó el cobro. Es el reclamo de
   /// idempotencia del CARGO: si tiene fecha, una notificación repetida no
@@ -80,6 +94,7 @@ model PagoIntento {
   fulfillmentIntentos Int       @default(0)
 
   cardnetCaptureSession CardnetCaptureSession?
+  devoluciones          PagoDevolucion[]
 
   ipAddress String?
   userAgent String?
@@ -88,9 +103,62 @@ model PagoIntento {
 
   @@index([companyId, estado, createdAt])
   @@index([referenciaExterna])
+  @@index([cardnetPurchaseId])
   @@index([compraId])
   @@index([membershipId])
   @@map("pago_intentos")
+}
+
+/// Anulaciones (`refund`) y devoluciones (`refund_settled`) de CardNET v1.9 (cap. 9).
+/// No modifica automáticamente la membresía ni la compra: registra la operación financiera
+/// para auditoría y conciliación.
+model PagoDevolucion {
+  id              String      @id @default(cuid())
+  companyId       String
+  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  pagoIntentoId   String
+  pagoIntento     PagoIntento @relation(fields: [pagoIntentoId], references: [id], onDelete: Cascade)
+
+  /// 'ANULACION' (`refund`) | 'DEVOLUCION' (`refund_settled`).
+  tipo            String
+  /// RefundId devuelto por CardNET en `RefundList`.
+  cardnetRefundId String?
+  monto           Decimal     @db.Decimal(10, 2)
+  /// 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'ERROR'.
+  estado          String      @default("PENDIENTE")
+  approvalCode    String?
+  motivo          String
+  ejecutadoPorId  String?
+  respuesta       Json?
+
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([companyId, createdAt])
+  @@index([pagoIntentoId])
+  @@map("pago_devoluciones")
+}
+
+/// Eventos recibidos en el WebHook oficial de CardNET (v1.9 cap. 10).
+/// Tabla de plataforma (sin `companyId`): garantiza idempotencia por `notificationId`
+/// antes de resolver el `PagoIntento` correspondiente.
+model CardnetWebhookEvento {
+  id             String    @id @default(cuid())
+  notificationId String    @unique
+  resourceType   String
+  resourceUrl    String?
+  purchaseId     String?
+  pagoIntentoId  String?
+  /// 'RECIBIDO' | 'PROCESADO' | 'IGNORADO' | 'ERROR'.
+  estado         String    @default("RECIBIDO")
+  error          String?
+  payload        Json?
+  recibidoAt     DateTime  @default(now())
+  procesadoAt    DateTime?
+
+  @@index([purchaseId])
+  @@index([pagoIntentoId])
+  @@map("cardnet_webhook_eventos")
 }
 
 /// Estado durable del checkout móvil CardNET. `reservationKey` gana una única
