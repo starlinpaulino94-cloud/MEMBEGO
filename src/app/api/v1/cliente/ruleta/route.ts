@@ -7,6 +7,7 @@ import { getRuletaPremiosActivos, getUltimasJugadas } from '@/modules/engagement
 import { getEngagementConfig } from '@/modules/engagement/config'
 import { normalizeEngagementConfig } from '@/lib/engagementConfig'
 import { otorgarBeneficioDirecto } from '@/modules/growth/rewards'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 export const dynamic = 'force-dynamic'
 
@@ -82,6 +83,10 @@ export async function POST(request: Request) {
         { ok: false, error: 'Tu cuenta no está vinculada a una empresa.' },
         { status: 400, headers: corsHeaders(request) }
       )
+    }
+
+    if (await empresaSuspendida(companyId)) {
+      return NextResponse.json({ ok: false, error: MENSAJE_NEGOCIO_SUSPENDIDO }, { status: 409, headers: corsHeaders(request) })
     }
 
     const game = await getGamificacion(clienteId, companyId)

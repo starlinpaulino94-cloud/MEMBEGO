@@ -1,4 +1,5 @@
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 import { formSubmitLimiter } from '@/lib/rate-limit'
 import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
 import { notificarAdmins } from '@/modules/notificaciones/service'
@@ -11,6 +12,7 @@ import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
 import { EMPRESA_EN_VITRINA } from '@/modules/promociones/vigencia'
 import { arbitrarComprobanteContraCapturaCardnet } from '@/modules/pagos/cardnetClienteSesionStore'
 import type { SessionUser } from '@/types'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo, precioDelPlan } from '@/modules/membresia/precio'
 
 export type MembresiaClienteResult =
   | { success: true; membershipId: string; importeAPagar?: number }
@@ -34,6 +36,7 @@ export async function solicitarMembresiaCliente(
     })
   )
   if (!planRef?.activo) return { error: 'Este plan ya no está disponible.' }
+  if (await empresaSuspendida(planRef.companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
   // De OTRA empresa solo se compra lo que está a la vista. Se pregunta por ESE plan: buscarlo en la primera página del
   // catálogo dejaba sin poder comprarse todo lo que no cupiera en ella.
   if (planRef.companyId !== user.metadata.companyId) {
@@ -79,11 +82,13 @@ export async function solicitarMembresiaCliente(
 
     const plan = await tx.plan.findFirst({
       where: { id: input.planId, companyId: cliente.companyId, activo: true },
+      include: { preciosPorCategoria: TARIFAS_DEL_PLAN },
     })
     if (!plan) return { error: 'Plan no válido para este negocio.' } as MembresiaClienteResult
 
     const existing = await tx.membership.findUnique({
       where: { clienteId_companyId: { clienteId: cliente.id, companyId: cliente.companyId } },
+      include: { vehiculos: VEHICULOS_PROTEGIDOS },
     })
     if (existing && estaVigente(existing)) {
       return {
@@ -146,7 +151,7 @@ export async function solicitarMembresiaCliente(
 
     const elegibleBienvenida = !existing || existing.fechaInicio == null
     const descuento = elegibleBienvenida
-      ? calcularDescuentoBienvenida(cliente.company, Number(plan.precio))
+      ? calcularDescuentoBienvenida(cliente.company, precioDelPlan(plan, vehiculoSel ? [{ vehiculo: vehiculoSel }] : (existing?.vehiculos ?? [])))
       : 0
     const descuentoBienvenida = descuento > 0 ? descuento : null
 
@@ -217,10 +222,11 @@ export async function solicitarCambioPlanCliente(
         planId: true,
         planIdSolicitado: true,
         fechaVencimiento: true,
-        plan: { select: { nombre: true, precio: true, vigenciaDias: true } },
+        plan: { select: { nombre: true, precio: true, vigenciaDias: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
         cliente: { select: { supabaseId: true, companyId: true } },
+        vehiculos: VEHICULOS_PROTEGIDOS,
       },
-    })
+    }).then((m) => m && conPrecioDeSuVehiculo(m))
   )
   if (!membership) return { error: 'Membresía no encontrada.' }
   if (membership.cliente.supabaseId !== user.supabaseId) return { error: 'No autorizado.' }
@@ -231,15 +237,17 @@ export async function solicitarCambioPlanCliente(
     return { error: 'Solo puedes cambiar de plan con una membresía activa.' }
   }
 
+  if (await empresaSuspendida(membership.cliente.companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
   const planDestino = await conEmpresa(membership.cliente.companyId, (tx) =>
     tx.plan.findFirst({
       where: { id: input.planId, companyId: membership.cliente.companyId, activo: true },
-      select: { id: true, precio: true },
+      select: { id: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN },
     })
   )
   if (!planDestino) return { error: 'Ese plan no está disponible en este negocio.' }
   if (planDestino.id === membership.planId) return { error: 'Ese ya es tu plan actual.' }
-  if (Number(planDestino.precio) <= Number(membership.plan.precio)) {
+  const precioDestino = precioDelPlan(planDestino, membership.vehiculos)
+  if (precioDestino <= membership.plan.precio) {
     return { error: 'Solo puedes cambiar a un plan de mayor valor. Para bajar de plan, habla con el negocio.' }
   }
 
@@ -262,7 +270,7 @@ export async function solicitarCambioPlanCliente(
   )
 
   const importeAPagar = calcularPagoCambioPlan({
-    precioNuevo: Number(planDestino.precio),
+    precioNuevo: precioDestino,
     precioVigente: Number(membership.plan.precio),
     fechaVencimiento: membership.fechaVencimiento,
     vigenciaDias: membership.plan.vigenciaDias,

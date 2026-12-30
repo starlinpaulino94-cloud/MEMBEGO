@@ -118,7 +118,17 @@ El cierre de imports de la landing es transitivo: sigue importaciones, reexporta
 - La ficha pública de un producto y la vitrina de empresa se renderizan **por visita** (`ƒ` en la tabla de rutas), aunque declaran `revalidate`. Ya era así antes de F2: el build de F1 las marca igual. La caché real es la de datos (`getItemCatalogoPublico`, con etiqueta). La portada y `/ofertas` siguen siendo estáticas (ISR) y una prueba lo fija.
 - La guardia transitiva encontró operaciones alcanzables que la directa no veía: la landing de invitación incrusta el alta de cuenta (`registro/actions`) y contadores del embudo. Se clasificaron como permitidas (alta de cuenta, captación B2B y analítica; no son pedidos ni compras) y quedan nombradas en el test.
 - El encabezado `x-nextjs-cache` ya no existe en esta versión de Next; las pruebas miran `Cache-Control`.
-- El formulario de pedido se llama «Hacer un pedido» también para servicios; lo que cambia es su título y su botón.
+- El formulario de pedido se llamaba «Hacer un pedido» también para servicios. Desde la tarjeta 1.8 ya no existe (ver abajo).
+
+#### Un solo precio (tarjeta 1.8, después de F2)
+
+La ficha de la app tiene **un solo camino de compra**: «Agregar al carrito», o «Reservar» en un servicio (lo agrega y lleva a la pantalla de pago). Desaparecen de la ficha «Obtener oferta» y el formulario de pedido directo; «Obtener oferta» sigue en las tarjetas y páginas de ofertas.
+
+- El carrito y el pago aplican solos la mejor oferta vigente de cada producto, **a una unidad y una vez por persona**, con sus reglas (fechas, cupo, presupuesto, solo clientes nuevos). El cálculo está en `src/modules/deals/carrito.ts`.
+- La ficha de la app enseña el precio que le toca a quien mira, con la misma cuenta que el carrito (`preciosDeLaFichaParaMi`). La landing sigue enseñando el precio público.
+- Si entre ver y enviar cambia el total (la oferta se agotó o venció, o cambió el precio), no se crea el pedido: se vuelve a enseñar el total.
+- Un pedido puede llevar varios reclamos (uno por oferta). Pasado el plazo para recogerlo, el pedido entero se cancela.
+- Comisión: las cuotas de las ofertas; con comisión porcentual, además el porcentaje de lo que no iba en oferta. Con cuota fija (CPA) no se suma otra.
 - Las pruebas que escriben estados directamente en la base no ven el cambio si la lectura del catálogo está en caché con etiqueta; solo la invalidan las acciones reales.
 
 ### F3 · Excursiones, carrito único y enlaces de vendedor (hecha)
@@ -264,7 +274,7 @@ Una sola app Next, un solo backend, una sola autenticación. Lo que cambió es *
 | **Enlaces compartidos** | Invitaciones y enlaces cortos que llevan a la landing, al registro o a la app. | 2 | 2 |
 | **Acceso** | Entrar, registrarse, recuperar, confirmar y aceptar invitaciones. | 8 | 4 |
 | **App del cliente** | Todo lo que el cliente hace: comprar, reservar, contratar, reclamar, pagar. | 72 | 0 |
-| **Paneles** | Administrador, superadmin, empleado, vendedor y asistente de negocio. | 319 | 42 |
+| **Paneles** | Administrador, superadmin, empleado, vendedor y asistente de negocio. | 320 | 42 |
 | **API** | Handlers de servidor (`/api/**`, incluida la API v1 que usa la app móvil). | 0 | 152 |
 | **Sistema** | Páginas de error, sin conexión, imágenes para compartir, `robots` y `sitemap`. | 1 | 6 |
 
@@ -276,7 +286,7 @@ Una sola app Next, un solo backend, una sola autenticación. Lo que cambió es *
 
 **App del cliente** (72): `/cliente/ajustes` · `/cliente/ayuda` · `/cliente/ayuda/[id]` · `/cliente/bienvenida` · `/cliente/bienvenida-ref/[companySlug]` · `/cliente/bonos` · `/cliente/buscar` · `/cliente/campanas` · `/cliente/campanas/[code]` · `/cliente/carrito` · `/cliente/carrito/excursiones` · `/cliente/carrito/pagar/[companySlug]` · `/cliente/celebracion` · `/cliente/cerca` · `/cliente/citas` · `/cliente/compras` · `/cliente/compras/[id]` · `/cliente/cupones` · `/cliente/dashboard` · `/cliente/empresas` · `/cliente/empresas/[companySlug]` · `/cliente/empresas/[companySlug]/catalogo/[itemSlug]` · `/cliente/empresas/[companySlug]/coleccion` · `/cliente/empresas/[companySlug]/excursiones` · `/cliente/empresas/[companySlug]/excursiones/[excursionSlug]` · `/cliente/establecer-contrasena` · `/cliente/excursiones` · `/cliente/excursiones/[reservaId]` · `/cliente/excursiones/buscar` · `/cliente/explorar` · `/cliente/fidelizacion` · `/cliente/historial` · `/cliente/identidad` · `/cliente/inicio` · `/cliente/intereses` · `/cliente/invita-y-gana` · `/cliente/membresia` · `/cliente/membresias-membego` · `/cliente/menu` · `/cliente/mis-excursiones` · `/cliente/mis-excursiones/[reservaId]` · `/cliente/mis-promociones` · `/cliente/mis-promociones/[id]` · `/cliente/mis-promociones/[id]/agendar` · `/cliente/mis-promociones/regalo/[invitadoId]` · `/cliente/novedades` · `/cliente/oferta/[codigo]` · `/cliente/ofertas-membego/[slug]` · `/cliente/ofertas/[dealId]` · `/cliente/pagos` · `/cliente/pagos/comprobante/[id]` · `/cliente/pedidos` · `/cliente/pedidos/[id]` · `/cliente/perfil` · `/cliente/planes` · `/cliente/planes/[planId]` · `/cliente/promociones` · `/cliente/promociones/[id]` · `/cliente/qr` · `/cliente/referidos` · `/cliente/regalos` · `/cliente/regalos/enviar` · `/cliente/regalos/giftcard` · `/cliente/regalos/regalar` · `/cliente/ruleta` · `/cliente/vehiculos` · `/cliente/vehiculos/nuevo` · `/cliente/visitas` · `/cliente/visitas/[id]` · `/comprobante/[token]` · `/membresia/[membresiaId]` · `/mis-membresias`
 
-**Paneles**: `/admin` (246) · `/cuenta` (1) · `/empleado` (2) · `/onboarding` (1) · `/superadmin` (105) · `/vendedor` (6)
+**Paneles**: `/admin` (246) · `/cuenta` (1) · `/empleado` (2) · `/empresa-suspendida` (1) · `/onboarding` (1) · `/superadmin` (105) · `/vendedor` (6)
 
 <!-- RUTAS-POR-ESPACIO:FIN -->
 
@@ -598,3 +608,13 @@ pantallas nuevas y conviene aprobarlas una a una.
    landing; la ficha ofrece un botón que lleva a iniciar sesión y volver a la
    ruta de la app.
 4. ~~Mecanismo de sesión en la landing~~ **Resuelto:** componente de cliente ligero.
+
+## Ofertas exclusivas (tarjeta 3.7)
+
+El negocio elige al crear la oferta: **Pública** o **Exclusiva** (personas de su negocio, quienes tienen membresía, un plan, o los grupos «nuevos», «sin visitas» y «por vencer»).
+
+- La persona elegida la ve en la página del negocio y en la ficha del producto, marcada «Para ti»; el carrito le aplica el precio. No sale en Inicio, en el Marketplace ni en la landing.
+- Para cualquier otra persona la oferta «no existe», aunque tenga el enlace.
+- Los grupos de membresía y de plan van al día. Los demás se fijan al **publicar**. Publicada, no cambia quién la ve.
+- El aviso llega al publicar; si empieza más adelante, lo manda el barrido diario de ofertas ese día.
+- La cuota de Membego por canje es la misma que en cualquier oferta.

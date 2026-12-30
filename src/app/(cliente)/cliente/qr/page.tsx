@@ -10,6 +10,7 @@ import { QrSinBeneficio, type PromoDestacada } from '@/components/cliente/qr/QrS
 import { nuevoTokenQr, vencimientoQr, qrVencido } from '@/modules/qr/token'
 import { formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, precioDelPlan } from '@/modules/membresia/precio'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Mi QR' }
@@ -48,7 +49,8 @@ export default async function MiQrPage({ searchParams }: MiQrPageProps) {
       tx.membership.findUnique({
         where: { id: pedida },
         include: {
-          plan: true,
+          plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } },
+          vehiculos: VEHICULOS_PROTEGIDOS,
           company: {
             select: { id: true, name: true, slug: true, logoUrl: true, type: true, colorPrimario: true },
           },
@@ -73,7 +75,7 @@ export default async function MiQrPage({ searchParams }: MiQrPageProps) {
           plan: {
             id: mDb.plan.id,
             nombre: mDb.plan.nombre,
-            precio: Number(mDb.plan.precio),
+            precio: precioDelPlan(mDb.plan, mDb.vehiculos),
             esIlimitado: mDb.plan.esIlimitado,
             lavadosIncluidos: mDb.plan.lavadosIncluidos,
           },
@@ -98,7 +100,8 @@ export default async function MiQrPage({ searchParams }: MiQrPageProps) {
         include: {
           membership: {
             include: {
-              plan: true,
+              plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } },
+              vehiculos: VEHICULOS_PROTEGIDOS,
               company: {
                 select: { id: true, name: true, slug: true, logoUrl: true, type: true, colorPrimario: true },
               },
@@ -126,7 +129,7 @@ export default async function MiQrPage({ searchParams }: MiQrPageProps) {
           plan: {
             id: mDb.plan.id,
             nombre: mDb.plan.nombre,
-            precio: Number(mDb.plan.precio),
+            precio: precioDelPlan(mDb.plan, mDb.vehiculos),
             esIlimitado: mDb.plan.esIlimitado,
             lavadosIncluidos: mDb.plan.lavadosIncluidos,
           },

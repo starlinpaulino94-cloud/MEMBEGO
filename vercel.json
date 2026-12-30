@@ -23,10 +23,6 @@
       "schedule": "15 12 * * *"
     },
     {
-      "path": "/api/cron/entregas-pago",
-      "schedule": "30 12 * * *"
-    },
-    {
       "path": "/api/cron/integraciones",
       "schedule": "0 13 * * *"
     },
@@ -58,5 +54,12 @@
       "path": "/api/cron/identidad",
       "schedule": "0 8 * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "entregas-pago": {
+      "schedule": "*/30 * * * *",
+      "path": "/api/cron/entregas-pago",
+      "requestMethod": "GET"
+    }
+  }
 }

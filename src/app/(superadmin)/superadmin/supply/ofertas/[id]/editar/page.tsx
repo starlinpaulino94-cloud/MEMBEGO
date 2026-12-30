@@ -5,6 +5,8 @@ import { PageHeader } from '@/components/ui/page-header'
 import { NavSupplyV2 } from '@/components/supply-v2/nav'
 import { ChipOferta } from '@/components/supply-v2/chips'
 import { FormEditarOferta } from '@/components/supply-v2/form-editar-oferta'
+import { FotoDeOferta } from '@/components/supply-v2/foto-de-oferta'
+import { urlPublicaCatalogo } from '@/modules/catalog/formato'
 import { fichaOferta } from '@/modules/supply-v2/offers/queries'
 import { OFERTA_EDITABLE } from '@/modules/supply-v2/core/estados'
 import { BASE_SUPPLY_V2, OFFER_STATUS_LABELS } from '@/modules/supply-v2/core/catalogo'
@@ -40,6 +42,8 @@ export default async function EditarOfertaPage({ params }: { params: Promise<{ i
       />
 
       {editable ? (
+        <>
+        <FotoDeOferta offerId={o.id} actual={o.imagePath ? urlPublicaCatalogo(o.imagePath) : null} />
         <FormEditarOferta
           offerId={o.id}
           moneda={o.currency}
@@ -55,6 +59,7 @@ export default async function EditarOfertaPage({ params }: { params: Promise<{ i
             endsAt: o.endsAt ? o.endsAt.toISOString().slice(0, 10) : '',
           }}
         />
+        </>
       ) : (
         <p className="text-sm text-muted-foreground" data-testid="oferta-no-editable">
           Una oferta {OFFER_STATUS_LABELS[o.status].toLowerCase()} ya no se edita. Publica una nueva.

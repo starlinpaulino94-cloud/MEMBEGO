@@ -4,6 +4,7 @@ import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
 import { getCobrosEnLineaDelDia, getCobrosEnLineaDelTurno } from '@/modules/pagos/cobros-en-linea'
 import type { ResumenCobrosEnLinea } from '@/modules/pagos/cobros-en-linea-resumen'
 import { ETIQUETA_CANAL } from '@/modules/pagos/comprobante-tarjeta'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 /**
  * Caja (POS) · consultas del turno y búsqueda de órdenes pendientes.
@@ -587,13 +588,14 @@ export async function buscarOrdenesPendientes(
         },
         include: {
           cliente: { select: { nombre: true, telefono: true, email: true } },
-          plan: { select: { nombre: true, precio: true, vigenciaDias: true } },
-          planSolicitado: { select: { nombre: true, precio: true } },
+          plan: { select: { nombre: true, precio: true, vigenciaDias: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+          planSolicitado: { select: { nombre: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+          vehiculos: VEHICULOS_PROTEGIDOS,
           sucursalPago: { select: { nombre: true } },
         },
         orderBy: { updatedAt: 'desc' },
         take: limit,
-      }),
+      }).then((filas) => filas.map((m) => conPrecioDeSuVehiculo(m))),
       tx.productoCompra.findMany({
         where: {
           companyId,

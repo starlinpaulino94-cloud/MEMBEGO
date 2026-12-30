@@ -22,6 +22,7 @@ import { fichaEnEmpresa, misClienteIds } from '@/modules/cliente/afiliacion'
 import { llevarCitaAGoogle, quitarCitaDeGoogle } from '@/modules/citas/googleAgenda'
 import { emitirCitaCanceladaAlBus } from '@/modules/citas/cancelacion'
 import { anotarFallo } from '@/lib/prisma-errors'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 export interface CitaActionState {
   error?: string
@@ -84,6 +85,7 @@ export async function reservarCita(
     if (!cliente) return { error: 'Cliente no encontrado.' }
     const tz = cliente.company.zonaHoraria
     const companyId = cliente.companyId
+    if (await empresaSuspendida(companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
 
     const cfg = await getAgendaConfig(companyId)
     if (!cfg?.activa) return { error: 'Esta empresa no tiene la agenda de citas activa.' }

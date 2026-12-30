@@ -24,7 +24,7 @@ import { PrismaClient } from '@prisma/client'
 
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
 const EMAIL = process.env.E2E_CLIENTE_EMAIL ?? 'cliente@membego.com'
-const PASSWORD = process.env.E2E_CLIENTE_PASSWORD ?? 'cliente123'
+const PASSWORD = process.env.E2E_CLIENTE_PASSWORD ?? process.env.SEED_PASSWORD ?? ''
 
 function deEnv(clave: string): string | undefined {
   if (process.env[clave]) return process.env[clave]

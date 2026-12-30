@@ -137,6 +137,7 @@ bun run db:generate
 bun run db:push
 
 # 6. Cargar datos de prueba (empresas, planes, usuarios)
+#    Solo en un proyecto de pruebas. Antes, define SEED_PASSWORD en .env
 bun run db:seed
 
 # 7. Iniciar el servidor
@@ -181,17 +182,13 @@ Hay más variables opcionales (Sentry, endpoints de bootstrap). Consulta
 
 ## Cuentas de prueba
 
-Disponibles tras ejecutar `bun run db:seed`:
+`bun run db:seed` crea una cuenta de cada rol (superadmin, admin de empresa,
+empleado y cliente) en **Supabase Auth** y en la tabla `users`, y muestra sus
+correos al terminar. La contraseña la eliges tú en `SEED_PASSWORD` (mínimo 12
+caracteres); volver a sembrar con otro valor la cambia.
 
-| Rol | Email | Contraseña |
-|-----|-------|------------|
-| Superadmin | `superadmin@membego.com` | `admin123` |
-| Admin Carwash | `admin.cartown@membego.com` | `admin123` |
-| Admin Restaurante | `admin.tonis@membego.com` | `admin123` |
-| Empleado Carwash | `empleado.cartown@membego.com` | `admin123` |
-| Cliente | `cliente@membego.com` | `cliente123` |
-
-El seed crea los usuarios en **Supabase Auth** (con `app_metadata.role`) y en la tabla `users`, para que el login funcione de inmediato.
+No se escriben contraseñas en el repositorio. El seed es solo para proyectos de
+desarrollo o pruebas: **nunca** contra producción.
 
 ---
 
@@ -224,10 +221,10 @@ bun run db:seed            # Cargar datos iniciales + usuarios de prueba
    # o si usas push directo:
    bun run db:push
    ```
-5. **Seed inicial** (solo la primera vez, apuntando `.env` a producción):
-   ```bash
-   bun run db:seed
-   ```
+5. **Primer superadmin** (solo la primera vez): no uses el seed en producción.
+   Activa `BOOTSTRAP_ENABLED` y `BOOTSTRAP_SECRET`, llama una vez a
+   `POST /api/bootstrap-superadmin` y vuelve a apagarlo (ver
+   [`.env.example`](.env.example)).
 
 ---
 

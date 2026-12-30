@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
-import { empresaCatalogo, itemSembrado, sucursalSembrada, type EmpresaCatalogo } from './catalogo-arnes'
+import { empresaCatalogo, itemSembrado, sucursalSembrada, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
 
 /**
  * OFERTAS CON PRESUPUESTO · de punta a punta (F5.2).
@@ -137,7 +137,7 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     await expect(page.locator('#ofertas')).toHaveCount(0)
   })
 
-  test('sin sesión, la landing ofrece «Obtener en la app»: lleva a iniciar sesión y volver a la ficha de la app, donde está el botón', async ({ browser }) => {
+  test('sin sesión, la landing ofrece «Obtener en la app»: lleva a iniciar sesión y volver a la ficha de la app, donde se reserva a precio de oferta', async ({ browser }) => {
     const ctx = await browser.newContext()
     const p = await ctx.newPage()
     await p.goto('/ofertas')
@@ -147,11 +147,12 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     await expect(p).toHaveURL(/\/login\?redirect=/)
     const destino = new URL(p.url()).searchParams.get('redirect') as string
     expect(destino).toBe(`/cliente/empresas/${con.slug}/catalogo/lavado-oferta-${sufijo}`)
-    // Ya con sesión de cliente, ese mismo enlace entra directo a la ficha de la app, con el botón de obtener.
+    // Ya con sesión de cliente, ese mismo enlace entra directo a la ficha de la app, con su precio de oferta.
     await entrarComo(ctx, 'dealsCliente', BASE)
     await p.goto(p.url())
     await expect(p).toHaveURL(new RegExp(`${destino}$`))
-    await expect(p.getByRole('button', { name: 'Obtener oferta' })).toBeVisible()
+    const reservar = p.getByRole('form', { name: 'Reservar este servicio' })
+    await expect(reservar.getByTestId('compra-precio')).toContainText('RD$400.00')
     await ctx.close()
   })
 
@@ -175,6 +176,11 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     const ctx = await browser.newContext()
     const p = await ctx.newPage()
     await entrarComo(ctx, 'dealsCliente', BASE)
+    // La oferta es de un SERVICIO en un car wash: sin vehículo, primero se registra y no se aparta nada.
+    await obtener(p, OFERTAS_EN_LA_APP)
+    await expect(p).toHaveURL(/\/cliente\/vehiculos\/nuevo\?empresa=/, { timeout: 30_000 })
+    expect((await oferta()).claimsActive).toBe(0)
+    await vehiculoRegistrado(con.id, await asegurarUsuario('dealsCliente'))
     await obtener(p, OFERTAS_EN_LA_APP)
     await expect(p).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
     pedidoId = p.url().split('/').pop() as string
@@ -188,7 +194,7 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     expect(o.claimsActive).toBe(1)
     expect(o.budgetReserved.toFixed(2)).toBe('100.00')
     expect(o.budgetSpent.toFixed(2)).toBe('0.00')
-    const r = await prismaDeArnes().dealClaim.findUniqueOrThrow({ where: { orderId: pedidoId } })
+    const r = await prismaDeArnes().dealClaim.findFirstOrThrow({ where: { orderId: pedidoId } })
     expect(r.status).toBe('CLAIMED')
     expect(r.savings.toFixed(2)).toBe('100.00')
 
@@ -253,7 +259,7 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     const o = await oferta()
     expect(o.budgetSpent.toFixed(2)).toBe('100.00')
     expect(o.budgetReserved.toFixed(2)).toBe('0.00')
-    const r = await prismaDeArnes().dealClaim.findUniqueOrThrow({ where: { orderId: pedidoId } })
+    const r = await prismaDeArnes().dealClaim.findFirstOrThrow({ where: { orderId: pedidoId } })
     expect(r.status).toBe('REDEEMED')
     expect(r.redeemedAt).toBeTruthy()
     // Merchant Billing: UNA comisión CPA por el canje, ligada a la oferta, sobre la base de RD$ 400.
@@ -270,6 +276,7 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     const dos = await browser.newContext()
     const p2 = await dos.newPage()
     await entrarComo(dos, 'dealsCliente2', BASE)
+    await vehiculoRegistrado(con.id, await asegurarUsuario('dealsCliente2'))
     await obtener(p2, OFERTAS_EN_LA_APP)
     await expect(p2).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
     // 100 gastados + 100 apartados = el tope de 200.

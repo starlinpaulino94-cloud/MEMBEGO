@@ -36,6 +36,7 @@ import {
   tocaRenovar,
   type MotivoDeBloqueo,
 } from '@/modules/pagos/renovacionPolitica'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 /** El canal con el que `pago_intentos` marca un cobro automático (CHECK `pago_intentos_canal`). */
 const CANAL_RENOVACION = 'RENOVACION_AUTOMATICA'
@@ -676,8 +677,8 @@ export async function renovarMembresiaPorTarjeta(
     (tx) =>
       tx.membership.findUnique({
         where: { id: membershipId },
-        include: { plan: true, tarjetaTokenizada: true },
-      })
+        include: { plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } }, tarjetaTokenizada: true, vehiculos: VEHICULOS_PROTEGIDOS },
+      }).then((m) => m && conPrecioDeSuVehiculo(m))
   ).catch(() => null)
   if (!m) return { estado: 'omitida', motivo: 'Membresía no encontrada.' }
   if (!m.autoRenovar || !m.tarjetaTokenizada || !m.tarjetaTokenizada.activa) {

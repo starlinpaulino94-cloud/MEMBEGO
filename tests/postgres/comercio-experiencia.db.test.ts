@@ -227,11 +227,11 @@ test('2 · un servicio sin inventario: oferta 25 %, el cliente la obtiene, visit
   assert.equal(p.lines[0].discount.toFixed(2), '250.00')
   assert.equal(p.lines[0].lineTotal.toFixed(2), '750.00')
   assert.equal(p.lines[0].inventoryReservationId, null, 'un servicio no aparta unidades')
-  assert.equal((await prisma.dealClaim.findUniqueOrThrow({ where: { orderId: r.orderId } })).status, 'CLAIMED', 'obtenida ≠ canjeada')
+  assert.equal((await prisma.dealClaim.findFirstOrThrow({ where: { orderId: r.orderId } })).status, 'CLAIMED', 'obtenida ≠ canjeada')
 
   const cierre = await en((tx) => completarPorQrEnTx(tx, E.id, p.qrToken as string, empresa()))
   assert.equal(cierre.status, 'COMPLETED')
-  assert.equal((await prisma.dealClaim.findUniqueOrThrow({ where: { orderId: r.orderId } })).status, 'REDEEMED', 'canjeada solo al pasar el QR')
+  assert.equal((await prisma.dealClaim.findFirstOrThrow({ where: { orderId: r.orderId } })).status, 'REDEEMED', 'canjeada solo al pasar el QR')
   assert.equal(await prisma.inventoryMovement.count({ where: { companyId: E.id } }), movimientosAntes, 'ni un movimiento de stock')
   assert.equal(await prisma.inventoryLevel.count({ where: { catalogVariantId: lavado.varianteId } }), 0)
 })

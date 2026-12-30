@@ -11,6 +11,7 @@ import { notificarAdmins } from '@/modules/notificaciones/service'
 import { registrarEntregaBeneficio } from '@/modules/transacciones/entrega'
 import { crearTransaccionAplicada } from '@/lib/transactions/application/transaction-service'
 import { getRequestMeta } from '@/lib/server-utils'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 /**
  * Gift cards de monto abierto (Regalos P2P · extensión de R4) — acciones.
@@ -40,6 +41,7 @@ export async function comprarGiftCard(
     const { clienteId, companyId } = user.metadata
     if (!clienteId || !companyId) return { error: 'Tu cuenta no está vinculada a una empresa.' }
 
+    if (await empresaSuspendida(companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
     const monto = Math.round(Number(formData.get('monto')) * 100) / 100
     let destinatarioId: string | null =
       String(formData.get('destinatarioId') ?? '').trim() || null

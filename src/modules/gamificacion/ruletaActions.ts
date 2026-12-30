@@ -9,6 +9,7 @@ import { tieneCapacidad } from '@/modules/capacidades/resolver'
 import { COSTO_RULETA } from '@/lib/gamificacion'
 import { getGamificacion } from '@/modules/engagement/gamificacion'
 import { otorgarBeneficioDirecto } from '@/modules/growth/rewards'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 // ─── Cliente: girar la ruleta ───────────────────────────────────────────────
 
@@ -29,6 +30,7 @@ export async function girarRuleta(): Promise<GiroResultado> {
   if (!user || user.metadata.role !== 'CLIENTE' || !clienteId || !companyId) {
     return { ok: false, error: 'No autorizado.' }
   }
+  if (await empresaSuspendida(companyId)) return { ok: false, error: MENSAJE_NEGOCIO_SUSPENDIDO }
   // Fase 0: la barrera de verdad es esta, no la pantalla. Sin la capacidad
   // nadie gira, aunque llame a la acción directamente.
   if (!(await tieneCapacidad(companyId, 'RULETA'))) {

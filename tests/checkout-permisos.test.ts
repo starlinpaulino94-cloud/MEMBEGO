@@ -35,9 +35,13 @@ test('la empresa sale de las variantes del carrito (todas de la misma) y nunca d
 test('ningún precio, descuento, total ni nivel de verificación cruza desde el navegador al servicio', () => {
   assert.doesNotMatch(acciones, /entrada\.(precio|price|total|descuento|discount|nivel|verificationLevel|status|estado)/)
   const llamada = servicio.slice(servicio.indexOf('await crearPedidoEnTx('))
-  assert.match(llamada, /lineas: e\.lineas\.map\(\(l\) => \(\{ varianteId: l\.varianteId, cantidad: l\.cantidad \}\)\)/)
+  assert.match(llamada, /lineas: e\.lineas\.map\(\(l\) => conLaOferta\(\{ varianteId: l\.varianteId, cantidad: l\.cantidad \}\)\)/)
   assert.match(llamada, /origin: 'MARKETPLACE'/)
-  assert.doesNotMatch(llamada, /precioUnitario|descuento/)
+  assert.doesNotMatch(servicio, /precioUnitario/)
+  // La única rebaja sale de las ofertas que el servidor acaba de comprobar y apartar; la entrada no tiene dónde traer una.
+  assert.match(servicio, /const porAplicar = new Map\(apartadas\.map\(\(a\) => \[a\.varianteId, a\.ahorro\.toFixed\(2\)\]\)\)/)
+  const entradaDelServicio = servicio.slice(servicio.indexOf('export interface EntradaDeCheckout'), servicio.indexOf('export interface ResultadoDeCheckout'))
+  assert.doesNotMatch(entradaDelServicio, /precio|price|descuento|discount|ahorro/i)
 })
 
 test('el canal del pedido sale de una lista cerrada y no se puede declarar QR ni cupón', () => {

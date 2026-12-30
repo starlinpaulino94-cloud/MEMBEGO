@@ -757,26 +757,7 @@ The system is ready for production deployment pending:
 
 ## Appendix A: Test Credentials
 
-```
-Test Company: CARTOWN Wash & Detailing
-Company Slug: cartown-wash
-
-Cliente Test Account:
-  Email: cliente@example.com
-  Password: password123
-
-Admin Test Account:
-  Email: admin@example.com
-  Password: password123
-
-Superadmin Test Account:
-  Email: superadmin@example.com
-  Password: password123
-
-Employee Test Account:
-  Email: empleado@example.com
-  Password: password123
-```
+Removed: credentials are not documented in the repository. Test accounts come from `bun run db:seed` with `SEED_PASSWORD`.
 
 ## Appendix B: Critical Endpoints Reference
 

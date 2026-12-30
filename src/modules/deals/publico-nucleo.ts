@@ -22,6 +22,7 @@ export interface FilaDeOfertaPublica {
   discountValue: Prisma.Decimal
   currency: string
   endsAt: Date | null
+  visibilidad?: string
   /** Cuándo se publicó; ordena el carrusel del inicio de lo más reciente a lo más viejo. */
   publishedAt?: Date | null
   voucherDays: number
@@ -60,6 +61,8 @@ export interface OfertaPublica {
   ahorro: string
   itemName: string
   itemSlug: string
+  /** La opción del producto que la oferta rebaja (su id ya es público en el catálogo). */
+  varianteId: string
   variantName: string
   imageUrl: string | null
   empresa: { slug: string; name: string }
@@ -75,6 +78,8 @@ export interface OfertaPublica {
   quedan: number | null
   /** Quién vende y quién financia (§17): «Vendido por X · Promoción financiada por Membego». */
   comercial: PresentacionComercial
+  /** Exclusiva en la que quien mira fue elegido (solo entonces llega hasta aquí): se marca «Para ti». */
+  paraTi?: true
 }
 
 /** Cuántos «quedan» se enseñan como máximo. */
@@ -103,6 +108,7 @@ export function aOfertaPublica(f: FilaDeOfertaPublica): OfertaPublica | null {
     ahorro: ahorro.toFixed(2),
     itemName: f.variant.item.name,
     itemSlug: f.variant.item.slug,
+    varianteId: f.variant.id,
     // Un ítem simple no tiene «variante» para el cliente: se nombra como el ítem.
     variantName: f.variant.isDefault ? f.variant.item.name : f.variant.name,
     imageUrl: f.variant.item.images[0] ? urlImagenCatalogo(f.variant.item.images[0], 'tarjeta') : null,
@@ -119,5 +125,6 @@ export function aOfertaPublica(f: FilaDeOfertaPublica): OfertaPublica | null {
       deal: { sponsor: f.sponsor ?? 'MERCHANT' },
       sucursales: f.variant.item.company.sucursales.map((x) => ({ id: x.id, nombre: x.nombre })),
     }),
+    ...(f.visibilidad === 'exclusiva' ? { paraTi: true as const } : {}),
   }
 }

@@ -20,6 +20,7 @@ import { RatingStars } from '@/components/ui/rating-stars'
 import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
 import { UpgradeCtaButton } from './upgrade-cta-button'
 import { ObtenerPlanBoton } from '@/components/membresia/ObtenerPlanBoton'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo, precioDelPlan } from '@/modules/membresia/precio'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,6 +54,7 @@ export default async function PlanDetalleClientePage({
         nombre: true,
         descripcion: true,
         precio: true,
+        preciosPorCategoria: TARIFAS_DEL_PLAN,
         esIlimitado: true,
         lavadosIncluidos: true,
         beneficios: true,
@@ -113,12 +115,13 @@ export default async function PlanDetalleClientePage({
         planId: true,
         planIdSolicitado: true,
         fechaVencimiento: true,
-        plan: { select: { id: true, nombre: true, precio: true, vigenciaDias: true } },
-        planSolicitado: { select: { id: true, nombre: true, precio: true } },
+        plan: { select: { id: true, nombre: true, precio: true, vigenciaDias: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+        planSolicitado: { select: { id: true, nombre: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+        vehiculos: VEHICULOS_PROTEGIDOS,
       },
       // La más relevante: ACTIVA primero, luego por fecha de vencimiento.
       orderBy: [{ estado: 'asc' }, { fechaVencimiento: 'desc' }],
-    })
+    }).then((m) => m && conPrecioDeSuVehiculo(m))
     return { membership, clienteId: clienteIds[0] }
   })
 
@@ -137,7 +140,6 @@ export default async function PlanDetalleClientePage({
 
   // Si el motor falla, caemos al precio base (mejor que no mostrar nada).
   const planElegible = resultado?.planes.find((p) => p.id === planId)
-  const precio = planElegible?.decision.precio ?? Number(planBase.precio)
 
   // 4. Reseñas de la empresa (rating promedio).
   const resenas = await getResenasEmpresa(companyId).catch(() => ({ promedio: null, total: 0, comentarios: [] }))
@@ -145,6 +147,10 @@ export default async function PlanDetalleClientePage({
   // 5. Determinar el estado de relación.
   const membership = relacion.membership
   const isActive = membership?.estado === 'ACTIVA'
+  // Un cambio de plan conserva su vehículo: se enseña lo mismo que cobrará el servidor.
+  const precio = isActive
+    ? precioDelPlan(planBase, membership.vehiculos)
+    : (planElegible?.decision.precio ?? Number(planBase.precio))
   const currentPlanPrecio = isActive ? Number(membership?.plan.precio ?? 0) : null
   const isUpgrade =
     isActive && currentPlanPrecio != null && precio > currentPlanPrecio
@@ -300,7 +306,7 @@ export default async function PlanDetalleClientePage({
                       <div className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" aria-hidden />
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-sm text-white/80">
-                          <span>Plan {planBase.nombre}</span>
+                          <span>{planBase.nombre}</span>
                           <span>{formatPrice(desgloseCambio.precioNuevo, prefs)}</span>
                         </div>
                         <div className="flex items-center justify-between text-sm font-medium text-white">
@@ -310,19 +316,12 @@ export default async function PlanDetalleClientePage({
                           <span>-{formatMoney(desgloseCambio.credito, prefs)}</span>
                         </div>
                         <div className="border-t border-white/20 pt-2">
-                          <div className="flex items-end justify-between gap-4">
-                            <div>
-                              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-white/80">
-                                Total a pagar
-                              </p>
-                              <p className="mt-0.5 text-3xl font-bold tracking-tight">
-                                {formatMoney(desgloseCambio.aPagar, prefs, 2)}
-                              </p>
-                            </div>
-                            <p className="max-w-[40%] truncate text-right text-xs font-medium text-white/80">
-                              {planBase.nombre}
-                            </p>
-                          </div>
+                          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-white/80">
+                            Total a pagar
+                          </p>
+                          <p className="mt-0.5 text-3xl font-bold tracking-tight">
+                            {formatMoney(desgloseCambio.aPagar, prefs, 2)}
+                          </p>
                         </div>
                       </div>
                     </div>

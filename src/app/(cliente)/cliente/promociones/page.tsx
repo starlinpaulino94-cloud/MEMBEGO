@@ -199,7 +199,7 @@ export default async function PromocionesDisponiblesPage({
   return (
     <div>
       <PageHeader
-        title="Ofertas para ti"
+        title="Ofertas"
         description="Lo de tus empresas favoritas primero. Todo canjeable con tu QR."
         action={
           <Button asChild variant="outline">

@@ -25,7 +25,7 @@ import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
 export const dynamic = 'force-dynamic'
 
 export const metadata = {
-  title: 'Invita y Gana',
+  title: 'Invita y gana',
 }
 
 /** "Hoy", "Ayer", "hace 2 días", "hace 3 meses" — para el historial. */

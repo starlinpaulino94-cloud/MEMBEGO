@@ -3,6 +3,7 @@ import { getApiClientUser, corsHeaders, handleCorsPreflight } from '@/lib/auth/a
 import { sinEmpresa } from '@/lib/tenant'
 import { getMetodosParaCompraNueva, ofrecerTransferencia, getCuentasTransferencia } from '@/modules/pagos/metodosDisponibles'
 import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,11 +32,12 @@ export async function GET(
               company: { select: { id: true, name: true, logoUrl: true, colorPrimario: true } },
             },
           },
-          plan: { select: { id: true, nombre: true, precio: true, vigenciaDias: true } },
-          planSolicitado: { select: { id: true, nombre: true, precio: true, vigenciaDias: true } },
+          plan: { select: { id: true, nombre: true, precio: true, vigenciaDias: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+          planSolicitado: { select: { id: true, nombre: true, precio: true, vigenciaDias: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+          vehiculos: VEHICULOS_PROTEGIDOS,
           metodoPago: { select: { id: true, nombre: true, tipo: true } },
         },
-      })
+      }).then((m) => m && conPrecioDeSuVehiculo(m))
     )
     if (!membership) {
       return NextResponse.json({ error: 'Membresía no encontrada.' }, { status: 404, headers: corsHeaders(request) })

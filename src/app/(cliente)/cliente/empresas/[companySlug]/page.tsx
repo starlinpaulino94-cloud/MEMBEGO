@@ -98,7 +98,7 @@ export default async function ClienteEmpresaPage({
       // Lo que la empresa VENDE y sus OFERTAS: la misma vitrina que ve el público.
       // Antes el perfil dentro de la app no traía ni productos ni ofertas.
       getCatalogoPublicoDeEmpresa(company.id, 24).catch(() => []),
-      ofertasPublicas({ companySlug, limite: 12 }).catch(() => []),
+      ofertasPublicas({ companySlug, limite: 12, para: { supabaseId: user.supabaseId } }).catch(() => []),
     ])
 
   // Su estado aquí, cuántas ofertas le faltan por ver y si hay agenda para reservar.

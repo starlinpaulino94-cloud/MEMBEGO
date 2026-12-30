@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Image from 'next/image'
 import type { ReactNode } from 'react'
 import { BadgeCheck, CalendarClock, Sparkles, Users } from 'lucide-react'
 import { formatPrice } from '@/lib/format'
@@ -27,6 +28,11 @@ export function FichaDeOfertaMembego({ o, espacio, ranuraCompra }: { o: Marketpl
       </p>
       <div className="grid gap-6 rounded-2xl border border-border/70 bg-card p-6 shadow-premium sm:grid-cols-[1fr_18rem]">
         <div className="space-y-4">
+          {o.image && (
+            <div className="relative aspect-square w-full max-w-sm overflow-hidden rounded-xl">
+              <Image src={o.image} alt={o.title} fill priority sizes="(min-width: 640px) 24rem, 100vw" className="object-cover" />
+            </div>
+          )}
           <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-caption font-semibold text-primary" data-testid="etiqueta-comercial">
             <Sparkles className="h-3.5 w-3.5" aria-hidden /> {comercial.etiqueta}
           </span>

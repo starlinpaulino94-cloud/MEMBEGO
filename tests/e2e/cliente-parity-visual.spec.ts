@@ -13,7 +13,7 @@ const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
 const RN_BASE_URL = process.env.E2E_RN_BASE_URL ?? 'http://localhost:8081'
 const RUN_RN_E2E = process.env.E2E_RUN_RN === '1'
 const EMAIL = process.env.E2E_CLIENTE_EMAIL ?? 'cliente@membego.com'
-const PASSWORD = process.env.E2E_CLIENTE_PASSWORD ?? 'cliente123'
+const PASSWORD = process.env.E2E_CLIENTE_PASSWORD ?? process.env.SEED_PASSWORD ?? ''
 const SHOT_DIR = path.resolve('.omo/evidence/qa')
 
 const PARITY_MANIFEST = JSON.parse(

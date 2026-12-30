@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
-import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo } from './catalogo-arnes'
+import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
 
 /**
  * CHECKOUT DEL MARKETPLACE · de punta a punta (F8).
@@ -58,11 +58,14 @@ test.describe('Checkout del marketplace · recorrido', () => {
 
   async function agregar(p: Page, url: string, cantidad: string) {
     await p.goto(url)
-    const form = p.getByRole('form', { name: 'Agregar al carrito' })
+    // Un producto se agrega; un servicio se «reserva», que lo agrega y lleva a la pantalla de pago.
+    const form = p.getByRole('form', { name: /Agregar al carrito|Reservar este servicio/ })
     await expect(form).toBeVisible()
     await form.getByLabel('Cantidad').fill(cantidad)
-    await form.getByRole('button', { name: 'Agregar al carrito' }).click()
-    await expect(p.getByText('Agregado al carrito.').first()).toBeVisible()
+    const esReserva = (await form.getByRole('button', { name: 'Reservar' }).count()) > 0
+    await form.getByRole('button', { name: /Agregar al carrito|Reservar/ }).click()
+    if (esReserva) await expect(p).toHaveURL(/\/cliente\/carrito\/pagar\//)
+    else await expect(p.getByText('Agregado al carrito.').first()).toBeVisible()
   }
 
   async function prepararLector(p: Page) {
@@ -232,6 +235,14 @@ test.describe('Checkout del marketplace · recorrido', () => {
     await agregar(p, urlServicio, '1')
     await p.goto(`/cliente/carrito/pagar/${a.slug}`)
     await expect(p.getByTestId('pago-renglon')).toHaveCount(2)
+    await expect(p.getByTestId('pago-total')).toHaveText('RD$800.00')
+    await p.getByLabel('Cómo vas a pagar').selectOption({ label: 'Pago por transferencia bancaria' })
+    await p.getByLabel(/Nota para el negocio/).fill('paso a las 5')
+    await p.getByRole('button', { name: 'Enviar pedido' }).click()
+    // El pedido lleva un SERVICIO y el negocio trabaja con vehículos: primero se registra el vehículo, sin crear pedido.
+    await expect(p).toHaveURL(/\/cliente\/vehiculos\/nuevo\?empresa=/, { timeout: 30_000 })
+    await vehiculoRegistrado(a.id, await asegurarUsuario('carritoCliente'))
+    await p.goto(`/cliente/carrito/pagar/${a.slug}`)
     await expect(p.getByTestId('pago-total')).toHaveText('RD$800.00')
     await p.getByLabel('Cómo vas a pagar').selectOption({ label: 'Pago por transferencia bancaria' })
     await p.getByLabel(/Nota para el negocio/).fill('paso a las 5')

@@ -129,6 +129,7 @@ model Cliente {
 
   desbloqueos DesbloqueoCliente[]
   audienciasPromocion PromocionAudiencia[]
+  audienciasOferta    DealAudiencia[]
   growthWallets GrowthWallet[] @relation("GrowthWallet")
 
   // Engagement Engine · Fase 6B (Ruleta de premios).

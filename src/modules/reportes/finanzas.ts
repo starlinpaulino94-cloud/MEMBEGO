@@ -231,7 +231,7 @@ async function serieDiaria(
     ? Prisma.sql`AND "sucursalId" = ${filtro.sucursal.id}`
     : Prisma.empty
   const filas = await tx.$queryRaw<{ dia: string; operaciones: bigint; monto: unknown }[]>`
-    SELECT to_char(("createdAt" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+    SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
            count(*) AS operaciones,
            coalesce(sum("monto"), 0) AS monto
       FROM "transactions"

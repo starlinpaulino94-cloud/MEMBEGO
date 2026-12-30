@@ -46,7 +46,8 @@ export async function getClienteAllMemberships(
       tx.membership.findMany({
         where: { clienteId: { in: clienteIds } },
         include: {
-          plan: true,
+          plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } },
+          vehiculos: VEHICULOS_PROTEGIDOS,
           company: {
             select: { id: true, name: true, slug: true, logoUrl: true, type: true, colorPrimario: true },
           },
@@ -83,7 +84,7 @@ export async function getClienteAllMemberships(
         plan: {
           id: m.plan.id,
           nombre: m.plan.nombre,
-          precio: Number(m.plan.precio),
+          precio: precioDelPlan(m.plan, m.vehiculos),
           esIlimitado: m.plan.esIlimitado,
           lavadosIncluidos: m.plan.lavadosIncluidos,
         },
@@ -120,6 +121,7 @@ import { cacheProtegida } from '@/lib/cache-revalidacion'
 import { misClienteIds } from '@/modules/cliente/afiliacion'
 import { etiquetaDeCobroConTarjeta, esCanalDeCobro } from '@/modules/pagos/comprobante-tarjeta'
 import { armarReciboDePago, type ReciboDePago } from '@/modules/pagos/recibo-cliente'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, precioDelPlan } from '@/modules/membresia/precio'
 
 /**
  * Empresas donde el usuario tiene cuenta de cliente — para el switcher del

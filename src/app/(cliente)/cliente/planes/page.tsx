@@ -18,6 +18,7 @@ import { PlanesGrid, type PlanItem } from '@/components/cliente/PlanesGrid'
 import { EmptyState } from '@/components/system/EmptyState'
 import { getPlanesPublic, getCategoriesPublic } from '@/modules/marketplace/cached'
 import { CatalogoPlanesGlobal } from '@/components/cliente/CatalogoPlanesGlobal'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, precioDelPlan } from '@/modules/membresia/precio'
 
 export const dynamic = 'force-dynamic'
 export const metadata = {
@@ -128,7 +129,8 @@ export default async function PlanesPage({
               planId: true,
               planIdSolicitado: true,
               fechaInicio: true,
-              plan: { select: { nombre: true, precio: true } },
+              plan: { select: { nombre: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+              vehiculos: VEHICULOS_PROTEGIDOS,
               planSolicitado: { select: { nombre: true } },
             },
             take: 1,
@@ -167,10 +169,21 @@ export default async function PlanesPage({
     return <p className="text-muted-foreground">No pudimos cargar los planes. Intenta más tarde.</p>
   }
 
+  // Quien ya tiene membresía activa cambia de plan con SU vehículo: se enseña lo mismo que cobrará el servidor.
+  const suyos =
+    membership?.estado === 'ACTIVA'
+      ? await conEmpresa(companyId, (tx) =>
+          tx.plan.findMany({
+            where: { id: { in: resultado.planes.map((p) => p.id) }, companyId },
+            select: { id: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN },
+          })
+        ).then((filas) => new Map(filas.map((f) => [f.id, precioDelPlan(f, membership.vehiculos)])))
+      : null
+
   const planes: PlanItem[] = resultado.planes.map((p) => ({
     id: p.id,
     nombre: p.nombre,
-    precio: p.decision.precio,
+    precio: suyos?.get(p.id) ?? p.decision.precio,
     esIlimitado: p.esIlimitado,
     descripcion: p.descripcion,
     lavadosIncluidos: p.lavadosIncluidos,
@@ -360,7 +373,7 @@ export default async function PlanesPage({
             requestedPlanId={membership?.planIdSolicitado ?? null}
             hasActive={!!isActive}
             activeMembershipId={membership?.id ?? null}
-            currentPlanPrecio={isActive ? Number(membership!.plan.precio) : null}
+            currentPlanPrecio={isActive ? precioDelPlan(membership!.plan, membership!.vehiculos) : null}
             prefs={cliente.company}
             bienvenida={bienvenida}
             vehiculos={cliente.vehiculos}

@@ -283,7 +283,7 @@ async function serieDiaria(
   timeZone: string
 ): Promise<PuntoCrecimiento[]> {
   const filas = await tx.$queryRaw<{ dia: string; clics: bigint; registros: bigint }[]>`
-    SELECT to_char(("createdAt" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+    SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
            count(*) FILTER (WHERE "tipo" = 'CLICK') AS clics,
            count(*) FILTER (WHERE "tipo" = 'REGISTRO') AS registros
       FROM "referral_events"

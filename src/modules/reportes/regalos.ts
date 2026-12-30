@@ -169,7 +169,7 @@ async function serieDiaria(
   const filas = await tx.$queryRaw<{ dia: string; enviados: bigint; aceptados: bigint }[]>`
     SELECT dia, sum(enviados) AS enviados, sum(aceptados) AS aceptados
       FROM (
-        SELECT to_char(("createdAt" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+        SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
                count(*) AS enviados,
                0::bigint AS aceptados
           FROM "regalos"
@@ -178,7 +178,7 @@ async function serieDiaria(
            AND "createdAt" <  ${rango.hasta}
          GROUP BY 1
         UNION ALL
-        SELECT to_char(("resueltoAt" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+        SELECT to_char(("resueltoAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
                0::bigint AS enviados,
                count(*) AS aceptados
           FROM "regalos"

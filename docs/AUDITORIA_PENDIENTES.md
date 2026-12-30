@@ -14,7 +14,7 @@
 | 0.1 | **Verificar exposición PostgREST**: en Supabase → Settings → API → "Exposed schemas", comprobar si `public` está expuesto. Las 33 tablas de la app **no tienen RLS**; si `public` está expuesto, cualquiera con la anon key (pública, va en el bundle del frontend) puede leer/escribir `users`, `memberships`, `comprobantes`, etc. con un simple `curl`. | **El hallazgo más grave de toda la auditoría.** |
 | 0.2 | Confirmar en Vercel: `CRON_SECRET` definida (sin ella el cron diario responde 503 en silencio y las automatizaciones nunca corren) y `BOOTSTRAP_ENABLED` ausente o `false`. | Operación básica |
 | 0.3 | Terminar la prueba de Resend en Preview (registro → correo → confirmar → login) y activar "Confirm email" en Supabase Auth. | Ya en curso |
-| 0.4 | Retirar las credenciales de prueba en texto plano de `docs/PRODUCTION_READINESS.md:584-597`; asegurar que `prisma/seed.ts` (passwords `admin123`) jamás corra contra producción. | Higiene de secretos |
+| 0.4 | Retirar las credenciales de prueba en texto plano de `docs/PRODUCTION_READINESS.md:584-597`; asegurar que `prisma/seed.ts` (cuentas con contraseña conocida) jamás corra contra producción. | Higiene de secretos |
 | 0.5 | Documentar/verificar backups de Supabase (plan, PITR, prueba de restore). Hoy no hay nada documentado. | Recuperación ante desastre |
 
 **Esfuerzo:** medio día (más lo que tarde el DNS/Resend).

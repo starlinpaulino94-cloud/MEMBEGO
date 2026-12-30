@@ -168,19 +168,24 @@ export async function embudoEnTx(tx: Tx, a: Alcance, origenes: Origenes, desde: 
   return embudo(creados, n('COMPLETED'), n('CANCELLED'), n('REFUNDED'))
 }
 
-/** Las ofertas con presupuesto que se OBTUVIERON en el periodo y lo que dejaron. */
+/**
+ * Las ofertas con presupuesto que se OBTUVIERON en el periodo y lo que dejaron. Un cupón de «Obtener oferta»
+ * (`DEAL_CLAIM`) es el pedido entero; en un pedido del carrito, a la oferta solo le toca SU unidad y SU cuota: lo
+ * demás que iba en el carrito no lo vendió la oferta.
+ */
 export async function ofertasEnTx(tx: Tx, a: Alcance, desde: Date, hasta: Date, limite: number): Promise<(FilaDeOfertaAnalitica & { empresa: string })[]> {
   const filas = await tx.$queryRaw<Record<string, unknown>[]>`
     SELECT d."id", d."title" AS titulo, d."status"::text AS estado, co."name" AS empresa,
            count(c."id")::int AS obtenidas,
            (count(c."id") FILTER (WHERE c."status" = 'REDEEMED'))::int AS canjeadas,
-           coalesce(sum(o."commissionableBase") FILTER (WHERE c."status" = 'REDEEMED'), 0) AS ventas,
+           coalesce(sum(CASE WHEN o."sourceType" = 'DEAL_CLAIM' THEN o."commissionableBase" ELSE l."unitPrice" - c."savings" END) FILTER (WHERE c."status" = 'REDEEMED'), 0) AS ventas,
            coalesce(sum(c."savings") FILTER (WHERE c."status" = 'REDEEMED'), 0) AS ahorro,
-           coalesce(sum(m."amount") FILTER (WHERE c."status" = 'REDEEMED' AND m."status" = 'CONFIRMED'), 0) AS cuota
+           coalesce(sum(CASE WHEN o."sourceType" = 'DEAL_CLAIM' THEN m."amount" ELSE c."fee" END) FILTER (WHERE c."status" = 'REDEEMED' AND m."status" = 'CONFIRMED'), 0) AS cuota
       FROM "deals" d
       JOIN "companies" co ON co."id" = d."companyId"
       JOIN "deal_claims" c ON c."dealId" = d."id" AND c."claimedAt" >= ${desde} AND c."claimedAt" < ${hasta}
       JOIN "membego_orders" o ON o."id" = c."orderId"
+      LEFT JOIN "membego_order_lines" l ON l."orderId" = o."id" AND l."catalogVariantId" = d."catalogVariantId"
       LEFT JOIN "merchant_commissions" m ON m."orderId" = o."id"
      WHERE true ${sqlAlcance(a, 'd."companyId"')}
      GROUP BY d."id", d."title", d."status", co."name"
@@ -212,10 +217,12 @@ export async function totalesDeOfertasEnTx(tx: Tx, a: Alcance, desde: Date, hast
   const [f] = await tx.$queryRaw<Record<string, unknown>[]>`
     SELECT count(c."id")::int AS obtenidas,
            (count(c."id") FILTER (WHERE c."status" = 'REDEEMED'))::int AS canjeadas,
-           coalesce(sum(o."commissionableBase") FILTER (WHERE c."status" = 'REDEEMED'), 0) AS ventas,
-           coalesce(sum(m."amount") FILTER (WHERE c."status" = 'REDEEMED' AND m."status" = 'CONFIRMED'), 0) AS cuota
+           coalesce(sum(CASE WHEN o."sourceType" = 'DEAL_CLAIM' THEN o."commissionableBase" ELSE l."unitPrice" - c."savings" END) FILTER (WHERE c."status" = 'REDEEMED'), 0) AS ventas,
+           coalesce(sum(CASE WHEN o."sourceType" = 'DEAL_CLAIM' THEN m."amount" ELSE c."fee" END) FILTER (WHERE c."status" = 'REDEEMED' AND m."status" = 'CONFIRMED'), 0) AS cuota
       FROM "deal_claims" c
       JOIN "membego_orders" o ON o."id" = c."orderId"
+      JOIN "deals" d ON d."id" = c."dealId"
+      LEFT JOIN "membego_order_lines" l ON l."orderId" = o."id" AND l."catalogVariantId" = d."catalogVariantId"
       LEFT JOIN "merchant_commissions" m ON m."orderId" = o."id"
      WHERE c."claimedAt" >= ${desde} AND c."claimedAt" < ${hasta} ${sqlAlcance(a, 'c."companyId"')}`
   return { obtenidas: aNumero(f?.obtenidas), canjeadas: aNumero(f?.canjeadas), ventas: aNumero(f?.ventas), cuota: aNumero(f?.cuota) }

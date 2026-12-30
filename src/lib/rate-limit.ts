@@ -218,6 +218,26 @@ export const formSubmitLimiter = createRateLimiter({
   name: 'form',
 })
 
+/** Soporte: abrir o responder conversaciones. De sobra para una persona; corta a quien llene la bandeja de un negocio. */
+export const ticketLimiter = createRateLimiter({
+  interval: 10 * 60 * 1000,
+  maxRequests: 10,
+  name: 'ticket',
+})
+
+/** Contadores públicos de vistas y compartidos, por IP y publicación: el freno vive en el servidor, no en una cookie. */
+export const vistaLimiter = createRateLimiter({
+  interval: 60 * 1000,
+  maxRequests: 10,
+  name: 'vista',
+})
+
+export const compartidoLimiter = createRateLimiter({
+  interval: 60 * 1000,
+  maxRequests: 5,
+  name: 'compartido',
+})
+
 // Utility to get client identifier from request
 export function getClientIdentifier(
   req: Request | { headers: Headers }

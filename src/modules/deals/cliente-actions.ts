@@ -21,6 +21,7 @@ import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { getUser } from '@/lib/auth'
 import { formSubmitLimiter } from '@/lib/rate-limit'
 import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
+import { MENSAJE_VEHICULO_SERVICIO, faltaVehiculoParaServicio } from '@/modules/elegibilidad'
 import { NAV_CLIENTE_TAG } from '@/modules/cliente/cacheTags'
 import { notificarAdmins } from '@/modules/notificaciones/service'
 import { InventarioError } from '@/modules/inventory/errores'
@@ -35,7 +36,7 @@ import { motivoNoReclamarEnTx, reclamarOfertaEnTx } from './service'
 
 export type ResultadoReclamo =
   | { ok: true; pedidoId: string; code: string | null; repetido: boolean; ahorro: string | null }
-  | { ok: false; error: string; sinSesion?: boolean }
+  | { ok: false; error: string; sinSesion?: boolean; requiereVehiculo?: true; empresaId?: string }
 
 function aError(e: unknown): { ok: false; error: string } {
   if (e instanceof OfertaError || e instanceof PedidoError || e instanceof InventarioError) return { ok: false, error: e.message }
@@ -62,7 +63,7 @@ export async function reclamarOferta(entrada: { dealId: string; sucursalId: stri
 
     // La empresa sale de la oferta, no del navegador.
     const oferta = await sinEmpresa('ofertas: empresa de la oferta reclamada', (tx) =>
-      tx.deal.findUnique({ where: { id: dealId }, select: { companyId: true, company: { select: { isPublished: true, isActive: true, esDemo: true } } } })
+      tx.deal.findUnique({ where: { id: dealId }, select: { companyId: true, catalogVariantId: true, company: { select: { isPublished: true, isActive: true, esDemo: true } } } })
     )
     const empresa = oferta?.company
     // «No existe» y «no se puede reclamar» se ven igual desde fuera.
@@ -73,11 +74,19 @@ export async function reclamarOferta(entrada: { dealId: string; sucursalId: stri
 
     // Afiliar (ficha, seguimiento, regalo de bienvenida) es un efecto: no se hace por una oferta que ni siquiera se puede
     // reclamar. Quien ya es cliente de ese negocio sigue su camino (su ficha ya existe y puede tener ya el cupón).
-    const previa = await conEmpresa(companyId, async (tx) => ({
-      tieneFicha: (await tx.cliente.findFirst({ where: { companyId, supabaseId: user.supabaseId }, select: { id: true } })) !== null,
-      motivo: await motivoNoReclamarEnTx(tx, companyId, dealId),
-    }))
+    const previa = await conEmpresa(companyId, async (tx) => {
+      const actual = await tx.cliente.findFirst({ where: { companyId, supabaseId: user.supabaseId }, select: { id: true } })
+      return {
+        tieneFicha: actual !== null,
+        laTiene: actual !== null && (await tx.dealClaim.findFirst({ where: { dealId, customerId: actual.id }, select: { id: true } })) !== null,
+        motivo: await motivoNoReclamarEnTx(tx, companyId, dealId, new Date(), { supabaseId: user.supabaseId }),
+      }
+    })
     if (!previa.tieneFicha && previa.motivo) return { ok: false, error: previa.motivo.mensaje }
+    // VEHÍCULO (solo servicios). Antes de afiliar: rechazar no deja ficha. A quien ya la obtuvo se le lleva a su cupón.
+    if (!previa.laTiene && !previa.motivo && (await faltaVehiculoParaServicio({ companyId, supabaseId: user.supabaseId, varianteIds: [oferta.catalogVariantId] }))) {
+      return { ok: false, error: MENSAJE_VEHICULO_SERVICIO, requiereVehiculo: true, empresaId: companyId }
+    }
 
     const ficha = await asegurarClienteEnEmpresa(user.supabaseId, user.email, companyId)
     if ('error' in ficha) return { ok: false, error: ficha.error }

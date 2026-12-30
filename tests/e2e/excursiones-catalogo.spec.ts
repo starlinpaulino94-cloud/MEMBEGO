@@ -27,7 +27,7 @@ import fs from 'node:fs'
 
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
 const EMAIL = process.env.E2E_CLIENTE_EMAIL ?? 'cliente@membego.com'
-const PASSWORD = process.env.E2E_CLIENTE_PASSWORD ?? 'cliente123'
+const PASSWORD = process.env.E2E_CLIENTE_PASSWORD ?? process.env.SEED_PASSWORD ?? ''
 
 // La ficha donde se reserva es la de la APP (separación landing/app · F3); la pública es de consulta y traspasa.
 const DETALLE = /^\/cliente\/empresas\/[^/]+\/excursiones\/[^/]+$/

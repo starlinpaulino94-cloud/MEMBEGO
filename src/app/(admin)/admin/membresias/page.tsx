@@ -27,6 +27,7 @@ import { Input } from '@/components/ui/input'
 import { leerPaginacion } from '@/lib/paginacion'
 import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
 import { BotonExportar } from '@/components/ui/boton-exportar'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, precioDelPlan } from '@/modules/membresia/precio'
 
 export const dynamic = 'force-dynamic'
 
@@ -81,7 +82,7 @@ export default async function MembresiasPage({
       (tx) => Promise.all([
         tx.membership.findMany({
           where,
-          include: { plan: true, cliente: true },
+          include: { plan: true, cliente: true, vehiculos: VEHICULOS_PROTEGIDOS },
           // Lo que vence antes, primero: con el filtro de vencimiento puesto,
           // el orden por fecha de creación enterraba lo urgente.
           orderBy: f.vence
@@ -95,7 +96,7 @@ export default async function MembresiasPage({
         tx.plan.findMany({
           where: { ...(companyId ? { companyId } : {}), activo: true },
           orderBy: [{ orden: 'asc' }, { precio: 'asc' }],
-          select: { id: true, nombre: true, precio: true },
+          select: { id: true, nombre: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN },
         }),
         tx.membership.count({ where }),
         // Categorías de vehículo: solo se ofrece el filtro si el negocio las usa.
@@ -108,7 +109,11 @@ export default async function MembresiasPage({
           .catch(() => []),
       ])
     )
-    memberships = data as unknown as MembershipRow[]
+    // Cada fila lleva lo que costaría cada plan para SU vehículo: es lo que cobra el cambio de plan.
+    memberships = data.map(({ vehiculos, ...m }) => ({
+      ...m,
+      precios: Object.fromEntries(planesData.map((p) => [p.id, formatPrice(precioDelPlan(p, vehiculos))])),
+    })) as unknown as MembershipRow[]
     total = cuenta
     categorias = tipos
     planes = planesData.map((p) => ({

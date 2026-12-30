@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Image from 'next/image'
 import { Sparkles } from 'lucide-react'
 import { formatPrice } from '@/lib/format'
 import type { MarketplaceSupplyOffer } from '@/modules/supply-v2/marketplace/read-model'
@@ -15,8 +16,12 @@ function dinero(n: string, moneda: string): string {
 export function OfertaMembegoCard({ oferta }: { oferta: MarketplaceSupplyOffer }) {
   return (
     <Link href={oferta.href} className="group flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm transition hover:shadow-premium" data-testid="oferta-membego-card" data-modo-comercial={oferta.comercial.modo}>
-      <div className="flex h-36 items-center justify-center bg-primary/10 text-primary">
-        <Sparkles className="h-10 w-10" aria-hidden />
+      <div className="relative flex aspect-square items-center justify-center bg-primary/10 text-primary">
+        {oferta.image ? (
+          <Image src={oferta.image} alt="" fill sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw" className="object-cover" />
+        ) : (
+          <Sparkles className="h-10 w-10" aria-hidden />
+        )}
       </div>
       <div className="flex flex-1 flex-col gap-1 p-4">
         <span className="inline-flex w-fit items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-caption font-semibold text-primary" data-testid="etiqueta-comercial">

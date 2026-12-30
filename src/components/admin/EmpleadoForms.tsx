@@ -27,6 +27,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { MINIMO_NEGOCIO } from '@/lib/contrasena'
 
 const initial: AdminActionState = {}
 
@@ -68,8 +69,8 @@ export function NuevoEmpleadoForm() {
         <Campo id="email" etiqueta="Correo electrónico">
           {(control) => <Input name="email" type="email" required autoComplete="off" placeholder="empleado@correo.com" {...control} />}
         </Campo>
-        <Campo id="password" etiqueta="Contraseña" ayuda="Mínimo 6 caracteres. Compártela con la persona por un canal privado.">
-          {(control) => <PasswordInput name="password" required minLength={6} autoComplete="new-password" {...control} />}
+        <Campo id="password" etiqueta="Contraseña" ayuda={`Mínimo ${MINIMO_NEGOCIO} caracteres. Compártela con la persona por un canal privado.`}>
+          {(control) => <PasswordInput name="password" required minLength={MINIMO_NEGOCIO} autoComplete="new-password" {...control} />}
         </Campo>
       </FormSection>
 

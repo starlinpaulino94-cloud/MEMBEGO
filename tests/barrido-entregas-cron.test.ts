@@ -1,5 +1,5 @@
 /**
- * El cron de entregas de pago: existe, está programado a diario y exige el secreto antes de barrer.
+ * El cron de entregas de pago: existe, está programado cada media hora y exige el secreto antes de barrer.
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,11 +19,18 @@ test('la ruta exige el secreto del cron ANTES de barrer', () => {
   }
 })
 
-test('está en vercel.json con una programación DIARIA (el plan solo admite crons diarios: otra haría fallar el despliegue)', () => {
-  const vercel = JSON.parse(leer('vercel.json')) as { crons: { path: string; schedule: string }[] }
-  const c = vercel.crons.find((x) => x.path === '/api/cron/entregas-pago')
+test('corre cada media hora por `schedules` (los `crons` del plan son diarios) y no está también en `crons`', () => {
+  const vercel = JSON.parse(leer('vercel.json')) as {
+    crons: { path: string }[]
+    schedules: Record<string, { path: string; schedule: string; requestMethod: string }>
+  }
+  const c = Object.values(vercel.schedules).find((x) => x.path === '/api/cron/entregas-pago')
   assert.ok(c, 'falta en vercel.json')
-  assert.match(c.schedule, /^\d{1,2} \d{1,2} \* \* \*$/, 'una vez al día: minuto y hora fijos, sin pasos')
+  // Menos de 15 minutos haría fallar el despliegue en el plan actual.
+  assert.equal(c.schedule, '*/30 * * * *')
+  // Sin esto llegaría como POST y la ruta solo atiende GET.
+  assert.equal(c.requestMethod, 'GET')
+  assert.ok(!vercel.crons.some((x) => x.path === c.path), 'correría dos veces')
 })
 
 test('el barrido nunca toca la pasarela: reintenta la entrega, no recobra', () => {

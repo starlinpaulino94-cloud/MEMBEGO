@@ -1,6 +1,6 @@
 import { cache } from 'react'
 import { redirect } from 'next/navigation'
-import { getUser } from '@/lib/auth'
+import { getSesion, getUser } from '@/lib/auth'
 import { ADMIN_ROLES, FULL_ADMIN_ROLES, ROLE_HOME, type AppRole, type SessionUser } from '@/types'
 import {
   ROLES_EXENTOS_PERMISOS,
@@ -29,7 +29,8 @@ export async function requireUser(): Promise<SessionUser> {
   // verificar la firma). Es el método recomendado para decisiones de
   // autorización en código de servidor.
   const user = await getUser()
-  if (!user) redirect('/login')
+  // Con sesión pero sin permiso para actuar: es personal de una empresa suspendida.
+  if (!user) redirect((await getSesion()) ? '/empresa-suspendida' : '/login')
 
   setSentryContext(user)
   return user
@@ -157,7 +158,8 @@ export async function requireAdminUser(section: AdminSection): Promise<SessionUs
  */
 export async function requireAdminSinSeccion(motivo: string): Promise<SessionUser | null> {
   void motivo
-  const user = await getUser()
+  // La sesión sin filtro: quien administra varias empresas tiene que poder salir de una suspendida.
+  const user = await getSesion()
   if (!user || !FULL_ADMIN_ROLES.includes(user.metadata.role)) return null
   return user
 }

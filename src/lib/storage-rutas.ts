@@ -159,6 +159,17 @@ export function rutaCatalogo(companyId: string, itemId: string, archivo: string)
 }
 
 /**
+ * Foto de una Oferta MembeGo: `supply-ofertas/<ofertaId>/<archivo>`.
+ *
+ * La oferta es de la PLATAFORMA, no de una empresa, así que no lleva prefijo de
+ * empresa. Solo la escribe el servidor (cliente de servicio, tras exigir el
+ * permiso de Supply): la política de RLS no deja subir aquí desde el navegador.
+ */
+export function rutaOfertaSupply(ofertaId: string, archivo: string): string {
+  return `supply-ofertas/${exigirSegmento(ofertaId, 'ofertaId')}/${exigirSegmento(archivo, 'archivo')}`
+}
+
+/**
  * ¿Esta ruta lleva ya el prefijo de empresa?
  *
  * Sirve para el script de migración y para distinguir, al leer una URL vieja,

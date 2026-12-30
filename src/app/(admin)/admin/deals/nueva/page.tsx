@@ -7,6 +7,7 @@ import { requireCompanyContext } from '@/lib/auth/company-context'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { PageHeader } from '@/components/ui/page-header'
 import { opcionesParaOfertaEnTx } from '@/modules/deals/queries'
+import { opcionesDeAudiencia } from '@/modules/admin/audienciaPromocion'
 import { OfertaForm } from '@/components/deals/OfertaForm'
 
 export const dynamic = 'force-dynamic'
@@ -52,6 +53,7 @@ export default async function NuevaOfertaPage({ searchParams }: { searchParams: 
         </Alert>
       )}
       <OfertaForm
+        opcionesAudiencia={await opcionesDeAudiencia(companyId)}
         productos={opciones.productos}
         promociones={opciones.promociones}
         cuota={opciones.cuota}

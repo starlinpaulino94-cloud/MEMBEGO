@@ -182,7 +182,7 @@ async function clientesFrescos(e: Empresa, n: number): Promise<number[]> {
   return Array.from({ length: n }, (_, i) => desde + i)
 }
 const oferta = (id: string) => prisma.deal.findUniqueOrThrow({ where: { id } })
-const reclamoDe = (orderId: string) => prisma.dealClaim.findUniqueOrThrow({ where: { orderId } })
+const reclamoDe = (orderId: string) => prisma.dealClaim.findFirstOrThrow({ where: { orderId } })
 const pedido = (id: string) => prisma.membegoOrder.findUniqueOrThrow({ where: { id }, include: { attribution: true, confirmation: true, lines: true } })
 const canjear = async (e: Empresa, orderId: string, ahora?: Date) => {
   const p = await pedido(orderId)

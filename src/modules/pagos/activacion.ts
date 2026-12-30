@@ -21,6 +21,7 @@ import { nuevoTokenQr, vencimientoQr } from '@/modules/qr/token'
 import { revalidateTag } from 'next/cache'
 import { NAV_CLIENTE_TAG } from '@/modules/cliente/cacheTags'
 import { registrarEventoMembresia } from '@/modules/membresia/eventos'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 type Meta = { ipAddress: string | null; userAgent: string | null }
 type FulfillmentClaim = { intentoId: string; claimAt: Date }
@@ -46,8 +47,8 @@ export async function activarMembresia(
     (tx) =>
       tx.membership.findUnique({
         where: { id: membershipId },
-        include: { plan: true, cliente: true },
-      })
+        include: { plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } }, cliente: true, vehiculos: VEHICULOS_PROTEGIDOS },
+      }).then((m) => m && conPrecioDeSuVehiculo(m))
   )
   if (!membership) return { ok: false, error: 'Membresía no encontrada.' }
   if (membership.estado === 'ACTIVA') return { ok: false, error: 'La membresía ya está activa.' }

@@ -10,7 +10,8 @@
  * sesión y de la base, nunca del navegador:
  *  · la EMPRESA se deduce de las variantes del carrito (todas tienen que ser del mismo negocio);
  *  · la FICHA de cliente es la de esa persona en esa empresa (se crea si no la tiene: pagar es la señal de interés);
- *  · el PRECIO sale del catálogo; el navegador solo dice qué variante y cuántas;
+ *  · el PRECIO sale del catálogo y la rebaja de las ofertas vivas; el navegador solo dice qué variante, cuántas y el total que
+ *    la persona tenía delante (para NO crear el pedido si saldría por otro);
  *  · el CANAL solo admite los que no necesitan verificar nada (navegación, búsqueda, directo).
  */
 
@@ -21,6 +22,7 @@ import { getRequestMeta } from '@/lib/server-utils'
 import { createRateLimiter, formSubmitLimiter, getClientIdentifier } from '@/lib/rate-limit'
 import { headers } from 'next/headers'
 import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
+import { MENSAJE_VEHICULO_SERVICIO, faltaVehiculoParaServicio } from '@/modules/elegibilidad'
 import { NAV_CLIENTE_TAG } from '@/modules/cliente/cacheTags'
 import { InventarioError } from '@/modules/inventory/errores'
 import { avisarStockBajo } from '@/modules/inventory/avisos'
@@ -30,9 +32,14 @@ import { empresaRecibePedidos } from '@/modules/orders/publico'
 import type { ContextoPedido } from '@/modules/orders/service'
 import { MAX_LINEAS_CARRITO, leerCarrito, type LineaDeCarrito } from './domain'
 import { aResumenPublico, crearPedidoDelCarritoEnTx, problemaDelPedidoEnTx, resumenDelCarritoEnTx, type ResumenPublico } from './service'
-import { haySesionDeCliente, transferenciaDisponible } from './publico'
+import { fichaDeQuienPregunta, haySesionDeCliente, transferenciaDisponible } from './publico'
+import { empresaOfreceOfertas } from '@/modules/deals/publico'
+import { OfertaError } from '@/modules/deals/errores'
+import { refrescarVitrinasDeOfertas } from '@/modules/deals/vitrinas'
+import { emitirEventoEstrategia } from '@/modules/estrategias/eventos'
+import { AUTOMATION_EVENTS } from '@/lib/automation/domain/events'
 
-export type Resultado<T> = ({ ok: true } & T) | { ok: false; error: string; sinSesion?: boolean }
+export type Resultado<T> = ({ ok: true } & T) | { ok: false; error: string; sinSesion?: boolean; /** El total ya no es el que se vio: hay que volver a enseñarlo. */ precioCambio?: boolean; /** Falta el vehículo para un servicio del pedido. */ requiereVehiculo?: true; empresaId?: string }
 
 // El carrito se refresca al cambiar cantidades: un límite más holgado que el de los formularios.
 const limiteLecturas = createRateLimiter({ interval: 60 * 1000, maxRequests: 90, name: 'carrito' })
@@ -49,7 +56,9 @@ function lineasLimpias(v: unknown): LineaDeCarrito[] {
   return (c.negocios.x ?? []).slice(0, MAX_LINEAS_CARRITO)
 }
 
-function aError(e: unknown): { ok: false; error: string } {
+function aError(e: unknown): { ok: false; error: string; precioCambio?: boolean } {
+  // Una oferta que se escapó mientras se pagaba cambia el total: se vuelve a enseñar.
+  if (e instanceof OfertaError || (e instanceof PedidoError && e.codigo === 'PRECIO_CAMBIO')) return { ok: false, error: e.message, precioCambio: true }
   if (e instanceof PedidoError || e instanceof InventarioError) return { ok: false, error: e.message }
   console.error('[checkout]', e instanceof Error ? e.message : e)
   return { ok: false, error: 'No se pudo completar la operación. Intenta de nuevo.' }
@@ -80,7 +89,8 @@ export async function resumirCarrito(entrada: { companySlug: string; sucursalId?
     const lineas = lineasLimpias(entrada.lineas)
     // La lectura es pública: la sesión (si hay) solo decide cuánto detalle de existencias se enseña, nunca si se responde.
     const conSesionDeCliente = await haySesionDeCliente()
-    const resumen = await conEmpresa(empresa.id, (tx) => resumenDelCarritoEnTx(tx, empresa.id, lineas, empresa.sucursales.some((s) => s.id === sucursalId) ? sucursalId : null))
+    const ofertas = (await empresaOfreceOfertas(empresa.id)) ? { customerId: conSesionDeCliente ? await fichaDeQuienPregunta(empresa.id) : null } : undefined
+    const resumen = await conEmpresa(empresa.id, (tx) => resumenDelCarritoEnTx(tx, empresa.id, lineas, empresa.sucursales.some((s) => s.id === sucursalId) ? sucursalId : null, ofertas))
     return { ok: true, empresa: { slug: empresa.slug, nombre: empresa.name, sucursales: empresa.sucursales }, resumen: aResumenPublico(resumen, { conSesionDeCliente }) }
   } catch (e) {
     return aError(e)
@@ -95,6 +105,8 @@ export async function hacerCheckout(entrada: {
   notas?: string
   origen?: string
   clave: string
+  /** El total que la persona tenía delante. */
+  montoVisto?: string
 }): Promise<Resultado<{ pedidoId: string; code: string; total: string; repetido: boolean }>> {
   try {
     const user = await getUser()
@@ -133,15 +145,26 @@ export async function hacerCheckout(entrada: {
       problema: await problemaDelPedidoEnTx(tx, companyId, { lineas, locationId: sucursalId, metodo: entrada.metodo }),
     }))
     if (!previa.tieneFicha && previa.problema) return { ok: false, error: previa.problema }
+    // VEHÍCULO (solo si el pedido lleva un servicio). Antes de afiliar: rechazar no deja ficha.
+    if (!previa.problema && (await faltaVehiculoParaServicio({ companyId, supabaseId: user.supabaseId, varianteIds: lineas.map((l) => l.varianteId) }))) {
+      return { ok: false, error: MENSAJE_VEHICULO_SERVICIO, requiereVehiculo: true, empresaId: companyId }
+    }
 
     const ficha = await asegurarClienteEnEmpresa(user.supabaseId, user.email, companyId)
     if ('error' in ficha) return { ok: false, error: ficha.error }
 
     const meta = await getRequestMeta()
     const ctx: ContextoPedido = { actor: 'CLIENTE', actorId: user.metadata.dbUserId ?? null, ...meta }
-    const r = await conEmpresa(companyId, (tx) =>
-      crearPedidoDelCarritoEnTx(tx, companyId, { customerId: ficha.clienteId, locationId: sucursalId, lineas, metodo: entrada.metodo, notas: entrada.notas, canal: entrada.origen, clave }, ctx)
+    const conOfertas = await empresaOfreceOfertas(companyId)
+    const montoVisto = texto(entrada.montoVisto) || undefined
+    const { ofertasUsadas, ...r } = await conEmpresa(companyId, (tx) =>
+      crearPedidoDelCarritoEnTx(tx, companyId, { customerId: ficha.clienteId, locationId: sucursalId, lineas, metodo: entrada.metodo, notas: entrada.notas, canal: entrada.origen, clave, ofertas: conOfertas, montoVisto }, ctx)
     )
+    if (ofertasUsadas.length > 0) {
+      // Cambiaron cupos y presupuesto: las vitrinas y el panel de ofertas se vuelven a leer.
+      revalidatePath('/admin/deals', 'layout')
+      refrescarVitrinasDeOfertas()
+    }
     revalidatePath('/cliente/pedidos', 'layout')
     revalidatePath('/admin/pedidos-membego', 'layout')
     revalidateTag(NAV_CLIENTE_TAG, 'max')
@@ -151,6 +174,8 @@ export async function hacerCheckout(entrada: {
       void (async () => {
         await avisarPasoDelPedido(companyId, r.pedidoId, 'RECIBIDO', 'CLIENTE')
         await avisarStockBajo(companyId, lineas.map((l) => l.varianteId))
+        // Para las automatizaciones, usar una oferta desde el carrito es lo mismo que obtenerla.
+        await Promise.allSettled(ofertasUsadas.map((o) => emitirEventoEstrategia({ companyId, type: AUTOMATION_EVENTS.DEAL_CLAIMED, subjectId: o.dealId, payload: { oferta: o.dealId, pedido: r.pedidoId, ahorro: o.ahorro } })))
       })()
     }
     return { ok: true, ...r }

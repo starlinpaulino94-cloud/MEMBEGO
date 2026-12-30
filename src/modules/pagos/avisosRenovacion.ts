@@ -19,6 +19,7 @@ import {
   POLITICA_RENOVACION,
   claveDeCiclo,
 } from '@/modules/pagos/renovacionPolitica'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 /**
  * AVISOS AL CLIENTE sobre la renovación automática: quién avisa, cuándo, y sin
@@ -228,7 +229,8 @@ export async function ejecutarAvisosDeRenovacion(
           companyId: true,
           clienteId: true,
           fechaVencimiento: true,
-          plan: { select: { nombre: true, precio: true, vigenciaDias: true } },
+          plan: { select: { nombre: true, precio: true, vigenciaDias: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+          vehiculos: VEHICULOS_PROTEGIDOS,
           tarjetaTokenizada: {
             select: {
               id: true,
@@ -248,7 +250,7 @@ export async function ejecutarAvisosDeRenovacion(
         },
         orderBy: { fechaVencimiento: 'asc' },
         take: limite,
-      })
+      }).then((filas) => filas.map((m) => conPrecioDeSuVehiculo(m)))
   ).catch((e) => {
     anotarFallo('pagos:avisos:seleccion', {})(e)
     return []

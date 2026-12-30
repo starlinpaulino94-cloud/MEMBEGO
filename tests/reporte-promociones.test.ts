@@ -211,11 +211,11 @@ test('la foto de hoy no se compara contra el periodo anterior', () => {
 })
 
 test('la vitrina se declara como acumulada y como suelo', () => {
-  // `viewCount` se escribe con tope por navegador y sin fecha: no se puede
+  // `viewCount` se escribe con tope por conexión y sin fecha: no se puede
   // recortar al periodo ni presentarse como un conteo exacto.
   assert.match(
     leer('src/modules/marketplace/actions.ts'),
-    /MAX_VIEWS_PER_WINDOW/,
+    /await vistaLimiter\(/,
     'si el contador dejara de estar topado, revisa el aviso del reporte'
   )
   assert.match(leer(VISTA), /acumulados DESDE SIEMPRE/)

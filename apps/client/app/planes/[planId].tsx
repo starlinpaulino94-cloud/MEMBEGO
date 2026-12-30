@@ -47,9 +47,8 @@ export default function PlanDetalleScreen() {
   const accentColor = brandColor(company?.colorPrimario, colors.primary.DEFAULT)
   const accentForeground = brandDisplayForeground(accentColor, colors.primary.DEFAULT)
   const planColor = brandColor(plan?.color, accentColor)
-  const priceForChange = plan && 'precioBase' in plan ? plan.precioBase ?? plan.precio : plan?.precio ?? 0
   const puedeCambiar = !!membershipId && !!currentMembership && plan?.id !== currentMembership.planId &&
-    priceForChange > currentMembership.plan.precio
+    (plan?.precio ?? 0) > currentMembership.plan.precio
   const esCompra = !membershipId
 
   const handleBack = () => {

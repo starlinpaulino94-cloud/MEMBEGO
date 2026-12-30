@@ -166,27 +166,31 @@ test('los componentes de cliente de pedidos y el escáner NO importan el dominio
   }
 })
 
-test('las acciones del cliente exigen sesión de cliente, deducen la empresa de la base y no aceptan canales de atribución verificables', () => {
+test('las acciones del cliente exigen sesión de cliente, ubican el pedido entre SUS fichas y ya no crean pedidos (eso es del carrito)', () => {
   const s = limpio('src/modules/orders/cliente-actions.ts')
   assert.match(s, /async function clienteAutenticado/)
   assert.match(s, /user\.metadata\.role !== 'CLIENTE'/)
   const exportadas = [...s.matchAll(/export async function (\w+)/g)].map((m) => m[1])
-  assert.deepEqual(exportadas.sort(), ['cancelarMiPedido', 'confirmarMontoPedido', 'crearPedidoComoCliente', 'renovarQrDeMiPedido'])
-  // La empresa sale de la variante pedida o del pedido propio; jamás de lo que mande el navegador.
+  assert.deepEqual(exportadas.sort(), ['cancelarMiPedido', 'confirmarMontoPedido', 'renovarQrDeMiPedido'])
+  // La empresa sale del pedido propio; jamás de lo que mande el navegador.
   assert.doesNotMatch(s, /entrada\.companyId|\be\.companyId|companyId:\s*texto\(/)
-  assert.match(s, /empresaRecibePedidos\(variante\.companyId\)/)
-  // Solo canales sin dato que verificar.
-  const canales = [...s.matchAll(/:\s*'(MARKETPLACE_BROWSE|MARKETPLACE_SEARCH|DIRECT|REFERRAL|CAMPAIGN|PROMOTION_CLAIM|QR_SCAN|SUPPLY_OFFER)'/g)].map((m) => m[1])
-  assert.deepEqual([...new Set(canales)].sort(), ['DIRECT', 'MARKETPLACE_BROWSE', 'MARKETPLACE_SEARCH'])
   // Cada acción sobre un pedido ya existente lo busca entre MIS fichas antes de tocarlo.
   assert.match(s, /misClienteIds\(supabaseId\)/)
   assert.match(s, /customerId: \{ in: ids \}/)
   assert.doesNotMatch(s, /\bprisma\./)
+  assert.doesNotMatch(s, /crearPedidoEnTx/)
 })
 
-test('crear un pedido desde la vitrina tiene tope de pedidos abiertos por cliente y empresa (freno contra apartar el stock sin recogerlo)', () => {
-  const s = limpio('src/modules/orders/cliente-actions.ts')
-  assert.match(s, /contarPedidosAbiertosEnTx\(tx, companyId, ficha\.clienteId\)\) >= MAX_PEDIDOS_ABIERTOS_POR_CLIENTE/)
+test('crear un pedido desde la app (el carrito) no acepta canales verificables y tiene tope de pedidos abiertos por cliente y empresa', () => {
+  const acciones = limpio('src/modules/checkout/actions.ts')
+  assert.match(acciones, /empresaRecibePedidos\(companyId\)/)
+  // Solo canales sin dato que verificar.
+  const dominio = limpio('src/modules/checkout/domain.ts')
+  const canales = [...dominio.slice(dominio.indexOf('CANALES_DE_CHECKOUT')).matchAll(/:\s*'([A-Z_]+)'/g)].map((m) => m[1])
+  assert.deepEqual([...new Set(canales)].sort(), ['DIRECT', 'MARKETPLACE_BROWSE', 'MARKETPLACE_SEARCH'])
+  // El freno contra apartar el stock sin recogerlo.
+  const s = limpio('src/modules/checkout/service.ts')
+  assert.match(s, /contarPedidosAbiertosEnTx\(tx, companyId, e\.customerId\)\) >= MAX_PEDIDOS_ABIERTOS_POR_CLIENTE/)
   assert.match(s, /DEMASIADOS_PEDIDOS_ABIERTOS/)
   // El reintento del MISMO envío no cuenta contra el tope.
   assert.match(s, /!yaCreado &&/)

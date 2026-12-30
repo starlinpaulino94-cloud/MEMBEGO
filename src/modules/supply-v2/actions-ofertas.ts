@@ -4,6 +4,10 @@ import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import type { SupplyV2PaymentMethod } from '@prisma/client'
 import { sinEmpresa } from '@/lib/tenant'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { uniqueFileName } from '@/lib/storage'
+import { rutaOfertaSupply } from '@/lib/storage-rutas'
+import { detectarTipoImagen, EXTENSION_DE_IMAGEN } from '@/lib/imagen-tipo'
 import { exigirPermisoSupplyV2 } from './permisos'
 import { comoError, contextoDeAuditoria, entero, fecha, fechaFinDeDia, refrescarSupplyV2, texto, type EstadoAccion } from './actions-util'
 import type { SupplyV2AvailabilityMode, SupplyV2OfferPriceMode } from '@prisma/client'
@@ -170,6 +174,60 @@ export async function editarOfertaAction(_prev: EstadoAccion, fd: FormData): Pro
     }
   } catch (e) {
     return comoError(e, 'editarOferta')
+  }
+}
+
+const MAX_BYTES_FOTO = 5 * 1024 * 1024
+const BUCKET_FOTOS = 'promociones'
+
+/**
+ * Sube la foto de una oferta. El permiso se exige ANTES de tocar el almacén, el
+ * tipo lo decide la firma del archivo (no `file.type`) y nunca se sobrescribe.
+ * `imagePath` guarda la ruta del bucket; si la oferta no admite cambios, el
+ * archivo recién subido se retira.
+ */
+export async function subirFotoOfertaAction(fd: FormData): Promise<EstadoAccion> {
+  const id = texto(fd, 'offerId', 60)
+  try {
+    const actor = await exigirPermisoSupplyV2('SUPPLY_V2_OFFER_MANAGE')
+    const ctx = await contextoDeAuditoria(actor)
+    const file = fd.get('archivo')
+    if (!(file instanceof File)) return { error: 'Archivo no válido.' }
+    if (file.size > MAX_BYTES_FOTO) return { error: 'La imagen no puede superar 5 MB.' }
+    const buffer = Buffer.from(await file.arrayBuffer())
+    const tipo = detectarTipoImagen(buffer)
+    if (!tipo) return { error: 'Formato no permitido. Usa JPG, PNG o WebP.' }
+
+    const path = rutaOfertaSupply(id, uniqueFileName(EXTENSION_DE_IMAGEN[tipo]))
+    const almacen = createAdminClient().storage.from(BUCKET_FOTOS)
+    const { error } = await almacen.upload(path, buffer, { contentType: tipo, upsert: false })
+    if (error) {
+      console.error('[supply-oferta] subir foto:', error.message)
+      return { error: 'No se pudo subir la imagen. Intenta de nuevo.' }
+    }
+    try {
+      await sinEmpresa('Supply: foto de una oferta', (tx) => editarOfertaEnTx(tx, id, { imagePath: path }, ctx))
+    } catch (e) {
+      await almacen.remove([path]).catch(() => undefined)
+      throw e
+    }
+    refrescarOfertas(id)
+    return { success: 'Foto guardada.', id }
+  } catch (e) {
+    return comoError(e, 'subirFotoOferta')
+  }
+}
+
+export async function quitarFotoOfertaAction(fd: FormData): Promise<EstadoAccion> {
+  const id = texto(fd, 'offerId', 60)
+  try {
+    const actor = await exigirPermisoSupplyV2('SUPPLY_V2_OFFER_MANAGE')
+    const ctx = await contextoDeAuditoria(actor)
+    await sinEmpresa('Supply: quitar la foto de una oferta', (tx) => editarOfertaEnTx(tx, id, { imagePath: null }, ctx))
+    refrescarOfertas(id)
+    return { success: 'Foto quitada.', id }
+  } catch (e) {
+    return comoError(e, 'quitarFotoOferta')
   }
 }
 

@@ -5,6 +5,7 @@ import { crearNotificacion, notificarAdmins } from '@/modules/notificaciones/ser
 import { emitirEventoEstrategia } from '@/modules/estrategias/eventos'
 import { AUTOMATION_EVENTS } from '@/lib/automation/domain/events'
 import { formatearMonto } from './formato'
+import { MOTIVO_OFERTA_VENCIDA } from './motivos'
 
 /**
  * COMMERCE CORE · pedidos — AVISOS Y EVENTOS tras cada paso del pedido.
@@ -53,8 +54,8 @@ interface PedidoParaAviso {
   userId: string | null
   /** Variantes del pedido, para el aviso de stock bajo. */
   varianteIds: string[]
-  /** Si el pedido nació de una oferta del catálogo: su reclamo. */
-  reclamo: { id: string; dealId: string } | null
+  /** Las ofertas del catálogo que lleva el pedido: sus reclamos. */
+  reclamos: { id: string; dealId: string }[]
 }
 
 async function leerPedido(companyId: string, pedidoId: string): Promise<PedidoParaAviso | null> {
@@ -73,7 +74,7 @@ async function leerPedido(companyId: string, pedidoId: string): Promise<PedidoPa
         location: { select: { nombre: true } },
         customer: { select: { supabaseId: true } },
         lines: { select: { catalogVariantId: true } },
-        dealClaim: { select: { id: true, dealId: true } },
+        dealClaims: { select: { id: true, dealId: true }, orderBy: { dealId: 'asc' } },
       },
     })
   )
@@ -95,7 +96,7 @@ async function leerPedido(companyId: string, pedidoId: string): Promise<PedidoPa
     sucursal: p.location.nombre,
     userId: user?.id ?? null,
     varianteIds: p.lines.map((l) => l.catalogVariantId),
-    reclamo: p.dealClaim ? { id: p.dealClaim.id, dealId: p.dealClaim.dealId } : null,
+    reclamos: p.dealClaims,
   }
 }
 
@@ -125,6 +126,7 @@ export function textoParaLaEmpresa(paso: PasoDelPedido, por: 'CLIENTE' | 'EMPRES
   const monto = formatearMonto(p.total, p.currency)
   if (paso === 'RECIBIDO') return { titulo: 'Nuevo pedido Membego', mensaje: `Llegó el pedido ${p.code} por ${monto}. Acéptalo para empezar a atenderlo.` }
   if (paso === 'CANCELADO' && por === 'CLIENTE') return { titulo: 'Un cliente canceló su pedido', mensaje: `El pedido ${p.code} se canceló${p.cancelReason ? `: ${p.cancelReason}` : '.'} El stock apartado volvió a estar disponible.` }
+  if (paso === 'CANCELADO' && por === 'SISTEMA' && p.cancelReason === MOTIVO_OFERTA_VENCIDA) return { titulo: 'Un pedido con oferta venció', mensaje: `El pedido ${p.code} se canceló solo porque pasó el plazo para recogerlo a precio de oferta. El stock apartado volvió a estar disponible.` }
   if (paso === 'CANCELADO' && por === 'SISTEMA') return { titulo: 'Pedido cancelado por falta de respuesta', mensaje: `El pedido ${p.code} llevaba demasiado tiempo sin aceptarse y se canceló solo.` }
   if (paso === 'COMPLETADO') return { titulo: 'Pedido entregado', mensaje: `El pedido ${p.code} por ${monto} se completó con el QR del cliente.` }
   return null
@@ -160,13 +162,13 @@ export async function avisarPasoDelPedido(companyId: string, pedidoId: string, p
       )
     }
     // «Obtenida» ≠ «canjeada»: la oferta se da por canjeada SOLO cuando el pedido se completa con el QR.
-    if (paso === 'COMPLETADO' && p.reclamo) {
+    for (const reclamo of paso === 'COMPLETADO' ? p.reclamos : []) {
       tareas.push(
         emitirEventoEstrategia({
           companyId,
           type: AUTOMATION_EVENTS.DEAL_REDEEMED,
-          subjectId: p.reclamo.dealId,
-          payload: { oferta: p.reclamo.dealId, reclamo: p.reclamo.id, pedido: p.id },
+          subjectId: reclamo.dealId,
+          payload: { oferta: reclamo.dealId, reclamo: reclamo.id, pedido: p.id },
         })
       )
     }

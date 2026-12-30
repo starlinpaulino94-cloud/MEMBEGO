@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { INVITABLE_ROLES, ROL_STAFF_LABEL as ROL_LABEL } from '@/types'
+import { MINIMO_NEGOCIO } from '@/lib/contrasena'
 
 interface Company {
   id: string
@@ -205,7 +206,7 @@ export function UsuarioStaffForm({
         <PasswordInput
           id="password"
           name="password"
-          minLength={6}
+          minLength={MINIMO_NEGOCIO}
           placeholder="Dejar en blanco para no cambiarla"
         />
       </div>

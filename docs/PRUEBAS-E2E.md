@@ -398,6 +398,10 @@ eso sí harían falta tres cosas, ninguna de código:
    un empleado, un cliente con membresía activa y su QR. `prisma/seed.ts` ya
    existe y sería el punto de partida.
 
+Las pruebas que hoy inician sesión (contra un proyecto de pruebas, desde tu
+máquina) leen la contraseña de `SEED_PASSWORD`, la misma con la que se sembró.
+Playwright no carga `.env`: expórtala en la terminal antes de correrlas.
+
 Con eso, el recorrido que habría que escribir —en este orden de valor— es:
 
 1. Un empleado escanea un QR válido y registra una visita. **El más importante:

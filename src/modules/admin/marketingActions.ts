@@ -112,6 +112,8 @@ async function dealValidoParaCampana(tx: Tx, companyId: string, data: MarketingD
       id: data.dealId,
       companyId,
       status: 'ACTIVE',
+      // Una exclusiva no se anuncia en campañas: las ve cualquiera.
+      visibilidad: 'publica',
       startsAt: { lt: data.fechaFin },
       OR: [{ endsAt: null }, { endsAt: { gt: data.fechaInicio } }],
     },

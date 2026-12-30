@@ -1,5 +1,6 @@
 'use server'
 
+import { MINIMO_NEGOCIO, mensajeContrasenaCorta } from '@/lib/contrasena'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { revocarConsentimientos } from '@/modules/pagos/consentimientos'
 import { requireAdminUser, requireSection } from '@/lib/auth/guards'
@@ -24,6 +25,7 @@ import { motivoCambioDirectoBloqueado } from '@/modules/membresia/cambio-plan-pe
 import { explicarNoRenovable, motivoNoRenovable } from '@/modules/membresia/renovacion'
 import { puedeOperarEnEmpresa } from '@/lib/auth/empresa-de-la-sesion'
 import { bloqueoPorIdentidadPendiente } from '@/modules/identidad/supresion'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo, planParaVehiculo } from '@/modules/membresia/precio'
 
 /**
  * Ensure the membership belongs to the admin's company (superadmin = any).
@@ -43,8 +45,8 @@ async function assertOwnership(
     (tx) =>
       tx.membership.findUnique({
         where: { id: membershipId },
-        include: { plan: true, cliente: true },
-      })
+        include: { plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } }, cliente: true, vehiculos: VEHICULOS_PROTEGIDOS },
+      }).then((m) => m && conPrecioDeSuVehiculo(m))
   )
   if (!membership) return null
   // Fail-closed: un admin no-superadmin sin companyId no posee ninguna empresa.
@@ -90,7 +92,8 @@ async function aplicarCambioPlanPendiente(
   const nuevoPlan = await conEmpresa(companyId, (tx) =>
     tx.plan.findUnique({
       where: { id: planIdSolicitado },
-    })
+      include: { preciosPorCategoria: TARIFAS_DEL_PLAN },
+    }).then((p) => p && planParaVehiculo(p, membership.vehiculos))
   )
   if (!nuevoPlan) return { error: 'El plan solicitado ya no existe.' }
 
@@ -342,7 +345,8 @@ export async function aprobarCambioPlan(
     const nuevoPlan = await conEmpresa(companyId, (tx) =>
       tx.plan.findUnique({
         where: { id: planIdSolicitado },
-      })
+        include: { preciosPorCategoria: TARIFAS_DEL_PLAN },
+      }).then((p) => p && planParaVehiculo(p, membership.vehiculos))
     )
     if (!nuevoPlan) return { error: 'El plan solicitado ya no existe.' }
 
@@ -488,7 +492,7 @@ export async function cambiarPlanDeMembresia(
     const companyId = membership.cliente.companyId
 
     const nuevoPlan = await conEmpresa(companyId, (tx) =>
-      tx.plan.findUnique({ where: { id: planId } })
+      tx.plan.findUnique({ where: { id: planId }, include: { preciosPorCategoria: TARIFAS_DEL_PLAN } }).then((p) => p && planParaVehiculo(p, membership.vehiculos))
     )
     if (
       !nuevoPlan ||
@@ -1267,8 +1271,8 @@ export async function crearEmpleado(
     if (!nombre || !email || !password) {
       return { error: 'Todos los campos son obligatorios.' }
     }
-    if (password.length < 6) {
-      return { error: 'La contraseña debe tener al menos 6 caracteres.' }
+    if (password.length < MINIMO_NEGOCIO) {
+      return { error: mensajeContrasenaCorta(MINIMO_NEGOCIO) }
     }
 
     const existing = await sinEmpresa(

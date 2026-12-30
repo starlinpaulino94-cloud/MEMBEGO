@@ -3,6 +3,7 @@ import { requireSection } from '@/lib/auth/guards'
 import { conEmpresa } from '@/lib/tenant'
 import { armarCsv, fechaCsv, respuestaCsv, TOPE_EXPORTACION } from '@/lib/csv'
 import { whereMembresias } from '@/modules/admin/membresiasFiltro'
+import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, precioDelPlan } from '@/modules/membresia/precio'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,7 +40,8 @@ export async function GET(request: NextRequest) {
           pagoConfirmado: true,
           createdAt: true,
           cliente: { select: { nombre: true, email: true, telefono: true } },
-          plan: { select: { nombre: true, esIlimitado: true, precio: true } },
+          plan: { select: { nombre: true, esIlimitado: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+          vehiculos: VEHICULOS_PROTEGIDOS,
           metodoPago: { select: { nombre: true } },
         },
         orderBy: { createdAt: 'desc' },
@@ -70,7 +72,7 @@ export async function GET(request: NextRequest) {
       m.plan.esIlimitado ? 'Ilimitado' : String(m.lavadosRestantes),
       // Lo pagado de VERDAD; el precio de lista solo cuando no hay cobro
       // registrado, y marcado como tal en la columna de al lado.
-      String(Number(m.montoPagado ?? m.plan.precio)),
+      String(Number(m.montoPagado ?? precioDelPlan(m.plan, m.vehiculos))),
       m.pagoConfirmado ? 'Sí' : 'No',
       m.metodoPago?.nombre ?? '',
       fechaCsv(m.createdAt, tz),

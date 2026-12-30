@@ -12,6 +12,7 @@ import { formatearMonto } from '@/modules/orders/formato'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { OfertaDelRenglon } from './OfertaDelRenglon'
 import { useCarrito } from './useCarrito'
 import { useResumen } from './useResumen'
 
@@ -42,7 +43,9 @@ export function PagarFormulario({ companySlug, sucursales, transferencia }: Prop
   const [metodo, setMetodo] = useState<MetodoCheckout>('AL_RECOGER')
   const [notas, setNotas] = useState('')
   const [enviado, setEnviado] = useState(false)
-  const r = useResumen(companySlug, lineas, sucursalId || null)
+  // Sube cuando el servidor dice que el total ya no es el que se ve: se vuelve a pedir.
+  const [version, setVersion] = useState(0)
+  const r = useResumen(companySlug, lineas, sucursalId || null, version)
 
   // Un envío = una clave. Si el carrito cambia es otro envío, con otra clave.
   const llaveLineas = JSON.stringify(lineas)
@@ -62,6 +65,7 @@ export function PagarFormulario({ companySlug, sucursales, transferencia }: Prop
 
   const resumen = r.estado === 'listo' ? r.resumen : null
   const puedePagar = !!resumen && resumen.comprable && !!sucursalId && !pending && !enviado
+  const plazos = resumen?.renglones.flatMap((l) => (l.oferta ? [l.oferta.dias] : [])) ?? []
 
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -69,10 +73,11 @@ export function PagarFormulario({ companySlug, sucursales, transferencia }: Prop
       toast.error('Elige la sucursal donde recogerás tu pedido.')
       return
     }
+    const montoVisto = resumen?.total
     start(async () => {
       let resultado: Awaited<ReturnType<typeof hacerCheckout>>
       try {
-        resultado = await hacerCheckout({ lineas, sucursalId, metodo, notas: notas.trim() || undefined, origen: 'navegacion', clave: clave.valor })
+        resultado = await hacerCheckout({ lineas, sucursalId, metodo, notas: notas.trim() || undefined, origen: 'navegacion', clave: clave.valor, montoVisto })
       } catch {
         // Sin red o la respuesta se perdió: reenviar usa la misma clave, así que no duplica el pedido.
         toast.error('No pudimos confirmar tu pedido. Revisa «Mis pedidos»; si no aparece, vuelve a pulsar Enviar.')
@@ -83,7 +88,12 @@ export function PagarFormulario({ companySlug, sucursales, transferencia }: Prop
           router.push(rutaDeLogin(rutaDePago(companySlug)))
           return
         }
+        if (resultado.precioCambio) setVersion((v) => v + 1)
         toast.error(resultado.error)
+        // Falta el vehículo para un servicio: se registra y se vuelve a pagar (el carrito se conserva).
+        if (resultado.requiereVehiculo && resultado.empresaId) {
+          router.push(`/cliente/vehiculos/nuevo?empresa=${encodeURIComponent(resultado.empresaId)}&next=${encodeURIComponent(rutaDePago(companySlug))}`)
+        }
         return
       }
       setEnviado(true)
@@ -116,6 +126,7 @@ export function PagarFormulario({ companySlug, sucursales, transferencia }: Prop
                     <p className="text-muted-foreground tabular-nums">
                       {l.cantidad} × {formatearMonto(l.precio, resumen.moneda)}
                     </p>
+                    <OfertaDelRenglon renglon={l} moneda={resumen.moneda} />
                     {l.problema && (
                       <p className="mt-1 font-medium text-destructive" role="alert">
                         {l.problema}
@@ -132,6 +143,11 @@ export function PagarFormulario({ companySlug, sucursales, transferencia }: Prop
                 {formatearMonto(resumen.total, resumen.moneda)}
               </span>
             </div>
+            {plazos.length > 0 && (
+              <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground" data-testid="pago-plazo">
+                El precio de oferta se mantiene {Math.min(...plazos) === 1 ? '1 día' : `${Math.min(...plazos)} días`}: si no recoges tu pedido en ese plazo, se cancela.
+              </p>
+            )}
             {!resumen.comprable && (
               <p className="border-t border-border px-4 py-3 text-sm text-destructive" role="alert">
                 Hay productos que ya no se pueden pedir así. <Link href={RUTA_CARRITO} className="underline">Revisa tu carrito</Link>.

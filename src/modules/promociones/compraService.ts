@@ -15,6 +15,7 @@ import { asegurarClienteEnEmpresa, fichaEnEmpresa } from '@/modules/cliente/afil
 import { requisitosParaPromocion } from '@/modules/elegibilidad'
 import { desbloqueoHabilitado, type DesbloqueoHabilitado } from '@/modules/desbloqueos/acceso'
 import { VISIBILIDAD_DESBLOQUEO, precioConDesbloqueo } from '@/modules/desbloqueos/reglas'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 const ESTADOS_VIVOS = ['SOLICITADA', 'PENDIENTE_PAGO', 'EN_VALIDACION', 'APROBADA', 'ACTIVA'] as const
 
@@ -60,6 +61,7 @@ export async function adquirirPromocion(
   )
   if (fichaActivaId && (!cliente || cliente.supabaseId !== user.supabaseId)) return { error: 'Cliente no encontrado.' }
   if (!promo) return { error: 'Promoción no encontrada.' }
+  if (await empresaSuspendida(promo.companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
 
   const ventana = validarVentanaAdquisicion(promo)
   if (!ventana.ok) return { error: ventana.mensaje ?? 'Esta promoción no está disponible.' }

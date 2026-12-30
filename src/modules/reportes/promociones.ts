@@ -57,7 +57,7 @@ import type { Kpi } from '@/modules/reportes/queries'
  *    dicen lo que se permite, no lo que pasó.
  *
  * Y una salvedad sobre las dos que sí se usan: `viewCount` y `shareCount` se
- * escriben desde el marketplace público con un tope por navegador y ventana
+ * escriben desde el marketplace público con un tope por conexión (IP) y ventana
  * (`recordPromotionView`), así que son un SUELO. Además son acumuladas desde
  * siempre —no tienen fecha—, por eso van en la foto de hoy y no en el periodo.
  */
@@ -289,7 +289,7 @@ async function serieDiaria(
 ): Promise<PuntoPromociones[]> {
   const [compras, usos] = await Promise.all([
     tx.$queryRaw<{ dia: string; total: bigint }[]>`
-      SELECT to_char(("createdAt" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
              count(*) AS total
         FROM "producto_compras"
        WHERE "companyId" = ${companyId}
@@ -298,7 +298,7 @@ async function serieDiaria(
        GROUP BY 1
     `,
     tx.$queryRaw<{ dia: string; total: bigint }[]>`
-      SELECT to_char(("createdAt" AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS dia,
              count(*) AS total
         FROM "transactions"
        WHERE "companyId" = ${companyId}

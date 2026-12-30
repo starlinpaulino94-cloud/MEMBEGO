@@ -20,6 +20,7 @@ import { NAV_CLIENTE_TAG } from '@/modules/cliente/cacheTags'
 import { solicitarMembresiaCliente } from '@/modules/membresia/cliente-service'
 import type { SeleccionState } from '@/modules/membresia/actions'
 import type { SessionUser } from '@/types'
+import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
 
 const ERROR_INESPERADO = 'Ocurrió un error inesperado. Intenta de nuevo.'
 
@@ -90,6 +91,7 @@ export async function obtenerPlan(_prev: ObtenerState, formData: FormData): Prom
     )
     if (!plan) return { error: 'Este plan ya no está disponible para solicitarse en línea.' }
     const { companyId } = plan
+    if (await empresaSuspendida(companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
 
     let vehicleId: string | undefined
     const { categoria, tipos } = await conEmpresa(companyId, async (tx) => ({

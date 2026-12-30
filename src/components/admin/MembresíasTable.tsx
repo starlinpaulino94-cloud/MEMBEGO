@@ -20,6 +20,8 @@ export interface MembershipRow {
   lavadosRestantes: number
   cliente: { id: string; nombre: string }
   plan: { nombre: string; esIlimitado: boolean }
+  /** Precio de cada plan para el vehículo de esta membresía. */
+  precios?: Record<string, string>
 }
 
 /** La página del servidor trae 50; la tabla no vuelve a paginarlas. */
@@ -96,7 +98,7 @@ export function MembresíasTable({
               clienteNombre={row.original.cliente.nombre}
               planActualId={row.original.planId}
               planActualNombre={row.original.plan.nombre}
-              planes={planes}
+              planes={planes.map((p) => ({ ...p, precioLabel: row.original.precios?.[p.id] ?? p.precioLabel }))}
             />
             <AjustarLavadosDialog
               membershipId={row.original.id}

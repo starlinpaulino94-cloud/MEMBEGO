@@ -22,11 +22,14 @@ export function formatearPrecio(monto: number | string, moneda = 'DOP'): string 
 /**
  * URL pública de una imagen del catálogo a partir de su ruta en el bucket
  * `promociones`. null si no hay `NEXT_PUBLIC_SUPABASE_URL` (no se inventa una).
+ * Las fotos de ejemplo van dentro de la app (`public/demo-fotos/`), no en el
+ * bucket: su ruta ya es la URL.
  */
 export function urlPublicaCatalogo(
   ruta: string,
   base: string | undefined = process.env.NEXT_PUBLIC_SUPABASE_URL
 ): string | null {
+  if (ruta.startsWith('/demo-fotos/')) return ruta
   if (!base || !ruta) return null
   return `${base.replace(/\/+$/, '')}/storage/v1/object/public/promociones/${ruta}`
 }

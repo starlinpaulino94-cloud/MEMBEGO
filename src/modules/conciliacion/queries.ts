@@ -201,10 +201,13 @@ const CONSULTAS: Readonly<Record<string, Consulta>> = {
   O05: (a) => Prisma.sql`
     SELECT o."companyId", o."code" AS referencia, 'Cuota del cupón ' || ${dinero('dc."fee"')} || ' y se cobró ' || ${dinero('m."amount"')} AS detalle,
            row_number() OVER (ORDER BY m."createdAt" DESC, m."id") AS "orden"
-      FROM "deal_claims" dc
+      FROM (SELECT "orderId", "companyId", sum("fee") AS "fee" FROM "deal_claims" WHERE "status" = 'REDEEMED' GROUP BY "orderId", "companyId") dc
       JOIN "membego_orders" o ON o."id" = dc."orderId"
       JOIN "merchant_commissions" m ON m."orderId" = o."id"
-     WHERE dc."status" = 'REDEEMED' AND m."status" = 'CONFIRMED' AND m."amount" <> dc."fee" ${alcance(a, 'dc."companyId"')}`,
+      -- Un cupón de «Obtener oferta» (DEAL_CLAIM) paga su cuota exacta; un carrito con ofertas paga la suma de sus
+      -- cuotas y, si llevaba algo más, la comisión normal del resto: nunca menos que las cuotas.
+     WHERE m."status" = 'CONFIRMED'
+       AND (CASE WHEN o."sourceType" = 'DEAL_CLAIM' THEN m."amount" <> dc."fee" ELSE m."amount" < dc."fee" END) ${alcance(a, 'dc."companyId"')}`,
 
   // ── Inventario ──────────────────────────────────────────────────────────
   I01: (a) => Prisma.sql`

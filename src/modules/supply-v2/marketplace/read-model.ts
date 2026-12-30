@@ -2,6 +2,7 @@ import 'server-only'
 
 import type { Prisma } from '@prisma/client'
 import { sinEmpresa, type Tx } from '@/lib/tenant'
+import { urlPublicaCatalogo } from '@/modules/catalog/formato'
 import { motivoNoComprable } from '../core/estados'
 import { calcularPrecioOferta } from '../core/precios'
 import { SIN_TOPE, unidadesLibres, unidadesLibresComision } from '../offers/domain'
@@ -86,7 +87,7 @@ function aDto(o: Fila, ahora: Date): MarketplaceSupplyOffer {
     code: o.code,
     title: o.title,
     description: o.description,
-    image: o.imagePath,
+    image: o.imagePath ? urlPublicaCatalogo(o.imagePath) : null,
     supplier: o.supplier.commercialName,
     product: o.catalogItem.name,
     publicPrice: precio.publicPrice.toFixed(2),

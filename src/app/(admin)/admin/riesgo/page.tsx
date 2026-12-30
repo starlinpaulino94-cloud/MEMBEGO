@@ -22,6 +22,7 @@ import { EmptyState } from '@/components/system/EmptyState'
 import { leerPaginacion } from '@/lib/paginacion'
 import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
+import { enlaceWhatsApp } from '@/lib/whatsapp'
 import { Tabla } from '@/components/ui/tabla'
 
 export const dynamic = 'force-dynamic'
@@ -32,15 +33,6 @@ export const metadata = {
 }
 
 const POR_PAGINA = 50
-
-/** Enlace de WhatsApp desde un teléfono local (es-DO: antepone 1 si falta). */
-function waLink(telefono: string | null, mensaje: string) {
-  if (!telefono) return null
-  let digits = telefono.replace(/\D/g, '')
-  if (digits.length === 10 && !digits.startsWith('1')) digits = `1${digits}`
-  if (digits.length < 10) return null
-  return `https://wa.me/${digits}?text=${encodeURIComponent(mensaje)}`
-}
 
 /**
  * CLIENTES EN RIESGO (auditoría · B-7, C-11, C-12).
@@ -207,7 +199,7 @@ export default async function RiesgoPage({
                 alineacion: 'derecha',
                 celda: (c) => {
                   const paraVencer = diasHasta(c.fechaVencimiento ? new Date(c.fechaVencimiento) : null)
-                  const wa = waLink(
+                  const wa = enlaceWhatsApp(
                     c.telefono,
                     `Hola ${c.nombre.split(' ')[0]}, te escribimos de parte del equipo. ` +
                       (c.esIlimitado

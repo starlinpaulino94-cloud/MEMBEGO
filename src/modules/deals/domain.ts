@@ -1,5 +1,6 @@
 import { Prisma, type DealClaimStatus, type DealDiscountType, type DealStatus } from '@prisma/client'
 import { decimal, redondear2, type Decimal, type Monto } from '@/lib/commerce-primitives/dinero'
+import { ofertaVisiblePara } from './exclusiva'
 
 /**
  * COMMERCE CORE · ofertas con presupuesto (Deals) — el dominio PURO (Fase 5).
@@ -405,4 +406,58 @@ export function rendimientoDeOferta(reclamos: readonly ReclamoParaRendimiento[])
 
 export function montoATexto(m: Monto): string {
   return decimal(m).toFixed(2)
+}
+
+// ── Ofertas en el carrito ────────────────────────────────────────────────────
+
+/**
+ * La condición de «esta oferta se anuncia ahora»: activa, vigente, sin una promoción que la condicione más allá de quién
+ * puede, y para quién: sin `quien` solo las públicas; con sus fichas, además las exclusivas en las que fue elegida.
+ */
+export function condicionDeOfertaVisible(ahora: Date, quien?: Prisma.ClienteWhereInput | null): Prisma.DealWhereInput {
+  return {
+    status: 'ACTIVE',
+    startsAt: { lte: ahora },
+    AND: [
+      ofertaVisiblePara(quien, ahora),
+      { OR: [{ endsAt: null }, { endsAt: { gt: ahora } }] },
+      {
+        OR: [
+          { promotionId: null },
+          {
+            promotion: {
+              is: {
+                status: 'ACTIVE',
+                actions: { none: { activa: true } },
+                restrictions: { none: { activa: true } },
+                AND: [{ OR: [{ inicioEn: null }, { inicioEn: { lte: ahora } }] }, { OR: [{ finEn: null }, { finEn: { gte: ahora } }] }],
+              },
+            },
+          },
+        ],
+      },
+    ],
+  }
+}
+
+export interface OfertaCandidata {
+  dealId: string
+  varianteId: string
+  ahorro: Decimal
+  soloNuevos: boolean
+}
+
+/**
+ * De las ofertas que la persona PUEDE usar, la que se aplica a cada producto: la que más le ahorra (a igual ahorro, siempre la
+ * misma). De las ofertas «solo clientes nuevos» entra UNA por carrito: es la misma regla que impide apilarlas como cupones.
+ */
+export function elegirOfertas<T extends OfertaCandidata>(candidatas: readonly T[]): Map<string, T> {
+  const elegidas = new Map<string, T>()
+  let yaHayDeNuevos = false
+  for (const c of [...candidatas].sort((a, b) => b.ahorro.comparedTo(a.ahorro) || a.dealId.localeCompare(b.dealId))) {
+    if (elegidas.has(c.varianteId) || (c.soloNuevos && yaHayDeNuevos)) continue
+    elegidas.set(c.varianteId, c)
+    if (c.soloNuevos) yaHayDeNuevos = true
+  }
+  return elegidas
 }

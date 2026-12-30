@@ -1,8 +1,10 @@
 import { getUser } from '@/lib/auth'
-import { sinEmpresa } from '@/lib/tenant'
+import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { tieneCapacidad } from '@/modules/capacidades/resolver'
 import { getCuentasTransferencia } from '@/modules/pagos/metodosDisponibles'
 import { empresaRecibePedidos } from '@/modules/orders/publico'
+import { empresaOfreceOfertas } from '@/modules/deals/publico'
+import { preciosParaLaPersonaEnTx, type PrecioParaLaPersona } from './service'
 
 /**
  * MARKETPLACE CHECKOUT · lo que la página de pago necesita saber de un negocio público (Fase 8).
@@ -51,4 +53,31 @@ export async function opcionesDeCheckout(companySlug: string): Promise<OpcionesD
  */
 export async function haySesionDeCliente(): Promise<boolean> {
   return (await getUser())?.metadata.role === 'CLIENTE'
+}
+
+/**
+ * La ficha de cliente, en ESE negocio, de quien pregunta; `null` sin sesión de cliente o si todavía no es cliente. Solo decide
+ * qué ofertas se le enseñan (las que ya usó no se le prometen otra vez); no crea nada ni es una guardia.
+ */
+export async function fichaDeQuienPregunta(companyId: string): Promise<string | null> {
+  const user = await getUser()
+  if (user?.metadata.role !== 'CLIENTE') return null
+  const ficha = await conEmpresa(companyId, (tx) => tx.cliente.findFirst({ where: { companyId, supabaseId: user.supabaseId }, select: { id: true } }))
+  return ficha?.id ?? null
+}
+
+/**
+ * Lo que cada opción de un producto le cuesta a quien mira la ficha en la app, con la misma cuenta que el carrito. Vacío si el
+ * negocio no tiene ofertas o si algo falla: entonces la ficha enseña lo público, y el carrito dirá la verdad antes de pagar.
+ */
+export async function preciosDeLaFichaParaMi(companySlug: string, varianteIds: string[]): Promise<Record<string, PrecioParaLaPersona>> {
+  try {
+    const e = await sinEmpresa('checkout: empresa de la ficha (por slug)', (tx) => tx.company.findFirst({ where: { slug: companySlug, isPublished: true, isActive: true, esDemo: false }, select: { id: true } }))
+    if (!e || !(await empresaOfreceOfertas(e.id))) return {}
+    const customerId = await fichaDeQuienPregunta(e.id)
+    return await conEmpresa(e.id, (tx) => preciosParaLaPersonaEnTx(tx, e.id, varianteIds, customerId))
+  } catch (err) {
+    console.error('[preciosDeLaFichaParaMi]', err)
+    return {}
+  }
 }

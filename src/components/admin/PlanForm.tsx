@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { actualizarPlan, crearPlan, type PlanActionState } from '@/modules/admin/planActions'
+import { NotaVisibilidad } from '@/components/admin/NotaVisibilidad'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { FormActions } from '@/components/ui/form-section'
@@ -85,6 +86,8 @@ export function PlanForm({
           empresaDeLaImagen={empresaDeLaImagen}
         />
       </div>
+
+      <NotaVisibilidad>mientras el plan esté activo, cualquiera que entre en la página del negocio, tenga cuenta o no.</NotaVisibilidad>
 
       <FormActions>
         <Button type="button" variant="ghost" onClick={() => router.back()}>

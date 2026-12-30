@@ -31,6 +31,8 @@ interface Props {
   moneda: string
   permisos: PermisosOferta
   puede: PosibilidadesOferta
+  /** Exclusiva: no se destaca en el inicio (la vería cualquiera) y al publicar se avisa a los elegidos. */
+  exclusiva?: boolean
 }
 
 /**
@@ -38,7 +40,7 @@ interface Props {
  * (`puede`, decidido en el servidor) Y la persona tiene la función de permiso (`permisos`); la
  * acción de servidor lo comprueba otra vez: ocultar un botón no es seguridad.
  */
-export function OfertaAcciones({ ofertaId, moneda, permisos, puede }: Props) {
+export function OfertaAcciones({ ofertaId, moneda, permisos, puede, exclusiva = false }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [extra, setExtra] = useState('')
@@ -70,7 +72,7 @@ export function OfertaAcciones({ ofertaId, moneda, permisos, puede }: Props) {
         <Card>
           <CardContent className="flex flex-wrap items-center gap-3 p-4">
             {permisos.publicar && puede.publicar && (
-              <Button disabled={pending} onClick={() => ejecutar(() => publicarOferta(ofertaId), 'Oferta publicada: los clientes ya pueden obtenerla.', () => setDestacar(true))}>
+              <Button disabled={pending} onClick={() => ejecutar(() => publicarOferta(ofertaId), exclusiva ? 'Oferta publicada: les avisamos a quienes elegiste.' : 'Oferta publicada: los clientes ya pueden obtenerla.', exclusiva ? undefined : () => setDestacar(true))}>
                 {spinner}
                 <Rocket className="mr-2 h-4 w-4" />
                 Publicar

@@ -77,7 +77,7 @@ Próxima fase:             Ninguna de rediseño pendiente; ver §16 para lo que 
 ## 3. Fase actual — Rediseño visual Stitch de Supply 2.0
 
 ### Objetivo
-Reproducir con máxima fidelidad el diseño de Google Stitch (`stitch_membego_supply_2.0_redesign (1).zip`, raíz del repo) en las pantallas de lista de Supply 2.0, **sin cambiar lógica, cálculos, permisos, servicios, esquema ni migraciones**, con datos reales y dirección visual blanca. Flujo obligatorio por pantalla: analizar → mockups A/B → plan con plantilla → **esperar aprobación** → implementar → probar (typecheck, lint, build, e2e, 1440/1024/768/390) → informe → parar.
+Reproducir con máxima fidelidad el diseño de Google Stitch (`stitch_membego_supply_2.0_redesign (1).zip`; ya no está en la raíz, queda en el historial de git) en las pantallas de lista de Supply 2.0, **sin cambiar lógica, cálculos, permisos, servicios, esquema ni migraciones**, con datos reales y dirección visual blanca. Flujo obligatorio por pantalla: analizar → mockups A/B → plan con plantilla → **esperar aprobación** → implementar → probar (typecheck, lint, build, e2e, 1440/1024/768/390) → informe → parar.
 
 ### Implementado (pantalla · commit · estado en main)
 | # | Pantalla | Commit | En `main` |
@@ -356,7 +356,7 @@ Esto cubre el estado de `main` tras #571 solo en lo que esos checks miden. No re
 | QR anti-replay | ✅ | `SupplyV2QrSession.nonce` único y rotado; test «dos redenciones concurrentes del mismo voucher: solo una gana» PASS |
 | Idempotency | ✅ | `idempotencyKey @unique` en 8 modelos de Supply; inbox `(provider, externalEventId, eventType)` único; outbox `dedupeKey` único. Impuesto por la base |
 | Rate limiting | 🟡 | Upstash Redis distribuido si hay variables; si no, LRU local. **Fail-open** si Redis cae (decisión documentada) |
-| Secrets | 🟡 | Validador de configuración en `/superadmin/supply-v2/operaciones`; rotación de secretos de webhook. Revisar `message_v4.rpmsg` versionado en la raíz (§14) |
+| Secrets | 🟡 | Validador de configuración en `/superadmin/supply-v2/operaciones`; rotación de secretos de webhook. `message_v4.rpmsg` retirado de la raíz; sigue en el historial de git (§14) |
 | Payment security | ✅/⚪ | CardNET por tokens hospedados (SAQ A, sin PAN). Pasarela real de Supply V2 no conectada |
 | Webhook validation | ✅ | HMAC, ventana anti-replay, kill switch, fail-closed (`supply-v2/operations/firma.ts`, `connect/webhooks*`) |
 | Audit logs | ✅ | `AuditLog` insert-only; `supply-v2/core/auditoria.ts`; bitácoras por entidad |
@@ -443,7 +443,7 @@ Las de ADR (`docs/adr/0001–0009`) y las de esta sesión. No reabrir sin eviden
 | HIGH | Ledgers sin append-only impuesto por la base | Un `UPDATE` ajeno corrompe la verdad contable | Triggers `BEFORE UPDATE/DELETE` en ledgers (salvo `consumedFromLot`) |
 | MEDIUM | Consultas nuevas del rediseño sin pruebas unitarias propias | Regresión silenciosa en filtros/KPIs | Pruebas de `buscar*`/`resumen*` contra BD migrada |
 | MEDIUM | Campañas (búsqueda `q` y paginación; `take: 200`) y Fidelización (todos los filtros y paginación; `take: 50`) trabajan **en memoria** | Se degrada y trunca con volumen | Mover filtro y paginación a SQL, como ya hacen Compras, Proveedores, Ofertas, Redenciones y Beneficios |
-| MEDIUM | Archivos binarios versionados en la raíz: `stitch_…(1).zip` (7 MB), `ChatGPT Image….png` (2.4 MB), `message_v4.rpmsg` (1.5 MB, mensaje de correo protegido de Outlook; no se abrió) | Peso del repo; posible dato sensible | Revisar contenido; mover/retirar con aprobación |
+| MEDIUM | Archivos binarios versionados en la raíz: `stitch_…(1).zip` (7 MB), `ChatGPT Image….png` (2.4 MB), `message_v4.rpmsg` (1.5 MB, mensaje de correo protegido de Outlook; no se abrió) | Peso del repo; posible dato sensible | Retirados de la raíz (dic 2026); siguen en el historial de git |
 | MEDIUM | Documentación desactualizada: `prisma/MIGRATIONS.md` dice «74» migraciones (hay 190); `docs/RLS.md` cubre «115 tablas» (hay 285 modelos); Slice 9 dice «bloque 5 no fusionado» (ya está en main, #562); `03-plan-fases.md` marca F2d «en curso» (ya hecho); `capacidades/catalogo.ts` dice «solo CAR_WASH operativa» (hay paquetes de otras categorías); la descripción de Supply 2.0 en `nav-config.ts` dice «Procurement… (nuevo motor, en paralelo)» | Decisiones sobre datos viejos | Actualizar al tocar cada área |
 | MEDIUM | `docs/membego-supply-implementation-status.md` (V1) no es esta memoria | Dos fuentes de verdad | Enlazarlo desde aquí, no duplicar |
 | LOW | `test:db` falla en bases `db push` (26 falsos); y los e2e de S2/S4/S9 se saltan en silencio si faltan `CRON_SECRET`, `SUPPLY_V2_TEST_GATEWAY_SECRET`, `SUPPLY_V2_WEBHOOK_ACTOR_ID` | Falsos rojos y falsos verdes | Documentar en el README de pruebas; que la corrida avise o falle cuando se salta por entorno |
@@ -506,7 +506,7 @@ Hallazgos a atender cuando el usuario lo decida (no tocados): habilitar RLS en t
 - **Rama:** `claude/relaxed-brahmagupta-1shtlc`. Commits por pantalla en §3. Campañas, Fidelización y Finanzas ya están en `main` (#569); Economía no.
 - **Estado:** 11 de 11 pantallas hechas y en `main` (Economía por #571).
 - **Reglas del usuario (innegociables):** una pantalla a la vez; flujo = analizar → mockups A/B (con etiquetas rosadas numeradas) → plan con la plantilla (PANTALLA, RUTA, IMAGEN, ARCHIVOS, DATOS, ELEMENTOS, CAMBIOS, COMPONENTES, FUNCIONALIDAD QUE NO TOCO, RIESGOS, RESPONSIVE, RESULTADO) → **parar y esperar aprobación** → implementar → probar → informe PANTALLA TERMINADA → parar. Un commit por pantalla. No cambiar lógica, servicios, permisos, Prisma ni migraciones. Datos reales; lo inexistente se informa. **Fondo blanco siempre; prohibido fondo general gris, lila o azulado.**
-- **Imagen fuente:** `stitch_membego_supply_2.0_redesign (1).zip` en la raíz del repo (una carpeta por pantalla con `code.html` + `screen.png`).
+- **Imagen fuente:** `stitch_membego_supply_2.0_redesign (1).zip`, retirado de la raíz; está en el historial de git (una carpeta por pantalla con `code.html` + `screen.png`).
 - **Patrón de código:** `MarcoSupplyV2` + `TarjetaIndicador` + `BarraFiltrosSupplyV2` + `PaginacionSupplyV2` + `Tarjeta`; tabla única que se reacomoda en tarjetas (`@4xl`); tokens `--sv2-*` en `globals.css`; filtros por URL. Plantilla a copiar: `redenciones/`, `beneficios/`, `campanas/`, `fidelizacion/`.
 - **Comandos de calidad:** `npx tsc --noEmit`, `npx eslint src tests` (no `eslint .`), `npm test`, `npx next build`, `PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium npx playwright test tests/e2e/supply-v2-slice<N>.spec.ts --project=escritorio` (+`movil`). Postgres local: `pg_ctlcluster 16 main start`; dev: `npx next dev -p 3210`.
 - **Trampas de pruebas:** `npm run test:db` solo es fiable sobre una base creada con `prisma migrate deploy` (con `db push` da 26 falsos fallos). Los e2e de Slice 2, 4 y 9 se saltan sin avisar si el servidor y Playwright no tienen `CRON_SECRET`, `SUPPLY_V2_TEST_GATEWAY_SECRET` y `SUPPLY_V2_WEBHOOK_ACTOR_ID` (valores locales cualquiera; el actor debe ser un usuario existente). Ojo: `pkill -f "next dev -p 3210"` mata también la shell que lo contiene.

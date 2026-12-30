@@ -15,6 +15,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { minimoContrasena, mensajeContrasenaCorta } from '@/lib/contrasena'
 
 /**
  * Consume el enlace de recuperación de contraseña de Supabase y permite fijar
@@ -29,6 +30,9 @@ export default function ActualizarPasswordPage() {
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
   const [loading, setLoading] = useState(false)
+  // Las cuentas de negocio piden más caracteres que las de cliente; se sabe por el rol de la sesión del enlace.
+  const [rol, setRol] = useState<string | null>(null)
+  const minimo = minimoContrasena(rol)
   // ¿Hay una sesión de recuperación válida? Empezamos optimistas y solo
   // marcamos error si al montar no hay sesión y no llega el evento de recovery.
   const [hasRecoverySession, setHasRecoverySession] = useState<boolean | null>(null)
@@ -38,12 +42,16 @@ export default function ActualizarPasswordPage() {
 
     // Si el token ya se intercambió en la carga, habrá sesión.
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setHasRecoverySession(true)
+      if (data.session) {
+        setHasRecoverySession(true)
+        setRol(String(data.session.user.app_metadata?.role ?? ''))
+      }
     })
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && session)) {
         setHasRecoverySession(true)
+        if (session) setRol(String(session.user.app_metadata?.role ?? ''))
       }
     })
 
@@ -62,8 +70,8 @@ export default function ActualizarPasswordPage() {
     e.preventDefault()
     setError(null)
 
-    if (password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.')
+    if (password.length < minimo) {
+      setError(mensajeContrasenaCorta(minimo))
       return
     }
     if (password !== confirm) {
@@ -143,7 +151,7 @@ export default function ActualizarPasswordPage() {
               <PasswordInput
                 id="password"
                 required
-                minLength={6}
+                minLength={minimo}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -154,7 +162,7 @@ export default function ActualizarPasswordPage() {
               <PasswordInput
                 id="confirm"
                 required
-                minLength={6}
+                minLength={minimo}
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 placeholder="••••••••"

@@ -68,7 +68,7 @@ export async function GET(req: NextRequest) {
         ['Foto de hoy', 'Catalogo, cola de trabajo y vitrina NO dependen del periodo elegido'],
         [
           'Vitrina',
-          'Vistas y compartidos son acumulados DESDE SIEMPRE y con tope por navegador: son un suelo, no un conteo exacto',
+          'Vistas y compartidos son acumulados DESDE SIEMPRE y con tope por conexión: son un suelo, no un conteo exacto',
         ],
         [
           'Promocion.canjes',

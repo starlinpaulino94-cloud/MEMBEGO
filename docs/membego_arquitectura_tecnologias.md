@@ -208,11 +208,4 @@ bun run dev
 
 ### Cuentas de Prueba Creadas por el Seed
 
-Una vez ejecutado el comando `bun run db:seed`, puedes iniciar sesión en [http://localhost:3000/login](http://localhost:3000/login) con cualquiera de las siguientes cuentas:
-
-| Rol de Usuario | Correo Electrónico | Contraseña | Propósito de Prueba |
-| :--- | :--- | :--- | :--- |
-| **Superadmin** | `superadmin@membego.com` | `admin123` | Control global de empresas, reportes consolidados. |
-| **Admin de Empresa** | `admin.cartown@membego.com` | `admin123` | Administración de clientes, planes y empleados del Car Wash "Car Town". |
-| **Empleado de Empresa** | `empleado.cartown@membego.com` | `admin123` | Uso del escáner de códigos QR para registrar lavados y visitas de clientes. |
-| **Cliente Final** | `cliente@membego.com` | `cliente123` | Vista de código QR único, historial de visitas y estado de membresía activa. |
+El seed crea una cuenta de cada rol y muestra sus correos al terminar. La contraseña es la que definas en `SEED_PASSWORD`; no se escribe en ningún archivo. El seed es solo para desarrollo o pruebas, nunca contra producción.

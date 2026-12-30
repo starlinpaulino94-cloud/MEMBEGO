@@ -8,14 +8,14 @@ export const dynamic = 'force-dynamic'
 
 const ITEMS_MENU = [
   { id: 'empresas', href: '/cliente/empresas', label: 'Empresas y negocios cercanos', icon: 'Store' },
-  { id: 'membresias', href: '/mis-membresias', label: 'Membresías activas y disponibles', icon: 'WalletCards' },
-  { id: 'promociones', href: '/cliente/promociones', label: 'Catálogo de beneficios y descuentos', icon: 'Percent' },
-  { id: 'citas', href: '/cliente/citas', label: 'Mis citas y reservaciones', icon: 'CalendarDays' },
-  { id: 'excursiones', href: '/cliente/mis-excursiones', label: 'Mis excursiones y boletos', icon: 'Ticket' },
-  { id: 'historial', href: '/cliente/historial', label: 'Historial de visitas y canjes', icon: 'ReceiptText' },
-  { id: 'pagos', href: '/cliente/pagos', label: 'Mis pagos y facturación', icon: 'WalletCards' },
-  { id: 'ayuda', href: '/cliente/ayuda', label: 'Servicio de atención al cliente y soporte', icon: 'LifeBuoy' },
-  { id: 'ajustes', href: '/cliente/ajustes', label: 'Configuración de la cuenta', icon: 'Settings' },
+  { id: 'membresias', href: '/mis-membresias', label: 'Mis membresías', icon: 'WalletCards' },
+  { id: 'promociones', href: '/cliente/promociones', label: 'Ofertas', icon: 'Percent' },
+  { id: 'citas', href: '/cliente/citas', label: 'Mis citas', icon: 'CalendarDays' },
+  { id: 'excursiones', href: '/cliente/mis-excursiones', label: 'Mis excursiones', icon: 'Ticket' },
+  { id: 'historial', href: '/cliente/historial', label: 'Historial de visitas', icon: 'ReceiptText' },
+  { id: 'pagos', href: '/cliente/pagos', label: 'Mis pagos', icon: 'WalletCards' },
+  { id: 'ayuda', href: '/cliente/ayuda', label: 'Ayuda', icon: 'LifeBuoy' },
+  { id: 'ajustes', href: '/cliente/ajustes', label: 'Configuración', icon: 'Settings' },
 ]
 
 export async function OPTIONS(request: Request) {
