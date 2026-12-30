@@ -2,10 +2,11 @@
 
 import { useActionState, useEffect, useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CreditCard, Loader2, RefreshCw } from 'lucide-react'
+import { Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { BotonConfirmado } from '@/components/ui/boton-confirmado'
+import { LogoMarcaTarjeta } from './LogoMarcaTarjeta'
 import {
   activarRenovacionAction,
   desactivarRenovacionAction,
@@ -259,7 +260,7 @@ function FormularioDeAutorizacion({
                 onChange={() => setTarjetaId(t.id)}
                 className="h-4 w-4 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
-              <CreditCard className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+              <LogoMarcaTarjeta marca={t.marca} tamano="sm" />
               <span className="font-medium text-foreground">{etiquetaTarjeta(t.marca, t.ultimos4)}</span>
               {t.predeterminada && <span className="text-xs text-muted-foreground">· predeterminada</span>}
             </label>
@@ -269,7 +270,7 @@ function FormularioDeAutorizacion({
         <>
           <input type="hidden" name="tarjetaId" value={tarjetaId} />
           <p className="flex items-center gap-2 text-sm text-foreground">
-            <CreditCard className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <LogoMarcaTarjeta marca={tarjetas[0].marca} tamano="sm" />
             {/* Un solo hijo de texto: con dos, el `gap` del flex se suma al espacio y se ve doble. */}
             <span>
               Con{' '}
