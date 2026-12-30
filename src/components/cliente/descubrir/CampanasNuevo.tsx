@@ -9,6 +9,9 @@ import { Titulo } from './Titulo'
 type Campana = Awaited<ReturnType<typeof campanasPublicas>>[number]
 type CampanaEntera = NonNullable<Awaited<ReturnType<typeof campanaPublicaPorCodigo>>>
 
+/** La rebaja llega como «20 %» o como un monto pelado («400.00»): al monto se le pone su moneda. */
+const rebajaDe = (rebaja: string, moneda: string) => `−${rebaja.endsWith('%') ? rebaja : precioCorto(rebaja, moneda)}`
+
 /**
  * Las campañas con el diseño nuevo, solo dentro de la app. Lleva lo mismo que `ListaDeCampanas` y `FichaDeCampana` (que la
  * landing sigue usando); las campañas no tienen foto, así que su tarjeta grande es de color.
@@ -57,7 +60,7 @@ export function CampanasNuevo({ campanas }: { campanas: Campana[] }) {
                             {o.exigeCupon ? ' · con código' : ''}
                           </span>
                         </span>
-                        {o.rebaja && <span className="ini-tag">−{o.rebaja}</span>}
+                        {o.rebaja && <span className="ini-tag">{rebajaDe(o.rebaja, o.currency)}</span>}
                         <ChevronRight aria-hidden />
                       </Link>
                     </li>
@@ -124,7 +127,7 @@ export function CampanaNueva({ c }: { c: CampanaEntera }) {
                 </span>
                 <span className="des-der">
                   <b>{precioCorto(o.salePrice, o.currency)}</b>
-                  {o.rebaja && <span className="ini-tag">−{o.rebaja}</span>}
+                  {o.rebaja && <span className="ini-tag">{rebajaDe(o.rebaja, o.currency)}</span>}
                 </span>
                 <ChevronRight aria-hidden />
               </Link>
