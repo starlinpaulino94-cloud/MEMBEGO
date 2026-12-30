@@ -69,6 +69,48 @@ for (const [rubro, toques] of [
   })
 }
 
+test('elegir un plan desde su página deja abierta la hoja de pago, y volver a elegirlo no crea otra membresía', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(!SESION_LOCAL_DISPONIBLE, 'requiere sesiones firmadas localmente (docs/PRUEBAS-E2E.md)')
+  const db = prismaDeArnes()
+  const e = await empresa('plan', 'restaurante')
+  const plan = await db.plan.findFirstOrThrow({ where: { companyId: e.companyId } })
+  await entrarSinFicha(context, baseURL!)
+  const elegir = page.getByRole('button', { name: 'Elegir este plan' })
+  const hoja = page.getByRole('dialog', { name: 'Completa tu compra' })
+  const membresias = () => db.membership.findMany({ where: { companyId: e.companyId }, select: { id: true, estado: true, planId: true } })
+
+  // Cliente nuevo: la página ya sabe que hay una membresía pendiente (se volvió a pintar) y la hoja sigue abierta.
+  await page.goto(`/cliente/planes/${plan.id}`)
+  await elegir.click()
+  await expect(page.getByText('Ya tienes una membresía aquí')).toBeAttached()
+  await expect(hoja.getByText('Total a pagar')).toBeVisible()
+  const compra = await membresias()
+  expect(compra).toEqual([{ id: expect.any(String), estado: 'PENDIENTE', planId: plan.id }])
+
+  // Cliente que vuelve otro día con la membresía pendiente: el mismo botón abre el pago de esa misma compra.
+  await page.goto(`/cliente/planes/${plan.id}`)
+  await expect(page.getByRole('link', { name: 'Ver mi membresía' })).toBeVisible()
+  await elegir.click()
+  await expect(hoja.getByText('Total a pagar')).toBeVisible()
+  expect(await membresias()).toEqual(compra)
+
+  // Al enviar el comprobante o aprobarse la tarjeta la página se vuelve a pintar: la hoja sigue ahí para decir que se recibió.
+  for (const estado of ['PENDIENTE_PAGO', 'ACTIVA'] as const) {
+    await db.membership.update({ where: { id: compra[0].id }, data: { estado } })
+    await page.evaluate(() => (window as unknown as { next: { router: { refresh(): void } } }).next.router.refresh())
+    await expect(page.getByText(estado === 'ACTIVA' ? 'Ya tienes este plan' : /está en estado\s+pendiente_pago/)).toBeAttached()
+    await expect(hoja.getByText('Total a pagar')).toBeVisible()
+  }
+  // Y quien ya la pagó no ve el botón de comprarla otra vez.
+  await page.goto(`/cliente/planes/${plan.id}`)
+  await expect(page.getByText('Ya tienes este plan')).toBeVisible()
+  await expect(elegir).toBeHidden()
+})
+
 test('registrarse por el enlace de un carwash son dos pasos y solo pide el tipo de vehículo', async ({ page }) => {
   test.skip(!SESION_LOCAL_DISPONIBLE, 'requiere la base de pruebas')
   const e = await empresa('registro', 'carwash')
