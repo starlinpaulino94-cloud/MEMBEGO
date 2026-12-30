@@ -830,7 +830,7 @@ export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null
           // `flex-wrap` partía las seis opciones en dos filas y el control
           // acababa siendo un bloque que tapaba medio mapa. En una sola línea
           // que se desplaza, ocupa el alto de una píldora y se sigue leyendo.
-          <div className={cn('no-scrollbar absolute left-1/2 z-[500] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 gap-1 overflow-x-auto rounded-full border border-border bg-card/95 p-1 elevation-2 backdrop-blur lg:bottom-3', nuevo ? 'bottom-3' : 'bottom-[4.75rem]')}>
+          <div className={`no-scrollbar absolute left-1/2 z-[500] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 gap-1 overflow-x-auto rounded-full border border-border bg-card/95 p-1 elevation-2 backdrop-blur lg:bottom-3 ${nuevo ? 'bottom-3' : 'bottom-[4.75rem]'}`}>
             {RADIOS.map((km) => (
               <button
                 key={km}
@@ -861,7 +861,7 @@ export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null
             Solo en móvil: en escritorio su fila ya se resalta en la columna
             de al lado, y una tarjeta encima taparía el mapa sin aportar. */}
         {negocioSeleccionado && !error && (
-          <div className={cn('absolute inset-x-3 z-[600] lg:hidden', nuevo ? 'bottom-16' : 'bottom-[8.5rem]')}>
+          <div className={`absolute inset-x-3 z-[600] lg:hidden ${nuevo ? 'bottom-16' : 'bottom-[8.5rem]'}`}>
             <TarjetaSeleccionado
               s={negocioSeleccionado}
               onCerrar={() => setSeleccionado(null)}
@@ -871,7 +871,7 @@ export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null
 
         {/* Estado: consentimiento / errores */}
         {error?.codigo === 'consentimiento_requerido' && (
-          <div className={cn('absolute inset-x-3 z-[500] mx-auto max-w-md rounded-xl border border-border bg-card/95 p-4 elevation-3 backdrop-blur lg:bottom-16', nuevo ? 'bottom-16' : 'bottom-[8.5rem]')}>
+          <div className={`absolute inset-x-3 z-[500] mx-auto max-w-md rounded-xl border border-border bg-card/95 p-4 elevation-3 backdrop-blur lg:bottom-16 ${nuevo ? 'bottom-16' : 'bottom-[8.5rem]'}`}>
             <p className="text-h4">Autoriza el uso de tu ubicación</p>
             <p className="mt-1 text-caption">
               Solo usamos tu ubicación para mostrarte negocios cercanos. Nunca la compartimos con otras empresas.
@@ -883,7 +883,7 @@ export function MapaCercaDeMi({ userId, nuevo = false }: { userId: string | null
           </div>
         )}
         {error && error.codigo !== 'consentimiento_requerido' && (
-          <div className={cn('absolute inset-x-3 z-[500] mx-auto max-w-md rounded-xl border border-warning/40 bg-warning/10 p-3 text-small text-warning elevation-3 backdrop-blur lg:bottom-16', nuevo ? 'bottom-16' : 'bottom-[8.5rem]')}>
+          <div className={`absolute inset-x-3 z-[500] mx-auto max-w-md rounded-xl border border-warning/40 bg-warning/10 p-3 text-small text-warning elevation-3 backdrop-blur lg:bottom-16 ${nuevo ? 'bottom-16' : 'bottom-[8.5rem]'}`}>
             {error.mensaje}
           </div>
         )}
