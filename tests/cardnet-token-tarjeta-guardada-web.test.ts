@@ -49,6 +49,9 @@ type Escenario = {
   perfiles: unknown[]
   consultas: string[]
   guardadas: Array<Record<string, unknown>>
+  guardadasEnBd?: Array<{ paymentProfileId: string | null }>
+  activaciones?: Array<Record<string, unknown>>
+  onActivar?: (input: Record<string, unknown>) => unknown
   errores: unknown[]
 }
 
@@ -158,4 +161,97 @@ test('aviso de tarjeta pendiente: encuentra el perfil aunque el CustomerId esté
   assert.deepEqual(s.consultas, [ID_EN_CARDNET])
   assert.equal(cuerpo.pendiente, true)
   assert.equal(cuerpo.ultimos4, '5100')
+})
+
+test('guardar tarjeta por token: encuentra y guarda sin recibir paymentProfileId', async () => {
+  const s = escenario(marcarCustomerIdConCuenta(ID_EN_CARDNET, PUBLICA, PRIVADA))
+  const { POST } = await import('../src/app/api/pagos/cardnet-token/guardar/route')
+
+  const respuesta = await POST(
+    new Request('http://localhost/api/pagos/cardnet-token/guardar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: 'token-perfil-qa', consentimiento: true }),
+    }) as never
+  )
+  const cuerpo = (await respuesta.json()) as { ok: boolean }
+
+  assert.equal(respuesta.status, 200)
+  assert.equal(cuerpo.ok, true)
+  assert.equal(s.guardadas.length, 1)
+  assert.equal(s.guardadas[0]?.paymentProfileId, '9001')
+  assert.equal(s.guardadas[0]?.customerId, ID_EN_CARDNET)
+})
+
+test('guardar tarjeta por conteoAntes: guarda el perfil nuevo sin duplicar ya guardadas', async () => {
+  const s = escenario(marcarCustomerIdConCuenta(ID_EN_CARDNET, PUBLICA, PRIVADA))
+  const anio = new Date().getFullYear() + 2
+  s.perfiles = [
+    { paymentProfileId: '9001', token: 'token-viejo', habilitado: true, marca: 'VISA', ultimos4: '4242', vencMes: 12, vencAnio: anio },
+    { paymentProfileId: '9002', token: 'token-nuevo', habilitado: true, marca: 'MASTERCARD', ultimos4: '5557', vencMes: 3, vencAnio: anio },
+  ]
+  s.guardadasEnBd = [{ paymentProfileId: '9001' }]
+  const { POST } = await import('../src/app/api/pagos/cardnet-token/guardar/route')
+
+  const respuesta = await POST(
+    new Request('http://localhost/api/pagos/cardnet-token/guardar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ conteoAntes: 1, consentimiento: true }),
+    }) as never
+  )
+  const cuerpo = (await respuesta.json()) as { ok: boolean }
+
+  assert.equal(respuesta.status, 200)
+  assert.equal(cuerpo.ok, true)
+  assert.equal(s.guardadas.length, 1)
+  assert.equal(s.guardadas[0]?.paymentProfileId, '9002')
+})
+
+test('guardar tarjeta deshabilitada: devuelve 409 pendiente_activacion con marca y ultimos4', async () => {
+  const s = escenario(marcarCustomerIdConCuenta(ID_EN_CARDNET, PUBLICA, PRIVADA))
+  s.perfiles = [
+    { paymentProfileId: '9003', token: 'token-pendiente', habilitado: false, marca: 'MASTERCARD', ultimos4: '5100', vencMes: 5, vencAnio: new Date().getFullYear() + 2 },
+  ]
+  const { POST } = await import('../src/app/api/pagos/cardnet-token/guardar/route')
+
+  const respuesta = await POST(
+    new Request('http://localhost/api/pagos/cardnet-token/guardar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ paymentProfileId: '9003', consentimiento: true }),
+    }) as never
+  )
+  const cuerpo = (await respuesta.json()) as { ok: boolean; estado?: string; marca?: string; ultimos4?: string }
+
+  assert.equal(respuesta.status, 409)
+  assert.equal(cuerpo.ok, false)
+  assert.equal(cuerpo.estado, 'pendiente_activacion')
+  assert.equal(cuerpo.marca, 'MASTERCARD')
+  assert.equal(cuerpo.ultimos4, '5100')
+  assert.equal(s.guardadas.length, 0)
+})
+
+test('guardar tarjeta con codigoActivacion: activa el perfil pendiente y lo guarda', async () => {
+  const s = escenario(marcarCustomerIdConCuenta(ID_EN_CARDNET, PUBLICA, PRIVADA))
+  s.perfiles = [
+    { paymentProfileId: '9004', token: 'token-por-activar', habilitado: false, marca: 'VISA', ultimos4: '1111', vencMes: 8, vencAnio: new Date().getFullYear() + 2 },
+  ]
+  const { POST } = await import('../src/app/api/pagos/cardnet-token/guardar/route')
+
+  const respuesta = await POST(
+    new Request('http://localhost/api/pagos/cardnet-token/guardar', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ codigoActivacion: 'Cardnet:z2r78v', consentimiento: true }),
+    }) as never
+  )
+  const cuerpo = (await respuesta.json()) as { ok: boolean }
+
+  assert.equal(respuesta.status, 200)
+  assert.equal(cuerpo.ok, true)
+  assert.equal(s.activaciones?.length, 1)
+  assert.equal(s.activaciones?.[0]?.codigo, 'Z2R78V')
+  assert.equal(s.guardadas.length, 1)
+  assert.equal(s.guardadas[0]?.paymentProfileId, '9004')
 })

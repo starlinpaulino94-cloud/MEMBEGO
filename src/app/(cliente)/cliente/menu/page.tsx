@@ -2,6 +2,7 @@ import Link from 'next/link'
 import {
   LayoutGrid,
   WalletCards,
+  CreditCard,
   CalendarDays,
   Ticket,
   ReceiptText,
@@ -51,6 +52,7 @@ const FILAS: Fila[] = [
   { href: '/cliente/mis-excursiones', label: 'Mis excursiones y boletos', icon: Ticket, seccion: 'Mis cosas' },
   { href: '/cliente/historial', label: 'Historial de visitas y canjes', icon: ReceiptText, seccion: 'Mis cosas' },
   { href: '/cliente/pagos', label: 'Mis pagos y facturación', icon: WalletCards, seccion: 'Mis cosas' },
+  { href: '/cliente/tarjetas', label: 'Mis tarjetas', icon: CreditCard, seccion: 'Mis cosas' },
   { href: '/cliente/novedades', label: 'Novedades y avisos', icon: Newspaper, seccion: 'Descubrir' },
   { href: '/cliente/intereses', label: 'Elegir intereses', icon: SlidersHorizontal, seccion: 'Descubrir' },
   { href: '/cliente/ayuda', label: 'Servicio de atención al cliente y soporte', icon: LifeBuoy, seccion: 'Ayuda' },

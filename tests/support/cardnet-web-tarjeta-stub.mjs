@@ -23,11 +23,15 @@ export function getClientIdentifier() {
 }
 
 export async function conEmpresa(_companyId, trabajo) {
-  const cliente = escenario().cliente
+  const s = escenario()
+  const cliente = s.cliente
   return trabajo({
     cliente: {
       findFirst: async () => cliente,
       findUnique: async () => cliente,
+    },
+    tarjetaTokenizada: {
+      findMany: async () => s.guardadasEnBd ?? [],
     },
   })
 }
@@ -58,6 +62,16 @@ export async function consultarClienteCardnet(customerId) {
     uniqueId: null,
     denegado: false,
   }
+}
+
+export async function activarPerfilCardnet(input) {
+  const s = escenario()
+  if (typeof s.onActivar === 'function') return s.onActivar(input)
+  s.activaciones = s.activaciones ?? []
+  s.activaciones.push(input)
+  // Simula que el perfil pendiente queda habilitado tras la activación.
+  s.perfiles = s.perfiles.map((p) => (p.token === input.token ? { ...p, habilitado: true } : p))
+  return { ok: true, status: 200, errores: [], crudo: {} }
 }
 
 export async function guardarTarjeta(datos) {
