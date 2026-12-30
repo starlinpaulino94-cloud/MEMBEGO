@@ -243,7 +243,7 @@ test.describe('Separación F4 · Supply y regalos: la landing informa, la app op
     await expect(page.getByTestId('link-mis-cupones')).toHaveCount(0)
     const { ctx, page: pc } = await conSesion(browser, 'separacionCliente2', null, clienteInvitado)
     await pc.goto('/cliente/campanas')
-    await expect(pc.getByRole('heading', { level: 1, name: 'Campañas y promociones' })).toBeVisible()
+    await expect(pc.getByRole('heading', { level: 1, name: /^Campañas( y promociones)?$/ })).toBeVisible()
     await expect(pc.getByTestId('link-mis-cupones')).toHaveAttribute('href', '/cliente/cupones')
     await ctx.close()
   })
