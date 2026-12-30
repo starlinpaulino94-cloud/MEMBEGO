@@ -81,8 +81,9 @@ export function CelebracionOverlay({
   mode: 'cerrar' | 'entrar'
   onClose?: () => void
 }) {
-  const primary = data.colorPrimario || '#10b981'
-  const secondary = data.colorSecundario || '#059669'
+  // Sin color de la empresa, el diseño nuevo pone el suyo con `--celebra-color`; sin él queda el verde de siempre.
+  const primary = data.colorPrimario || 'var(--celebra-color, #10b981)'
+  const secondary = data.colorSecundario || 'var(--celebra-color, #059669)'
   const regalo = data.regalo || 'Un lavado GRATIS'
 
   const compartir = async () => {
@@ -122,6 +123,7 @@ export function CelebracionOverlay({
       <div
         className="relative z-sticky max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-card p-6 text-center shadow-2xl"
         style={{ animation: 'celebra-pop 0.45s cubic-bezier(0.16,1,0.3,1)' }}
+        data-pieza="celebracion"
         role="dialog"
         aria-modal="true"
       >

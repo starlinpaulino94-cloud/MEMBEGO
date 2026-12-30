@@ -150,6 +150,44 @@
   /* Una tarjeta con su «X» en la esquina: con el relleno compacto, el título le cede el sitio. La «X» se toca en 44. */
   & [data-con-cierre] [data-slot="card-header"] { padding-right: 2.75rem; }
   & [data-con-cierre] > button::after { content: ""; position: absolute; inset: -0.75rem; }
+
+  /* La transición de entrada de cada pantalla termina en `transform: none`, pero si la animación se queda «puesta» (both) todo lo
+     que es fijo dentro (la barra de pedido, la de reservar, la felicitación) se ancla a la página y no a la pantalla. Al soltarla se ve igual. */
+  & .animate-slide-up { animation-fill-mode: backwards; }
+
+  /* Los avisos que flotan sobre la barra y se van solos: oscuros, como la barra de pedido de la demo. */
+  & [data-pieza="aviso-flotante"] { gap: 0.5625rem; max-width: 26rem; padding: 0.5rem 0.375rem 0.6875rem 0.75rem; border-radius: 1.125rem; background: var(--rd-aviso); color: var(--rd-aviso-tinta); box-shadow: 0 10px 24px -8px #000a; font-size: 0.75rem; }
+  & [data-pieza="aviso-flotante"] span { font-size: 0.75rem; }
+  & [data-pieza="aviso-flotante"] span span:first-child:not(:only-child) { font-size: 0.8125rem; }
+  & [data-pieza="aviso-flotante"] > svg { width: 1.3125rem; height: 1.3125rem; color: var(--rd-amarillo); }
+  & [data-pieza="aviso-flotante"] > :is(a, button:not([aria-label="Cerrar aviso"])) { display: inline-flex; min-height: 2.375rem; align-items: center; padding: 0 0.875rem; background: var(--rd-amarillo); color: var(--rd-amarillo-tinta); font-family: var(--rd-letra-titulo); font-size: 0.875rem; }
+  & [data-pieza="aviso-flotante"] > button[aria-label="Cerrar aviso"] { position: relative; }
+  & [data-pieza="aviso-flotante"] > button[aria-label="Cerrar aviso"]::after { content: ""; position: absolute; inset: -0.25rem; }
+  & [data-pieza="aviso-flotante"] .aviso-cuenta { background: var(--rd-amarillo); }
+
+  /* «Instalar MembeGo» va encima de la barra, no sobre ella. */
+  & [data-pieza="aviso-instalar"] { bottom: calc(var(--dock-inferior) + env(safe-area-inset-bottom, 0px) + 0.75rem); padding-bottom: 0; }
+  & [data-pieza="aviso-instalar"] > div { max-width: 26rem; margin-inline: auto; padding: 0.5rem; border: 0; border-radius: 1.125rem; background: var(--rd-aviso); color: var(--rd-aviso-tinta); box-shadow: 0 10px 24px -8px #000a; }
+  & [data-pieza="aviso-instalar"] > div > div > span { background: #fff; }
+  & [data-pieza="aviso-instalar"] > div > div > button:first-of-type { min-height: 2.75rem; border-radius: var(--rd-radio-boton); background: var(--celebra-color); color: #fff; font-family: var(--rd-letra-titulo); font-size: 0.9375rem; }
+  & [data-pieza="aviso-instalar"] > div > div > button:last-of-type { width: 2.75rem; height: 2.75rem; background: transparent; color: inherit; }
+  & [data-pieza="aviso-instalar"] ol { background: #ffffff1a; font-size: 0.8125rem; }
+  & [data-pieza="aviso-instalar"] ol li > span:first-child { background: #ffffff26; color: inherit; }
+  /* Si salen a la vez, el aviso que se va queda encima del de instalar. */
+  &:has([data-pieza="aviso-instalar"]) [role="region"].fixed { margin-bottom: 4.75rem; }
+  &:has([data-vivo]) [data-pieza="aviso-instalar"] { margin-bottom: 3.75rem; }
+  &:has([data-vivo]):has([data-pieza="aviso-instalar"]) [role="region"].fixed { margin-bottom: 8.5rem; }
+
+  /* La felicitación de bienvenida. Los colores de la empresa se respetan. */
+  --celebra-color: var(--primary);
+  & [data-pieza="celebracion"] { padding: 1.25rem 1.0625rem; border-radius: var(--rd-radio-hoja); }
+  & [data-pieza="celebracion"] h1 { font-family: var(--rd-letra-titulo); font-size: 1.625rem; }
+  & [data-pieza="celebracion"] > p { font-size: 0.8125rem; }
+  & [data-pieza="celebracion"] > .rounded-full svg { color: #fff; }
+  & [data-pieza="celebracion"] > .border-2 { border: 0; border-radius: var(--rd-radio-tarjeta); background: var(--background); box-shadow: none; padding: 1rem; }
+  & [data-pieza="celebracion"] > .border-2 p.text-2xl { font-family: var(--rd-letra-titulo); font-size: 1.3125rem; }
+  & [data-pieza="celebracion"] h2 { font-family: var(--rd-letra-titulo); font-size: 1.0625rem; }
+  & [data-pieza="celebracion"] button[data-variant] { min-height: 2.875rem; font-size: 0.9375rem; }
 }
 
 /* 4 · LETRAS, RADIOS Y SOMBRAS */

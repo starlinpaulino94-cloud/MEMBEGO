@@ -321,3 +321,17 @@ test('lo que se toca con el dedo responde en 44 como mínimo, aunque se vea más
   assert.ok(38 + inset(/data-slot="chip"\][^{]*::after \{[^}]*inset: -([\d.]+)rem;/) >= 44, 'botón, chip y selector')
   assert.ok(26 + inset(/data-slot="switch"\]::after \{[^}]*inset: -([\d.]+)rem 0;/) >= 44, 'interruptor')
 })
+
+test('con el diseño nuevo, lo que es fijo dentro de una pantalla se queda en la pantalla y los avisos tienen su estilo', () => {
+  // La transición de entrada con `both` deja una transformación puesta: la barra de pedido, la de reservar y la felicitación
+  // acababan al final de la página. Con «reducir movimiento» no se nota, así que una captura no basta para vigilarlo.
+  assert.match(CSS, /\.animate-slide-up \{ animation-fill-mode: backwards; \}/)
+  for (const [ruta, pieza] of [
+    ['src/components/system/AvisoFlotante.tsx', 'aviso-flotante'],
+    ['src/components/system/InstalarApp.tsx', 'aviso-instalar'],
+    ['src/components/invitaciones/CelebracionOverlay.tsx', 'celebracion'],
+  ]) {
+    assert.ok(readFileSync(ruta, 'utf8').includes(`data-pieza="${pieza}"`), ruta)
+    assert.ok(CSS.includes(`[data-pieza="${pieza}"]`), pieza)
+  }
+})
