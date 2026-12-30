@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo } from './catalogo-arnes'
+import { conDisenoNuevo } from './ficha-arnes'
 
 /**
  * SEPARACIÓN LANDING · APP — F1: los enlaces de la app se quedan en la app.
@@ -71,6 +72,15 @@ test.describe('Separación F1 · los enlaces de la app se quedan en la app', () 
     await entrarComo(ctx, 'separacionCliente', BASE)
     const page = await ctx.newPage()
     await page.goto('/cliente/explorar?ver=ofertas')
+    if (await conDisenoNuevo(page)) {
+      // La tarjeta de la demo abre el producto; de ahí se pasa a la tienda, siempre dentro de la app.
+      await page.locator(`a[href^="/cliente/empresas/${empresa.slug}/catalogo/"][href*="?oferta="]`).first().click()
+      await expect(page).toHaveURL(new RegExp(`/cliente/empresas/${empresa.slug}/catalogo/.+oferta=`))
+      await page.getByRole('main').getByRole('link', { name: new RegExp(empresa.name) }).first().click()
+      await expect(page).toHaveURL(new RegExp(`/cliente/empresas/${empresa.slug}$`))
+      await ctx.close()
+      return
+    }
     const tarjeta = page.getByRole('article', { name: TITULO_OFERTA })
     await expect(tarjeta).toBeVisible()
     await expect(tarjeta.getByRole('link', { name: empresa.name })).toHaveAttribute('href', `/cliente/empresas/${empresa.slug}`)
@@ -85,6 +95,11 @@ test.describe('Separación F1 · los enlaces de la app se quedan en la app', () 
     await entrarComo(ctx, 'separacionCliente', BASE)
     const page = await ctx.newPage()
     await page.goto(`/cliente/buscar?q=${encodeURIComponent(TITULO_OFERTA)}`)
+    if (await conDisenoNuevo(page)) {
+      await expect(page.locator(`a[href^="/cliente/empresas/${empresa.slug}/catalogo/"][href*="?oferta="]`).first()).toBeVisible()
+      await ctx.close()
+      return
+    }
     const tarjeta = page.getByRole('article', { name: TITULO_OFERTA })
     await expect(tarjeta).toBeVisible()
     await expect(tarjeta.getByRole('link', { name: empresa.name })).toHaveAttribute('href', `/cliente/empresas/${empresa.slug}`)

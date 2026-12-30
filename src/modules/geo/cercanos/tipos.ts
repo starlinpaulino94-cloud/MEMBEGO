@@ -43,6 +43,9 @@ export interface SucursalCercana {
   empresaNombre: string
   empresaSlug: string
   logoUrl: string | null
+  /** La portada y la frase del negocio: las pinta la fila del diseño nuevo. */
+  portadaUrl?: string | null
+  descripcion?: string | null
   colorPrimario: string | null
   tipo: string
   direccion: string | null

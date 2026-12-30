@@ -5,6 +5,9 @@ import { requireRole } from '@/lib/auth/guards'
 import { campanaPublicaPorCodigo } from '@/modules/supply-v2/campaigns/queries'
 import { FichaDeCampana } from '@/components/supply-v2/FichaDeCampana'
 
+import { CampanaNueva } from '@/components/cliente/descubrir/CampanasNuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+
 export const dynamic = 'force-dynamic'
 
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
@@ -19,5 +22,6 @@ export default async function CampanaEnLaAppPage({ params }: { params: Promise<{
   const user = await requireRole('CLIENTE')
   const c = await campanaPublicaPorCodigo(code, user.metadata.dbUserId ?? null)
   if (!c) notFound()
+  if (await redisenoEncendido(user.email)) return <CampanaNueva c={c} />
   return <FichaDeCampana c={c} espacio="app" />
 }

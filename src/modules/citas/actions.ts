@@ -17,6 +17,8 @@ import {
   ymdEnTz,
   type HorarioSemanal,
 } from '@/modules/citas/disponibilidad'
+import { citaFueraDelCupon, marcaDeCupon, servicioConCupon } from '@/modules/citas/cupon'
+import { cuponesVivos } from '@/modules/deals/cupon-reserva'
 import { ESTADOS_ACTIVOS, getAgendaConfig } from '@/modules/citas/queries'
 import { fichaEnEmpresa, misClienteIds } from '@/modules/cliente/afiliacion'
 import { llevarCitaAGoogle, quitarCitaDeGoogle } from '@/modules/citas/googleAgenda'
@@ -169,6 +171,19 @@ export async function reservarCita(
       if (!servicio) servicio = `Canje: ${compraTitulo}`.slice(0, 300)
     }
 
+    // LA OFERTA CON LA QUE RESERVA. El cupón es suyo, de este negocio y vivo; el turno empieza antes de que venza, o la persona
+    // ya vio que irá al precio normal (`sinCupon`). Se atiende en la sucursal donde se obtuvo, que es donde se canjea.
+    let codigoDeCupon: string | null = null
+    const cuponId = String(formData.get('cuponId') ?? '').trim()
+    if (cuponId && formData.get('sinCupon') !== '1') {
+      const [cupon] = await cuponesVivos(companyId, user.supabaseId, { pedidoId: cuponId })
+      if (!cupon) return { error: 'Esa oferta ya se usó o venció. Vuelve al servicio para ver su precio.' }
+      if (citaFueraDelCupon(slot.inicio, cupon.vence)) return { error: 'Tu cupón vence antes de esa cita. Elige un turno anterior.' }
+      if (sucursalId !== cupon.sucursalId && sucursalesActivas.some((s) => s.id === cupon.sucursalId)) sucursalId = cupon.sucursalId
+      codigoDeCupon = cupon.code
+      servicio = servicioConCupon(servicio, cupon.code)
+    }
+
     // Límites del día natural en la TZ del negocio.
     const inicioDia = utcDesdeLocal(ymd, '00:00', tz)
     const finDia = utcDesdeLocal(sumarDias(ymd, 1), '00:00', tz)
@@ -208,6 +223,12 @@ export async function reservarCita(
         return { error: 'Ese día ya alcanzó el máximo de citas. Elige otro día.' }
       }
       if (mias > 0) return { error: 'Ya tienes una cita activa para ese día.' }
+      if (codigoDeCupon) {
+        const usado = await tx.cita.count({
+          where: { clienteId: cliente.id, companyId, inicio: { gte: new Date() }, estado: { in: [...ESTADOS_ACTIVOS] }, servicio: { contains: marcaDeCupon(codigoDeCupon) } },
+        })
+        if (usado > 0) return { error: 'Ya tienes una cita con este cupón. Cancélala para cambiar de turno.' }
+      }
 
       const cita = await tx.cita.create({
         data: {

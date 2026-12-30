@@ -33,6 +33,7 @@ export function ComprarPromoButton({
   retorno,
   empresaNueva = false,
   empresa,
+  nuevo = false,
 }: {
   promocionId: string
   precio: number
@@ -52,6 +53,8 @@ export function ComprarPromoButton({
   empresaNueva?: boolean
   /** Nombre del negocio, para nombrarlo en ese aviso. */
   empresa?: string
+  /** Diseño nuevo: los textos de la demo («Comprar» / «Obtener cupón»). */
+  nuevo?: boolean
 }) {
   const router = useRouter()
   const esGratis = precio <= 0
@@ -72,6 +75,17 @@ export function ComprarPromoButton({
       estado.success && estado.activada
         ? `/cliente/mis-promociones/${estado.compraId}/agendar${retornoQs}`
         : `/cliente/mis-promociones/${estado.compraId}${retornoQs}`
+    )
+  }
+
+  if (yaAdquirida && nuevo) {
+    return (
+      <div className="grid gap-2">
+        <p className="des-aviso des-bien">Ya es tuyo. Está en Mi QR.</p>
+        <Link href="/cliente/mis-promociones" className="des-cta">
+          Ver mi cupón
+        </Link>
+      </div>
     )
   }
 
@@ -103,7 +117,7 @@ export function ComprarPromoButton({
       estadoInicial={init}
       campos={{ promocionId }}
       size="xl"
-      className="w-full gap-2 font-bold shadow-glow"
+      className={nuevo ? 'des-cta' : 'w-full gap-2 font-bold shadow-glow'}
       // El éxito trae dos mensajes distintos —activada o pendiente de pago— y
       // los dos llevan a sitios distintos.
       alExito={(estado) => {
@@ -141,12 +155,12 @@ export function ComprarPromoButton({
         textoCancelar: 'Cancelar',
       }}
     >
-      {esGratis ? (
+      {nuevo ? null : esGratis ? (
         <Sparkles className="h-5 w-5" aria-hidden />
       ) : (
         <Ticket className="h-5 w-5" aria-hidden />
       )}
-      Adquirir promoción
+      {nuevo ? (esGratis ? 'Obtener cupón' : 'Comprar') : 'Adquirir promoción'}
     </BotonConfirmado>
   )
 }

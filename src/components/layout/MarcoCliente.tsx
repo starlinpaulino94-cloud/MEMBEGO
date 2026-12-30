@@ -5,6 +5,7 @@ import { ExcursionCarritoWrapper } from '@/components/excursiones/ExcursionCarri
 import { SentryUserSync } from '@/components/SentryUserSync'
 import { BannerDemo } from '@/components/system/BannerDemo'
 import { NotificacionesPush } from '@/components/system/NotificacionesPush'
+import { AbrirBuscadorAlTocar } from '@/components/cliente/descubrir/AbrirBuscadorAlTocar'
 import { BarraCliente, CarritoDelEncabezado, NavegacionCliente } from './BarraCliente'
 import type { CustomerShell } from './CustomerShell'
 
@@ -55,6 +56,7 @@ export function MarcoCliente({ email, dbUserId, role, companyId, zonaLabel, demo
                 placeholder="¿Qué se te antoja hoy?"
                 className="h-full w-full min-w-0 bg-transparent px-2 outline-none! placeholder:text-muted-foreground supports-[-webkit-touch-callout:none]:text-base [&::-webkit-search-cancel-button]:appearance-none"
               />
+              <AbrirBuscadorAlTocar inputId="buscador-membego" />
             </form>
 
             <NavegacionCliente className="order-4 hidden lg:block" />

@@ -1,3 +1,4 @@
+import { urlPublicaCatalogo } from '@/modules/catalog/formato'
 import 'server-only'
 
 import type {
@@ -517,7 +518,9 @@ export interface CampanaPublica {
   endsAt: Date | null
   horario: string | null
   empresas: string[]
-  ofertas: { slug: string; titulo: string; producto: string; proveedor: string; salePrice: string; currency: string; featured: boolean; href: string; rebaja: string | null; exigeCupon: boolean }[]
+  ofertas: { slug: string; titulo: string; producto: string; proveedor: string; salePrice: string; currency: string; featured: boolean; href: string; rebaja: string | null; exigeCupon: boolean; imagenUrl: string | null }[]
+  /** La foto de una oferta que participa; si ninguna tiene, la portada de un negocio que participa. */
+  fotoUrl: string | null
   /** Si la sesión es de un cliente: si encaja en el público de la campaña. */
   paraTi: boolean | null
   condiciones: string[]
@@ -538,7 +541,7 @@ export async function campanasPublicas(customerId: string | null, ahora = new Da
         offers: {
           orderBy: [{ featured: 'desc' }, { position: 'asc' }],
           include: {
-            offer: { select: { slug: true, title: true, status: true, salePrice: true, currency: true, supplier: { select: { commercialName: true } }, catalogItem: { select: { name: true } } } },
+            offer: { select: { slug: true, title: true, status: true, salePrice: true, currency: true, imagePath: true, supplier: { select: { commercialName: true, company: { select: { bannerUrl: true } } } }, catalogItem: { select: { name: true, imagePath: true } } } },
             benefit: { select: { valueType: true, membegoValue: true, supplierValue: true, status: true, requiresCoupon: true } },
           },
         },
@@ -549,6 +552,10 @@ export async function campanasPublicas(customerId: string | null, ahora = new Da
   const historial = customerId ? await sinEmpresa('Supply: historial del cliente para el público de campañas', (tx) => historialDelClienteEnTx(tx, customerId, null)) : null
   return vigentes.slice(0, limite).map((c) => {
     const ofertas = c.offers.filter((o) => o.offer.status === 'ACTIVE')
+    const fotoDe = (o: (typeof ofertas)[number]) => {
+      const ruta = o.offer.imagePath ?? o.offer.catalogItem.imagePath
+      return ruta ? urlPublicaCatalogo(ruta) : null
+    }
     const condiciones: string[] = []
     if (c.endsAt) condiciones.push(`Válida hasta el ${c.endsAt.toISOString().slice(0, 10)}.`)
     if (c.activeFromMinute != null) condiciones.push(`Solo de ${textoDesdeMinutos(c.activeFromMinute)} a ${textoDesdeMinutos(c.activeToMinute)}.`)
@@ -579,7 +586,9 @@ export async function campanasPublicas(customerId: string | null, ahora = new Da
               : o.benefit.membegoValue.plus(o.benefit.supplierValue).toFixed(2)
             : null,
         exigeCupon: o.benefit?.requiresCoupon ?? false,
+        imagenUrl: fotoDe(o),
       })),
+      fotoUrl: ofertas.map(fotoDe).find(Boolean) ?? ofertas.map((o) => o.offer.supplier.company?.bannerUrl).find(Boolean) ?? null,
       paraTi: historial ? fueraDePublico(c.audience, historial) === null : null,
       condiciones,
     }

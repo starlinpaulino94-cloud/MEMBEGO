@@ -1,5 +1,8 @@
 import { requireRole } from '@/lib/auth/guards'
 import { MapaCercaDeMi } from '@/components/geo/MapaCercaDeMi'
+import { Titulo } from '@/components/cliente/descubrir/Titulo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { getMisNegocios } from '@/modules/social/mis-negocios'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,6 +30,17 @@ export const metadata = {
  */
 export default async function CercaPage() {
   const user = await requireRole('CLIENTE')
+
+  // Con el diseño nuevo: título, el mapa en su caja y los negocios en filas, como la demo (el mapa es el real).
+  if (await redisenoEncendido(user.email)) {
+    const mios = await getMisNegocios(user.metadata.dbUserId).catch(() => [])
+    return (
+      <div className="ini des cer" data-sin-encabezado="cerca">
+        <Titulo texto="Cerca de mí" volver="/cliente/explorar" />
+        <MapaCercaDeMi userId={user.metadata.dbUserId} nuevo miembroDe={mios.filter((n) => n.estado.activa).map((n) => n.company.id)} />
+      </div>
+    )
+  }
 
   return (
     <div className="-mx-4 -my-4 lg:-mx-6">

@@ -17,6 +17,13 @@ import { TarjetaOferta } from '@/components/deals/TarjetaOferta'
 import { claveDeItem, indiceDeOfertas } from '@/modules/comercio/vitrina'
 import { SavePromoButton } from '@/components/cliente/SavePromoButton'
 import { FiltersSidebar } from './FiltersSidebar'
+import { BuscadorNuevo } from '@/components/cliente/descubrir/BuscadorNuevo'
+import { ResultadosNuevos } from '@/components/cliente/descubrir/ResultadosNuevos'
+import { excursionesDeExplorar, tarjetasDeDescuento, vocabularioDelBuscador } from '@/modules/descubrir/datos'
+import { corregirBusqueda, pasaFiltros } from '@/modules/descubrir/reglas'
+import { getCategoriesPublic } from '@/modules/marketplace/cached'
+import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import type { PromotionPublic } from '@/modules/marketplace/types'
 
 interface BuscarPageProps {
@@ -28,6 +35,12 @@ interface BuscarPageProps {
     fh?: string
     stock?: string
     p?: string
+    /** Filtros del diseño nuevo (allí `cat` es la categoría del negocio). */
+    desc?: string
+    serv?: string
+    disp?: string
+    /** Solo en el diseño nuevo: `vistos` abre el historial de navegación. */
+    ver?: string
   }>
 }
 
@@ -66,6 +79,17 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   ])
 
   const query = params.q ?? ''
+
+  // Diseño nuevo: la pantalla de la demo. Sin búsqueda no hay nada que pedir al servidor.
+  const nuevo = !!user && (await redisenoEncendido(user.email))
+  const quien = user?.supabaseId ?? ''
+  if (nuevo && (params.ver === 'vistos' || !query.trim())) {
+    return (
+      <BuscadorNuevo q="" ver={params.ver === 'vistos' ? 'vistos' : null} quien={quien} vocabulario={await vocabularioDelBuscador()} />
+    )
+  }
+
+  if (nuevo) return buscarNuevo(query, params, quien)
 
   const [resultado, guardadasIds] = await Promise.all([
     // Sin cast: `buscarUnificado` ya declara su forma (BuscadorUnificadoResult).
@@ -170,6 +194,27 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   const chipReposo =
     'inline-flex min-h-10 shrink-0 items-center rounded-full border border-border bg-card px-4 text-label-lg text-muted-foreground transition hover:text-foreground active:scale-[0.97]'
 
+  const chips =
+    categorias.length > 0 || excursiones.length > 0 ? (
+      <nav aria-label="Filtros rápidos" className="relative no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <Link href={chipHref({ cat: null })} aria-current={!params.cat ? 'page' : undefined} className={!params.cat ? chipActivo : chipReposo}>
+          Todas
+        </Link>
+        {categorias.map((c) => (
+          <Link key={c} href={chipHref({ cat: c })} aria-current={params.cat === c ? 'page' : undefined} className={params.cat === c ? chipActivo : chipReposo}>
+            {c}
+          </Link>
+        ))}
+        <Link
+          href={chipHref({ stock: params.stock === '1' ? null : '1' })}
+          aria-current={params.stock === '1' ? 'page' : undefined}
+          className={params.stock === '1' ? chipActivo : chipReposo}
+        >
+          Solo con cupos
+        </Link>
+      </nav>
+    ) : null
+
   return (
     <div className="space-y-5 animate-fade-up">
       {/* ── Cabecera: el buscador vive en la carcasa; aquí, el resultado ── */}
@@ -185,37 +230,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
       </header>
 
       {/* ── Chips rápidos: categoría y cupos, como en el catálogo ───────── */}
-      {(categorias.length > 0 || excursiones.length > 0) && (
-        <nav
-          aria-label="Filtros rápidos"
-          className="relative no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
-        >
-          <Link
-            href={chipHref({ cat: null })}
-            aria-current={!params.cat ? 'page' : undefined}
-            className={!params.cat ? chipActivo : chipReposo}
-          >
-            Todas
-          </Link>
-          {categorias.map((c) => (
-            <Link
-              key={c}
-              href={chipHref({ cat: c })}
-              aria-current={params.cat === c ? 'page' : undefined}
-              className={params.cat === c ? chipActivo : chipReposo}
-            >
-              {c}
-            </Link>
-          ))}
-          <Link
-            href={chipHref({ stock: params.stock === '1' ? null : '1' })}
-            aria-current={params.stock === '1' ? 'page' : undefined}
-            className={params.stock === '1' ? chipActivo : chipReposo}
-          >
-            Solo con cupos
-          </Link>
-        </nav>
-      )}
+      {chips}
 
       {/* ── Filtros avanzados + resultados. Sin materia que filtrar (aún
           no se buscó nada), el panel no se enseña. ─────────────────────── */}
@@ -241,6 +256,52 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** Lo que encuentra una búsqueda, con las tarjetas de la demo y el precio que le toca a esta persona. */
+async function encontrar(q: string) {
+  const [resultado, encontrados, excursiones] = await Promise.all([buscarUnificado(q), cargarProductos({ q }), excursionesDeExplorar()])
+  const r = 'error' in resultado ? null : resultado
+  // Una oferta puede coincidir por su título aunque el producto se llame de otra forma.
+  const conocidos = new Set(encontrados.map((p) => p.href))
+  const ofertas = (await tarjetasDeDescuento(r?.ofertas ?? [])).filter((t) => !conocidos.has(t.href.split('?')[0]))
+  const porId = new Map(excursiones.map((e) => [e.id, e]))
+  return {
+    negocios: r?.empresas ?? [],
+    productos: [...ofertas, ...encontrados, ...(r?.excursiones ?? []).flatMap((e) => porId.get(e.id) ?? [])],
+    promociones: r?.promociones ?? [],
+  }
+}
+
+async function buscarNuevo(query: string, params: Awaited<BuscarPageProps['searchParams']>, quien: string) {
+  const [vocabulario, categorias, directo] = await Promise.all([vocabularioDelBuscador(), getCategoriesPublic().catch(() => []), encontrar(query)])
+  let hallado = directo
+  let corregido: string | null = null
+  if (!directo.negocios.length && !directo.productos.length && !directo.promociones.length) {
+    const parecida = corregirBusqueda(query, [...vocabulario.productos, ...vocabulario.negocios].map((n) => n.nombre))
+    const otra = parecida ? await encontrar(parecida) : null
+    if (otra && (otra.negocios.length || otra.productos.length)) [hallado, corregido] = [otra, parecida]
+  }
+  const filtros = {
+    cat: categorias.some((c) => c.slug === params.cat) ? params.cat! : '',
+    desc: params.desc === '1',
+    serv: params.serv === '1',
+    disp: params.disp === '1',
+  }
+  return (
+    <BuscadorNuevo key={query} q={query} ver={null} quien={quien} vocabulario={vocabulario}>
+      <ResultadosNuevos
+        q={query}
+        corregido={corregido}
+        filtros={filtros}
+        categorias={categorias}
+        negocios={hallado.negocios}
+        productos={hallado.productos.filter((p) => pasaFiltros(p, filtros))}
+        promociones={hallado.promociones}
+        populares={vocabulario.populares}
+      />
+    </BuscadorNuevo>
   )
 }
 

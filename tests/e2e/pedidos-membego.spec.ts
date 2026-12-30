@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
+import { comprarDesdeLaFicha } from './ficha-arnes'
 
 /**
  * PEDIDOS MEMBEGO · de punta a punta (F3.2).
@@ -75,15 +76,8 @@ test.describe('Pedidos Membego · recorrido', () => {
   /** Pedir desde la ficha: agregar al carrito (o «Reservar») y enviar el pedido en la pantalla de pago. */
   async function pedir(p: Page, url: string, cantidad: string, nota?: string) {
     await p.goto(url)
-    const form = p.getByRole('form', { name: /Agregar al carrito|Reservar este servicio/ })
-    await expect(form).toBeVisible()
-    await form.getByLabel('Cantidad').fill(cantidad)
-    const esReserva = (await form.getByRole('button', { name: 'Reservar' }).count()) > 0
-    await form.getByRole('button', { name: /Agregar al carrito|Reservar/ }).click()
-    if (!esReserva) {
-      await expect(p.getByText('Agregado al carrito.').first()).toBeVisible()
-      await p.goto(`/cliente/carrito/pagar/${con.slug}`)
-    }
+    await comprarDesdeLaFicha(p, cantidad)
+    if (!p.url().includes('/carrito/pagar/')) await p.goto(`/cliente/carrito/pagar/${con.slug}`)
     // El servicio llega solo a la pantalla de pago.
     await expect(p).toHaveURL(new RegExp(`/cliente/carrito/pagar/${con.slug}$`))
     if (nota) await p.getByLabel(/Nota para el negocio/).fill(nota)

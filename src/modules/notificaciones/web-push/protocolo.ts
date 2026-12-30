@@ -77,7 +77,11 @@ export function deBase64Url(texto: string): Buffer {
 export function generarClavesVapid(): { publica: string; privada: string } {
   const ecdh = createECDH('prime256v1')
   ecdh.generateKeys()
-  return { publica: aBase64Url(ecdh.getPublicKey()), privada: aBase64Url(ecdh.getPrivateKey()) }
+  // Node recorta los ceros iniciales de la privada; la clave siempre ocupa 32 bytes.
+  const privada = Buffer.alloc(32)
+  const cruda = ecdh.getPrivateKey()
+  cruda.copy(privada, 32 - cruda.length)
+  return { publica: aBase64Url(ecdh.getPublicKey()), privada: aBase64Url(privada) }
 }
 
 /**

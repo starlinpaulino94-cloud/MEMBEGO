@@ -20,7 +20,7 @@ import {
   buscarEnMisEmpresas,
   type PromoFeed,
 } from '@/modules/social/queries'
-import { getPromotionsPublic, getCategoriesPublic } from '@/modules/marketplace/cached'
+import { getPromotionsPublic, getCategoriesPublic, getPlanesPublic } from '@/modules/marketplace/cached'
 import { cn } from '@/lib/utils'
 import type { CategoryPublic } from '@/modules/marketplace/types'
 import { PromotionCard } from '@/components/public/PromotionCard'
@@ -31,6 +31,9 @@ import { SectionHeader } from '@/components/ui/section-header'
 import { SavePromoButton } from '@/components/cliente/SavePromoButton'
 import { Button } from '@/components/ui/button'
 import type { PromotionPublic } from '@/modules/marketplace/types'
+import { CabeceraDeOfertas, MasDeOfertas, PlanesDeNegocios, PromocionGrande } from '@/components/cliente/descubrir/OfertasNuevo'
+import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 export const metadata = {
@@ -133,6 +136,20 @@ export default async function PromocionesDisponiblesPage({
   const categoria = soloTexto(params.categoria)
   const empresa = soloTexto(params.empresa)
   const buscando = Boolean(q || categoria || empresa)
+  const nuevo = await redisenoEncendido(user.email)
+
+  // Diseño nuevo · la pestaña «Membresías» de la demo: los planes de todos los negocios.
+  if (nuevo && soloTexto(params.ver) === 'membresias') {
+    const planes = await getPlanesPublic({ limit: 60 }).catch(() => [])
+    return (
+      <div className="ini des" data-sin-encabezado="explorar">
+        <CabeceraDeOfertas activa="membresias" />
+        <div className="des-pad">
+          <PlanesDeNegocios planes={planes} />
+        </div>
+      </div>
+    )
+  }
 
   let feed: PromoFeed | null = null
   let guardadas: PromotionPublic[] = []
@@ -195,6 +212,33 @@ export default async function PromocionesDisponiblesPage({
     feed.nuevas.length === 0 &&
     feed.expiranPronto.length === 0 &&
     feed.recomendadas.length === 0
+
+  // Diseño nuevo · la pestaña «Promociones» de la demo: una sola lista, sin repetir ninguna.
+  if (nuevo) {
+    const publicas = feed ? await getPromotionsPublic({ limit: 60 }).catch(() => []) : []
+    const lista = feed
+      ? [...new Map([...feed.misEmpresas, ...feed.destacadas, ...feed.nuevas, ...feed.expiranPronto, ...feed.recomendadas, ...publicas].map((p) => [p.id, p])).values()]
+      : resultados
+    return (
+      <div className="ini des" data-sin-encabezado="explorar">
+        <CabeceraDeOfertas activa="promociones" />
+        <div className="des-pad">
+          {loadError ? (
+            <Vacio texto="No pudimos cargar las promociones" href="/cliente/promociones" accion="Reintentar" />
+          ) : lista.length > 0 ? (
+            <div className="des-lista-c">
+              {lista.map((p) => (
+                <PromocionGrande key={p.id} p={p} />
+              ))}
+            </div>
+          ) : (
+            <Vacio texto={buscando ? 'No encontramos promociones con esa búsqueda' : 'Por ahora no hay promociones'} {...(buscando ? { href: '/cliente/promociones', accion: 'Ver todas' } : {})} />
+          )}
+          <MasDeOfertas />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div>

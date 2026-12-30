@@ -15,6 +15,8 @@ interface Props {
   /** Adónde volver tras iniciar sesión. */
   retorno: string
   sucursales: { id: string; nombre: string }[]
+  /** Diseño nuevo: el botón de la demo. */
+  nuevo?: boolean
 }
 
 /**
@@ -22,7 +24,7 @@ interface Props {
  * la hay, la acción lo dice y se manda a la persona a iniciar sesión y volver aquí. Si ya la
  * había obtenido, se le lleva a su pedido (su cupón con el QR).
  */
-export function ReclamarOfertaBoton({ dealId, campaignId, retorno, sucursales }: Props) {
+export function ReclamarOfertaBoton({ dealId, campaignId, retorno, sucursales, nuevo = false }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [sucursalId, setSucursalId] = useState(sucursales.length === 1 ? sucursales[0].id : '')
@@ -52,9 +54,9 @@ export function ReclamarOfertaBoton({ dealId, campaignId, retorno, sucursales }:
   }
 
   return (
-    <div className="space-y-2">
+    <div className={nuevo ? 'des-obtener' : 'space-y-2'}>
       {sucursales.length > 1 && (
-        <select aria-label="Sucursal donde la canjearás" value={sucursalId} onChange={(e) => setSucursalId(e.target.value)} className={campoSelector}>
+        <select aria-label="Sucursal donde la canjearás" value={sucursalId} onChange={(e) => setSucursalId(e.target.value)} className={nuevo ? 'des-campo' : campoSelector}>
           <option value="">Elige la sucursal…</option>
           {sucursales.map((s) => (
             <option key={s.id} value={s.id}>
@@ -63,8 +65,8 @@ export function ReclamarOfertaBoton({ dealId, campaignId, retorno, sucursales }:
           ))}
         </select>
       )}
-      <Button type="button" className="w-full" disabled={pending} onClick={obtener}>
-        {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Gift className="mr-2 h-4 w-4" />}
+      <Button type="button" className={nuevo ? 'des-cta' : 'w-full'} disabled={pending} onClick={obtener}>
+        {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : nuevo ? null : <Gift className="mr-2 h-4 w-4" />}
         Obtener oferta
       </Button>
     </div>

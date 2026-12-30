@@ -1,6 +1,7 @@
 import { getItemCatalogoPublico } from '@/modules/marketplace/cached'
 import { opcionesDePedidoPublico } from '@/modules/orders/publico'
 import { ofertasPublicas } from '@/modules/deals/publico'
+import type { OfertaPublica } from '@/modules/deals/publico-nucleo'
 import { esServicio, porcentajeDeAhorro } from '@/modules/comercio/vitrina'
 
 /**
@@ -24,7 +25,7 @@ export async function cargarFichaDeItem(companySlug: string, itemSlug: string, p
   const ofertasDeLaEmpresa = item.origen === 'EMPRESA' ? await ofertasPublicas({ companySlug: item.company.slug, limite: 24, para }).catch(() => []) : []
   // Las ofertas VIVAS sobre este ítem (sus variantes). Si hay varias, la de menor precio va primero.
   const ofertas = ofertasDeLaEmpresa.filter((o) => o.itemSlug === item.slug).sort((a, b) => Number(a.precioAhora) - Number(b.precioAhora))
-  const mejorOferta = ofertas[0] ?? null
+  const mejorOferta = (ofertas[0] ?? null) as OfertaPublica | null
   return {
     item,
     ofertaSlug,

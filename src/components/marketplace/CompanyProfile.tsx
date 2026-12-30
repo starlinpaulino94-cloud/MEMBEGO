@@ -50,11 +50,36 @@ import type { OfertaPublica } from '@/modules/deals/publico-nucleo'
 import type { ItemPublicoResumen } from '@/modules/catalog/publico-nucleo'
 import { claveDeItem, indiceDeOfertas, separarCatalogo } from '@/modules/comercio/vitrina'
 
-const TIPO_LABEL: Record<string, string> = {
+export const TIPO_LABEL: Record<string, string> = {
   carwash: 'Car Wash',
   restaurante: 'Restaurante',
   gimnasio: 'Gimnasio',
   salon: 'Salón',
+}
+
+/** El enlace que se COMPARTE de un negocio: siempre el público, para que quien lo reciba lo abra sin sesión. */
+export const enlaceParaCompartir = (slug: string) => landingUrlFor(`/empresas/${slug}`)
+
+/** Cómo se le escribe o se le sigue a un negocio. Lo usan este perfil y la tienda del diseño nuevo. */
+export function enlacesDeEmpresa(company: CompanyPublic) {
+  const contactLinks = [
+    company.email && { icon: Mail, label: company.email, href: `mailto:${company.email}` },
+    company.telefono && { icon: Phone, label: company.telefono, href: `tel:${company.telefono}` },
+    company.whatsapp && {
+      icon: MessageCircle,
+      label: 'WhatsApp',
+      href: `https://wa.me/${company.whatsapp.replace(/\D/g, '')}`,
+    },
+    company.website && { icon: Globe, label: 'Sitio web', href: company.website },
+  ].filter(Boolean) as { icon: typeof Mail; label: string; href: string }[]
+
+  const socialLinks = [
+    company.instagram && { icon: Instagram, label: 'Instagram', href: company.instagram },
+    company.facebook && { icon: Facebook, label: 'Facebook', href: company.facebook },
+    company.tiktok && { icon: Music2, label: 'TikTok', href: company.tiktok },
+  ].filter(Boolean) as { icon: typeof Mail; label: string; href: string }[]
+
+  return { contactLinks, socialLinks }
 }
 
 export interface CompanyProfileProps {
@@ -186,10 +211,7 @@ export function CompanyProfile({
   const discoverHref = isApp ? '/cliente/explorar' : '/empresas'
   const promoHrefBase = isApp ? '/cliente/promociones' : '/promocion'
   const registroHref = `/registro/${company.slug}`
-  // La URL para compartir siempre es la pública, en el dominio de la landing
-  // (para que el destinatario, que puede no tener sesión, la pueda abrir).
-  const sharePath = `/empresas/${company.slug}`
-  const shareUrl = landingUrlFor(sharePath)
+  const shareUrl = enlaceParaCompartir(company.slug)
   // El catálogo se enseña en dos secciones (lo que se recoge y lo que se presta);
   // cada tarjeta lleva su oferta viva (antes/ahora) sin duplicar el producto.
   const { productos, servicios } = separarCatalogo(catalogo)
@@ -242,22 +264,7 @@ export function CompanyProfile({
     .filter(Boolean)
     .join(', ')
 
-  const contactLinks = [
-    company.email && { icon: Mail, label: company.email, href: `mailto:${company.email}` },
-    company.telefono && { icon: Phone, label: company.telefono, href: `tel:${company.telefono}` },
-    company.whatsapp && {
-      icon: MessageCircle,
-      label: 'WhatsApp',
-      href: `https://wa.me/${company.whatsapp.replace(/\D/g, '')}`,
-    },
-    company.website && { icon: Globe, label: 'Sitio web', href: company.website },
-  ].filter(Boolean) as { icon: typeof Mail; label: string; href: string }[]
-
-  const socialLinks = [
-    company.instagram && { icon: Instagram, label: 'Instagram', href: company.instagram },
-    company.facebook && { icon: Facebook, label: 'Facebook', href: company.facebook },
-    company.tiktok && { icon: Music2, label: 'TikTok', href: company.tiktok },
-  ].filter(Boolean) as { icon: typeof Mail; label: string; href: string }[]
+  const { contactLinks, socialLinks } = enlacesDeEmpresa(company)
 
   // Sucursales: la ficha resaltada es la que eligió el usuario en el mapa.
   const seccionSucursales = sucursales && sucursales.length > 0 && (

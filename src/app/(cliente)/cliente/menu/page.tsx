@@ -3,6 +3,7 @@ import {
   BadgeCheck,
   BadgePercent,
   Compass,
+  Heart,
   LayoutGrid,
   MapPin,
   Package,
@@ -81,6 +82,7 @@ const FILAS_NUEVAS: Fila[] = [
   { href: '/cliente/bonos', label: 'Bonos y códigos', icon: BadgePercent, seccion: 'Ahorrar' },
   { href: '/cliente/mis-promociones', label: 'Mis beneficios', icon: BadgeCheck, seccion: 'Mis cosas' },
   { href: '/cliente/pedidos', label: 'Mis pedidos', icon: Package, seccion: 'Mis cosas' },
+  { href: '/cliente/guardados', label: 'Guardados', icon: Heart, seccion: 'Mis cosas' },
   { href: '/cliente/cerca', label: 'Cerca de mí', icon: MapPin, seccion: 'Descubrir' },
   { href: '/cliente/excursiones', label: 'Excursiones', icon: Compass, seccion: 'Descubrir' },
 ]

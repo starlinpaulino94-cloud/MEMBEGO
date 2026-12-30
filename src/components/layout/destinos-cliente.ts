@@ -65,7 +65,8 @@ export const DESTINOS_CLIENTE: readonly DestinoCliente[] = [
 export const DESTINOS_CLIENTE_NUEVO: readonly DestinoCliente[] = [
   { href: '/cliente/inicio', label: 'Inicio' },
   {
-    href: '/cliente/explorar?ver=ofertas',
+    // Fase 3: «Explorar» abre la portada de la demo (buscador, categorías y negocios), no la lista de ofertas.
+    href: '/cliente/explorar',
     label: 'Explorar',
     match: [
       '/cliente/explorar',
@@ -96,6 +97,7 @@ export const DESTINOS_CLIENTE_NUEVO: readonly DestinoCliente[] = [
       '/cliente/ajustes',
       '/cliente/identidad',
       '/cliente/pagos',
+      '/cliente/guardados',
       '/cliente/pedidos',
       '/cliente/compras',
       '/cliente/historial',

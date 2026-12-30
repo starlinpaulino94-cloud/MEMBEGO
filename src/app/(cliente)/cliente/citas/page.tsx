@@ -12,6 +12,9 @@ import {
   getDisponibilidadDia,
 } from '@/modules/citas/queries'
 import { etiquetaDia, hmEnTz, ymdEnTz } from '@/modules/citas/disponibilidad'
+import { citaFueraDelCupon, marcaDeCupon } from '@/modules/citas/cupon'
+import { cuponesVivos } from '@/modules/deals/cupon-reserva'
+import { precioCorto } from '@/modules/home/inicio-nuevo'
 import { ReservarCita } from '@/components/citas/ReservarCita'
 import { CancelarCitaButton } from '@/components/citas/CancelarCitaButton'
 import { CitaEstadoBadge } from '@/components/citas/CitaEstadoBadge'
@@ -25,6 +28,8 @@ export const metadata = {
   title: 'Mis citas',
   description: 'Reserva tu turno y gestiona tus citas',
 }
+
+const vence = (d: Date, timeZone: string) => d.toLocaleString('es-DO', { timeZone, day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })
 
 const ACTIVAS = ['PENDIENTE', 'CONFIRMADA']
 
@@ -41,14 +46,17 @@ const idiomaDe = (c: CitaConEmpresa) => c.company.idioma ?? 'es-DO'
 export default async function CitasClientePage({
   searchParams,
 }: {
-  searchParams: Promise<{ fecha?: string; compra?: string; retorno?: string; empresa?: string }>
+  searchParams: Promise<{ fecha?: string; compra?: string; retorno?: string; empresa?: string; servicio?: string; sucursal?: string; cupon?: string }>
 }) {
   const user = await requireRole('CLIENTE')
-  const { fecha, compra, retorno: retornoParam, empresa } = await searchParams
+  const { fecha, compra, retorno: retornoParam, empresa, servicio: servicioParam, sucursal, cupon: cuponParam } = await searchParams
   // Fase 4 · contexto de ubicación: quien agendó desde el mapa puede volver al
   // detalle de la empresa (sanitizado contra open redirect).
   const retorno = safeInternalPath(retornoParam, '/cliente/mis-promociones')
   const retornoParamQs = retornoParam ? `&retorno=${encodeURIComponent(retorno)}` : ''
+  // Quien llega desde la ficha de un servicio lo trae ya puesto (y su sucursal), y no lo pierde al cambiar de día ni al unirse.
+  const servicio = typeof servicioParam === 'string' ? servicioParam.slice(0, 300) : ''
+  const servicioQs = `${servicio ? `&servicio=${encodeURIComponent(servicio)}` : ''}${typeof sucursal === 'string' && sucursal ? `&sucursal=${encodeURIComponent(sucursal)}` : ''}`
 
   // `?empresa=` es quien llega desde la página de un negocio: se reserva en ESE, sea o no el activo de su sesión.
   const pedida = empresa
@@ -78,7 +86,7 @@ export default async function CitasClientePage({
           companyId={pedida.id}
           companyName={pedida.name}
           sigo={sigo}
-          redirectTo={`/cliente/citas?empresa=${pedida.slug}`}
+          redirectTo={`/cliente/citas?empresa=${pedida.slug}${servicioQs}${servicio ? retornoParamQs : ''}`}
         />
       </main>
     )
@@ -169,12 +177,20 @@ export default async function CitasClientePage({
         })
       ).catch(() => null)
     : null
+  // El cupón de la oferta con la que se reserva (`?cupon=`, su pedido): solo si es suyo, de este negocio y sigue vivo.
+  const pideCupon = typeof cuponParam === 'string' && cuponParam !== ''
+  const cupon = pideCupon ? ((await cuponesVivos(cliente.companyId, user.supabaseId, { pedidoId: cuponParam }).catch(() => []))[0] ?? null) : null
+  const cuponQs = pideCupon ? `&cupon=${encodeURIComponent(cuponParam)}` : ''
   const compraParam = compraCanje ? `&compra=${compraCanje.id}` : ''
 
   const ahora = new Date()
   const proximas = citas
     .filter((c) => ACTIVAS.includes(c.estado) && c.inicio >= ahora)
     .sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
+  // La cita va donde se obtuvo la oferta: es donde se canjea.
+  const delCupon = sucursales.filter((s) => s.id === cupon?.sucursalId)
+  // Un cupón sirve para una cita: si ya tiene la suya, se enseña esa en vez de ofrecer otra al mismo precio.
+  const citaDelCupon = cupon ? proximas.find((c) => c.companyId === cliente.companyId && c.servicio?.includes(marcaDeCupon(cupon.code))) : undefined
   const historial = citas.filter((c) => !proximas.includes(c)).slice(0, 10)
 
   // Días abiertos de la ventana de reserva; el seleccionado viene de la URL.
@@ -222,7 +238,29 @@ export default async function CitasClientePage({
         </div>
       )}
 
-      {!cfg?.activa ? (
+      {cupon && !citaDelCupon ? (
+        <div className="rounded-2xl border border-border bg-card p-4" data-testid="cupon-de-la-cita">
+          <p className="text-sm font-semibold text-foreground">Tu precio es {precioCorto(cupon.precio, cupon.moneda)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Ya tienes el cupón {cupon.code}. Elige un turno antes del {vence(cupon.vence, tz)}: después de esa hora el precio es {precioCorto(cupon.precioAntes, cupon.moneda)}.
+          </p>
+        </div>
+      ) : null}
+      {citaDelCupon && cupon ? (
+        <div className="rounded-2xl border border-border bg-card p-4" data-testid="cupon-ya-usado">
+          <p className="text-sm font-semibold text-foreground">Tu cita ya tiene el cupón {cupon.code}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Es el {etiquetaDia(ymdEnTz(citaDelCupon.inicio, tz), tz, idioma)} a las {hmEnTz(citaDelCupon.inicio, tz)}. Para cambiarla, cancélala abajo y elige otro turno.
+          </p>
+        </div>
+      ) : null}
+      {pideCupon && !cupon ? (
+        <p className="rounded-2xl border border-border bg-card p-4 text-sm text-foreground" role="status">
+          Esa oferta ya se usó o venció. Si reservas, pagas el precio normal del servicio.
+        </p>
+      ) : null}
+
+      {citaDelCupon ? null : !cfg?.activa ? (
         <EmptyState
           icon={CalendarX2}
           title="Aún no hay citas en línea"
@@ -241,7 +279,7 @@ export default async function CitasClientePage({
             {diasAbiertos.map((d) => (
               <Link
                 key={d.ymd}
-                href={`/cliente/citas?fecha=${d.ymd}${compraParam}${retornoParamQs}${empresaQs}`}
+                href={`/cliente/citas?fecha=${d.ymd}${compraParam}${retornoParamQs}${empresaQs}${servicioQs}${cuponQs}`}
                 aria-current={d.ymd === fechaSel ? 'date' : undefined}
                 className={cn(
                   'shrink-0 rounded-xl border px-3.5 py-2 text-sm font-semibold capitalize transition',
@@ -262,12 +300,24 @@ export default async function CitasClientePage({
               etiquetaFecha={etiquetaDia(fechaSel, tz, idioma)}
               slots={disponibilidad.slots}
               vehiculos={cliente.vehiculos}
-              sucursales={sucursales}
+              sucursales={delCupon.length > 0 ? delCupon : sucursales}
               limiteDiaAlcanzado={disponibilidad.limiteDiaAlcanzado}
               notas={cfg.notas}
               compraId={compraCanje?.id ?? null}
               empresaId={pedida?.id}
+              servicioInicial={servicio}
+              sucursalInicial={sucursales.some((s) => s.id === sucursal) ? sucursal : undefined}
               compraTitulo={compraCanje?.promocion?.titulo ?? null}
+              cupon={
+                cupon && {
+                  id: cupon.pedidoId,
+                  code: cupon.code,
+                  precio: precioCorto(cupon.precio, cupon.moneda),
+                  precioNormal: precioCorto(cupon.precioAntes, cupon.moneda),
+                  vence: vence(cupon.vence, tz),
+                  fuera: disponibilidad.slots.filter((s) => citaFueraDelCupon(new Date(s.inicioIso), cupon.vence)).map((s) => s.hm),
+                }
+              }
             />
           )}
         </section>

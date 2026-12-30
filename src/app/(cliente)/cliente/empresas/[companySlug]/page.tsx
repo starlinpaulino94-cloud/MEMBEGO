@@ -4,6 +4,8 @@ import { ObtenerPlanBoton } from '@/components/membresia/ObtenerPlanBoton'
 import { notFound } from 'next/navigation'
 import { requireRole } from '@/lib/auth/guards'
 import { CompanyProfile } from '@/components/marketplace/CompanyProfile'
+import { TiendaNueva } from '@/components/cliente/descubrir/TiendaNueva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { CtaEmpresa } from '@/components/cliente/CtaEmpresa'
 import { fichaEnEmpresa } from '@/modules/cliente/afiliacion'
 import { contarOfertasReservadas, getPromocionesDeEmpresaParaMi, getSeguidasIds } from '@/modules/social/queries'
@@ -164,8 +166,12 @@ export default async function ClienteEmpresaPage({
     rutaPlanes,
   })
 
+  // Con el diseño nuevo, la tienda de la demo: recibe exactamente lo mismo que el perfil de hoy.
+  const nuevo = await redisenoEncendido(user.email)
+  const Vista = nuevo ? TiendaNueva : CompanyProfile
+
   return (
-    <CompanyProfile
+    <Vista
       mode="app"
       company={company}
       stats={stats}
@@ -176,6 +182,7 @@ export default async function ClienteEmpresaPage({
       accionDePlan={(planId, destacado) => (
         <ObtenerPlanBoton planId={planId} variant={destacado ? 'default' : 'outline'} />
       )}
+      planesCta={planesCta}
       ctaSlot={
         <CtaEmpresa
           companySlug={company.slug}
@@ -232,7 +239,7 @@ export default async function ClienteEmpresaPage({
       catalogo={catalogo}
       ofertas={ofertas}
       accionDeOferta={(o) => <AccionObtenerOferta oferta={o} retorno={`/cliente/empresas/${company.slug}#ofertas`} />}
-      ranuraSeguir={<FollowButton key={String(sigo)} companyName={company.name} companyId={company.id} redirectTo={`/cliente/empresas/${company.slug}`} />}
+      ranuraSeguir={<FollowButton nuevo={nuevo} key={String(sigo)} companyName={company.name} companyId={company.id} redirectTo={`/cliente/empresas/${company.slug}`} />}
     />
   )
 }

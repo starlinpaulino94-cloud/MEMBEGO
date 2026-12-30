@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input'
 import { EmptyState } from '@/components/system/EmptyState'
 import { RailOverflowHint } from '@/components/ui/RailOverflowHint'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
+import { FilaCercana } from '@/components/cliente/descubrir/FilaCercana'
 import { cn } from '@/lib/utils'
 import { COLOR_MARCA_POR_DEFECTO, brandDisplayForeground, normalizeCompanyBrandColor } from '@/lib/company-branding'
 import {
@@ -76,6 +77,12 @@ const FILTROS: { key: FiltroBooleano; label: string }[] = [
   { key: 'soloGratis', label: 'Gratis' },
   { key: 'soloMembresias', label: 'Membresías' },
   { key: 'abiertosAhora', label: 'Abierto ahora' },
+]
+/** Los tres de la demo, en su orden. */
+const FILTROS_NUEVOS: typeof FILTROS = [
+  { key: 'abiertosAhora', label: 'Abierto ahora' },
+  { key: 'soloConOfertas', label: 'Con ofertas' },
+  { key: 'soloMembresias', label: 'Con membresías' },
 ]
 
 /**
@@ -141,7 +148,8 @@ function urlImagenSegura(url: string | null): string | null {
   return null
 }
 
-export function MapaCercaDeMi({ userId }: { userId: string | null }) {
+export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userId: string | null; nuevo?: boolean; miembroDe?: readonly string[] }) {
+  // `nuevo` = la pantalla de la demo: el mapa en su caja y la lista debajo, sin hoja inferior.
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<LeafletMap | null>(null)
   const clusterRef = useRef<{ clear: () => void; add: (m: unknown) => void } | null>(null)
@@ -206,9 +214,34 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
     map.setView([lat, lng], zoom)
   }
 
+  /** Diseño nuevo · los botones y el buscador que flotan sobre el mapa: lo que tapan no cuenta como mapa visible. */
+  const controlesRef = useRef<HTMLDivElement | null>(null)
+  /** Diseño nuevo · la zona de la última búsqueda, sin filtros: filtrar busca en ella, no en el trozo que el encuadre dejó a la vista. */
+  const zonaRef = useRef<string | null>(null)
+
+  /** Diseño nuevo · deja TODOS los negocios en la parte del mapa que no tapan los controles. */
+  const encuadrar = (items: readonly SucursalCercana[]) => {
+    const map = mapRef.current
+    const L = LRef.current
+    if (!map || !L || items.length === 0) return
+    const controles = controlesRef.current
+    const arriba = controles ? controles.offsetTop + controles.offsetHeight : 0
+    moviendoRef.current = true
+    map.fitBounds(L.latLngBounds(items.map((s) => [s.latitud, s.longitud] as [number, number])), {
+      // El pin mide 38 × 40 y se apoya en su punta; abajo a la derecha están los botones de acercar.
+      paddingTopLeft: [28, arriba + 48],
+      paddingBottomRight: [60, 28],
+      maxZoom: 15,
+      animate: false,
+    })
+  }
+
   // ── Llamada a la API con abort (sin claves fantasma ni carreras) ───────────
   const buscar = useCallback(
-    async (params: URLSearchParams, opts?: { reCentrar?: boolean }) => {
+    async (params: URLSearchParams, opts?: { reCentrar?: boolean; sinEncuadrar?: boolean }) => {
+      const zona = new URLSearchParams(params)
+      zona.delete('filtros')
+      zonaRef.current = zona.toString()
       abortRef.current?.abort()
       const ctrl = new AbortController()
       abortRef.current = ctrl
@@ -257,6 +290,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
         ) {
           centrarEn(data.ubicacion.lat, data.ubicacion.lng, ZOOM_POR_RADIO[radioKm ?? 5] ?? 12)
         }
+        if (nuevo && !opts?.sinEncuadrar) encuadrar(items)
         return data as ResultadoCercanos
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') return null
@@ -266,7 +300,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
         setCargando(false)
       }
     },
-    [radioKm]
+    [radioKm, nuevo]
   )
 
   // ── Refrescar con el viewport ACTUAL (movimiento del mapa / filtros) ───────
@@ -296,7 +330,8 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
       p.set('lng', String(anclaRef.current.lng))
     }
     if (Object.keys(filtros).length) p.set('filtros', JSON.stringify(filtros))
-    void buscar(p)
+    // Quien mueve el mapa manda: no se le devuelve al encuadre.
+    void buscar(p, { sinEncuadrar: true })
   }, [contexto, filtros, buscar])
 
   const refrescarRef = useRef(refrescarViewport)
@@ -314,11 +349,13 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
    */
   const seleccionar = useCallback((s: SucursalCercana) => {
     setSeleccionado(s.id)
+    // Con la lista debajo del mapa, bajar hasta la fila en un teléfono escondería el mapa y su tarjeta.
+    if (nuevo && !window.matchMedia('(min-width: 64rem)').matches) return
     document.getElementById(`cercano-${s.id}`)?.scrollIntoView({
       behavior: 'smooth',
       block: 'nearest',
     })
-  }, [])
+  }, [nuevo])
 
   // ── Dibujar marcadores (clusters) y popups desde `resultados` ──────────────
   const pintarMarcadores = useCallback((cluster: { clear: () => void; add: (m: unknown) => void }, items: SucursalCercana[]) => {
@@ -637,10 +674,22 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
 
   // Cuando cambian los filtros, se refresca el viewport actual (no se mueve).
   useEffect(() => {
-    if (!mapRef.current) return
+    if (!mapRef.current || nuevo) return
     const t = setTimeout(() => refrescarViewport(), 50)
     return () => clearTimeout(t)
-  }, [filtros, refrescarViewport])
+  }, [filtros, refrescarViewport, nuevo])
+
+  // Diseño nuevo: al filtrar se busca en la misma zona y se encuadra lo que salga.
+  const buscarRef = useRef(buscar)
+  useEffect(() => {
+    buscarRef.current = buscar
+  }, [buscar])
+  useEffect(() => {
+    if (!nuevo || !mapRef.current || !zonaRef.current) return
+    const p = new URLSearchParams(zonaRef.current)
+    if (Object.keys(filtros).length) p.set('filtros', JSON.stringify(filtros))
+    void buscarRef.current(p)
+  }, [filtros, nuevo])
 
   /** Aceptar consentimiento desde el aviso y reintentar. */
   const permitirConsentimiento = async () => {
@@ -672,15 +721,24 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
   }
 
   return (
-    <div className="lg:grid lg:gap-4 lg:px-8 lg:py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+    <div className={nuevo ? 'cer-cuerpo' : 'lg:grid lg:gap-4 lg:px-8 lg:py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]'}>
       {/* ── Mapa ──────────────────────────────────────────────────────────────
           En móvil ocupa el alto útil completo (menos el header del shell y la
           barra inferior) y sin bordes: es la pantalla. En escritorio vuelve a
           ser un panel con su tarjeta al lado. */}
-      <section className="relative overflow-hidden lg:rounded-xl lg:border lg:border-border">
+      {nuevo ? (
+        <div className="des-chips cer-filtros">
+          {FILTROS_NUEVOS.map((f) => (
+            <button key={f.key} type="button" className="des-chip" aria-pressed={Boolean(filtros[f.key])} onClick={() => toggleFiltro(f.key)}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <section className={nuevo ? 'cer-caja relative overflow-hidden' : 'relative overflow-hidden lg:rounded-xl lg:border lg:border-border'}>
         <div
           ref={containerRef}
-          className="h-[calc(100svh-3.5rem-4.5rem)] w-full lg:h-[calc(100vh-8rem)]"
+          className={nuevo ? 'cer-mapa w-full' : 'h-[calc(100svh-3.5rem-4.5rem)] w-full lg:h-[calc(100vh-8rem)]'}
         />
 
         {/* LOS z-[500] Y z-[600] DE ESTE ARCHIVO SE QUEDAN, Y NO ES DESCUIDO.
@@ -703,7 +761,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
             buscador en `top-14`: al envolverse las pills en pantallas estrechas
             se montaban encima del campo. Apilados en un contenedor, el hueco lo
             reparte el `gap` y no hay colisión posible. */}
-        <div className="pointer-events-none absolute inset-x-3 top-3 z-[500] flex flex-col gap-2 sm:w-[min(340px,calc(100%-24px))]">
+        <div ref={controlesRef} className="pointer-events-none absolute inset-x-3 top-3 z-[500] flex flex-col gap-2 sm:w-[min(340px,calc(100%-24px))]">
         <div className="pointer-events-auto flex flex-wrap gap-2">
           {userId && (
             <button
@@ -785,7 +843,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
             la columna de filtros no se pinta. Dentro del mismo apilado que las
             pills y el buscador: antes flotaba en `top-16` y se solapaba con
             ellos en cuanto el buscador bajaba de línea. */}
-        {tiposVistos.length > 1 && (
+        {!nuevo && tiposVistos.length > 1 && (
           <div className="pointer-events-auto">
             <ul className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
               {tiposVistos.map((tipo) => {
@@ -814,13 +872,13 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
         </div>
 
         {/* Radio (zoom) */}
-        {ubicacion && (
+        {ubicacion && !nuevo && (
           // `bottom-[4.75rem]` en móvil: la hoja asomada se come las 4 rem
           // inferiores del mapa y este control quedaba debajo del tirador.
           // `flex-wrap` partía las seis opciones en dos filas y el control
           // acababa siendo un bloque que tapaba medio mapa. En una sola línea
           // que se desplaza, ocupa el alto de una píldora y se sigue leyendo.
-          <div className="no-scrollbar absolute bottom-[4.75rem] left-1/2 z-[500] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 gap-1 overflow-x-auto rounded-full border border-border bg-card/95 p-1 elevation-2 backdrop-blur lg:bottom-3">
+          <div className={`no-scrollbar absolute left-1/2 z-[500] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 gap-1 overflow-x-auto rounded-full border border-border bg-card/95 p-1 elevation-2 backdrop-blur lg:bottom-3 bottom-[4.75rem]`}>
             {RADIOS.map((km) => (
               <button
                 key={km}
@@ -851,7 +909,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
             Solo en móvil: en escritorio su fila ya se resalta en la columna
             de al lado, y una tarjeta encima taparía el mapa sin aportar. */}
         {negocioSeleccionado && !error && (
-          <div className="absolute inset-x-3 bottom-[8.5rem] z-[600] lg:hidden">
+          <div className={`absolute inset-x-3 z-[600] lg:hidden ${nuevo ? 'bottom-16' : 'bottom-[8.5rem]'}`}>
             <TarjetaSeleccionado
               s={negocioSeleccionado}
               onCerrar={() => setSeleccionado(null)}
@@ -861,7 +919,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
 
         {/* Estado: consentimiento / errores */}
         {error?.codigo === 'consentimiento_requerido' && (
-          <div className="absolute inset-x-3 bottom-[8.5rem] z-[500] mx-auto max-w-md rounded-xl border border-border bg-card/95 p-4 elevation-3 backdrop-blur lg:bottom-16">
+          <div className={`absolute inset-x-3 z-[500] mx-auto max-w-md rounded-xl border border-border bg-card/95 p-4 elevation-3 backdrop-blur lg:bottom-16 ${nuevo ? 'bottom-16' : 'bottom-[8.5rem]'}`}>
             <p className="text-h4">Autoriza el uso de tu ubicación</p>
             <p className="mt-1 text-caption">
               Solo usamos tu ubicación para mostrarte negocios cercanos. Nunca la compartimos con otras empresas.
@@ -873,7 +931,7 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
           </div>
         )}
         {error && error.codigo !== 'consentimiento_requerido' && (
-          <div className="absolute inset-x-3 bottom-[8.5rem] z-[500] mx-auto max-w-md rounded-xl border border-warning/40 bg-warning/10 p-3 text-small text-warning elevation-3 backdrop-blur lg:bottom-16">
+          <div className={`absolute inset-x-3 z-[500] mx-auto max-w-md rounded-xl border p-3 text-small elevation-3 lg:bottom-16 ${nuevo ? 'bottom-16 border-border bg-card text-foreground' : 'bottom-[8.5rem] border-warning/40 bg-warning/10 text-warning backdrop-blur'}`}>
             {error.mensaje}
           </div>
         )}
@@ -881,10 +939,10 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
 
       {/* ── Filtros + Lista ───────────────────────────────────────────────────
           Escritorio: columna fija al lado del mapa. */}
-      <section className="hidden flex-col gap-3 lg:flex">
-        <ChipsFiltro filtros={filtros} onToggle={toggleFiltro} />
+      <section className={nuevo ? 'cer-lista flex flex-col gap-3' : 'hidden flex-col gap-3 lg:flex'} aria-label={nuevo ? 'Negocios cerca' : undefined}>
+        {nuevo ? null : <ChipsFiltro filtros={filtros} onToggle={toggleFiltro} />}
 
-        <div className="flex items-center justify-between text-sm">
+        <div className={nuevo ? 'sr-only' : 'flex items-center justify-between text-sm'} role={nuevo ? 'status' : undefined}>
           <p className="text-muted-foreground">
             {ubicacion && (
               <span className="inline-flex items-center gap-1 font-medium text-foreground">
@@ -898,7 +956,11 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
           </p>
         </div>
 
-        {resultados.length === 0 && !cargando && !error ? (
+        {nuevo && resultados.length === 0 && !cargando && !error ? (
+          <div className="ini-vacio">
+            <h2 className="des-sec">Sin negocios aquí</h2>
+          </div>
+        ) : resultados.length === 0 && !cargando && !error ? (
           <EmptyState
             icon={MapPin}
             title="Sin negocios aquí"
@@ -907,49 +969,55 @@ export function MapaCercaDeMi({ userId }: { userId: string | null }) {
           />
         ) : (
           <ul className="flex flex-col gap-2.5 lg:max-h-[calc(100vh-300px)] lg:overflow-auto lg:pr-1">
-            {resultados.map((s) => (
-              <TarjetaNegocio key={s.id} s={s} activa={seleccionado === s.id} onAbrir={marcarEnMapa} />
-            ))}
+            {resultados.map((s) =>
+              nuevo ? (
+                <FilaCercana key={s.id} s={s} activa={seleccionado === s.id} miembro={miembroDe.includes(s.empresaId)} />
+              ) : (
+                <TarjetaNegocio key={s.id} s={s} activa={seleccionado === s.id} onAbrir={marcarEnMapa} />
+              )
+            )}
           </ul>
         )}
       </section>
 
       {/* ── Móvil: los mismos resultados, en hoja inferior ───────────────── */}
-      <MobileBottomSheet
-        abierta={hojaAbierta}
-        onToggle={setHojaAbierta}
-        titulo="Negocios cerca"
-        resumen={
-          cargando
-            ? 'Actualizando…'
-            : `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'}`
-        }
-      >
-        {/* Los filtros vivían SOLO en la columna de escritorio: en un teléfono
-            no había forma de acotar la búsqueda. */}
-        <div className="sticky top-0 z-10 -mx-4 bg-card px-4 pb-3 pt-1">
-          <ChipsFiltro filtros={filtros} onToggle={toggleFiltro} />
-        </div>
-        {resultados.length === 0 && !cargando && !error ? (
-          <p className="py-6 text-center text-small text-muted-foreground">
-            Sin negocios aquí. Muévete en el mapa o quita filtros.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2.5 pb-4">
-            {resultados.map((s) => (
-              <TarjetaNegocio
-                key={s.id}
-                s={s}
-                activa={seleccionado === s.id}
-                onAbrir={(x) => {
-                  marcarEnMapa(x)
-                  setHojaAbierta(false)
-                }}
-              />
-            ))}
-          </ul>
-        )}
-      </MobileBottomSheet>
+      {nuevo ? null : (
+        <MobileBottomSheet
+          abierta={hojaAbierta}
+          onToggle={setHojaAbierta}
+          titulo="Negocios cerca"
+          resumen={
+            cargando
+              ? 'Actualizando…'
+              : `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'}`
+          }
+        >
+          {/* Los filtros vivían SOLO en la columna de escritorio: en un teléfono
+              no había forma de acotar la búsqueda. */}
+          <div className="sticky top-0 z-10 -mx-4 bg-card px-4 pb-3 pt-1">
+            <ChipsFiltro filtros={filtros} onToggle={toggleFiltro} />
+          </div>
+          {resultados.length === 0 && !cargando && !error ? (
+            <p className="py-6 text-center text-small text-muted-foreground">
+              Sin negocios aquí. Muévete en el mapa o quita filtros.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2.5 pb-4">
+              {resultados.map((s) => (
+                <TarjetaNegocio
+                  key={s.id}
+                  s={s}
+                  activa={seleccionado === s.id}
+                  onAbrir={(x) => {
+                    marcarEnMapa(x)
+                    setHojaAbierta(false)
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+        </MobileBottomSheet>
+      )}
     </div>
   )
 }

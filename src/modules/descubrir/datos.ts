@@ -1,0 +1,193 @@
+/**
+ * LO QUE EL BUSCADOR NUEVO NECESITA PARA SUGERIR: nombres de productos, negocios y categorías que hoy son públicos.
+ * Se guarda en caché para todos, así que aquí no entra nada que dependa de quién mira ni de a quién va dirigido.
+ */
+import { cacheProtegida } from '@/lib/cache-revalidacion'
+import { sinEmpresa } from '@/lib/tenant'
+import { itemsDelInicio, nombresPublicados } from '@/modules/catalog/publico'
+import { preciosDeTarjetasParaMi } from '@/modules/checkout/publico'
+import type { OfertaPublica } from '@/modules/deals/publico-nucleo'
+import { rutaDeItem } from '@/modules/comercio/rutas'
+import { opcionesDePedidoPublico } from '@/modules/orders/publico'
+import { MARKETPLACE_TAG } from '@/modules/marketplace/cached'
+import { getCategoriesPublic, getCompaniesPublic } from '@/modules/marketplace/queries'
+import { buscarExcursionesCliente } from '@/modules/excursiones/catalogo/cliente-queries'
+import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
+import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
+import { aTarjetaDeDescuento, excursionComoProducto, hayMasPedidos, type NombreConFoto, type TarjetaDeDescuento } from './reglas'
+
+export interface NegocioSugerido {
+  readonly nombre: string
+  readonly href: string
+  readonly logo: string | null
+  readonly ciudad: string | null
+}
+
+export interface Vocabulario {
+  readonly productos: readonly NombreConFoto[]
+  readonly negocios: readonly NegocioSugerido[]
+  readonly categorias: readonly string[]
+  /** «Popular ahora»: lo que más se ha pedido. Vacío cuando no hay pedidos suficientes. */
+  readonly populares: readonly NombreConFoto[]
+}
+
+const MAX_POPULARES = 10
+
+async function leerVocabulario(): Promise<Vocabulario> {
+  const pedidos = await leerPedidosPorProducto()
+  const populares = hayMasPedidos(pedidos) ? Object.keys(pedidos).slice(0, MAX_POPULARES * 2) : []
+  const porId = new Map((populares.length > 0 ? await itemsDelInicio(undefined, { ids: populares }) : []).map((i) => [i.id, i]))
+  const [productos, negocios, categorias] = await Promise.all([
+    nombresPublicados(),
+    getCompaniesPublic({ limit: 100 }),
+    getCategoriesPublic(),
+  ])
+  return {
+    productos,
+    negocios: negocios.map((n) => ({ nombre: n.name, href: `/cliente/empresas/${n.slug}`, logo: n.logoUrl, ciudad: n.ciudad })),
+    categorias: categorias.map((c) => c.name),
+    populares: populares.flatMap((id) => porId.get(id) ?? []).slice(0, MAX_POPULARES).map((i) => ({ nombre: i.name.split(',')[0].toLowerCase(), imagen: i.imageUrl })),
+  }
+}
+
+const DIAS_DE_PEDIDOS = 90
+
+/** Cuántos pedidos distintos lleva cada producto en los últimos 90 días, de más a menos. Los cancelados y devueltos no cuentan. */
+async function leerPedidosPorProducto(): Promise<Record<string, number>> {
+  const desde = new Date(Date.now() - DIAS_DE_PEDIDOS * 24 * 3_600_000)
+  const filas = await sinEmpresa('explorar: lo más pedido entre todos los negocios (solo conteos)', (tx) =>
+    tx.$queryRaw<{ id: string; pedidos: number }[]>`
+      SELECT v."itemId" AS id, COUNT(DISTINCT l."orderId")::int AS pedidos
+      FROM "membego_order_lines" l
+      JOIN "membego_orders" o ON o."id" = l."orderId"
+      JOIN "catalog_variants" v ON v."id" = l."catalogVariantId"
+      WHERE o."createdAt" >= ${desde} AND o."status" NOT IN ('CANCELLED', 'REFUNDED')
+      GROUP BY v."itemId"
+      ORDER BY pedidos DESC, v."itemId" ASC
+      LIMIT 200`
+  )
+  return Object.fromEntries(filas.map((f) => [f.id, f.pedidos]))
+}
+
+export function pedidosPorProducto(): Promise<Record<string, number>> {
+  return cacheProtegida(leerPedidosPorProducto, ['explorar-mas-pedidos'], { revalidate: 900, siFalla: () => ({}) })()
+}
+
+/** Las excursiones con salidas por delante, como tarjetas de producto, con las categorías de su negocio. */
+async function leerExcursiones(): Promise<ProductoDelInicio[]> {
+  const excursiones = await buscarExcursionesCliente({})
+  const slugs = [...new Set(excursiones.flatMap((e) => e.empresa?.slug ?? []))]
+  if (slugs.length === 0) return []
+  const empresas = await sinEmpresa('explorar: categorías de los negocios con excursiones', (tx) =>
+    tx.company.findMany({
+      where: { slug: { in: slugs }, isPublished: true, isActive: true, esDemo: false },
+      select: { slug: true, categories: { select: { category: { select: { slug: true, active: true } } } } },
+    })
+  )
+  const porSlug = new Map(empresas.map((c) => [c.slug, c.categories.filter((x) => x.category.active).map((x) => x.category.slug)]))
+  return excursiones.flatMap((e) => {
+    const categorias = porSlug.get(e.empresa?.slug ?? '')
+    return (categorias && excursionComoProducto(e, categorias)) || []
+  })
+}
+
+export function excursionesDeExplorar(): Promise<ProductoDelInicio[]> {
+  return cacheProtegida(leerExcursiones, ['explorar-excursiones'], { revalidate: 300, tags: [MARKETPLACE_TAG], siFalla: () => [] })()
+}
+
+export function vocabularioDelBuscador(): Promise<Vocabulario> {
+  return cacheProtegida(leerVocabulario, ['buscador-vocabulario'], {
+    revalidate: 300,
+    tags: [MARKETPLACE_TAG],
+    siFalla: () => ({ productos: [], negocios: [], categorias: [], populares: [] }),
+  })()
+}
+
+/** Cada oferta que la persona puede ver, con SU precio (el mismo del carrito). Las que ya no le rebajan van al final. */
+export async function tarjetasDeDescuento(ofertas: readonly OfertaPublica[]): Promise<TarjetaDeDescuento[]> {
+  if (ofertas.length === 0) return []
+  const porEmpresa = new Map<string, string[]>()
+  for (const o of ofertas) porEmpresa.set(o.empresa.slug, [...(porEmpresa.get(o.empresa.slug) ?? []), o.varianteId])
+  const [items, empresas] = await Promise.all([
+    itemsDelInicio().catch(() => []),
+    Promise.all(
+      [...porEmpresa].map(async ([slug, ids]) => {
+        const [precios, pedido] = await Promise.all([preciosDeTarjetasParaMi(slug, ids), opcionesDePedidoPublico(slug)])
+        return [slug, { precios, pedido: pedido.habilitado }] as const
+      })
+    ),
+  ])
+  const porRuta = new Map(items.map((i) => [rutaDeItem('app', i.company.slug, i.slug), i]))
+  const porSlug = new Map(empresas)
+  const tarjetas = ofertas.map((o) => {
+    const empresa = porSlug.get(o.empresa.slug)
+    const item = porRuta.get(rutaDeItem('app', o.empresa.slug, o.itemSlug))
+    return aTarjetaDeDescuento(o, { mio: empresa?.precios[o.varianteId], item, recibePedidos: empresa?.pedido ?? false })
+  })
+  return [...tarjetas.filter((t) => !t.nota), ...tarjetas.filter((t) => t.nota)]
+}
+
+export interface NegocioDeFicha {
+  readonly id: string
+  readonly nombre: string
+  readonly slug: string
+  readonly logo: string | null
+  readonly color: string | null
+  readonly ciudad: string | null
+  readonly nota: number | null
+  readonly categorias: readonly string[]
+}
+
+/** La fila del negocio en una ficha: nombre, calificación y ciudad. Solo si está en vitrina. */
+export async function negocioDeFicha(slug: string): Promise<NegocioDeFicha | null> {
+  const c = await sinEmpresa('ficha: el negocio que la publica (por slug)', (tx) =>
+    tx.company.findFirst({
+      where: { slug, isPublished: true, isActive: true },
+      select: {
+        id: true, name: true, slug: true, logoUrl: true, colorPrimario: true, ciudad: true, averageRating: true,
+        categories: { select: { category: { select: { slug: true, active: true } } } },
+      },
+    })
+  ).catch(() => null)
+  if (!c) return null
+  return {
+    id: c.id,
+    nombre: c.name,
+    slug: c.slug,
+    logo: c.logoUrl,
+    color: c.colorPrimario,
+    ciudad: c.ciudad,
+    nota: c.averageRating != null && Number(c.averageRating) > 0 ? Number(c.averageRating) : null,
+    categorias: c.categories.filter((x) => x.category.active).map((x) => x.category.slug),
+  }
+}
+
+export const MAX_MAS_DE = 7
+export const MAX_PARECIDOS = 10
+
+export interface Parecidos {
+  /** «Más de X»: lo demás que publica ese negocio. */
+  readonly delNegocio: readonly ProductoDelInicio[]
+  /** «También te puede gustar»: de otros negocios, primero lo de su misma categoría. */
+  readonly otros: readonly ProductoDelInicio[]
+}
+
+/** Lo que acompaña a una ficha. Lo agotado no se recomienda. */
+export async function parecidosA(itemId: string | null, negocio: Pick<NegocioDeFicha, 'slug' | 'categorias'>): Promise<Parecidos> {
+  const todos = (await cargarProductos().catch(() => [])).filter((p) => p.id !== itemId && !p.agotado)
+  const ajenos = todos.filter((p) => p.empresaSlug !== negocio.slug)
+  const suya = (p: ProductoDelInicio) => p.categorias.some((c) => negocio.categorias.includes(c))
+  return {
+    delNegocio: todos.filter((p) => p.empresaSlug === negocio.slug),
+    otros: [...ajenos.filter(suya), ...ajenos.filter((p) => !suya(p))].slice(0, MAX_PARECIDOS),
+  }
+}
+
+/** «Parecidos a lo que guardaste»: productos de los mismos tipos de negocio que las promociones guardadas. */
+export async function parecidosALoGuardado(slugs: readonly string[]): Promise<ProductoDelInicio[]> {
+  if (slugs.length === 0) return []
+  const todos = (await cargarProductos().catch(() => [])).filter((p) => !p.agotado)
+  const categorias = new Set(todos.filter((p) => slugs.includes(p.empresaSlug)).flatMap((p) => p.categorias))
+  const suyas = (p: ProductoDelInicio) => p.categorias.some((c) => categorias.has(c))
+  return [...todos.filter(suyas), ...todos.filter((p) => !suyas(p))].slice(0, MAX_PARECIDOS)
+}

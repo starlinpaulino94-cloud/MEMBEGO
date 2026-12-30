@@ -16,6 +16,8 @@ interface FollowButtonProps {
   companyName: string
   /** Ruta a la que volver tras iniciar sesión. */
   redirectTo: string
+  /** Diseño nuevo: solo la píldora «Seguir» / «Siguiendo». La favorita se marca en «Mis negocios». */
+  nuevo?: boolean
 }
 
 type Estado =
@@ -27,7 +29,7 @@ type Estado =
  * Botón "Seguir empresa" del perfil público. La página está cacheada, por lo
  * que el estado por-usuario se consulta al montar vía server action.
  */
-export function FollowButton({ companyId, companyName, redirectTo }: FollowButtonProps) {
+export function FollowButton({ companyId, companyName, redirectTo, nuevo = false }: FollowButtonProps) {
   const router = useRouter()
   const [estado, setEstado] = useState<Estado>({ status: 'loading' })
   const [pending, startTransition] = useTransition()
@@ -47,33 +49,9 @@ export function FollowButton({ companyId, companyName, redirectTo }: FollowButto
     }
   }, [companyId])
 
-  if (estado.status === 'loading') {
-    return (
-      <button
-        disabled
-        className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-border bg-card px-5 py-3 text-label-lg text-muted-foreground sm:w-auto"
-      >
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Seguir
-      </button>
-    )
-  }
-
-  if (estado.status === 'anon') {
-    return (
-      <button
-        onClick={() =>
-          router.push(`/login?redirect=${encodeURIComponent(redirectTo)}`)
-        }
-        className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-primary/30 bg-card px-5 py-3 text-label-lg text-primary transition-colors duration-fast hover:bg-brand-primary-soft sm:w-auto"
-      >
-        <Plus className="h-4 w-4" aria-hidden /> Seguir empresa
-      </button>
-    )
-  }
-
-  const { following, esFavorita } = estado
-
   function handleFollow() {
+    if (estado.status !== 'ready') return
+    const { esFavorita } = estado
     startTransition(async () => {
       const res = await toggleSeguirEmpresa(companyId)
       if (res.error) {
@@ -95,6 +73,46 @@ export function FollowButton({ companyId, companyName, redirectTo }: FollowButto
       router.refresh()
     })
   }
+
+  if (nuevo && estado.status !== 'anon') {
+    const sigue = estado.status === 'ready' && estado.following
+    return (
+      <div className="tie-seguir">
+        <button type="button" onClick={handleFollow} disabled={pending || estado.status === 'loading'} data-siguiendo={sigue} className={`ini-pill${sigue ? ' des-claro' : ''}`}>
+          {sigue ? 'Siguiendo' : 'Seguir'}
+        </button>
+        {/* Qué datos verá el negocio: se dice antes de seguirlo, no se omite. */}
+        {estado.status === 'ready' && !sigue ? <p className="des-aviso">{avisoAlSeguir(companyName)}</p> : null}
+      </div>
+    )
+  }
+
+  if (estado.status === 'loading') {
+    return (
+      <button
+        disabled
+        className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-border bg-card px-5 py-3 text-label-lg text-muted-foreground sm:w-auto"
+      >
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Seguir
+      </button>
+    )
+  }
+
+  if (estado.status === 'anon') {
+    return (
+      <button
+        onClick={() =>
+          router.push(`/login?redirect=${encodeURIComponent(redirectTo)}`)
+        }
+        data-siguiendo="false"
+        className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-primary/30 bg-card px-5 py-3 text-label-lg text-primary transition-colors duration-fast hover:bg-brand-primary-soft sm:w-auto"
+      >
+        <Plus className="h-4 w-4" aria-hidden /> Seguir empresa
+      </button>
+    )
+  }
+
+  const { following, esFavorita } = estado
 
   function handleFavorita() {
     startTransition(async () => {
@@ -121,6 +139,7 @@ export function FollowButton({ companyId, companyName, redirectTo }: FollowButto
       <button
         onClick={handleFollow}
         disabled={pending}
+        data-siguiendo={following}
         className={`inline-flex flex-1 items-center justify-center gap-2 rounded-full px-5 py-3 text-label-lg transition-colors duration-fast disabled:opacity-60 sm:flex-none ${
           following
             ? 'border border-border bg-card text-foreground hover:border-primary/40'

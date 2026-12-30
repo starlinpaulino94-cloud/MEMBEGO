@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { Foto } from '@/components/cliente/inicio/Modulo'
+import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import type { PedidoDelInicio } from '@/modules/home/inicio-nuevo'
 
 /** La barra del pedido abierto, sobre la de navegar. Se esconde al bajar y vuelve al subir. */
@@ -22,7 +22,7 @@ export function PedidoEnCamino({ pedido }: { pedido: PedidoDelInicio }) {
 
   return (
     <Link href={`/cliente/pedidos/${pedido.id}`} className="ini-vivo" data-vivo data-fuera={fuera ? '' : undefined} data-testid="pedido-en-camino">
-      <Foto src={pedido.imagen} nombre={pedido.texto} sizes="2.5rem" className="ini-foto" />
+      <FotoProducto src={pedido.imagen} nombre={pedido.texto} sizes="2.5rem" className="ini-foto" />
       <span className="ini-vivo-texto">
         <b>{pedido.texto}</b>
         <span className="ini-ruta">

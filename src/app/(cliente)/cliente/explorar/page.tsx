@@ -16,6 +16,15 @@ import { EmptyState } from '@/components/system/EmptyState'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { Explorar, ExplorarCategoria, ExplorarLista, Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { NegociosLista } from '@/components/cliente/descubrir/NegociosLista'
+import { CabeceraDeOfertas } from '@/components/cliente/descubrir/OfertasNuevo'
+import { excursionesDeExplorar, pedidosPorProducto, tarjetasDeDescuento } from '@/modules/descubrir/datos'
+import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
+import { conDescuento, hayMasPedidos, ordenarProductos, ordenDe } from '@/modules/descubrir/reglas'
+import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
+import { cargarProductos, fotosDeCategorias } from '@/modules/home/inicio-nuevo-datos'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -112,6 +121,132 @@ export default async function ExplorarPage({
     if (ver === 'productos') items = { ...items, items: items.items.filter((i) => i.type !== 'SERVICE') }
   }
   const ofertaPorItem = indiceDeOfertas(ofertas)
+
+  // ── Las ofertas: las mismas tarjetas en los dos diseños ──────────────────
+  const rejillaDeOfertas = (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+      {promociones.map((p) => (
+        <div key={p.id} className="relative">
+          <PromotionCard promotion={p} hrefBase="/cliente/promociones" esquinaLibre />
+          <SavePromoButton promocionId={p.id} guardada={guardadas.has(p.id)} />
+        </div>
+      ))}
+      {ofertas.map((o) => (
+        <TarjetaOferta key={o.id} oferta={o} espacio="app" accion={<AccionObtenerOferta oferta={o} retorno={href({})} />} />
+      ))}
+    </div>
+  )
+  const paginacion =
+    pagina > 0 || items.hayMas ? (
+      <nav className="flex justify-between text-small" aria-label="Paginación">
+        {pagina > 0 ? (
+          <Link href={href({ pagina: pagina - 1 })} className="text-primary hover:underline">
+            ← Anteriores
+          </Link>
+        ) : (
+          <span />
+        )}
+        {items.hayMas ? (
+          <Link href={href({ pagina: pagina + 1 })} className="text-primary hover:underline">
+            Siguientes →
+          </Link>
+        ) : (
+          <span />
+        )}
+      </nav>
+    ) : null
+
+  // ── Diseño nuevo: las pantallas de la demo, con estos mismos datos ───────
+  if (await redisenoEncendido(user.email)) {
+    const para = { supabaseId: user.supabaseId }
+    if (ver === 'ofertas') {
+      const [ofertasParaMi, productos] = await Promise.all([ofertasPublicas({ limite: 48, para }), cargarProductos()])
+      const tarjetas = conDescuento(await tarjetasDeDescuento(ofertasParaMi), productos)
+      return (
+        <div className="ini des" data-sin-encabezado="explorar">
+          <CabeceraDeOfertas activa="descuento" />
+          <div className="des-pad">
+            {tarjetas.length > 0 ? (
+              <div className="ini-mas des-sin-borde">
+                {tarjetas.map((t) => (
+                  <TarjetaProducto key={t.id} p={t} nota={t.nota} />
+                ))}
+              </div>
+            ) : (
+              <Vacio texto="Por ahora no hay ofertas con descuento" />
+            )}
+          </div>
+        </div>
+      )
+    }
+
+    const ordenar = (lista: readonly ProductoDelInicio[], negocios: readonly { slug: string; averageRating?: unknown }[], pedidos: Readonly<Record<string, number>>) =>
+      ordenarProductos(lista, ordenDe(params.orden), new Map(negocios.map((c) => [c.slug, Number(c.averageRating ?? 0)])), pedidos)
+
+    // Una categoría abierta desde el Inicio.
+    if (ver === 'negocios' && params.ver === undefined && !search && categoriaActiva) {
+      const [productos, excursiones] = await Promise.all([cargarProductos({ categoriaNegocio }), excursionesDeExplorar()])
+      const todo = [...excursiones.filter((e) => e.categorias.includes(categoriaActiva.slug)), ...productos]
+      return <ExplorarCategoria categoria={categoriaActiva} orden={ordenDe(params.orden)} productos={ordenar(todo, companies, {})} />
+    }
+
+    // Explorar: categorías a la izquierda y productos a la derecha.
+    if (ver === 'negocios' && params.ver === undefined && !search) {
+      const activa = categorias.find((c) => c.slug === params.en) ?? null
+      const suya = activa ? { categoriaNegocio: activa.slug } : {}
+      const [negocios, productos, excursiones, pedidos, ofertasParaMi, fotos] = await Promise.all([
+        activa ? getCompaniesPublic({ category: activa.slug, limit: 100 }) : companies,
+        cargarProductos(suya),
+        excursionesDeExplorar(),
+        pedidosPorProducto(),
+        ofertasPublicas({ ...suya, limite: 48, para }),
+        activa ? {} : fotosDeCategorias(categorias.map((c) => c.slug)),
+      ])
+      const todo = [...productos, ...excursiones.filter((e) => !activa || e.categorias.includes(activa.slug))]
+      return (
+        <Explorar
+          categorias={categorias}
+          activa={activa}
+          fotos={fotos}
+          negocios={negocios.map((n) => ({ id: n.id, slug: n.slug, name: n.name, foto: n.bannerUrl ?? n.logoUrl }))}
+          descuentos={conDescuento(await tarjetasDeDescuento(ofertasParaMi), productos)}
+          productos={ordenar(todo, negocios, pedidos)}
+          orden={ordenDe(params.orden)}
+          hayPedidos={hayMasPedidos(pedidos)}
+        />
+      )
+    }
+
+    // Listas completas: enlaces que la app ya reparte (todos los negocios, todo el catálogo, una búsqueda).
+    if (ver === 'negocios') {
+      return (
+        <ExplorarLista titulo={categoriaActiva && !search ? `Negocios de ${categoriaActiva.name}` : 'Negocios'}>
+          {companies.length > 0 ? (
+            <NegociosLista negocios={companies} seguidasIds={[...seguidas]} />
+          ) : (
+            <Vacio texto={search ? `Sin negocios para «${search}»` : 'Todavía no hay negocios aquí'} href="/cliente/explorar" accion="Ver categorías" />
+          )}
+        </ExplorarLista>
+      )
+    }
+    // Las mismas tarjetas del Inicio, en el orden de la lista y con el precio de esta persona.
+    const porId = new Map((await cargarProductos({ ids: items.items.map((i) => i.id) })).map((p) => [p.id, p]))
+    const productos = items.items.flatMap((i) => porId.get(i.id) ?? [])
+    return (
+      <ExplorarLista titulo={ver === 'servicios' ? 'Servicios' : 'Productos'}>
+        {productos.length > 0 ? (
+          <div className="ini-mas des-sin-borde">
+            {productos.map((p) => (
+              <TarjetaProducto key={p.id} p={p} />
+            ))}
+          </div>
+        ) : (
+          <Vacio texto="Aún no hay productos aquí" href="/cliente/inicio" accion="Ver inicio" />
+        )}
+        {paginacion}
+      </ExplorarLista>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -311,17 +446,7 @@ export default async function ExplorarPage({
                 {categoriaActiva ? ` en ${categoriaActiva.name}` : ''}
                 {search ? ` para «${search}»` : ''}
               </p>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-                {promociones.map((p) => (
-                  <div key={p.id} className="relative">
-                    <PromotionCard promotion={p} hrefBase="/cliente/promociones" esquinaLibre />
-                    <SavePromoButton promocionId={p.id} guardada={guardadas.has(p.id)} />
-                  </div>
-                ))}
-                {ofertas.map((o) => (
-                  <TarjetaOferta key={o.id} oferta={o} espacio="app" accion={<AccionObtenerOferta oferta={o} retorno={href({})} />} />
-                ))}
-              </div>
+              {rejillaDeOfertas}
             </>
           )}
         </>

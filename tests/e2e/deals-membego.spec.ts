@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, itemSembrado, sucursalSembrada, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
+import { conDisenoNuevo, esperarPrecioDeCompra } from './ficha-arnes'
 
 /**
  * OFERTAS CON PRESUPUESTO · de punta a punta (F5.2).
@@ -46,10 +47,22 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
   /** Donde se OBTIENE una oferta: Explorar ofertas, dentro de la app. La landing solo la muestra y traspasa. */
   const OFERTAS_EN_LA_APP = '/cliente/explorar?ver=ofertas'
 
-  async function obtener(p: Page, url: string) {
+  /** La tarjeta de la oferta en la vitrina: la de siempre es de la oferta; la de la demo es la de su producto y lleva la oferta en el enlace. */
+  const tarjetaDe = async (p: Page) =>
+    (await conDisenoNuevo(p)) ? p.getByRole('main').locator(`a[href*="/catalogo/"][href*="oferta=${dealId}"]`).first() : p.getByRole('article', { name: TITULO })
+
+  async function obtener(p: Page, url: string, yaLaTiene = false) {
     await p.goto(url)
-    const tarjeta = p.getByRole('article', { name: TITULO })
+    const tarjeta = await tarjetaDe(p)
     await expect(tarjeta).toBeVisible()
+    if (await conDisenoNuevo(p)) {
+      // Diseño nuevo: la tarjeta abre el producto (ahí se compra por el carrito). El cupón se obtiene en la pantalla de la oferta.
+      await tarjeta.click()
+      // Una vez por persona: a quien ya la obtuvo, el producto le cuesta lo normal y se lo dice.
+      await esperarPrecioDeCompra(p, yaLaTiene ? 'RD$500.00' : 'RD$400.00')
+      await p.goto(`/cliente/ofertas/${dealId}`)
+      return p.getByRole('main').getByRole('button', { name: 'Obtener oferta' }).click()
+    }
     await tarjeta.getByRole('button', { name: 'Obtener oferta' }).click()
   }
 
@@ -151,8 +164,8 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     await entrarComo(ctx, 'dealsCliente', BASE)
     await p.goto(p.url())
     await expect(p).toHaveURL(new RegExp(`${destino}$`))
-    const reservar = p.getByRole('form', { name: 'Reservar este servicio' })
-    await expect(reservar.getByTestId('compra-precio')).toContainText('RD$400.00')
+    await expect(p.getByRole('form', { name: 'Reservar este servicio' })).toBeVisible()
+    await esperarPrecioDeCompra(p, 'RD$400.00')
     await ctx.close()
   })
 
@@ -199,7 +212,7 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     expect(r.savings.toFixed(2)).toBe('100.00')
 
     // Volver a pulsar «Obtener oferta» lleva al MISMO pedido: no se crea otro ni se aparta más presupuesto.
-    await obtener(p, OFERTAS_EN_LA_APP)
+    await obtener(p, OFERTAS_EN_LA_APP, true)
     await expect(p).toHaveURL(new RegExp(`/cliente/pedidos/${pedidoId}$`), { timeout: 30_000 })
     expect(await prismaDeArnes().dealClaim.count({ where: { dealId } })).toBe(1)
     expect((await oferta()).budgetReserved.toFixed(2)).toBe('100.00')
@@ -290,9 +303,9 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     await entrarComo(tres, 'dealsCliente3', BASE)
     // Si la vitrina aún enseña la tarjeta (va atrasada), el servidor manda: dice que se agotó y no crea nada.
     await p3.goto(OFERTAS_EN_LA_APP)
-    const tarjeta = p3.getByRole('article', { name: TITULO })
+    const tarjeta = await tarjetaDe(p3)
     if (await tarjeta.count()) {
-      await tarjeta.getByRole('button', { name: 'Obtener oferta' }).click()
+      await obtener(p3, OFERTAS_EN_LA_APP)
       await expect(p3.getByText(/se agotó/).first()).toBeVisible({ timeout: 20_000 })
     }
     expect(await prismaDeArnes().dealClaim.count({ where: { dealId } })).toBe(2)
@@ -331,7 +344,7 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     const p3 = await tres.newPage()
     await entrarComo(tres, 'dealsCliente3', BASE)
     await p3.goto(OFERTAS_EN_LA_APP)
-    await expect(p3.getByRole('article', { name: TITULO })).toHaveCount(0)
+    await expect(await tarjetaDe(p3)).toHaveCount(0)
     expect(await prismaDeArnes().dealClaim.count({ where: { dealId } })).toBe(2)
     await tres.close()
 

@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext } from '@playwright/test'
 import { diaLocal } from '../../src/modules/reportes/rango'
 import { asegurarUsuario, cookieDeSesion, cerrarPrisma, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
+import { conDisenoNuevo } from './ficha-arnes'
 
 /**
  * EL RECORRIDO DE CERO A LA HOJA DE PAGO, contando toques (Fase 2 · tarjeta 2.6).
@@ -49,10 +50,18 @@ for (const [rubro, toques] of [
     await entrarSinFicha(context, baseURL!)
 
     await page.goto(`/cliente/empresas/${e.slug}`)
-    const url = page.url()
     let dados = 0
+    // En la tienda de la demo la membresía es una tarjeta que abre su plan, y se elige en él: son dos toques más.
+    const nuevo = await conDisenoNuevo(page)
+    if (nuevo) {
+      await page.getByRole('tab', { name: 'Membresías' }).click()
+      await page.getByRole('link', { name: /Plan Recorrido/ }).click()
+      await expect(page).toHaveURL(/\/cliente\/planes\//)
+      dados += 2
+    }
+    const url = page.url()
 
-    await page.getByRole('button', { name: 'Obtener' }).click()
+    await page.getByRole('button', { name: nuevo ? 'Elegir este plan' : 'Obtener' }).click()
     dados++
     if (rubro === 'carwash') {
       await page.getByRole('button', { name: /Sedán/ }).click()
@@ -62,7 +71,7 @@ for (const [rubro, toques] of [
     const hoja = page.getByRole('dialog', { name: 'Completa tu compra' })
     await expect(hoja).toBeVisible()
     await expect(hoja.getByText('Total a pagar')).toBeVisible()
-    expect(dados).toBe(toques)
+    expect(dados).toBe(nuevo ? toques + 2 : toques)
     expect(page.url()).toBe(url)
 
     const compra = await prismaDeArnes().membership.findMany({ where: { companyId: e.companyId } })
@@ -103,9 +112,11 @@ test('la barra separa el Marketplace de Mis negocios, y cada negocio se abre des
   await page.goto('/cliente/inicio')
   // El diseño nuevo (detrás del interruptor) le llama «Explorar».
   await barra.getByRole('link', { name: /^(Marketplace|Explorar)$/ }).click()
-  await expect(page).toHaveURL(/\/cliente\/explorar\?ver=ofertas$/)
-  const pestanas = page.getByRole('navigation', { name: 'Qué explorar' })
-  await expect(pestanas.getByRole('link')).toHaveText(['Ofertas', 'Negocios'])
+  // Hoy entra por las ofertas, con sus dos pestañas. El diseño nuevo entra por la portada de la demo, con los negocios a la vista.
+  await expect(page).toHaveURL(/\/cliente\/explorar(\?ver=ofertas)?$/)
+  const nuevo = !page.url().includes('ver=ofertas')
+  if (nuevo) await expect(page.getByRole('heading', { name: 'Negocios' })).toBeVisible()
+  else await expect(page.getByRole('navigation', { name: 'Qué explorar' }).getByRole('link')).toHaveText(['Ofertas', 'Negocios'])
 
   // Con el diseño nuevo «Mis negocios» ya no está en la barra: es la primera fila de «Cuenta».
   const directo = barra.getByRole('link', { name: 'Mis negocios' })
@@ -116,7 +127,7 @@ test('la barra separa el Marketplace de Mis negocios, y cada negocio se abre des
   }
   await expect(page.getByRole('heading', { name: 'Mis negocios' })).toBeVisible()
   const fila = page.getByRole('link', { name: new RegExp(`Recorrido barra ${SUFIJO}`) })
-  await expect(fila).toContainText('La sigues · planes desde')
+  await expect(fila).toContainText(nuevo ? 'Lo sigues' : 'La sigues · planes desde')
   await fila.click()
   await expect(page).toHaveURL(new RegExp(`/cliente/empresas/${e.slug}$`))
 })
@@ -149,15 +160,25 @@ test('en la página del negocio, «Seguir» abre sus ofertas reservadas y se res
   await page.goto(`/cliente/empresas/${e.slug}`)
   // Dentro de <main>: mientras llega la página, Next la arma en un contenedor oculto aparte.
   const main = page.getByRole('main')
-  await expect(main.getByText('1 oferta solo para quienes siguen este negocio')).toBeVisible()
+  await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
+  const nuevo = await conDisenoNuevo(page)
   await expect(main.getByText(titulo)).toHaveCount(0)
-  await main.locator('#ofertas').getByRole('button', { name: 'Seguir empresa' }).click()
-  await expect(main.locator('#ofertas').getByText(titulo)).toBeVisible()
-  await expect(main.getByText(/solo para quienes siguen/)).toHaveCount(0)
-  await expect(main.getByText('La sigues · planes desde')).toBeVisible()
+  if (nuevo) {
+    // Antes de seguir se dice qué datos verá el negocio; al seguir, la promoción reservada aparece en «Productos».
+    await expect(main.getByText(/podrá ver tu nombre, teléfono y correo/)).toBeVisible()
+    await main.getByRole('button', { name: 'Seguir', exact: true }).click()
+    await expect(main.getByRole('button', { name: 'Siguiendo' })).toBeVisible()
+    await expect(main.getByText(titulo)).toBeVisible()
+  } else {
+    await expect(main.getByText('1 oferta solo para quienes siguen este negocio')).toBeVisible()
+    await main.locator('#ofertas').getByRole('button', { name: 'Seguir empresa' }).click()
+    await expect(main.locator('#ofertas').getByText(titulo)).toBeVisible()
+    await expect(main.getByText(/solo para quienes siguen/)).toHaveCount(0)
+    await expect(main.getByText('La sigues · planes desde')).toBeVisible()
+  }
 
   // Se reserva en ESTE negocio aunque la sesión no lo tenga como activo.
-  await main.locator('#citas').getByRole('link', { name: 'Reservar cita' }).click()
+  await (nuevo ? main : main.locator('#citas')).getByRole('link', { name: 'Reservar cita' }).click()
   await expect(page).toHaveURL(new RegExp(`/cliente/citas\\?empresa=${e.slug}`))
   // Se reserva MAÑANA: de noche (hora dominicana) hoy ya no quedan turnos con la anticipación mínima y la prueba fallaba por la hora.
   const manana = diaLocal(new Date(Date.now() + 86_400_000), 'America/Santo_Domingo')

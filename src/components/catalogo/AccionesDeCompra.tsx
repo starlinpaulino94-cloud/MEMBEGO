@@ -1,5 +1,6 @@
 import type { FichaDeItemDatos } from '@/modules/comercio/ficha-item'
-import { AgregarAlCarrito } from '@/components/checkout/AgregarAlCarrito'
+import { ETIQUETA_DISPONIBILIDAD } from '@/modules/catalog/publico-nucleo'
+import { AgregarAlCarrito, type FichaDeCompra } from '@/components/checkout/AgregarAlCarrito'
 import type { PrecioParaLaPersona } from '@/modules/checkout/service'
 
 /**
@@ -11,16 +12,25 @@ import type { PrecioParaLaPersona } from '@/modules/checkout/service'
  * consulta y llevan a la app mediante `TraspasoALaApp`. La guardia
  * `tests/separacion-landing-app.test.ts` lo vigila.
  */
-export function CompraDeLaFicha({ ficha, precios }: { ficha: FichaDeItemDatos; precios: Record<string, PrecioParaLaPersona> }) {
+export function CompraDeLaFicha({ ficha, precios, nuevo }: { ficha: FichaDeItemDatos; precios: Record<string, PrecioParaLaPersona>; nuevo?: Pick<FichaDeCompra, 'agenda' | 'obtener' | 'inicial'> }) {
   const { item, pedido, servicio } = ficha
-  if (!pedido?.habilitado) return null
+  // En el diseño nuevo también se opera sin carrito: lo que se reserva en la agenda o se obtiene como cupón.
+  const sinCarrito = Boolean(nuevo?.agenda || nuevo?.obtener)
+  if (!sinCarrito) {
+    if (!pedido?.habilitado) return null
+  }
   return (
     <AgregarAlCarrito
       companySlug={item.company.slug}
       moneda={item.currency}
       conVariantes={item.hasVariants}
       servicio={servicio}
-      variantes={item.variants.map((v) => ({ id: v.id, name: v.name, price: v.price, precioConOferta: precios[v.id]?.oferta ? precios[v.id].precio : undefined, available: v.available }))}
+      nuevo={nuevo && { ...nuevo, servicio: item.name, sucursales: pedido?.sucursales ?? [] }}
+      variantes={item.variants.map((v) => {
+        const atributos = Object.values(v.attributes).join(' · ')
+        const detalle = [atributos !== v.name ? atributos : '', v.disponibilidad !== 'DISPONIBLE' ? ETIQUETA_DISPONIBILIDAD[v.disponibilidad] : ''].filter(Boolean).join(' · ')
+        return { id: v.id, name: v.name, price: v.price, precioConOferta: precios[v.id]?.oferta ? precios[v.id].precio : undefined, available: v.available, detalle }
+      })}
     />
   )
 }

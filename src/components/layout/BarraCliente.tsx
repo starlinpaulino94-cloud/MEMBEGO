@@ -65,11 +65,10 @@ export function BarraCliente() {
               aria-label={nombre}
               aria-current={activo ? 'page' : undefined}
               data-testid={label === 'Carrito' ? 'carrito-icono' : undefined}
-              className={cn(
-                'relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-overline',
-                activo || esQr ? 'text-primary' : 'text-muted-foreground',
-                activo && 'font-bold!'
-              )}
+              // Sin `cn`: al juntar `text-overline` con un color, se come el tamaño y las letras salen de 14 en vez de 12.
+              className={`relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-overline ${
+                activo || esQr ? 'text-primary' : 'text-muted-foreground'
+              }${activo ? ' font-bold!' : ''}`}
             >
               {esQr ? (
                 <span className="-mt-7 grid size-[3.1875rem] place-items-center rounded-full bg-primary text-primary-foreground ring-[5px] ring-background">

@@ -44,6 +44,9 @@ export function ReservarCita({
   compraId,
   compraTitulo,
   empresaId,
+  servicioInicial,
+  sucursalInicial,
+  cupon = null,
 }: {
   fecha: string
   etiquetaFecha: string
@@ -61,6 +64,11 @@ export function ReservarCita({
   compraTitulo?: string | null
   /** Negocio elegido desde su página; sin él se reserva en el activo de la sesión. */
   empresaId?: string
+  /** Lo que se trae puesto desde la ficha de un servicio. */
+  servicioInicial?: string
+  sucursalInicial?: string
+  /** La oferta con la que reserva. `fuera`: los turnos de este día que empiezan cuando el cupón ya venció. */
+  cupon?: { id: string; code: string; precio: string; precioNormal: string; vence: string; fuera: string[] } | null
 }) {
   const [horaSeleccionada, setHoraSeleccionada] = useState<string | null>(null)
   const [state, formAction, pending] = useActionState(reservarCita, init)
@@ -82,6 +90,8 @@ export function ReservarCita({
       </p>
     )
   }
+
+  const sinCupon = cupon !== null && horaSeleccionada !== null && cupon.fuera.includes(horaSeleccionada)
 
   const hayDisponibles = slots.some((s) => s.libres > 0 && !s.vencido)
 
@@ -134,6 +144,18 @@ export function ReservarCita({
             </DialogDescription>
           </DialogHeader>
 
+          {cupon ? (
+            sinCupon ? (
+              <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground">
+                <b>Tu cupón vence antes de esta cita.</b> Vale hasta el {cupon.vence} Si reservas este turno pagas {cupon.precioNormal}, no {cupon.precio}. Elige uno anterior para usar la oferta.
+              </p>
+            ) : (
+              <p className="rounded-xl bg-muted/40 p-3 text-sm text-foreground">
+                Pagas <b>{cupon.precio}</b> con tu cupón {cupon.code}.
+              </p>
+            )
+          ) : null}
+
           {notas && (
             <p className="rounded-xl bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
               {notas}
@@ -142,6 +164,9 @@ export function ReservarCita({
 
           <form action={formAction} className="space-y-4">
             {empresaId && <input type="hidden" name="empresaId" value={empresaId} />}
+            {cupon && sucursales.length === 1 ? <input type="hidden" name="sucursalId" value={sucursales[0]!.id} /> : null}
+            {cupon ? <input type="hidden" name="cuponId" value={cupon.id} /> : null}
+            {sinCupon ? <input type="hidden" name="sinCupon" value="1" /> : null}
             <input type="hidden" name="fecha" value={fecha} />
             <input type="hidden" name="hora" value={horaSeleccionada ?? ''} />
             {compraId && <input type="hidden" name="compraId" value={compraId} />}
@@ -162,7 +187,7 @@ export function ReservarCita({
                 <select
                   name="sucursalId"
                   required
-                  defaultValue=""
+                  defaultValue={sucursalInicial ?? ''}
                   className="mt-1.5 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="" disabled>
@@ -201,6 +226,7 @@ export function ReservarCita({
               ¿Qué necesitas? (opcional)
               <textarea
                 name="servicio"
+                defaultValue={servicioInicial}
                 rows={2}
                 maxLength={300}
                 placeholder="Ej.: lavado completo y aspirado"
@@ -210,7 +236,7 @@ export function ReservarCita({
 
             <Button type="submit" disabled={pending} className="min-h-12 w-full gap-2 font-bold">
               {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarCheck2 className="h-4 w-4" />}
-              Reservar este turno
+              {sinCupon ? `Reservar por ${cupon.precioNormal}` : 'Reservar este turno'}
             </Button>
           </form>
         </DialogContent>
