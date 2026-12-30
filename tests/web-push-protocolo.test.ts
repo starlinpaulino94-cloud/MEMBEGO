@@ -93,6 +93,14 @@ test('generarClavesVapid + validarClavesVapid: las claves generadas pasan la val
   assert.match(validarClavesVapid({ ...claves, privada: aBase64Url(randomBytes(31)), sujeto: 'mailto:a@b.c' }) ?? '', /privada/)
 })
 
+test('generarClavesVapid: la privada mide siempre 32 bytes, también cuando empieza por cero', () => {
+  // Node recorta los ceros iniciales: ~1 de cada 256 claves salía de 31 bytes. Con 4000 es casi seguro que toque alguna.
+  for (let i = 0; i < 4000; i++) {
+    const claves = generarClavesVapid()
+    assert.equal(validarClavesVapid({ ...claves, sujeto: 'mailto:hola@membego.com' }), null)
+  }
+})
+
 test('firmarVapid: el JWT se verifica con la clave pública, apunta al origen del endpoint y caduca en 12 h', () => {
   const claves = { ...generarClavesVapid(), sujeto: 'mailto:hola@membego.com' }
   const ahora = 1_800_000_000
