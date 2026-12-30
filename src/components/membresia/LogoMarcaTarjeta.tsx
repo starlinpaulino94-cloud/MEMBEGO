@@ -31,7 +31,7 @@ export function LogoMarcaTarjeta({
     <span
       aria-hidden="true"
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-md border border-border/70 bg-muted/40',
+        'inline-flex shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/40',
         esChico ? 'h-6 w-9' : 'h-7 w-11',
         className
       )}
