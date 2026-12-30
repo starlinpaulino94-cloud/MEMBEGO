@@ -936,6 +936,7 @@
   & .cer-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; padding: 0.25rem var(--ini-borde) 1rem; }
   & .cer-caja { border-radius: 1.875rem; }
   & .cer-mapa { height: min(24rem, 56svh); }
+  & .cer-mapa .mg-pin__oferta { display: none; }
   & .cer-lista { min-width: 0; }
   & .cer-lista ul { list-style: none; }
   & .cer-fila { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.375rem; }
