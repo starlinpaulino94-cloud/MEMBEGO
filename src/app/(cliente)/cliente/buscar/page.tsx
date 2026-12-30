@@ -17,6 +17,11 @@ import { TarjetaOferta } from '@/components/deals/TarjetaOferta'
 import { claveDeItem, indiceDeOfertas } from '@/modules/comercio/vitrina'
 import { SavePromoButton } from '@/components/cliente/SavePromoButton'
 import { FiltersSidebar } from './FiltersSidebar'
+import { BuscadorNuevo } from '@/components/cliente/descubrir/BuscadorNuevo'
+import { ResultadosNuevos } from '@/components/cliente/descubrir/ResultadosNuevos'
+import { vocabularioDelBuscador } from '@/modules/descubrir/datos'
+import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import type { PromotionPublic } from '@/modules/marketplace/types'
 
 interface BuscarPageProps {
@@ -28,6 +33,8 @@ interface BuscarPageProps {
     fh?: string
     stock?: string
     p?: string
+    /** Solo en el diseño nuevo: `vistos` abre el historial de navegación. */
+    ver?: string
   }>
 }
 
@@ -66,6 +73,15 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   ])
 
   const query = params.q ?? ''
+
+  // Diseño nuevo: la pantalla de la demo. Sin búsqueda no hay nada que pedir al servidor.
+  const nuevo = !!user && (await redisenoEncendido(user.email))
+  const quien = user?.supabaseId ?? ''
+  if (nuevo && (params.ver === 'vistos' || !query.trim())) {
+    return (
+      <BuscadorNuevo q="" ver={params.ver === 'vistos' ? 'vistos' : null} quien={quien} vocabulario={await vocabularioDelBuscador()} />
+    )
+  }
 
   const [resultado, guardadasIds] = await Promise.all([
     // Sin cast: `buscarUnificado` ya declara su forma (BuscadorUnificadoResult).
@@ -170,6 +186,49 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   const chipReposo =
     'inline-flex min-h-10 shrink-0 items-center rounded-full border border-border bg-card px-4 text-label-lg text-muted-foreground transition hover:text-foreground active:scale-[0.97]'
 
+  const chips =
+    categorias.length > 0 || excursiones.length > 0 ? (
+      <nav aria-label="Filtros rápidos" className={nuevo ? 'des-chips' : 'relative no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1'}>
+        <Link href={chipHref({ cat: null })} aria-current={!params.cat ? 'page' : undefined} className={nuevo ? 'des-chip' : !params.cat ? chipActivo : chipReposo}>
+          Todas
+        </Link>
+        {categorias.map((c) => (
+          <Link key={c} href={chipHref({ cat: c })} aria-current={params.cat === c ? 'page' : undefined} className={nuevo ? 'des-chip' : params.cat === c ? chipActivo : chipReposo}>
+            {c}
+          </Link>
+        ))}
+        <Link
+          href={chipHref({ stock: params.stock === '1' ? null : '1' })}
+          aria-current={params.stock === '1' ? 'page' : undefined}
+          className={nuevo ? 'des-chip' : params.stock === '1' ? chipActivo : chipReposo}
+        >
+          Solo con cupos
+        </Link>
+      </nav>
+    ) : null
+
+  if (nuevo) {
+    // El mismo texto que filtra el catálogo, con el precio que le toca a esta persona.
+    const empresaElegida = params.emp ? empresasMap.get(params.emp)?.slug : undefined
+    const [encontrados, vocabulario] = await Promise.all([cargarProductos({ q: query }), vocabularioDelBuscador()])
+    return (
+      <BuscadorNuevo key={query} q={query} ver={null} quien={quien} vocabulario={vocabulario}>
+        <ResultadosNuevos
+          q={query}
+          params={params}
+          chips={chips}
+          filtros={categorias.length > 0 || empresasFiltro.length > 0 ? <FiltersSidebar categorias={categorias} empresas={empresasFiltro} /> : null}
+          empresas={empresas}
+          productos={params.emp ? encontrados.filter((p) => p.empresaSlug === empresaElegida) : encontrados}
+          ofertas={ofertas}
+          promociones={promociones}
+          excursiones={excursiones}
+          guardadasIds={guardadasIds}
+        />
+      </BuscadorNuevo>
+    )
+  }
+
   return (
     <div className="space-y-5 animate-fade-up">
       {/* ── Cabecera: el buscador vive en la carcasa; aquí, el resultado ── */}
@@ -185,37 +244,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
       </header>
 
       {/* ── Chips rápidos: categoría y cupos, como en el catálogo ───────── */}
-      {(categorias.length > 0 || excursiones.length > 0) && (
-        <nav
-          aria-label="Filtros rápidos"
-          className="relative no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
-        >
-          <Link
-            href={chipHref({ cat: null })}
-            aria-current={!params.cat ? 'page' : undefined}
-            className={!params.cat ? chipActivo : chipReposo}
-          >
-            Todas
-          </Link>
-          {categorias.map((c) => (
-            <Link
-              key={c}
-              href={chipHref({ cat: c })}
-              aria-current={params.cat === c ? 'page' : undefined}
-              className={params.cat === c ? chipActivo : chipReposo}
-            >
-              {c}
-            </Link>
-          ))}
-          <Link
-            href={chipHref({ stock: params.stock === '1' ? null : '1' })}
-            aria-current={params.stock === '1' ? 'page' : undefined}
-            className={params.stock === '1' ? chipActivo : chipReposo}
-          >
-            Solo con cupos
-          </Link>
-        </nav>
-      )}
+      {chips}
 
       {/* ── Filtros avanzados + resultados. Sin materia que filtrar (aún
           no se buscó nada), el panel no se enseña. ─────────────────────── */}

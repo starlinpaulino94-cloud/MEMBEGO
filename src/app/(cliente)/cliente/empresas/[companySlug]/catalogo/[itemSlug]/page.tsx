@@ -7,6 +7,8 @@ import { cargarFichaDeItem, paraLaPersona } from '@/modules/comercio/ficha-item'
 import { preciosDeLaFichaParaMi } from '@/modules/checkout/publico'
 import { FichaDeItem } from '@/components/catalogo/FichaDeItem'
 import { CompraDeLaFicha } from '@/components/catalogo/AccionesDeCompra'
+import { RegistrarVisto } from '@/components/cliente/descubrir/RegistrarVisto'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 interface Props {
   params: Promise<{ companySlug: string; itemSlug: string }>
@@ -35,5 +37,11 @@ export default async function FichaDeItemEnLaAppPage({ params }: Props) {
   if (!publica) notFound()
   const precios = publica.ofertas.length > 0 ? await preciosDeLaFichaParaMi(publica.item.company.slug, publica.item.variants.map((v) => v.id)) : {}
   const ficha = paraLaPersona(publica, precios)
-  return <FichaDeItem ficha={ficha} espacio="app" ranuraOferta={null} ranuraCompra={<CompraDeLaFicha ficha={ficha} precios={precios} />} />
+  return (
+    <>
+      {/* El historial de navegación del buscador nuevo, solo en este teléfono. */}
+      {(await redisenoEncendido(user.email)) ? <RegistrarVisto id={ficha.item.id} quien={user.supabaseId} /> : null}
+      <FichaDeItem ficha={ficha} espacio="app" ranuraOferta={null} ranuraCompra={<CompraDeLaFicha ficha={ficha} precios={precios} />} />
+    </>
+  )
 }

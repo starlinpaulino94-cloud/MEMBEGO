@@ -245,17 +245,32 @@ export interface ItemDelInicio extends ItemPublicoDetalle {
   categorias: string[]
 }
 
-/** Lo publicado por todas las empresas, para «Elegido para ti» y «Menos de …» del Inicio. */
-export async function itemsDelInicio(limite = MAX_ITEMS_PUBLICOS): Promise<ItemDelInicio[]> {
+/**
+ * Lo publicado por todas las empresas, para «Elegido para ti» y «Menos de …» del Inicio. Con filtro, lo mismo para Buscar (`q`),
+ * una categoría de negocio (`categoriaNegocio`) o el historial de la persona (`ids`): siempre solo lo que hoy es público.
+ */
+export async function itemsDelInicio(
+  limite = MAX_ITEMS_PUBLICOS,
+  filtro: { q?: string; categoriaNegocio?: string; ids?: readonly string[] } = {},
+): Promise<ItemDelInicio[]> {
   const tope = Math.min(Math.max(limite, 1), MAX_ITEMS_PUBLICOS)
   const candidatas = await sinEmpresa('inicio: empresas con catálogo público', (tx) =>
     tx.catalogItem.findMany({ where: { company: EMPRESA_VISIBLE, ...itemVisible(new Date()) }, distinct: ['companyId'], select: { companyId: true } })
   )
   const permitidas = [...(await conCatalogo(candidatas.map((c) => c.companyId)))]
   if (permitidas.length === 0) return []
+  const q = normalizarBusqueda(filtro.q)
+  const categoria = normalizarBusqueda(filtro.categoriaNegocio)
   const filas = await sinEmpresa('inicio: productos y servicios publicados', (tx) =>
     tx.catalogItem.findMany({
-      where: { companyId: { in: permitidas }, company: EMPRESA_VISIBLE, ...itemVisible(new Date()) },
+      where: {
+        companyId: { in: permitidas },
+        company: categoria ? { ...EMPRESA_VISIBLE, categories: { some: { category: { slug: categoria, active: true } } } } : EMPRESA_VISIBLE,
+        ...itemVisible(new Date()),
+        // `OR` suelto, como en `catalogoPublicoGlobal`: `itemVisible` ya usa `AND` y otro `AND` aquí lo borraría.
+        ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { description: { contains: q, mode: 'insensitive' as const } }] } : {}),
+        ...(filtro.ids ? { id: { in: [...filtro.ids] } } : {}),
+      },
       include: {
         ...INCLUIR,
         company: { select: { ...INCLUIR.company.select, categories: { select: { category: { select: { slug: true, active: true } } } } } },
@@ -393,4 +408,22 @@ export async function catalogoPublicoGlobal(f: FiltrosDescubrimiento = {}): Prom
     console.error('[catalogoPublicoGlobal]', e)
     throw e
   }
+}
+
+/** Solo nombre y foto de lo publicado, para sugerir mientras se escribe en el buscador. */
+export async function nombresPublicados(limite = 300): Promise<{ nombre: string; imagen: string | null }[]> {
+  const candidatas = await sinEmpresa('buscador: empresas con catálogo público', (tx) =>
+    tx.catalogItem.findMany({ where: { company: EMPRESA_VISIBLE, ...itemVisible(new Date()) }, distinct: ['companyId'], select: { companyId: true } })
+  )
+  const permitidas = [...(await conCatalogo(candidatas.map((c) => c.companyId)))]
+  if (permitidas.length === 0) return []
+  const filas = await sinEmpresa('buscador: nombres de lo publicado', (tx) =>
+    tx.catalogItem.findMany({
+      where: { companyId: { in: permitidas }, company: EMPRESA_VISIBLE, ...itemVisible(new Date()) },
+      select: { name: true, images: { take: 1, orderBy: { position: 'asc' }, select: { path: true, variantesBase: true } } },
+      orderBy: [{ publishedAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
+      take: limite,
+    })
+  )
+  return filas.map((f) => ({ nombre: f.name, imagen: (f.images[0] && urlImagenCatalogo(f.images[0], 'tarjeta')) || null }))
 }

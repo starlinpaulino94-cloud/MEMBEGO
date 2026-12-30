@@ -179,8 +179,9 @@ export function FiltersSidebar({
           <legend className="mb-2.5 text-overline">Fechas</legend>
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-caption">Desde</label>
+              <label htmlFor="filtro-desde" className="mb-1 block text-caption">Desde</label>
               <input
+                id="filtro-desde"
                 type="date"
                 value={activeFechaDesde}
                 onChange={(e) => handleFilterChange('fd', e.target.value)}
@@ -189,8 +190,9 @@ export function FiltersSidebar({
               />
             </div>
             <div>
-              <label className="mb-1 block text-caption">Hasta</label>
+              <label htmlFor="filtro-hasta" className="mb-1 block text-caption">Hasta</label>
               <input
+                id="filtro-hasta"
                 type="date"
                 value={activeFechaHasta}
                 onChange={(e) => handleFilterChange('fh', e.target.value)}

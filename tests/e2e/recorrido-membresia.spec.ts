@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test'
+import { diaLocal } from '../../src/modules/reportes/rango'
 import { asegurarUsuario, cookieDeSesion, cerrarPrisma, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 
 /**
@@ -102,9 +103,12 @@ test('la barra separa el Marketplace de Mis negocios, y cada negocio se abre des
   await page.goto('/cliente/inicio')
   // El diseño nuevo (detrás del interruptor) le llama «Explorar».
   await barra.getByRole('link', { name: /^(Marketplace|Explorar)$/ }).click()
-  await expect(page).toHaveURL(/\/cliente\/explorar\?ver=ofertas$/)
+  // Hoy entra por las ofertas, con sus dos pestañas. El diseño nuevo entra por la portada de la demo, con los negocios a la vista.
+  await expect(page).toHaveURL(/\/cliente\/explorar(\?ver=ofertas)?$/)
+  const nuevo = !page.url().includes('ver=ofertas')
   const pestanas = page.getByRole('navigation', { name: 'Qué explorar' })
-  await expect(pestanas.getByRole('link')).toHaveText(['Ofertas', 'Negocios'])
+  await expect(pestanas.getByRole('link')).toHaveText(nuevo ? ['Ofertas', 'Guardadas y de tus negocios'] : ['Ofertas', 'Negocios'])
+  if (nuevo) await expect(page.getByRole('heading', { name: 'Negocios' })).toBeVisible()
 
   // Con el diseño nuevo «Mis negocios» ya no está en la barra: es la primera fila de «Cuenta».
   const directo = barra.getByRole('link', { name: 'Mis negocios' })
@@ -158,6 +162,10 @@ test('en la página del negocio, «Seguir» abre sus ofertas reservadas y se res
   // Se reserva en ESTE negocio aunque la sesión no lo tenga como activo.
   await main.locator('#citas').getByRole('link', { name: 'Reservar cita' }).click()
   await expect(page).toHaveURL(new RegExp(`/cliente/citas\\?empresa=${e.slug}`))
+  // Se reserva MAÑANA: de noche (hora dominicana) hoy ya no quedan turnos con la anticipación mínima y la prueba fallaba por la hora.
+  const manana = diaLocal(new Date(Date.now() + 86_400_000), 'America/Santo_Domingo')
+  await page.locator(`a[href*="fecha=${manana}"]`).click()
+  await expect(page).toHaveURL(new RegExp(`fecha=${manana}`))
   await page.getByRole('button', { name: /^Reservar a las / }).and(page.locator(':not([disabled])')).first().click()
   await page.getByRole('dialog').getByRole('button', { name: /confirmar|reservar/i }).click()
   await expect.poll(() => db.cita.count({ where: { companyId: e.companyId, cliente: { supabaseId: usuario.supabaseId } } })).toBe(1)

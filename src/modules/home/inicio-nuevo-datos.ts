@@ -73,8 +73,8 @@ export async function cargarMiBloque(user: SessionUser): Promise<MiBloque> {
 }
 
 /** Cada producto con el precio que ESTA persona pagaría por una unidad (la misma cuenta que el carrito). */
-export async function cargarProductos(): Promise<ProductoDelInicio[]> {
-  const items = await itemsDelInicio().catch((): ItemDelInicio[] => [])
+export async function cargarProductos(filtro?: Parameters<typeof itemsDelInicio>[1]): Promise<ProductoDelInicio[]> {
+  const items = await itemsDelInicio(undefined, filtro).catch((): ItemDelInicio[] => [])
   const porEmpresa = new Map<string, string[]>()
   for (const i of items) {
     if (i.origen !== 'EMPRESA' || !i.varianteId) continue

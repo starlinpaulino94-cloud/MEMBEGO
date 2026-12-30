@@ -177,6 +177,7 @@ const YA_REDISENADOS = [
   'src/components/layout/MarcoCliente.tsx',
   'src/components/layout/BarraCliente.tsx',
   ...archivos('src/components/cliente/inicio-nuevo'),
+  ...archivos('src/components/cliente/descubrir'),
 ]
 
 test('lo ya rediseñado no lleva tamaños de letra puestos a mano', () => {

@@ -614,3 +614,102 @@
     & .ini *, & .ini *::before { transition-duration: 0.01ms !important; }
   }
 }
+
+/* 8 · BUSCAR Y EXPLORAR. Igual a la demo aprobada; las clases `des-` solo las pintan esas pantallas. */
+:root:has([data-rediseno]) {
+  & .des { min-height: 60vh; }
+  /* La demo solo dibuja el teléfono: en computadora, el encabezado de siempre se queda, con su menú. */
+  @media (max-width: 63.99rem) {
+    &:has([data-sin-encabezado]) [data-encabezado-cliente] { display: none; }
+    &:has([data-sin-encabezado]) .des { margin-top: -1rem; }
+  }
+  &:has([data-oculta-barra]) [data-barra-cliente] { display: none; }
+
+  & .des-tit { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 0.375rem; padding: calc(env(safe-area-inset-top, 0px) + 0.25rem) 0.625rem 0.4375rem; background: var(--background); }
+  & .des-tit h1 { flex: 1; min-width: 0; padding-inline: 0.25rem; overflow: hidden; font-family: var(--rd-letra-titulo); font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; line-height: 2.5rem; text-overflow: ellipsis; white-space: nowrap; }
+  & .des-ico { position: relative; display: grid; flex: none; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; }
+  & .des-ico::after { content: ""; position: absolute; inset: -0.125rem; }
+  & .des-ico svg { width: 1.25rem; height: 1.25rem; }
+
+  /* La caja de buscar, con borde oscuro y el botón violeta dentro. */
+  & .des-bq { display: flex; flex: 1; min-width: 0; align-items: center; height: 2.75rem; padding: 0 0.25rem 0 0.6875rem; border: 2.5px solid var(--ini-tinta); border-radius: 0.9375rem; background: #fff; }
+  & .des-bq:focus-within { border-color: var(--primary); }
+  & .des-bq input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: none; color: var(--ini-tinta); font-size: max(1rem, 16px); font-weight: 500; text-overflow: ellipsis; }
+  & .des-bq input::placeholder { color: var(--ini-suave); font-weight: 400; }
+  & .des-bq input::-webkit-search-cancel-button { appearance: none; }
+  & .des-bx { position: relative; display: grid; flex: none; place-items: center; width: 2.5rem; height: 2.5rem; color: var(--ini-suave); }
+  & .des-bx svg { width: 0.9375rem; height: 0.9375rem; }
+  & .des-voz { border-radius: 50%; }
+  & .des-bir { position: relative; display: grid; flex: none; place-items: center; width: 2.875rem; height: 2.125rem; border-radius: 0.6875rem; background: var(--primary); color: #fff; }
+  & .des-bir::after { content: ""; position: absolute; inset: -0.3125rem 0; }
+  & .des-bir svg { width: 1.1875rem; height: 1.1875rem; }
+
+  /* Sugerencias mientras se escribe */
+  & .des-bsl li + li { position: relative; }
+  & .des-bsl li + li::before { content: ""; position: absolute; top: 0; right: 0; left: 0.8125rem; border-top: 1px solid #1a0f3a14; }
+  & .des-bsl :is(a, button) { display: flex; align-items: center; gap: 0.6875rem; width: 100%; min-height: 2.875rem; padding: 0.375rem 0.8125rem; font-size: 0.9375rem; text-align: left; }
+  & .des-bsl svg { flex: none; width: 1.125rem; height: 1.125rem; }
+  & .des-bsl b { font-weight: 700; }
+
+  /* Recientes e historial */
+  & .des-bs { padding-top: 0.625rem; }
+  & .des-bs-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 2.5rem; }
+  & .des > .des-bs > .des-bs-cabeza { padding: 0 var(--ini-borde); justify-content: space-between; }
+  & .des .des-bs-cabeza h2 { font-size: 1rem; font-weight: 700; }
+  & .des-bt { display: block; width: 4.1875rem; font-size: 0.75rem; font-weight: 500; text-align: left; }
+  & .des-bt > span:last-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  & .des-bt-foto { width: 4.1875rem; height: 4.1875rem; margin-bottom: 0.375rem; border-radius: 1.125rem; }
+  & .des-sin-foto { display: grid; place-items: center; background: var(--card); color: var(--ini-suave); }
+  & .des-bv { position: relative; display: block; width: 6.0625rem; }
+  & .des-bv-foto { position: relative; display: block; height: 6.0625rem; overflow: hidden; border-radius: 1.25rem; background: var(--card); }
+  & .des-bv-foto img { object-fit: cover; }
+  & .des-bv .ini-pt { bottom: 0.375rem; left: 0.375rem; padding: 0.125rem 0.4375rem; border-radius: 0.5rem; font-size: 0.8125rem; }
+
+  /* El cuerpo de Explorar y de los resultados */
+  & .des-pad { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; padding: 0.5rem var(--ini-borde) 0; }
+  & .des .des-sec { margin: 0.625rem 0.125rem 0.5rem; font-size: 1.125rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+  & .des-sin-borde { padding-inline: 0; }
+  & .des-busca { display: flex; align-items: center; gap: 0.5rem; height: 2.75rem; padding: 0 0.875rem; border-radius: 0.9375rem; background: var(--card); color: var(--ini-suave); font-size: 0.9375rem; }
+  & .des-chips { display: flex; gap: 0.4375rem; overflow-x: auto; scrollbar-width: none; padding-block: 0.1875rem; }
+  & .des-chip { position: relative; display: inline-grid; flex: none; place-items: center; min-height: 2.375rem; padding: 0 0.875rem; border-radius: 0.8125rem; background: var(--card); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
+  & .des-chip[aria-current="page"] { background: var(--ini-tinta); color: #fff; }
+  & .des-suelto { justify-self: start; }
+  & .des-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+  & .des-cx { position: relative; display: block; height: 7.5625rem; overflow: hidden; isolation: isolate; border-radius: 1.4375rem; color: #fff; }
+  & .des-cx .des-cx-foto { position: absolute; inset: 0; z-index: -2; }
+  & .des-cx::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(#0000 38%, #000b); }
+  & .des-cx b { position: absolute; right: 0.5rem; bottom: 0.5625rem; left: 0.75rem; font-family: var(--rd-letra-titulo); font-size: 1.125rem; font-weight: 700; line-height: 1.15; }
+  /* Sin foto no hay degradado que tape el icono: el nombre va en oscuro. */
+  & .des-cx[data-sin-foto] { color: var(--ini-tinta); }
+  & .des-cx[data-sin-foto]::after { display: none; }
+
+  /* Negocios */
+  & .des-nota { white-space: normal; }
+  & .des-li { display: flex; align-items: center; gap: 0.25rem; border-bottom: 1px solid #1a0f3a14; }
+  & .des-li:last-child { border: 0; }
+  & .des-li > a { display: flex; flex: 1; min-width: 0; align-items: center; gap: 0.625rem; min-height: 3rem; padding: 0.4375rem 0; }
+  & .des-li b, & .des-negocio b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .des-seguir { background: var(--card); }
+  & .des-negocios { display: grid; gap: 0.625rem; }
+  & .des-negocio { display: flex; align-items: center; gap: 0.625rem; padding: 0.6875rem; border-radius: 1.3125rem; background: var(--card); }
+
+  /* Lo que la app tiene y la demo no dibuja en la búsqueda */
+  & .des-rejilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+  & .des-ancha { grid-template-columns: minmax(0, 1fr); }
+  & .des-controles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+  & .des-filtro { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+
+  @media (min-width: 64rem) {
+    & .des .ini-mas { columns: 5; }
+    /* En «Buscar» manda su propia caja: la del encabezado se oculta sin mover el menú. */
+    &:has([data-sin-encabezado="buscar"]) [data-encabezado-cliente] [role="search"] { visibility: hidden; }
+    & .des-pad > :is(.des-busca, .des-controles) { max-width: 30rem; }
+    & .des-g2 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    & .des-bsl { max-width: 40rem; }
+    & .des-bq { max-width: 40rem; }
+    & .des-negocios, & .des-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    & .des-lista { display: grid; column-gap: 1.25rem; }
+    & .des-rejilla { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    & .des-ancha { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+}

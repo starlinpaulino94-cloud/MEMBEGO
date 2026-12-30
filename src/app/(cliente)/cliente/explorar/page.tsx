@@ -16,6 +16,12 @@ import { EmptyState } from '@/components/system/EmptyState'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { ExplorarCategoria, ExplorarLista, ExplorarPortada } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { NegociosLista } from '@/components/cliente/descubrir/NegociosLista'
+import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
+import { ordenarProductos, ordenDe } from '@/modules/descubrir/reglas'
+import { cargarProductos, fotosDeCategorias } from '@/modules/home/inicio-nuevo-datos'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -112,6 +118,125 @@ export default async function ExplorarPage({
     if (ver === 'productos') items = { ...items, items: items.items.filter((i) => i.type !== 'SERVICE') }
   }
   const ofertaPorItem = indiceDeOfertas(ofertas)
+
+  // ── Las ofertas: las mismas tarjetas en los dos diseños ──────────────────
+  const rejillaDeOfertas = (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+      {promociones.map((p) => (
+        <div key={p.id} className="relative">
+          <PromotionCard promotion={p} hrefBase="/cliente/promociones" esquinaLibre />
+          <SavePromoButton promocionId={p.id} guardada={guardadas.has(p.id)} />
+        </div>
+      ))}
+      {ofertas.map((o) => (
+        <TarjetaOferta key={o.id} oferta={o} espacio="app" accion={<AccionObtenerOferta oferta={o} retorno={href({})} />} />
+      ))}
+    </div>
+  )
+  const paginacion =
+    pagina > 0 || items.hayMas ? (
+      <nav className="flex justify-between text-small" aria-label="Paginación">
+        {pagina > 0 ? (
+          <Link href={href({ pagina: pagina - 1 })} className="text-primary hover:underline">
+            ← Anteriores
+          </Link>
+        ) : (
+          <span />
+        )}
+        {items.hayMas ? (
+          <Link href={href({ pagina: pagina + 1 })} className="text-primary hover:underline">
+            Siguientes →
+          </Link>
+        ) : (
+          <span />
+        )}
+      </nav>
+    ) : null
+
+  // ── Diseño nuevo: las pantallas de la demo, con estos mismos datos ───────
+  if (await redisenoEncendido(user.email)) {
+    const lista =
+      companies.length > 0 ? (
+        <NegociosLista negocios={companies} seguidasIds={[...seguidas]} />
+      ) : (
+        <div className="ini-vacio">
+          <h2 className="des-sec">{search ? `Sin negocios para «${search}»` : 'Todavía no hay negocios aquí'}</h2>
+          {filtrando ? (
+            <Link href="/cliente/explorar" className="ini-pill">
+              Ver todos
+            </Link>
+          ) : null}
+        </div>
+      )
+    const negocios = (
+      <section aria-labelledby="des-negocios">
+        <h2 id="des-negocios" className="des-sec">
+          Negocios
+        </h2>
+        {lista}
+      </section>
+    )
+
+    if (ver === 'negocios' && !search && categoriaActiva) {
+      const orden = ordenDe(params.orden)
+      const productos = await cargarProductos({ categoriaNegocio })
+      const notas = new Map(companies.map((c) => [c.slug, Number(c.averageRating ?? 0)]))
+      return <ExplorarCategoria categoria={categoriaActiva} orden={orden} productos={ordenarProductos(productos, orden, notas)} negocios={negocios} />
+    }
+    if (ver === 'negocios' && !search) {
+      return <ExplorarPortada categorias={categorias} fotos={await fotosDeCategorias(categorias.map((c) => c.slug))} negocios={negocios} />
+    }
+
+    let contenido = lista
+    if (ver === 'ofertas') {
+      contenido = (
+        <>
+          <Link href="/cliente/promociones" className="des-chip des-suelto">
+            Guardadas y de tus negocios
+          </Link>
+          {promociones.length + ofertas.length > 0 ? (
+            rejillaDeOfertas
+          ) : (
+            <div className="ini-vacio">
+              <h2 className="des-sec">{search ? `Sin ofertas para «${search}»` : 'Por ahora no hay ofertas disponibles'}</h2>
+            </div>
+          )}
+        </>
+      )
+    } else if (ver !== 'negocios') {
+      // Las mismas tarjetas del Inicio, en el orden de la lista y con el precio de esta persona.
+      const porId = new Map((await cargarProductos({ ids: items.items.map((i) => i.id) })).map((p) => [p.id, p]))
+      const productos = items.items.flatMap((i) => porId.get(i.id) ?? [])
+      contenido = (
+        <>
+          {productos.length > 0 ? (
+            <div className="ini-mas des-sin-borde">
+              {productos.map((p) => (
+                <TarjetaProducto key={p.id} p={p} />
+              ))}
+            </div>
+          ) : (
+            <div className="ini-vacio">
+              <h2 className="des-sec">{search ? `Sin ${ver} para «${search}»` : ver === 'servicios' ? 'Todavía no hay servicios publicados' : 'Todavía no hay productos publicados'}</h2>
+            </div>
+          )}
+          {paginacion}
+        </>
+      )
+    }
+    return (
+      <ExplorarLista
+        titulo={ver === 'negocios' ? 'Negocios' : ver === 'ofertas' ? 'Ofertas' : ver === 'servicios' ? 'Servicios' : 'Productos'}
+        categorias={categorias}
+        categoriaActiva={categoriaActiva?.slug ?? ''}
+        hrefDeCategoria={(slug) => href({ category: slug })}
+        busqueda={search}
+        quitarBusqueda={href({ q: null })}
+      >
+        {contenido}
+      </ExplorarLista>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -311,17 +436,7 @@ export default async function ExplorarPage({
                 {categoriaActiva ? ` en ${categoriaActiva.name}` : ''}
                 {search ? ` para «${search}»` : ''}
               </p>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-                {promociones.map((p) => (
-                  <div key={p.id} className="relative">
-                    <PromotionCard promotion={p} hrefBase="/cliente/promociones" esquinaLibre />
-                    <SavePromoButton promocionId={p.id} guardada={guardadas.has(p.id)} />
-                  </div>
-                ))}
-                {ofertas.map((o) => (
-                  <TarjetaOferta key={o.id} oferta={o} espacio="app" accion={<AccionObtenerOferta oferta={o} retorno={href({})} />} />
-                ))}
-              </div>
+              {rejillaDeOfertas}
             </>
           )}
         </>
