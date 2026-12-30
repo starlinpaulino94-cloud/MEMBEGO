@@ -767,3 +767,21 @@ del lado que no cobra de más:
 Endpoints CardNET relacionados: `POST /api/Customer`,
 `POST /api/Customer/{id}/activate` y
 `POST /api/Customer/{id}/PaymentProfileDelete`.
+
+
+---
+
+## 7. Actualización a CardNET Tokenización v1.9 (2026-12-29)
+
+Alineado con `docs/DOCUMENTACION_SERVICIO_DE_TOKENIZACION_CARDNET_V1.9.md`:
+
+- **Hosts y autenticación (§3.2, §3.3, §14.1)**: pruebas apunta directo a `https://labservicios.cardnet.com.do/servicios/tokens/v1` y la cabecera `Authorization: Basic {PrivateAccountKey}` se envía **sin codificar en Base64** en primer lugar.
+  - Nota verificada en vivo (2026-12-29): incluso el `PWCheckout.js` servido desde `labservicios.cardnet.com.do` sigue validando internamente su origen contra `https://tr-tsp-test.gtp-seglan.com/tr-tsp-mw-cardnet/v1/Scripts/PWCheckout.js`, por lo que `scriptWidget()` mantiene `gtp-seglan.com` (ambos dominios siguen permitidos en CSP).
+- **Extracción de respuestas y errores (§7.2, §11.7, §12.3, §13.6)**: `interpretarCompraToken` lee `Transaction.ApprovalCode`, `Steps[].AuthorizationCode`, `PurchaseId`, `TransactionID` y `ThreeDS`; detecta **`TK014`** junto a `CS012`/`PR001` para activación pendiente; `extraerPerfiles` extrae `Bin`, `CardOwner`, `IssuerBank` y `PaymentMediaId`; `crearClienteCardnet` usa `Enabled: true` y reutiliza el `CustomerId` existente ante `CS005`; `DataDo.Tax` va como entero en centavos; `PaymentProfileDelete` envía `PaymentProfileID`; timeout de lectura subido a 60 s con backoff exponencial solo para `GET`.
+- **Trazabilidad por pago (§7.2.1, §13.5)**: `pago_intentos` guarda `cardnetPurchaseId`, `cardnetTransactionId`, `integratorTxId`, `tarjetaMarca`, `tarjetaBin`, `tarjetaUltimos4` y `threeDsEstado`/`threeDsEci`/`threeDsRuta` (nunca PAN, CVV ni `BrowserChallengeToken`). La conciliación prioriza `GET /v1/api/purchase/{id}`.
+- **Compras con 3D Secure (`Purchase3DS`, cap. 8)**: **activo por defecto** en toda la web (`CARDNET_TOKENS_USAR_3DS` solo lo apaga si es `"false"`). Cubre `POST /api/pagos/cardnet-token/cobrar`, `/confirmar`, `/activar`, `/guardada/sesion` y `/guardada/activar`. El navegador envía `DeviceData`, el servidor llama a `POST /v1/api/Purchase3DS` (con `ThreeDSRequestorChallengeInd` controlado por `CARDNET_TOKENS_3DS_CHALLENGE_IND`, por defecto `"02"` = *No challenge requested*; el banco emisor igual puede exigir reto si lo considera necesario), maneja HTTP 200 y HTTP 201 (redirect en ventana completa, nunca iframe), preserva la intención de guardado de tarjeta durante el redirect y confirma el retorno `GET`/`POST` en `/api/pagos/cardnet-token/3ds/retorno` validando HMAC y consultando `GET /v1/api/purchase/{id}`. *(Fuera de navegador web: las renovaciones automáticas MIT por cron y la app móvil Expo `/api/v1/...` mantienen su flujo server-to-server sin `DeviceData`.)*
+- **Postventa (cap. 9)**: `src/modules/pagos/cardnetPostventa.ts` y `/api/pagos/cardnet-token/postventa` (más server actions en Conciliación) ejecutan anulaciones (`refund`, antes del cierre) y devoluciones totales/parciales (`refund_settled`, después del cierre, verificando `RefundList`), guardando en `pago_devoluciones` y `AuditLog` (`PAGO_CARDNET_ANULADO` / `PAGO_CARDNET_DEVUELTO`) sin alterar automáticamente el estado de la membresía/compra.
+- **Actualización de tarjeta (`PaymentProfileUpdate`, §6.4.1)**: `actualizarVencimientoTarjeta` y `PATCH /api/pagos/cardnet-token/guardada/tarjetas/[id]`.
+- **Preautorización (`commit`, §7.6.2)**: helper `confirmarPreautorizacionCardnet` listo en `src/lib/payments/cardnet-tokens.ts` (sin UI).
+- **WebHook oficial (cap. 10)**: `POST /api/webhooks/cardnet` valida `Authorization: Basic {PrivateAccountKey}` en tiempo constante (`timingSafeEqual`), garantiza idempotencia por `NotificationId` en `cardnet_webhook_eventos`, valida origen de `ResourceUrl` (anti-SSRF) y confirma compras consultando `GET /v1/api/purchase/{id}`.
+- **App móvil (`apps/client`)**: no modificada en esta entrega; mantiene compatibilidad con `/api/v1/cliente/pagos/cardnet/*`.
