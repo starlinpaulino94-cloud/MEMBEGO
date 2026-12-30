@@ -8,7 +8,7 @@
  *   4 · lo que dejó de publicarse sigue saliendo en la lista;
  *   5 · las políticas de la tabla (rol `membego_app` y API pública de Supabase) dejan pasar lo ajeno.
  */
-import { test, before } from 'node:test'
+import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -127,13 +127,23 @@ test('LA BASE no acepta una fila vacía ni una con dos cosas, y borrar la cuenta
   assert.equal(await prisma.productoGuardado.count({ where: { userId: caro } }), 0)
 })
 
+// Hace de clave pública de Supabase. No se llama `anon`: los roles son de todo el servidor, no de esta base, y el paso de
+// CI que viene después crea el suyo. Con nombre propio y borrado al terminar, esta prueba no deja nada atrás.
+const PUBLICO = `publico_${s}`
+after(async () => {
+  const [hay] = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pg_roles WHERE rolname = ${PUBLICO}`
+  if (!Number(hay.n)) return
+  await prisma.$executeRawUnsafe(`DROP OWNED BY ${PUBLICO}`)
+  await prisma.$executeRawUnsafe(`DROP ROLE ${PUBLICO}`)
+})
+
 test('LAS POLÍTICAS: con el rol de la aplicación, cada cuenta solo lee, escribe y borra sus filas; la API pública, ninguna', async () => {
-  for (const rol of ['membego_app', 'anon'])
+  for (const rol of ['membego_app', PUBLICO])
     await prisma.$executeRawUnsafe(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${rol}') THEN CREATE ROLE ${rol} NOLOGIN NOBYPASSRLS; END IF; END $$`)
-  await prisma.$executeRawUnsafe('GRANT USAGE ON SCHEMA public TO membego_app, anon')
+  await prisma.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO membego_app, ${PUBLICO}`)
   await prisma.$executeRawUnsafe('GRANT SELECT, INSERT, UPDATE, DELETE ON "productos_guardados" TO membego_app')
-  // Peor caso: aunque `anon` tuviera permiso de lectura sobre la tabla, sin política no ve ninguna fila.
-  await prisma.$executeRawUnsafe('GRANT SELECT ON "productos_guardados" TO anon')
+  // Peor caso: aunque la clave pública tuviera permiso de lectura sobre la tabla, sin política no ve ninguna fila.
+  await prisma.$executeRawUnsafe(`GRANT SELECT ON "productos_guardados" TO ${PUBLICO}`)
   const politicas = readFileSync(join(__dirname, '../../prisma/migrations_manual/2026-12-rls-guardados.sql'), 'utf8').replace(/^--.*$/gm, '')
   for (const sql of politicas.split(';').map((x) => x.trim()).filter(Boolean)) await prisma.$executeRawUnsafe(sql)
 
@@ -160,7 +170,7 @@ test('LAS POLÍTICAS: con el rol de la aplicación, cada cuenta solo lee, escrib
     assert.ok(filas.every((f) => f.userId === yo))
   }
   assert.equal((await como('membego_app', null, (q) => q(todas))).length, 0, 'sin persona no se ve nada')
-  assert.equal((await como('anon', ana, (q) => q(todas))).length, 0, 'la API pública no ve nada')
+  assert.equal((await como(PUBLICO, ana, (q) => q(todas))).length, 0, 'la API pública no ve nada')
   assert.equal((await como('membego_app', beto, (q) => q(`DELETE FROM "productos_guardados" WHERE "userId" = '${ana}' RETURNING "userId"`))).length, 0)
   await assert.rejects(
     como('membego_app', beto, (q) => q(`INSERT INTO "productos_guardados" ("id", "userId", "catalogItemId") VALUES ('intruso-${s}', '${ana}', '${borrador}') RETURNING "userId"`)),
