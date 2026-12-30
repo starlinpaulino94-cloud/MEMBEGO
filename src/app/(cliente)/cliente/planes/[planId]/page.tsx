@@ -157,6 +157,8 @@ export default async function PlanDetalleClientePage({
   // 6. ¿Este plan es de una empresa donde el cliente NO tiene membresía?
   //    En ese caso, no se ofrece "mejorar" — solo la compra normal.
   const hasMembershipInThisCompany = !!membership
+  // Con esta misma compra sin pagar, el botón abre otra vez su pago.
+  const puedeElegir = !membership || (membership.estado === 'PENDIENTE' && membership.planId === planId)
 
   // 7. Desglose del cambio de plan (solo si es mejora y hay membresía ACTIVA).
   //    El cálculo viene SIEMPRE del servidor (prorrateo.ts), nunca del navegador.
@@ -238,7 +240,7 @@ export default async function PlanDetalleClientePage({
 
         <div className="space-y-6 p-6 sm:p-8">
           {/* ── Bloque de relación ───────────────────────────────────────── */}
-          {hasMembershipInThisCompany ? (
+          {hasMembershipInThisCompany && (
             <div className="space-y-4">
               {isSamePlan ? (
                 /* Ya tiene ESTE plan */
@@ -400,18 +402,18 @@ export default async function PlanDetalleClientePage({
                 </div>
               )}
             </div>
-          ) : (
-            /* Sin membresía en esta empresa → CTA a la compra */
-            <div id="comprar" className="flex flex-col gap-3 sm:flex-row sm:items-start">
-              {compra}
-              <Button asChild variant="outline" className="flex-1 min-h-12 rounded-full">
-                <Link href={`/cliente/empresas/${planBase.company.slug}`}>
-                  <Store className="mr-2 h-4 w-4" />
-                  Ver empresa
-                </Link>
-              </Button>
-            </div>
           )}
+          {/* La compra. Cuando no toca se ESCONDE, no se quita: la hoja de pago vive dentro del botón, y esta página se vuelve a
+              pintar al elegir el plan, al enviar el comprobante y al aprobarse la tarjeta. Quitarlo la cerraba en la cara. */}
+          <div id="comprar" className={puedeElegir ? 'flex flex-col gap-3 sm:flex-row sm:items-start' : 'hidden'}>
+            {compra}
+            <Button asChild variant="outline" className="flex-1 min-h-12 rounded-full">
+              <Link href={`/cliente/empresas/${planBase.company.slug}`}>
+                <Store className="mr-2 h-4 w-4" />
+                Ver empresa
+              </Link>
+            </Button>
+          </div>
 
           {/* ── Qué incluye ──────────────────────────────────────────────── */}
           <div className="rounded-xl bg-muted p-5">
