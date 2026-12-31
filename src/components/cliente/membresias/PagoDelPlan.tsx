@@ -47,7 +47,8 @@ const FORMAS: Record<Forma, readonly [string, string]> = {
 
 /** «¿Cómo quieres pagar?» de la demo. La tarjeta es la misma pieza de siempre: aquí solo cambia lo que la rodea. */
 export function FormasDePago({ d }: { d: DatosDePago }) {
-  const formas = (['tarjeta', 'transferencia', 'sucursal'] as const).filter((f) => d.ofrece[f])
+  // Sin una cuenta de banco no hay a dónde transferir: esa forma no se ofrece.
+  const formas = (['tarjeta', 'transferencia', 'sucursal'] as const).filter((f) => d.ofrece[f] && (f !== 'transferencia' || d.transferencias.length > 0))
   const [forma, setForma] = useState<Forma | undefined>(d.avisado && d.ofrece.sucursal ? 'sucursal' : formas[0])
   if (!forma) return <p className="des-aviso des-amarillo">Ahora mismo {d.negocio} no tiene una forma de pago disponible. Escríbele para completar tu plan.</p>
   return (
@@ -96,8 +97,6 @@ function Transferencia({ d }: { d: DatosDePago }) {
   const [cuenta, setCuenta] = useState(d.transferencias[0]?.id ?? '')
   const [nota, setNota] = useState('')
   const campo = useRef<HTMLInputElement>(null)
-
-  if (d.transferencias.length === 0) return <p className="des-aviso">{d.negocio} todavía no ha puesto una cuenta para transferir. Elige otra forma de pago.</p>
 
   const elegir = (f: File | undefined) => {
     if (!f) return
