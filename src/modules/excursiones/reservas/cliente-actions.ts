@@ -32,9 +32,9 @@ import {
 } from './nucleo'
 import { verificarYBloquearCupoActividad } from './queries'
 import { getExcursionesConfig } from '../config'
+import { PAGO_EN_DESTINO, rechazoDeMetodoDePago } from './metodo-pago'
 import { sincronizarEstadoAgotada } from '../catalogo/agotadas'
 import { resolverEnlace, vendedorParaCliente, VENDEDOR_COOKIE } from '../atribucion/registrar'
-import { procesarVentaYComisionInterna } from '../ventas/procesar'
 import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
 import { sendEmail } from '@/lib/email'
 import { correoConfirmacionReserva } from '@/lib/email/plantillas-excursiones'
@@ -57,6 +57,10 @@ export async function reservarExcursion(
   try {
     const user = await getUser()
     if (!user) return { error: 'Debes iniciar sesión para reservar.' }
+
+    // Antes de afiliar o escribir nada: aquí nadie paga, así que nadie puede decir que pagó.
+    const rechazo = rechazoDeMetodoDePago(formData.get('metodoPago'))
+    if (rechazo) return { error: rechazo }
 
     const companyId = String(formData.get('companyId') ?? '')
     const excursionId = String(formData.get('excursionId') ?? '')
@@ -318,8 +322,6 @@ export async function reservarExcursion(
     })
 
     const anio = v.datos.fecha.getUTCFullYear()
-    const metodoPago = String(formData.get('metodoPago') ?? 'DESTINO')
-    const esPagoOnline = metodoPago === 'ONLINE_SIMULADO'
     const checkinToken = generarCodigo(24)
     const totalPasajeros = v.datos.adultos + v.datos.ninos
 
@@ -377,7 +379,7 @@ export async function reservarExcursion(
               impuestos: totales.impuestos,
               total: totales.total,
               moneda: excursion.moneda,
-              estado: esPagoOnline ? 'PAGADA' : 'PENDIENTE',
+              estado: 'PENDIENTE',
               canal: 'ONLINE',
               notas: v.datos.notas,
               esResidente: v.datos.esResidente,
@@ -429,26 +431,6 @@ export async function reservarExcursion(
       throw new Error('No se pudo generar el número de reserva tras varios intentos.')
     })
 
-    // Si pagó en línea simulado, registrar el cobro y procesar la venta/comisión
-    if (esPagoOnline) {
-      await conEmpresa(companyId, (tx) =>
-        tx.reservaPago.create({
-          data: {
-            companyId,
-            reservaId: creada.id,
-            monto: totales.total,
-            moneda: excursion.moneda,
-            metodo: 'TARJETA_SIMULADA',
-            referencia: `SIM-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
-            estado: 'REGISTRADO',
-          },
-        })
-      )
-      await procesarVentaYComisionInterna(companyId, creada.id, user.metadata.dbUserId ?? null).catch(
-        anotarFallo('excursiones:reservarExcursion:procesarVenta')
-      )
-    }
-
     // Atribución de vendedor: etapa RESERVA (hecho inmutable para comisión)
     if (vendedorId && creada.vendedorId) {
       await conEmpresa(companyId, (tx) =>
@@ -457,7 +439,7 @@ export async function reservarExcursion(
             companyId,
             vendedorId: vendedorId,
             clienteId,
-            etapa: esPagoOnline ? 'COMPRA' : 'RESERVA',
+            etapa: 'RESERVA',
           },
         })
       ).catch(anotarFallo('excursiones:reservarExcursion:atribucion'))
@@ -541,11 +523,14 @@ export interface CartItemPayload {
 /** CLIENTE · Reservar todos los ítems del carrito en una sola operación */
 export async function reservarCarritoAction(
   items: CartItemPayload[],
-  metodoPago?: 'DESTINO' | 'ONLINE_SIMULADO'
+  metodoPago?: typeof PAGO_EN_DESTINO
 ) {
   try {
     const user = await getUser()
     if (!user) return { error: 'Debes iniciar sesión para reservar.' }
+    // El tipo no protege de nada: esto se puede llamar desde fuera con cualquier valor.
+    const rechazo = rechazoDeMetodoDePago(metodoPago)
+    if (rechazo) return { error: rechazo }
     if (!items || items.length === 0) return { error: 'El carrito está vacío.' }
 
     const primerItem = await prisma.excursion.findUnique({
@@ -598,7 +583,6 @@ export async function reservarCarritoAction(
       vendedorId = await vendedorParaCliente(companyId, clienteId)
     }
 
-    const esPagoOnline = metodoPago === 'ONLINE_SIMULADO'
     const nuevasReservas = []
 
     for (const item of items) {
@@ -744,10 +728,10 @@ export async function reservarCarritoAction(
                 descuento: totales.descuento,
                 impuestos: totales.impuestos,
                 total: totales.total,
-                estado: esPagoOnline ? 'PAGADA' : 'PENDIENTE',
+                estado: 'PENDIENTE',
                 canal: 'ONLINE',
                 notas: item.notas || null,
-                checkinToken: esPagoOnline ? checkinToken : null,
+                checkinToken: null,
                 esResidente: item.esResidente ?? false,
                 pasajeros: {
                   createMany: {
@@ -776,27 +760,6 @@ export async function reservarCarritoAction(
         throw new Error('No se pudo generar el número de reserva tras varios intentos.')
       })
 
-      if (reserva && esPagoOnline) {
-        await conEmpresa(exc.companyId, (tx) =>
-          tx.reservaPago.create({
-            data: {
-              companyId,
-              reservaId: reserva.id,
-              monto: totales.total,
-              moneda: exc.moneda,
-              metodo: 'TARJETA_SIMULADA',
-              referencia: `SIM-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
-              estado: 'REGISTRADO',
-            },
-          })
-        )
-        await procesarVentaYComisionInterna(
-          exc.companyId,
-          reserva.id,
-          user.metadata.dbUserId ?? null
-        ).catch(anotarFallo('excursiones:reservarCarrito:procesarVenta'))
-      }
-
       if (reserva && vendedorId) {
         await conEmpresa(exc.companyId, (tx) =>
           tx.vendedorAtribucion.create({
@@ -804,7 +767,7 @@ export async function reservarCarritoAction(
               companyId: exc.companyId,
               vendedorId: vendedorId!,
               clienteId,
-              etapa: esPagoOnline ? 'COMPRA' : 'RESERVA',
+              etapa: 'RESERVA',
             },
           })
         ).catch(
@@ -849,9 +812,7 @@ export async function reservarCarritoAction(
     }
 
     return {
-      success: esPagoOnline
-        ? `¡Pago procesado con éxito! Has reservado y pagado ${nuevasReservas.length} ${nuevasReservas.length === 1 ? 'excursión' : 'excursiones'}.`
-        : `Has reservado exitosamente ${nuevasReservas.length} ${nuevasReservas.length === 1 ? 'excursión' : 'excursiones'}. Recuerda pagar el día del tour.`,
+      success: `Has reservado exitosamente ${nuevasReservas.length} ${nuevasReservas.length === 1 ? 'excursión' : 'excursiones'}. Recuerda pagar el día del tour.`,
       redirectUrl: '/cliente/mis-excursiones',
     }
   } catch (e) {
