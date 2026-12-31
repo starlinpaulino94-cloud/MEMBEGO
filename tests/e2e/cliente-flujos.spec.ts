@@ -434,6 +434,7 @@ async function abrirMisDatos(page: Page) {
   const nuevo = await conDisenoNuevo(page)
   if (nuevo) await page.goto('/cliente/perfil')
   const campo = (nombre: string) => page.locator(nuevo ? `form [name="${nombre}"]:not([type="hidden"])` : `#${nombre}`)
+  await expect(campo('nombre')).toHaveCount(1)
   await expect(campo('nombre')).toBeVisible()
   return { nuevo, campo, guardar: page.getByRole('button', { name: nuevo ? 'Guardar' : /guardar cambios/i }).first(), aviso: nuevo ? 'Perfil guardado' : 'Perfil actualizado.' }
 }
