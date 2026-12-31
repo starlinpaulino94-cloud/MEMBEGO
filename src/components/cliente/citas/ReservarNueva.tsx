@@ -150,6 +150,11 @@ export function ReservarNueva({ r, volver, destino }: { r: ReservaVista; volver:
           )}
           {r.notas ? <p className="ini-mut exc-notas">{r.notas}</p> : null}
 
+          {hm && falta ? (
+            <p role="status" className="ini-mut exc-notas">
+              Elige la sucursal para confirmar.
+            </p>
+          ) : null}
           {sinCupon && cupon ? (
             <p role="alert" className="des-aviso cue-mal">
               <b>Tu cupón vence antes de esta cita.</b> Vale hasta el {cupon.vence} Si reservas este turno pagas {cupon.precioNormal}, no {cupon.precio}. Elige uno anterior para usar la oferta.

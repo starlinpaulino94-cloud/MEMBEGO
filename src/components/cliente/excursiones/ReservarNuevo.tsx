@@ -81,7 +81,8 @@ export function ReservarNuevo() {
         hechas += suyas.length
         suyas.forEach((f) => removeItem(f.it.id))
       }
-      toast.success(hechas === 1 ? 'Reserva confirmada' : 'Reservas confirmadas')
+      // Nace por confirmar: la confirma el negocio, y así sale en «Mis boletos».
+      toast.success(hechas === 1 ? 'Tu reserva está hecha' : 'Tus reservas están hechas')
       router.push('/cliente/mis-excursiones')
     })
 

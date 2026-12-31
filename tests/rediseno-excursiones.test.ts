@@ -152,3 +152,8 @@ test('una pantalla que se dibuja en el servidor no llama a una función de naveg
   assert.doesNotMatch(c, /^'use client'/)
   assert.doesNotMatch(c, /import \{[^}]*dinero[^}]*\} from '@\/components\/cliente\/carrito\/piezas'/, 'así el boleto no abría')
 })
+
+test('al reservar no se dice que está confirmada: nace por confirmar', () => {
+  assert.match(leer('src/modules/excursiones/reservas/cliente-actions.ts'), /estado: 'PENDIENTE'/)
+  assert.doesNotMatch(codigo('src/components/cliente/excursiones/ReservarNuevo.tsx'), /[Rr]eservas? confirmadas?/)
+})

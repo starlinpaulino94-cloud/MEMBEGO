@@ -44,3 +44,7 @@ test('una cita por confirmar no se anuncia como confirmada', () => {
   }
   assert.doesNotMatch(codigo('src/components/cliente/citas/CitasNuevo.tsx'), /Cambiar hora|Reservar una mesa/)
 })
+
+test('si falta la sucursal, la pantalla lo dice junto al botón apagado', () => {
+  assert.match(codigo('src/components/cliente/citas/ReservarNueva.tsx'), /hm && falta \? \([\s\S]{0,120}Elige la sucursal para confirmar/)
+})
