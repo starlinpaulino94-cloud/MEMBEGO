@@ -69,7 +69,8 @@ export function ReportarNuevo() {
       }}
     >
       <h2 id="reportar-problema">Reportar un problema</h2>
-      <Campo etiqueta="Tema">
+      <label className="pag-campo">
+        Tema
         <span className="pag-lista">
           <select name="categoria">
             {TEMAS.map(([valor, texto]) => (
@@ -80,7 +81,7 @@ export function ReportarNuevo() {
           </select>
           <ChevronDown aria-hidden />
         </span>
-      </Campo>
+      </label>
       <Campo etiqueta="Asunto">
         <input name="asunto" required />
       </Campo>

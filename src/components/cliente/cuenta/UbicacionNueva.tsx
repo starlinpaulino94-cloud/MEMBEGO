@@ -45,7 +45,8 @@ const donde = () =>
 
 function Lista({ etiqueta, valor, opciones, vacio, apagada, alCambiar, children }: { etiqueta: string; valor: string; opciones: readonly OpcionCatalogo[]; vacio: string; apagada?: boolean; alCambiar: (id: string) => void; children?: React.ReactNode }) {
   return (
-    <Campo etiqueta={etiqueta}>
+    <label className="pag-campo">
+      {etiqueta}
       <span className="pag-lista">
         <select required value={valor} disabled={apagada} onChange={(e) => alCambiar(e.target.value)}>
           <option value="" disabled>
@@ -60,7 +61,7 @@ function Lista({ etiqueta, valor, opciones, vacio, apagada, alCambiar, children 
         </select>
         <ChevronDown aria-hidden />
       </span>
-    </Campo>
+    </label>
   )
 }
 

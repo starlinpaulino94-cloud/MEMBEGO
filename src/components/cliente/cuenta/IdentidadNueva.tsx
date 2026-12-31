@@ -196,7 +196,8 @@ function Problema({ panel, cerrar }: { panel: PanelDeIdentidad; cerrar: () => vo
     <Hoja titulo="¿Qué pasa?" cerrar={cerrar}>
       <form action={enviar} className="ped-formulario">
         {panel.intentoId ? <input type="hidden" name="intentoId" value={panel.intentoId} /> : null}
-        <Campo etiqueta="Tema">
+        <label className="pag-campo">
+          Tema
           <span className="pag-lista">
             <select name="tipo" required defaultValue={panel.tiposDeIncidencia[0]?.valor}>
               {panel.tiposDeIncidencia.map((t) => (
@@ -207,7 +208,7 @@ function Problema({ panel, cerrar }: { panel: PanelDeIdentidad; cerrar: () => vo
             </select>
             <ChevronDown aria-hidden />
           </span>
-        </Campo>
+        </label>
         <Campo etiqueta="Cuéntanos más">
           <textarea name="mensaje" required rows={3} maxLength={panel.maxMensajeIncidencia} value={texto} onChange={(e) => setTexto(e.target.value)} aria-describedby="identidad-aviso" />
         </Campo>

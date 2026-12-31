@@ -86,7 +86,8 @@ export function FormularioDeVehiculo({ negocio, variosNegocios }: { negocio: { i
       <Campo etiqueta="Placa">
         <input name="placa" required placeholder="A123456" autoCapitalize="characters" autoComplete="off" />
       </Campo>
-      <Campo etiqueta="Tamaño">
+      <label className="pag-campo">
+        Tamaño
         <span className="pag-lista">
           <select name="tipoVehiculoId" required defaultValue={negocio.tipoVehiculos.length === 1 ? negocio.tipoVehiculos[0]!.id : ''}>
             <option value="" disabled>
@@ -100,7 +101,7 @@ export function FormularioDeVehiculo({ negocio, variosNegocios }: { negocio: { i
           </select>
           <ChevronDown aria-hidden />
         </span>
-      </Campo>
+      </label>
       <div className="cue-dos">
         <Campo etiqueta="Marca">
           <input name="marca" placeholder="Opcional" />

@@ -92,7 +92,8 @@ export function PerfilNuevo({ p }: { p: MiPerfil }) {
         <Campo etiqueta="Fecha de nacimiento">
           <input name="fechaNacimiento" type="date" autoComplete="bday" defaultValue={p.nacimiento ?? ''} />
         </Campo>
-        <Campo etiqueta="Género">
+        <label className="pag-campo">
+          Género
           <span className="pag-lista">
             <select name="genero" defaultValue={p.genero ?? ''}>
               <option value="">Prefiero no decir</option>
@@ -102,7 +103,7 @@ export function PerfilNuevo({ p }: { p: MiPerfil }) {
             </select>
             <ChevronDown aria-hidden />
           </span>
-        </Campo>
+        </label>
         <Campo etiqueta="Correo">
           <input type="email" disabled value={p.correo} readOnly aria-describedby="correo-fijo" />
         </Campo>
