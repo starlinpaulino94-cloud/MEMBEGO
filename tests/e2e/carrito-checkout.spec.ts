@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
-import { comprarDesdeLaFicha } from './ficha-arnes'
+import { comprarDesdeLaFicha, conDisenoNuevo } from './ficha-arnes'
 
 /**
  * CHECKOUT DEL MARKETPLACE · de punta a punta (F8).
@@ -60,6 +60,18 @@ test.describe('Checkout del marketplace · recorrido', () => {
   async function agregar(p: Page, url: string, cantidad: string) {
     await p.goto(url)
     await comprarDesdeLaFicha(p, cantidad)
+  }
+
+  /** Saca del carrito todo lo de un negocio. En el diseño nuevo se hace desde el menú de cada producto. */
+  async function sacarLoDe(p: Page, slug: string) {
+    const suyo = bloque(p, slug)
+    await expect(suyo).toBeVisible()
+    if (!(await conDisenoNuevo(p))) return suyo.getByRole('button', { name: 'Vaciar' }).click()
+    for (let quedan = await suyo.getByTestId('carrito-renglon').count(); quedan > 0; quedan--) {
+      await suyo.getByRole('button', { name: /^Opciones de / }).first().click()
+      await p.getByRole('button', { name: 'Quitar del carrito' }).click()
+      await expect(suyo.getByTestId('carrito-renglon')).toHaveCount(quedan - 1)
+    }
   }
 
   async function prepararLector(p: Page) {
@@ -122,9 +134,21 @@ test.describe('Checkout del marketplace · recorrido', () => {
   test('el carrito tiene un bloque por negocio con los precios de hoy, y sobrevive a recargar', async () => {
     const p = pCliente
     await p.goto('/cliente/carrito')
-    await expect(p.getByText(/Cada negocio atiende su propio pedido/)).toBeVisible()
     const bA = bloque(p, a.slug)
     const bB = bloque(p, b.slug)
+    await expect(bA).toBeVisible()
+    if (await conDisenoNuevo(p)) {
+      await expect(bA.getByTestId('carrito-renglon')).toHaveCount(2)
+      await expect(bB.getByTestId('carrito-renglon')).toHaveCount(1)
+      // Lo último fue un «Reservar», que deja elegido solo ese servicio. Lo demás sigue en el carrito, sin marcar.
+      await expect(p.getByTestId('carrito-total')).toHaveText('RD$120')
+      await p.getByRole('checkbox', { name: 'Elegir todos' }).click()
+      await expect(p.getByTestId('carrito-total')).toHaveText('RD$920') // 2 × 250 + 300 + 120
+      await p.reload()
+      await expect(p.getByTestId('carrito-total')).toHaveText('RD$920')
+      return
+    }
+    await expect(p.getByText(/Cada negocio atiende su propio pedido/)).toBeVisible()
     await expect(bA.getByTestId('carrito-renglon')).toHaveCount(2)
     await expect(bA.getByText(PRODUCTO)).toBeVisible()
     await expect(bA.getByText('RD$800.00')).toBeVisible() // 2 × 250 + 300
@@ -136,24 +160,82 @@ test.describe('Checkout del marketplace · recorrido', () => {
   test('cambiar cantidades recalcula con el servidor; quitar un negocio lo saca del carrito', async () => {
     const p = pCliente
     const bA = bloque(p, a.slug)
-    await bA.getByRole('button', { name: `Una más de ${SERVICIO}` }).click()
-    await expect(bA.getByText('RD$1,100.00')).toBeVisible()
-    await bA.getByRole('button', { name: `Una menos de ${SERVICIO}` }).click()
-    await expect(bA.getByText('RD$800.00')).toBeVisible()
-    await bloque(p, b.slug).getByRole('button', { name: 'Vaciar' }).click()
+    if (await conDisenoNuevo(p)) {
+      const total = p.getByTestId('carrito-total')
+      const cantidad = bA.getByLabel(`Cantidad de ${SERVICIO}`)
+      await cantidad.selectOption('2')
+      await expect(total).toHaveText('RD$1,220')
+      await cantidad.selectOption('1')
+      // Desmarcar no saca del carrito: solo deja de sumarse.
+      await bA.getByRole('checkbox', { name: `Elegir ${SERVICIO}` }).click()
+      await expect(total).toHaveText('RD$620')
+      await expect(bA.getByTestId('carrito-renglon')).toHaveCount(2)
+      // Y al recargar sigue desmarcado.
+      await p.reload()
+      await expect(total).toHaveText('RD$620')
+      await bA.getByRole('checkbox', { name: `Elegir ${SERVICIO}` }).click()
+      await expect(total).toHaveText('RD$920')
+    } else {
+      await bA.getByRole('button', { name: `Una más de ${SERVICIO}` }).click()
+      await expect(bA.getByText('RD$1,100.00')).toBeVisible()
+      await bA.getByRole('button', { name: `Una menos de ${SERVICIO}` }).click()
+      await expect(bA.getByText('RD$800.00')).toBeVisible()
+    }
+    await sacarLoDe(p, b.slug)
     await expect(bloque(p, b.slug)).toHaveCount(0)
     await expect(contador(p)).toHaveText('3')
   })
 
   test('pagar desde el carrito de la app lleva a la pantalla de pago de la app', async () => {
     const p = pCliente
-    await p.getByRole('link', { name: 'Continuar al pago' }).click()
+    if (await conDisenoNuevo(p)) await p.getByRole('button', { name: /^Hacer pedido/ }).click()
+    else await p.getByRole('link', { name: 'Continuar al pago' }).click()
     await expect(p).toHaveURL(new RegExp(`/cliente/carrito/pagar/${a.slug}$`))
     await expect(p.getByTestId('pago-total')).toHaveText('RD$800.00')
     // El carrito sigue intacto al volver.
     await p.goto('/cliente/carrito')
     await expect(bloque(p, a.slug).getByTestId('carrito-renglon')).toHaveCount(2)
     await ctxCliente.close()
+  })
+
+  test('compartir el carrito: otra cuenta lo abre con el enlace, quita uno y pasa el resto al suyo (solo diseño nuevo)', async ({ browser }) => {
+    const ana = await browser.newContext()
+    await entrarComo(ana, 'carritoCliente', BASE)
+    const pAna = await ana.newPage()
+    await pAna.goto('/cliente/carrito')
+    if (!(await conDisenoNuevo(pAna))) {
+      await ana.close()
+      return
+    }
+    await agregar(pAna, urlProducto, '2')
+    await agregar(pAna, urlServicioB, '1')
+    await pAna.goto('/cliente/carrito')
+    await pAna.getByRole('checkbox', { name: 'Elegir todos' }).click()
+    await pAna.getByRole('button', { name: 'Más opciones', exact: true }).click()
+    await pAna.getByRole('menuitem', { name: 'Compartir carrito' }).click()
+    await pAna.getByRole('button', { name: 'Compartir ahora (2)' }).click()
+    const enlace = await pAna.locator('.car-enlace').innerText()
+    const codigo = enlace.match(/\/c\/([0-9A-Z]{8})$/)?.[1]
+    expect(codigo).toBeTruthy()
+    await ana.close()
+
+    const beto = await browser.newContext()
+    const pBeto = await beto.newPage()
+    // Sin cuenta no se ve nada: pide entrar y recuerda a dónde iba.
+    await pBeto.goto(`/cliente/carrito/compartido/${codigo}`)
+    expect(new URL(pBeto.url()).searchParams.get('redirect')).toBe(`/cliente/carrito/compartido/${codigo}`)
+    await entrarComo(beto, 'carritoAmigo', BASE)
+    await pBeto.goto(`/cliente/carrito/compartido/${codigo}`)
+    await expect(pBeto.getByRole('main').getByTestId('recibido-total')).toHaveText('RD$620')
+    await pBeto.getByRole('checkbox', { name: `Marcar ${SERVICIO_B}` }).click()
+    await expect(pBeto.getByRole('main').getByTestId('recibido-total')).toHaveText('RD$500')
+    await pBeto.getByRole('button', { name: 'Agregar a mi carrito (2)' }).click()
+    await expect(pBeto).toHaveURL(/\/cliente\/carrito$/)
+    await expect(pBeto.getByTestId('carrito-renglon')).toHaveCount(1)
+    await expect(pBeto.getByTestId('carrito-total')).toHaveText('RD$500')
+    await pBeto.goto('/cliente/carrito/compartido/ZZZZZZZZ')
+    await expect(pBeto.getByText('Este carrito ya no está disponible')).toBeVisible()
+    await beto.close()
   })
 
   test('las URL viejas de la landing (/carrito y /carrito/pagar) mandan al login y, tras entrar, a la pantalla de la app', async ({ browser }) => {
@@ -201,7 +283,7 @@ test.describe('Checkout del marketplace · recorrido', () => {
     await expect(p.getByRole('button', { name: 'Enviar pedido' })).toBeDisabled()
     // Con el carrito corregido sí se puede.
     await p.goto('/cliente/carrito')
-    await bloque(p, a.slug).getByRole('button', { name: 'Vaciar' }).click()
+    await sacarLoDe(p, a.slug)
     await ctx.close()
   })
 
@@ -227,7 +309,13 @@ test.describe('Checkout del marketplace · recorrido', () => {
     await entrarComo(ctx, 'carritoCliente', BASE)
     await agregar(p, urlProducto, '2')
     await agregar(p, urlServicio, '1')
-    await p.goto(`/cliente/carrito/pagar/${a.slug}`)
+    if (await conDisenoNuevo(p)) {
+      // «Reservar» lleva a pagar SOLO ese servicio; para pedir los dos se marcan en el carrito.
+      await expect(p.getByTestId('pago-renglon')).toHaveCount(1)
+      await p.goto('/cliente/carrito')
+      await p.getByRole('checkbox', { name: 'Elegir todos' }).click()
+      await p.getByRole('button', { name: /^Hacer pedido \(3\)/ }).click()
+    } else await p.goto(`/cliente/carrito/pagar/${a.slug}`)
     await expect(p.getByTestId('pago-renglon')).toHaveCount(2)
     await expect(p.getByTestId('pago-total')).toHaveText('RD$800.00')
     await p.getByLabel('Cómo vas a pagar').selectOption({ label: 'Pago por transferencia bancaria' })

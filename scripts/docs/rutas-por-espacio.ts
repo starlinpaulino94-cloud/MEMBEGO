@@ -31,6 +31,7 @@ export const ESPACIOS: Array<{ clave: Espacio; titulo: string; que: string }> = 
 export const ESPACIO_DE: Record<string, Espacio> = {
   '(public)': 'landing',
   invitar: 'enlaces',
+  c: 'enlaces',
   invita: 'enlaces',
   e: 'enlaces',
   r: 'enlaces',

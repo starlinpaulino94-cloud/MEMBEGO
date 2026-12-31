@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 import { CarritoDeLaApp } from '@/components/checkout/CarritoDeLaApp'
+import { CarritoNuevo } from '@/components/cliente/carrito/CarritoNuevo'
+import { requireRole } from '@/lib/auth/guards'
 import { SITE_NAME } from '@/lib/site'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const metadata: Metadata = {
   title: `Mi carrito · ${SITE_NAME}`,
@@ -15,7 +18,15 @@ export const metadata: Metadata = {
  * Antes estaba en `/carrito`, en la landing (y las excursiones tenían su propio cajón). Esa ruta ahora redirige aquí
  * (ver `next.config.ts`).
  */
-export default function CarritoPage() {
+export default async function CarritoPage() {
+  const user = await requireRole('CLIENTE')
+  if (await redisenoEncendido(user.email)) {
+    return (
+      <div className="ini des" data-sin-encabezado="carrito">
+        <CarritoNuevo />
+      </div>
+    )
+  }
   return (
     <div>
       <h1 className="text-h1 text-foreground">Mi carrito</h1>

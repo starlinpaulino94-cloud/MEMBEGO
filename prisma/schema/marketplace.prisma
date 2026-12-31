@@ -111,3 +111,20 @@ model ProductoGuardado {
   @@index([excursionId])
   @@map("productos_guardados")
 }
+
+/// Un carrito compartido por enlace (`/c/<codigo>`): qué opciones y cuántas, nada más. Ni precios, ni teléfono, ni dirección, ni forma de
+/// pago. Los precios y las existencias se leen al abrirlo, para quien lo abre. Vence a los 30 días.
+model CarritoCompartido {
+  id        String   @id @default(cuid())
+  codigo    String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// [{ varianteId, cantidad }], en el orden en que se eligió.
+  lineas    Json
+  createdAt DateTime @default(now())
+  venceEn   DateTime
+
+  @@index([userId, createdAt])
+  @@index([venceEn])
+  @@map("carritos_compartidos")
+}

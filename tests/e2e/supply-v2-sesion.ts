@@ -85,6 +85,7 @@ const USUARIOS = {
   /** Checkout del marketplace (F8): quien atiende el pedido del carrito y quien lo hace. */
   carritoAdmin: { email: 'e2e.carrito.admin@membego.test', nombre: 'Admin Carrito E2E', role: 'ADMINISTRADOR' },
   carritoCliente: { email: 'e2e.carrito.cliente@membego.test', nombre: 'Rosa Carrito E2E', role: 'CLIENTE' },
+  carritoAmigo: { email: 'e2e.carrito.amigo@membego.test', nombre: 'Beto Carrito E2E', role: 'CLIENTE' },
   /** Pago con tarjeta → comprobante: quien cobra en la caja y revisa los comprobantes, y la persona que pagó en la app. */
   tarjetaAdmin: { email: 'e2e.tarjeta.admin@membego.test', nombre: 'Cajera Tarjeta E2E', role: 'ADMINISTRADOR' },
   tarjetaCliente: { email: 'e2e.tarjeta.cliente@membego.test', nombre: 'Ana Tarjeta E2E', role: 'CLIENTE' },

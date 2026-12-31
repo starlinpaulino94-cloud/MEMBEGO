@@ -256,7 +256,7 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await comprarDesdeLaFicha(p, '2')
     // Un solo precio: el carrito y el pago dicen lo mismo que la ficha (oferta en una de las dos unidades).
     await p.goto('/cliente/carrito')
-    await expect(p.getByTestId(`carrito-${empresa.slug}`).getByText('RD$21,600.00').first()).toBeVisible()
+    await expect(p.getByTestId(`carrito-${empresa.slug}`).getByText(/^RD\$21,600(\.00)?$/).first()).toBeVisible()
     await p.goto(`/cliente/carrito/pagar/${empresa.slug}`)
     await expect(p.getByTestId('pago-total')).toHaveText('RD$21,600.00')
     await p.getByRole('button', { name: 'Enviar pedido' }).click()

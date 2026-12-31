@@ -112,6 +112,28 @@ export function quitar(carrito: Carrito, slug: string, varianteId: string): Carr
   return { v: 1, negocios: resto.length > 0 ? { ...otros, [slug]: resto } : otros }
 }
 
+/** Quita varios renglones a la vez, de cualquier negocio. */
+export function quitarVarios(carrito: Carrito, varianteIds: ReadonlySet<string>): Carrito {
+  const negocios: Record<string, LineaDeCarrito[]> = {}
+  for (const [slug, lineas] of Object.entries(carrito.negocios)) {
+    const resto = lineas.filter((l) => !varianteIds.has(l.varianteId))
+    if (resto.length > 0) negocios[slug] = resto
+  }
+  return { v: 1, negocios }
+}
+
+/** Cambia la opción de un renglón sin moverlo de sitio. Si la nueva ya estaba, se juntan las cantidades en ese renglón. */
+export function cambiarOpcion(carrito: Carrito, slug: string, de: string, a: string): Carrito {
+  const lineas = lineasDe(carrito, slug)
+  const actual = lineas.find((l) => l.varianteId === de)
+  if (!actual || de === a || !ID.test(a)) return carrito
+  const repetida = lineas.some((l) => l.varianteId === a)
+  const nuevas = repetida
+    ? lineas.filter((l) => l.varianteId !== de).map((l) => (l.varianteId === a ? { ...l, cantidad: Math.min(MAX_CANTIDAD_POR_LINEA, l.cantidad + actual.cantidad) } : l))
+    : lineas.map((l) => (l.varianteId === de ? { ...l, varianteId: a } : l))
+  return { v: 1, negocios: { ...carrito.negocios, [slug]: nuevas } }
+}
+
 /** Vacía el carrito de un negocio (lo que se hace al pagarlo). */
 export function vaciarNegocio(carrito: Carrito, slug: string): Carrito {
   const { [slug]: _quitado, ...otros } = carrito.negocios

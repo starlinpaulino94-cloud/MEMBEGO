@@ -13,7 +13,7 @@
  * ── QUÉ RUTA ES DE QUIÉN ─────────────────────────────────────────────────────────────────────────────────────────────
  * Sale de la clasificación por espacios de F6 (`scripts/docs/rutas-por-espacio.ts`), y `tests/separacion-f7.test.ts`
  * comprueba que coincide con ella ruta por ruta. Solo cuenta el PRIMER segmento de la ruta:
- *   · landing: la consulta pública, los enlaces compartidos (`/e`, `/r`, `/i`, `/invita`, `/invitar`) y la portada;
+ *   · landing: la consulta pública, los enlaces compartidos (`/e`, `/r`, `/i`, `/c`, `/invita`, `/invitar`) y la portada;
  *   · app: acceso, `/cliente`, paneles, `/mis-membresias` y `/membresia`;
  *   · ambos: `/api` (la app móvil y la sesión ligera de la landing), `/_next`, `/monitoring`, `/offline`, `/og` y los
  *     estáticos. Lo que no esté clasificado se deja pasar: ante la duda no se redirige.
@@ -26,7 +26,7 @@ const DE_LA_LANDING = new Set([
   'empresas', 'catalogo', 'ofertas', 'oferta', 'promociones', 'promocion', 'plan', 'excursiones', 'blog', 'caracteristicas',
   'contact', 'descargar', 'eliminar-cuenta', 'faq', 'privacy', 'terms', 'registro-empresa', 'solicitud-empresa',
   // Enlaces que la gente comparte o imprime (QR): siguen en el dominio de siempre y desde ahí llevan a la app.
-  'i', 'e', 'r', 'invita', 'invitar',
+  'i', 'e', 'r', 'c', 'invita', 'invitar',
 ])
 
 const DE_LA_APP = new Set([

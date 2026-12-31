@@ -201,3 +201,23 @@ export async function parecidosALoGuardado(guardados: readonly ProductoDelInicio
   const suyas = (p: ProductoDelInicio) => p.categorias.some((c) => categorias.has(c))
   return [...candidatos.filter(suyas), ...candidatos.filter((p) => !suyas(p))].slice(0, MAX_PARECIDOS)
 }
+
+export const MAX_COMBINAN = 12
+
+/**
+ * Lo que acompaña al carrito: primero lo de las mismas tiendas, luego lo de los mismos tipos de negocio y después lo demás. Con el carrito
+ * vacío, lo más pedido; si todavía no hay pedidos para decirlo, se llama «Destacado», igual que en Explorar.
+ */
+export async function combinanCon(enCarrito: readonly string[]): Promise<{ titulo: string; productos: ProductoDelInicio[] }> {
+  const [todos, pedidos] = await Promise.all([cargarProductos().catch(() => []), pedidosPorProducto()])
+  const vivos = [...todos].filter((p) => !p.agotado).sort((a, b) => (pedidos[b.id] ?? 0) - (pedidos[a.id] ?? 0))
+  if (enCarrito.length === 0) return { titulo: hayMasPedidos(pedidos) ? 'Lo más pedido' : 'Destacado', productos: vivos.slice(0, MAX_COMBINAN) }
+  const ya = new Set(enCarrito)
+  // Lo del carrito puede no estar entre lo último publicado: se lee por su id para saber de qué tienda y tipo es.
+  const mios = await cargarProductos({ ids: [...ya] }).catch(() => [])
+  const tiendas = new Set(mios.map((p) => p.empresaSlug))
+  const tipos = new Set(mios.flatMap((p) => p.categorias))
+  const lugar = (p: ProductoDelInicio) => (tiendas.has(p.empresaSlug) ? 0 : p.categorias.some((c) => tipos.has(c)) ? 1 : 2)
+  const candidatos = vivos.filter((p) => !ya.has(p.id))
+  return { titulo: 'Combina con tu carrito', productos: candidatos.sort((a, b) => lugar(a) - lugar(b)).slice(0, MAX_COMBINAN) }
+}

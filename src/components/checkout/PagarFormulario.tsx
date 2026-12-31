@@ -7,11 +7,13 @@ import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { hacerCheckout } from '@/modules/checkout/actions'
-import { ETIQUETA_METODO_CHECKOUT, lineasDe, type MetodoCheckout } from '@/modules/checkout/domain'
+import { ETIQUETA_METODO_CHECKOUT, lineasDe, quitarVarios, type MetodoCheckout } from '@/modules/checkout/domain'
 import { formatearMonto } from '@/modules/orders/formato'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { lineasElegidas } from '@/modules/checkout/carrito-nuevo'
+import { useEleccion } from './eleccion'
 import { OfertaDelRenglon } from './OfertaDelRenglon'
 import { useCarrito } from './useCarrito'
 import { useResumen } from './useResumen'
@@ -31,16 +33,20 @@ interface Props {
   /** Lo que ya se eligió en la ficha de un servicio. */
   sucursalInicial?: string
   notaInicial?: string
+  /** Diseño nuevo: se pide solo lo que quedó marcado en el carrito; lo demás se queda allí. */
+  soloElegidas?: boolean
 }
 
 /**
  * El pago del carrito de UN negocio. Muestra lo que el servidor dice que vale HOY, y al enviar crea el pedido
  * (que la empresa aceptará). No cobra: se paga al recoger o por transferencia que el negocio verifica.
  */
-export function PagarFormulario({ companySlug, sucursales, transferencia, sucursalInicial, notaInicial = '' }: Props) {
+export function PagarFormulario({ companySlug, sucursales, transferencia, sucursalInicial, notaInicial = '', soloElegidas }: Props) {
   const router = useRouter()
-  const { carrito, vaciar } = useCarrito()
-  const lineas = lineasDe(carrito, companySlug)
+  const { carrito, vaciar, cambiar } = useCarrito()
+  const eleccion = useEleccion()
+  const todas = lineasDe(carrito, companySlug)
+  const lineas = soloElegidas ? lineasElegidas(todas, eleccion) : todas
   const [pending, start] = useTransition()
   const [sucursalId, setSucursalId] = useState(sucursales.length === 1 ? sucursales[0].id : (sucursales.find((s) => s.id === sucursalInicial)?.id ?? ''))
   const [metodo, setMetodo] = useState<MetodoCheckout>('AL_RECOGER')
@@ -58,7 +64,7 @@ export function PagarFormulario({ companySlug, sucursales, transferencia, sucurs
   if (lineas.length === 0 && !enviado) {
     return (
       <div className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">Tu carrito de este negocio está vacío.</p>
+        <p className="font-medium text-foreground">{todas.length > 0 ? 'Elige primero qué quieres pedir.' : 'Tu carrito de este negocio está vacío.'}</p>
         <Button asChild variant="outline" className="mt-4">
           <Link href={RUTA_CARRITO}>Ir al carrito</Link>
         </Button>
@@ -100,7 +106,8 @@ export function PagarFormulario({ companySlug, sucursales, transferencia, sucurs
         return
       }
       setEnviado(true)
-      vaciar(companySlug)
+      if (soloElegidas) cambiar((c) => quitarVarios(c, new Set(lineas.map((l) => l.varianteId))))
+      else vaciar(companySlug)
       toast.success(`Pedido ${resultado.code} enviado.`)
       router.push(`/cliente/pedidos/${resultado.pedidoId}`)
     })

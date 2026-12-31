@@ -3,7 +3,9 @@ import Link from 'next/link'
 import { PagarFormulario } from '@/components/checkout/PagarFormulario'
 import { opcionesDeCheckout } from '@/modules/checkout/publico'
 import { RUTA_CARRITO } from '@/modules/comercio/rutas'
+import { getUser } from '@/lib/auth'
 import { SITE_NAME } from '@/lib/site'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const metadata: Metadata = {
   title: `Pagar · ${SITE_NAME}`,
@@ -25,7 +27,7 @@ export default async function PagarCarritoPage({
   searchParams: Promise<{ sucursal?: string | string[]; nota?: string | string[] }>
 }) {
   const [{ companySlug }, { sucursal, nota }] = await Promise.all([params, searchParams])
-  const opciones = await opcionesDeCheckout(companySlug)
+  const [opciones, user] = await Promise.all([opcionesDeCheckout(companySlug), getUser()])
 
   if (!opciones) {
     return (
@@ -53,6 +55,7 @@ export default async function PagarCarritoPage({
           transferencia={opciones.transferencia}
           sucursalInicial={typeof sucursal === 'string' ? sucursal : undefined}
           notaInicial={typeof nota === 'string' ? nota.slice(0, 200) : undefined}
+          soloElegidas={await redisenoEncendido(user?.email)}
         />
       </div>
     </div>

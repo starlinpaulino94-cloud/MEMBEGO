@@ -98,6 +98,11 @@ export function rutaDeOfertaLegada(espacio: Espacio, codigo: string): string {
 /** El carrito de productos y servicios. Solo existe en la app: la landing no tiene carrito. */
 export const RUTA_CARRITO = '/cliente/carrito'
 
+/** El carrito que otra persona compartió. Solo existe en la app; el enlace corto que se manda es `/c/<código>` y lleva aquí. */
+export function rutaDeCarritoCompartido(codigo: string): string {
+  return `${RUTA_CARRITO}/compartido/${encodeURIComponent(codigo)}`
+}
+
 /** La reserva de las excursiones del carrito (su pantalla de confirmación y pago). Solo existe en la app. */
 export const RUTA_CARRITO_EXCURSIONES = '/cliente/carrito/excursiones'
 

@@ -6,6 +6,7 @@ import { requireRole } from '@/lib/auth/guards'
 import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
 import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
 import { ponerGuardado } from './guardados'
+import { combinanCon } from './datos'
 import { esTipoGuardado, MAX_VISTOS, type TipoGuardado } from './reglas'
 
 /**
@@ -38,4 +39,31 @@ export async function guardarProducto(tipo: TipoGuardado, id: string, guardar: b
     console.error('[guardados] guardarProducto', e)
     return { error: 'No se pudo guardar. Intenta de nuevo.' }
   }
+}
+
+/** «Guardar para después» del carrito, uno o varios. Dice cuáles quedaron guardados: solo esos salen del carrito. */
+export async function guardarVarios(ids: string[]): Promise<{ guardados: string[]; error?: string }> {
+  const user = await getUser()
+  const userId = user?.metadata.role === 'CLIENTE' ? user.metadata.dbUserId : null
+  if (!userId) return { guardados: [], error: 'Inicia sesión como cliente para guardar.' }
+  if (!Array.isArray(ids)) return { guardados: [], error: 'No encontramos esos productos.' }
+  const limpios = [...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64))].slice(0, MAX_GUARDAR_JUNTOS)
+  const guardados: string[] = []
+  try {
+    for (const id of limpios) if (await ponerGuardado(userId, 'producto', id, true)) guardados.push(id)
+    revalidatePath('/cliente/guardados')
+    return guardados.length > 0 ? { guardados } : { guardados, error: 'Esos productos ya no están disponibles.' }
+  } catch (e) {
+    console.error('[guardados] guardarVarios', e)
+    return { guardados, error: 'No se pudo guardar. Intenta de nuevo.' }
+  }
+}
+
+const MAX_GUARDAR_JUNTOS = 60
+
+/** «Combina con tu carrito»: el carrito vive en el teléfono, así que la pantalla dice qué hay y el servidor busca qué más enseñar. */
+export async function combinaConMiCarrito(ids: string[]): Promise<{ titulo: string; productos: ProductoDelInicio[] }> {
+  await requireRole('CLIENTE')
+  const limpios = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64).slice(0, MAX_GUARDAR_JUNTOS) : []
+  return combinanCon(limpios)
 }

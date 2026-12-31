@@ -42,7 +42,7 @@ test('qué ruta es de qué host: la portada y la consulta, de la landing; el acc
   for (const r of ['/', '/empresas', '/empresas/x/catalogo/y', '/catalogo', '/ofertas', '/oferta/ABC', '/promociones/membego/z', '/plan/1', '/faq', '/terms', '/eliminar-cuenta', '/registro-empresa', '/solicitud-empresa']) {
     assert.equal(anfitrionDeRuta(r), 'landing', r)
   }
-  for (const r of ['/e/luis-tours', '/r/ABC', '/i/ABC', '/invita/x', '/invitar/x']) assert.equal(anfitrionDeRuta(r), 'landing', `${r}: los enlaces compartidos e impresos se quedan`)
+  for (const r of ['/e/luis-tours', '/r/ABC', '/i/ABC', '/c/7KQ2MNPR', '/invita/x', '/invitar/x']) assert.equal(anfitrionDeRuta(r), 'landing', `${r}: los enlaces compartidos e impresos se quedan`)
   for (const r of ['/login', '/acceso', '/registro', '/registro/cuenta', '/registro/mi-empresa', '/recuperar', '/auth/callback', '/sso/entrar', '/invitacion/t', '/cliente/inicio', '/cliente/oferta/ABC', '/mis-membresias', '/membresia/1', '/admin/dashboard', '/superadmin/x', '/empleado/scanner', '/vendedor', '/onboarding']) {
     assert.equal(anfitrionDeRuta(r), 'app', r)
   }
