@@ -20,6 +20,11 @@ import { RatingStars } from '@/components/ui/rating-stars'
 import { calcularPagoCambioPlan } from '@/modules/membresia/prorrateo'
 import { UpgradeCtaButton } from './upgrade-cta-button'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { PlanNuevo, type SituacionDelPlan } from '@/components/cliente/membresias/PlanNuevo'
+import { capacidadesDeEmpresa } from '@/modules/capacidades/catalogo'
+import { miVehiculoDeOtroNegocio } from '@/modules/cliente/vehiculo-por-tipo'
+import { cuentaDeUsos, queTrae } from '@/modules/membresia/pantalla-nueva'
+import { tiposPorElegir } from '@/modules/membresia/vehiculo-del-plan'
 import { ObtenerPlanBoton } from '@/components/membresia/ObtenerPlanBoton'
 import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo, precioDelPlan } from '@/modules/membresia/precio'
 
@@ -71,6 +76,11 @@ export default async function PlanDetalleClientePage({
             name: true,
             slug: true,
             logoUrl: true,
+            bannerUrl: true,
+            colorPrimario: true,
+            type: true,
+            tipoNegocioCodigo: true,
+            capacidades: true,
             moneda: true,
             idioma: true,
             isPublished: true,
@@ -116,7 +126,9 @@ export default async function PlanDetalleClientePage({
         planId: true,
         planIdSolicitado: true,
         fechaVencimiento: true,
-        plan: { select: { id: true, nombre: true, precio: true, vigenciaDias: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
+        lavadosRestantes: true,
+        lavadosBonoRestantes: true,
+        plan: { select: { id: true, nombre: true, precio: true, vigenciaDias: true, esIlimitado: true, lavadosIncluidos: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
         planSolicitado: { select: { id: true, nombre: true, precio: true, preciosPorCategoria: TARIFAS_DEL_PLAN } },
         vehiculos: VEHICULOS_PROTEGIDOS,
       },
@@ -164,10 +176,11 @@ export default async function PlanDetalleClientePage({
   // 6. ¿Este plan es de una empresa donde el cliente NO tiene membresía?
   //    En ese caso, no se ofrece "mejorar" — solo la compra normal.
   const hasMembershipInThisCompany = !!membership
+  const nuevo = await redisenoEncendido(user.email)
   // En el diseño nuevo la tienda trae aquí para elegir el plan, así que se puede elegir en los mismos casos que en su botón «Obtener» de siempre.
   const puedeElegir =
     !membership ||
-    (['PENDIENTE', 'RECHAZADA', 'VENCIDA', 'CANCELADA'].includes(membership.estado) && (await redisenoEncendido(user.email)))
+    (['PENDIENTE', 'RECHAZADA', 'VENCIDA', 'CANCELADA'].includes(membership.estado) && nuevo)
 
   // 7. Desglose del cambio de plan (solo si es mejora y hay membresía ACTIVA).
   //    El cálculo viene SIEMPRE del servidor (prorrateo.ts), nunca del navegador.
@@ -180,6 +193,54 @@ export default async function PlanDetalleClientePage({
           vigenciaDias: membership.plan.vigenciaDias,
         })
       : null
+
+  if (nuevo) {
+    const unidad = capacidadesDeEmpresa(planBase.company).categoria === 'CAR_WASH' ? 'lavado' : 'uso'
+    const vencida = isActive && membership.fechaVencimiento != null && membership.fechaVencimiento <= new Date()
+    const situacion = async (): Promise<SituacionDelPlan> => {
+      if (membership?.estado === 'PENDIENTE_PAGO') return { tipo: 'pagando', membresiaId: membership.id, plan: membership.plan.nombre, enRevision: true }
+      if (!membership || puedeElegir) {
+        const tipos = await tiposPorElegir(user.supabaseId, companyId)
+        return {
+          tipo: 'elegir',
+          renueva: membership?.planId === planId && ['VENCIDA', 'CANCELADA'].includes(membership.estado),
+          vehiculos: tipos && {
+            tipos: tipos.map((t) => ({ ...t, precio: Number(planBase.preciosPorCategoria.find((x) => x.tipoVehiculoId === t.id)?.precio ?? planBase.precio) })),
+            mio: await miVehiculoDeOtroNegocio(user.supabaseId, companyId),
+          },
+        }
+      }
+      if (vencida) return { tipo: 'cerrandose', membresiaId: membership.id }
+      if (pendingPlan) return { tipo: 'pagando', membresiaId: membership.id, plan: pendingPlan.nombre, enRevision: false }
+      if (isSamePlan) {
+        const { frase } = cuentaDeUsos({
+          ilimitada: membership.plan.esIlimitado,
+          incluidos: membership.plan.lavadosIncluidos,
+          restantes: membership.lavadosRestantes + membership.lavadosBonoRestantes,
+          unidad,
+        })
+        return { tipo: 'mio', membresiaId: membership.id, frase }
+      }
+      if (desgloseCambio) return { tipo: 'mejora', membresiaId: membership.id, plan: membership.plan.nombre, credito: desgloseCambio.credito, aPagar: desgloseCambio.aPagar }
+      return { tipo: 'menor', plan: membership.plan.nombre }
+    }
+    return (
+      <PlanNuevo
+        p={{
+          id: planBase.id,
+          nombre: planBase.nombre,
+          foto: planBase.imagenUrl ?? planBase.company.bannerUrl ?? planBase.company.logoUrl,
+          trae: queTrae({ beneficios: planBase.beneficios, descripcion: planBase.descripcion, ilimitado: planBase.esIlimitado, incluidos: planBase.lavadosIncluidos, unidad }),
+          condiciones: planBase.condiciones,
+          precio,
+          moneda: planBase.company.moneda,
+          vigenciaDias: planBase.vigenciaDias,
+          negocio: { nombre: planBase.company.name, slug: planBase.company.slug, logo: planBase.company.logoUrl, color: planBase.company.colorPrimario },
+        }}
+        situacion={await situacion()}
+      />
+    )
+  }
 
   // La compra: este plan, en su negocio, y la hoja de pago ahí mismo (en un carwash sin vehículo pide antes el tipo).
   const compra = (

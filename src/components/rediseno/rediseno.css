@@ -1321,3 +1321,84 @@
     & .cue .des-lista-c { grid-template-columns: minmax(0, 1fr); }
   }
 }
+
+/* 16 · MI QR, MEMBRESÍAS, PLANES Y MIS TARJETAS. Medidas de `.vio`, `.qr.tk`, `.barra`, `.op` y `.sw` de la demo. */
+:root:has([data-rediseno]) {
+  /* Mi QR: la pantalla entera es violeta y la barra de abajo se queda. */
+  &:has(.mem-vio) :is(body, div:has(> main)), & .mem-vio .des-tit { background: var(--primary); }
+  & .mem-vio { min-height: 70svh; background: var(--primary); color: #fff; }
+  & .mem-vio :is(h1, .des-sec, .des-pad > p) { color: #fff; }
+  & .mem-vio .des-c { background: #fff; color: var(--ini-tinta); }
+  & .mem-boleto { position: relative; }
+  & .mem-boleto::before, & .mem-boleto::after { content: ""; position: absolute; top: 4rem; width: 1.4375rem; height: 1.4375rem; border-radius: 50%; background: var(--primary); }
+  & .mem-boleto::before { left: -0.6875rem; }
+  & .mem-boleto::after { right: -0.6875rem; }
+  & .mem-talon { display: flex; align-items: center; gap: 0.625rem; width: 100%; padding-bottom: 0.625rem; border-bottom: 2px dashed #cfc9db; text-align: left; }
+  & .mem-cupon { display: flex; align-items: center; gap: 0.625rem; width: 100%; text-align: left; cursor: pointer; }
+  & .mem-cupon > svg { flex: none; width: 1.8125rem; height: 1.8125rem; color: var(--primary); }
+
+  & .mem-usos { margin-block: 0.625rem; }
+  & .mem-membresia .ped-portada { height: 13.4375rem; }
+  & .cue-dos > .ini-pill:only-child { grid-column: 1 / -1; }
+  & .des-plan + .des-desc { color: inherit; }
+  & .tie-hoja .mem-usos { margin-block: 0; }
+  & .mem-barra { margin-top: 0; }
+  & .mem-barra i { background: var(--primary); }
+  & .mem-codigo { background: var(--card); }
+  & .mem-codigo img { mix-blend-mode: multiply; }
+  & .mem-compartir { width: auto; box-shadow: none; }
+  & .mem-compartir svg { display: none; }
+  & .mem-referencia { font-family: var(--rd-letra-titulo); font-size: 1.5rem; font-weight: 800; letter-spacing: 0.02em; }
+
+  & .mem-caja { display: grid; gap: 0.5rem; }
+  & .mem-caja .des-caja > div, & .des-c.des-caja.mem-total > div { min-height: 1.625rem; }
+  & .mem-total dt { flex: 1 1 0; min-width: 0; }
+  & .mem-total dd { flex: none; }
+  & .mem-caja > h2 { font-size: 0.9375rem; font-weight: 700; }
+  & .mem-cuenta + .mem-cuenta { padding-top: 0.5rem; border-top: 1px solid #1a0f3a14; }
+
+  & .mem-renueva .ini-mut { overflow: visible; white-space: normal; }
+  & .mem-renueva > .ini-lnk { display: flex; align-items: center; min-height: 2.75rem; margin-top: 0.5rem; padding-top: 0.25rem; border-top: 1px solid #1a0f3a14; width: 100%; }
+  & .mem-interruptor { position: relative; flex: none; width: 2.75rem; height: 1.625rem; border-radius: 1.625rem; background: #cfc9db; cursor: pointer; transition: background-color 0.2s; }
+  & .mem-interruptor::before { content: ""; position: absolute; inset: -0.5625rem -0.25rem; }
+  & .mem-interruptor::after { content: ""; position: absolute; top: 0.1875rem; left: 0.1875rem; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: #fff; transition: translate 0.2s; }
+  & .mem-interruptor[aria-checked="true"] { background: var(--primary); }
+  & .mem-interruptor[aria-checked="true"]::after { translate: 1.125rem 0; }
+
+  /* La ficha de un plan */
+  & .mem-compartir-plan { display: grid; justify-items: center; }
+  & .mem-compartir-plan > div { width: auto; }
+  & .mem-compartir-plan button { min-height: 2.75rem; }
+  & .mem-compartir-plan svg { display: none; }
+  & .mem-pestanas { margin-inline: calc(var(--ini-borde) * -1); }
+  & .mem-plan { display: grid; gap: 0.6875rem; }
+  & .mem-plan > h2 { font-size: 1.25rem; font-weight: 700; line-height: 1.2; }
+  & .mem-precio > b.ini-pr { font-size: 1.4375rem; font-weight: 800; }
+  & .mem-condiciones h3 { font-size: 0.9375rem; font-weight: 700; }
+  & .mem-vehiculo, & .mem-formas { display: grid; gap: 0.625rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+  & .mem-vehiculo legend, & .mem-formas legend { margin-bottom: 0.625rem; font-family: var(--rd-letra-titulo); font-size: 1.0625rem; font-weight: 700; }
+  & .mem-vehiculo .ini-mut { white-space: normal; }
+
+  /* Completar pago */
+  & .mem-pago { display: grid; gap: 0.6875rem; }
+  & :is(.mem-pago, .mem-formas) .des-op { position: relative; display: block; background: var(--card); cursor: pointer; }
+  & :is(.mem-pago, .mem-formas) .des-op > * { display: block; }
+  & .car-hoja .mem-formas .des-op { border-color: var(--muted); background: var(--muted); }
+  & .mem-formas .des-op.des-op:has(:checked) { border-color: var(--primary); background: var(--accent); }
+  & :is(.mem-pago, .mem-formas) .des-op:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+  & .ped-formulario .cue-permiso .ini-mut { display: block; overflow: visible; white-space: normal; }
+  /* El formulario del banco es la pieza de siempre: solo se le quita el marco y se le da el botón del diseño. */
+  & .mem-tarjeta button[data-variant="default"][data-size] { border-radius: 1rem; }
+  & .mem-tarjeta [role="switch"][aria-checked="false"] { background: #cfc9db; }
+  & .mem-tarjeta-guardada { display: grid; gap: 0.625rem; }
+  & .mem-tarjeta-guardada > .des-plan > svg { flex: none; width: 1.5625rem; height: 1.5625rem; color: var(--primary); }
+  & .ini-lnk.mem-rojo { color: var(--destructive); }
+  & .des-pad > .ini-lnk.mem-rojo { justify-self: center; min-height: 2.75rem; }
+
+  @media (min-width: 64rem) {
+    /* En computadora el encabezado sigue arriba: lo violeta es una hoja, no la página. */
+    &:has(.mem-vio) :is(body, div:has(> main)) { background: var(--background); }
+    & .mem-vio { min-height: 0; margin: 1rem 0 2rem; padding-block: 1.5rem; border-radius: 1.625rem; }
+    & .mem-vio > :is(.des-tit, .des-pad) { width: 100%; max-width: 40rem; margin-inline: auto; }
+  }
+}

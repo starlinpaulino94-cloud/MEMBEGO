@@ -37,6 +37,7 @@ const SECCIONES: Record<string, string[]> = {
 const EXCEPCIONES: Record<string, string> = {
   'src/components/carwash/EvidenciaForm.tsx': 'fotos de evidencia del estado del vehículo: recortarlas cambiaría la prueba',
   'src/components/cliente/ComprobantePagoForm.tsx': 'comprobantes de pago: documento, no imagen de marca',
+  'src/components/cliente/membresias/PagoDelPlan.tsx': 'comprobante de la transferencia de un plan: documento, no imagen de marca',
   'src/components/cliente/pedidos/AccionesDelPedido.tsx': 'comprobante de la transferencia de un pedido: documento, no imagen de marca',
   'src/components/cliente/cuenta/ReportarNuevo.tsx': 'adjunto de un reporte de problema: captura tal cual',
   'src/components/cliente/ReportarProblemaForm.tsx': 'adjunto de un reporte de problema: captura tal cual',

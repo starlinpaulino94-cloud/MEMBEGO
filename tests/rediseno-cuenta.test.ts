@@ -25,7 +25,7 @@ test('ninguna opción del Menú de siempre se queda sin entrada en la Cuenta nue
 })
 
 test('lo que se hace en la Configuración y el Perfil de siempre tiene su entrada en los Ajustes nuevos', () => {
-  for (const href of ['/cliente/perfil', '/cliente/ajustes/ubicacion', '/cliente/ajustes/contrasena', '/cliente/vehiculos', '/cliente/identidad', '/descargar', '/privacy', '/eliminar-cuenta']) {
+  for (const href of ['/cliente/perfil', '/cliente/ajustes/ubicacion', '/cliente/ajustes/contrasena', '/cliente/ajustes/tarjetas', '/cliente/vehiculos', '/cliente/identidad', '/descargar', '/privacy', '/eliminar-cuenta']) {
     assert.ok(EN_AJUSTES.includes(href), `${href} se queda sin entrada`)
   }
   assert.match(leer(`${CUENTA}/AjustesNuevos.tsx`), /<form method="post" action="\/auth\/salir">/, 'cerrar sesión')
@@ -94,7 +94,7 @@ test('cada pantalla existente entra al diseño nuevo solo con el interruptor, y 
   for (const ruta of ['menu', 'ajustes', 'perfil', 'vehiculos', 'intereses', 'identidad', 'ayuda', 'ayuda/[id]']) {
     assert.match(leer(`${CLIENTE}/${ruta}/page.tsx`), /await redisenoEncendido\(user\.email\)/, ruta)
   }
-  for (const [ruta, hoy] of [['menu/opciones', '/cliente/menu'], ['menu/primeros-pasos', '/cliente/menu'], ['menu/siguiendo', '/cliente/empresas'], ['ajustes/ubicacion', '/cliente/ajustes'], ['ajustes/contrasena', '/cliente/ajustes']] as const) {
+  for (const [ruta, hoy] of [['menu/opciones', '/cliente/menu'], ['menu/primeros-pasos', '/cliente/menu'], ['menu/siguiendo', '/cliente/empresas'], ['ajustes/ubicacion', '/cliente/ajustes'], ['ajustes/contrasena', '/cliente/ajustes'], ['ajustes/tarjetas', '/cliente/ajustes']] as const) {
     const src = leer(`${CLIENTE}/${ruta}/page.tsx`)
     assert.ok(src.includes(`if (!(await redisenoEncendido(user.email))) redirect('${hoy}')`), ruta)
     assert.match(src, /requireRole\('CLIENTE'\)/, ruta)
@@ -114,9 +114,9 @@ test('un aviso se guarda para quien tiene la sesión y con el estado que quedó,
   assert.ok(!/clienteId: string|supabaseId: string/.test(accion), 'la persona no viaja desde el navegador')
 })
 
-test('lo que la demo dibuja y la app no hace no sale: direcciones, mesas ni tarjetas guardadas', () => {
+test('lo que la demo dibuja y la app no hace no sale: direcciones ni mesas', () => {
   const todo = ['CuentaNueva', 'OpcionesNuevas', 'AjustesNuevos'].map((f) => codigo(`${CUENTA}/${f}.tsx`)).join('\n') + codigo('src/modules/cliente/cuenta-nucleo.ts')
-  assert.doesNotMatch(todo, /[Dd]irecciones|[Mm]esa\b|Mis tarjetas|Estado de mis pedidos/)
+  assert.doesNotMatch(todo, /[Dd]irecciones|[Mm]esa\b|Estado de mis pedidos/)
 })
 
 test('la ubicación que se guarda como principal nace marcada: sin eso, guardar borraba la zona de la persona', () => {

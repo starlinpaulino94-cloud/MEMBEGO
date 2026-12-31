@@ -29,6 +29,7 @@ export function AjustesNuevos({ nombre, foto, avisos, zona, vehiculos, conVehicu
         filas={[
           { href: '/cliente/ajustes/ubicacion', titulo: 'Mi ubicación', nota: zona },
           ...(conVehiculos ? [{ href: '/cliente/vehiculos', titulo: 'Mis vehículos', nota: vehiculos === 1 ? '1 guardado' : `${vehiculos} guardados` }] : []),
+          { href: '/cliente/ajustes/tarjetas', titulo: 'Mis tarjetas' },
           ...(conIdentidad ? [{ href: '/cliente/identidad', titulo: 'Verificar identidad' }] : []),
           { href: '/cliente/ajustes/contrasena', titulo: 'Cambiar contraseña' },
           { href: '/descargar', titulo: 'Descargar la app' },

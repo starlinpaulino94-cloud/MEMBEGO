@@ -37,6 +37,12 @@ import { esperaPagoInicial } from '@/modules/membresia/esperaPago'
 import { periodoDelPlan } from '@/modules/pagos/consentimientosCore'
 import { cargarPanelDeRenovacion } from '@/modules/pagos/renovacionPuerta'
 import { renovacionVisible } from '@/modules/pagos/renovacionFormato'
+import { CompletarPago, MembresiaNueva, PagoEnRevision, type PagoVisto } from '@/components/cliente/membresias/MembresiaNueva'
+import { capacidadesDeEmpresa } from '@/modules/capacidades/catalogo'
+import { nombreDelVehiculo } from '@/modules/cliente/cuenta-nucleo'
+import { codigosDeMembresias } from '@/modules/membresia/mis-membresias-nuevo'
+import { cadaCuanto, cuentaDeUsos, fechaCorta, precioDePlan, queTrae } from '@/modules/membresia/pantalla-nueva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { TARIFAS_DEL_PLAN, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
 export const metadata = {
@@ -84,10 +90,10 @@ export default async function MembershipDetail({
   searchParams,
 }: {
   params: Promise<{ membresiaId: string }>
-  searchParams: Promise<{ retorno?: string }>
+  searchParams: Promise<{ retorno?: string; pagar?: string }>
 }) {
   const { membresiaId } = await params
-  const { retorno: retornoParam } = await searchParams
+  const { retorno: retornoParam, pagar } = await searchParams
   const user = await getUser()
   if (!user || user.metadata.role !== 'CLIENTE') {
     redirect('/login')
@@ -113,7 +119,7 @@ export default async function MembershipDetail({
         plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } },
         planSolicitado: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } },
         metodoPago: { select: { tipo: true } },
-        vehiculos: { select: { vehiculo: { select: { placa: true, placaNormalizada: true, tipoVehiculoId: true } } } },
+        vehiculos: { select: { vehiculo: { select: { placa: true, placaNormalizada: true, tipoVehiculoId: true, marca: true, modelo: true } } } },
       },
       }).then((m) => m && conPrecioDeSuVehiculo(m))
     )
@@ -144,7 +150,7 @@ export default async function MembershipDetail({
     Promise.all([
       tx.visit.findMany({
         where: { membershipId: membresiaId },
-        include: { vehiculo: true },
+        include: { vehiculo: true, sucursal: { select: { nombre: true } } },
         orderBy: { fechaVisita: 'desc' },
         take: 20,
       }),
@@ -298,6 +304,127 @@ export default async function MembershipDetail({
         clienteId: membership.clienteId,
       })
     : null
+
+  if (await redisenoEncendido(user.email)) {
+    const enRevision = membership.estado === 'PENDIENTE_PAGO' || (isChangePending && membership.comprobanteUrl != null)
+    const dinero = (n: number) => precioDePlan(n, company.moneda)
+    const foto = (p: { imagenUrl: string | null } | null) => p?.imagenUrl ?? company.bannerUrl ?? company.logoUrl
+    // Una compra nueva solo se puede pagar; un cambio de plan deja la membresía de hoy a la vista y el pago, a un toque.
+    if (needsInitialPayment || (isChangePending && pagar)) {
+      const credito = isChangePending ? Math.max(0, Number(planAPagar?.precio ?? 0) - montoAPagar) : 0
+      const presencial = metodosPago.find((m) => m.tipo === 'PRESENCIAL')
+      const pago: PagoVisto = {
+        id: membership.id,
+        plan: planAPagar?.nombre ?? membership.plan.nombre,
+        negocio: company.name,
+        foto: foto(planAPagar),
+        precio: dinero(Number(planAPagar?.precio ?? 0)),
+        descuentos: [
+          ...(credito > 0 ? [{ de: `Te devolvemos lo que no usaste de ${membership.plan.nombre}`, es: dinero(credito) }] : []),
+          ...(descuentoBienvenida > 0 ? [{ de: 'Descuento de bienvenida', es: dinero(descuentoBienvenida) }] : []),
+        ],
+        total: dinero(montoAPagar),
+        rechazo: membership.estado === 'RECHAZADA' ? (membership.rechazadoReason ?? 'no pudimos confirmarlo') : null,
+        esCambio: isChangePending,
+        enRevision: enRevision ? { referencia: membership.referencia } : null,
+        // Las acciones de pago solo aceptan compras de la ficha activa: una de otro negocio se paga entrando en él.
+        formas:
+          membership.clienteId !== user.metadata.clienteId
+            ? null
+            : {
+                membershipId: membership.id,
+                negocio: company.name,
+                logo: company.logoUrl,
+                total: dinero(montoAPagar),
+                transferencias,
+                sucursales,
+                presencial: presencial ? { id: presencial.id, instrucciones: presencial.instrucciones } : null,
+                avisado: membership.metodoPago?.tipo === 'PRESENCIAL' && !membership.comprobanteUrl,
+                referencia: membership.referencia,
+                sucursalElegida: membership.sucursalPagoId,
+                ofrece: {
+                  tarjeta: tarjetaDisponible && tokensConfig != null,
+                  transferencia: transferenciaActiva,
+                  // Con el comprobante ya enviado el servidor no acepta el aviso de que se paga en el local.
+                  sucursal: membership.estado !== 'PENDIENTE_PAGO',
+                },
+                tokens: tokensConfig && {
+                  publicKey: tokensConfig.publicKey,
+                  captureUrl: tokensConfig.captureUrl,
+                  scriptUrl: tokensConfig.scriptUrl,
+                  ambiente: tokensConfig.ambiente,
+                },
+              },
+      }
+      const volver = isChangePending ? `/membresia/${membership.id}` : retorno
+      return enRevision && pagar !== 'otro' ? <PagoEnRevision p={pago} volver={volver} /> : <CompletarPago p={pago} volver={volver} />
+    }
+
+    const unidad = capacidadesDeEmpresa(company).categoria === 'CAR_WASH' ? 'lavado' : 'uso'
+    const usos = cuentaDeUsos({
+      ilimitada: membership.plan.esIlimitado,
+      incluidos: membership.plan.lavadosIncluidos,
+      restantes: membership.lavadosRestantes + membership.lavadosBonoRestantes,
+      unidad,
+    })
+    const codigo = isActive && !usos.agotada ? ((await codigosDeMembresias([{ id: membership.id, clienteId: membership.clienteId }]).catch(() => null))?.get(membership.id) ?? null) : null
+    const vence = membership.fechaVencimiento ? fechaCorta(membership.fechaVencimiento, now) : null
+    return (
+      <MembresiaNueva
+        volver={retorno}
+        m={{
+          id: membership.id,
+          planId: membership.planId,
+          plan: membership.plan.nombre,
+          negocio: company.name,
+          foto: foto(membership.plan),
+          estado: isActive ? { texto: 'Activa', tono: 'bien' } : { texto: membership.estado === 'ACTIVA' ? 'Vencida' : estadoLabel, tono: 'mal' },
+          activa: isActive,
+          terminada: seAcabo,
+          usos,
+          qr: codigo,
+          dias: diasRestantes,
+          ilimitada: membership.plan.esIlimitado,
+          restantes: membership.lavadosRestantes + membership.lavadosBonoRestantes,
+          empezo: membership.fechaInicio ? fechaCorta(membership.fechaInicio, now) : null,
+          vence,
+          precio: `${dinero(Number(membership.plan.precio))} ${cadaCuanto(membership.plan.vigenciaDias)}`,
+          vehiculo:
+            membership.vehiculos
+              .map(({ vehiculo: v }) => [nombreDelVehiculo(v), v.placa].filter(Boolean).join(', '))
+              .join(' y ') || null,
+          trae: queTrae({
+            beneficios: membership.plan.beneficios,
+            descripcion: membership.plan.descripcion,
+            ilimitado: membership.plan.esIlimitado,
+            incluidos: membership.plan.lavadosIncluidos,
+            unidad,
+          }),
+          faltaPlaca: isActive && sinPlacaPuesta && visits.length === 0,
+          cambioPedido: isChangePending && planAPagar ? { plan: planAPagar.nombre, enRevision } : null,
+          noSeRenueva: membership.canceladaAlVencimiento != null,
+          renovacion: renovacion && {
+            membershipId: membership.id,
+            negocio: company.name,
+            monto: formatMoney(Number(membership.plan.precio), company),
+            periodo: periodoDelPlan(membership.plan.vigenciaDias),
+            vence,
+            puedeActivar: renovacion.puedeActivar,
+            activa: renovacion.estado.activa,
+            heredada: renovacion.estado.origen === 'HEREDADO',
+            tarjeta: renovacion.estado.tarjeta,
+            tarjetas: renovacion.tarjetas,
+          },
+          visitas: visits.map((v) => ({
+            id: v.id,
+            servicio: v.servicio,
+            linea: [fechaCorta(v.fechaVisita, now), v.sucursal ? `sucursal ${v.sucursal.nombre}` : null].filter(Boolean).join(', '),
+            gasto: v.descontado,
+          })),
+        }}
+      />
+    )
+  }
 
   // Tono del chip de estado en la cabecera.
   const tone = isActive
