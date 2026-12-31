@@ -22,7 +22,8 @@ export interface RegaloDeLista {
   readonly linea: string
   readonly estado: Estado
   /** Cómo se paga cuando no es en la app: el código o la referencia que se dice en el negocio. */
-  readonly comoPagar: string | null
+  /** La frase y el código aparte, para que un código nunca se parta en dos líneas. */
+  readonly comoPagar: { readonly antes: string; readonly codigo: string; readonly despues?: string } | null
   readonly pagar: string | null
   readonly cancelable: boolean
 }
@@ -45,7 +46,12 @@ function Fila({ r }: { r: RegaloDeLista }) {
         <span className="ped-estado" data-tono={r.estado.tono}>
           {r.estado.texto}
         </span>
-        {r.comoPagar ? <span className="gan-nota">{r.comoPagar}</span> : null}
+        {r.comoPagar ? (
+          <span className="gan-nota">
+            {r.comoPagar.antes} <span className="whitespace-nowrap">{r.comoPagar.codigo}</span>
+            {r.comoPagar.despues}
+          </span>
+        ) : null}
         {r.cancelable ? <CancelarRegalo id={r.id} /> : null}
       </span>
       {r.pagar ? (

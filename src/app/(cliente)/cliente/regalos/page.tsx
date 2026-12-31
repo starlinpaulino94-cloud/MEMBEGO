@@ -91,7 +91,7 @@ export default async function RegalosPage({ searchParams }: { searchParams: Prom
               titulo: `Tarjeta de regalo de ${precioDePlan(g.monto, 'DOP')}`,
               linea: `Para ${g.contraparte}, ${g.negocio}`,
               estado: estadoDeTarjetaRegalo(g.estado),
-              comoPagar: g.estado === 'PENDIENTE_PAGO' ? `Di este código al pagar en ${g.negocio}: ${g.codigo}` : g.estado === 'ACTIVA' ? `Código ${g.codigo}, le quedan ${precioDePlan(g.saldo, 'DOP')}` : null,
+              comoPagar: g.estado === 'PENDIENTE_PAGO' ? { antes: `Di este código al pagar en ${g.negocio}:`, codigo: g.codigo } : g.estado === 'ACTIVA' ? { antes: 'Código', codigo: g.codigo, despues: `, le quedan ${precioDePlan(g.saldo, 'DOP')}` } : null,
               pagar: null,
               cancelable: false,
             })),
@@ -103,7 +103,7 @@ export default async function RegalosPage({ searchParams }: { searchParams: Prom
                 titulo: cosaRegalada(x),
                 linea: `Para ${x.contraparte}, ${x.negocio}`,
                 estado: debe && enRevision ? { texto: 'Revisando tu pago', tono: 'va' as const } : estadoDelRegalo(x),
-                comoPagar: debe && !enRevision && x.pago?.referencia ? `Di esta referencia al pagar en ${x.negocio}: ${x.pago.referencia}` : null,
+                comoPagar: debe && !enRevision && x.pago?.referencia ? { antes: `Di esta referencia al pagar en ${x.negocio}:`, codigo: x.pago.referencia } : null,
                 pagar: debe && !enRevision ? (x.pago?.href ?? null) : null,
                 cancelable: x.estado === 'PENDIENTE',
               }
