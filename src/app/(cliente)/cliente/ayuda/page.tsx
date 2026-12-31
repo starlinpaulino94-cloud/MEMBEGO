@@ -35,11 +35,58 @@ import { cn } from '@/lib/utils'
 import { OnboardingClienteCard } from '@/components/cliente/OnboardingClienteCard'
 import { ReportarProblemaForm } from '@/components/cliente/ReportarProblemaForm'
 import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
+import { AyudaNueva } from '@/components/cliente/cuenta/AyudaNueva'
+import { misReportes, primerosPasos } from '@/modules/cliente/cuenta-nueva'
+import { getClientePerfil } from '@/modules/cliente/queries'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import type { SessionUser } from '@/types'
 
 export const dynamic = 'force-dynamic'
 
+type Config = Awaited<ReturnType<typeof getComunicacionConfig>>
+
+/** A dónde escribe la persona: el contacto del negocio si lo configuró; si no, el soporte de la plataforma. */
+function contactoDeAyuda(config: Config, nombre: string | undefined, empresa: string) {
+  const mensaje = config
+    ? renderPlantilla(config.mensajePlantilla, { cliente: nombre, empresa })
+    : `Hola, soy ${nombre ?? 'cliente de MembeGo'}. Necesito ayuda con mi cuenta de ${empresa}.`
+  const delNegocio = config?.activo && config.numero ? config : null
+  const correo = config?.correoSoporte || SOPORTE_PLATAFORMA.email
+  return {
+    waLink: delNegocio ? buildWaLink(delNegocio.codigoPais, delNegocio.numero, mensaje) : buildWaLink(SOPORTE_PLATAFORMA.whatsappCodigoPais, SOPORTE_PLATAFORMA.whatsappNumero, mensaje),
+    waNumero: delNegocio ? `+${delNegocio.codigoPais.replace(/\D/g, '')} ${delNegocio.numero}` : SOPORTE_PLATAFORMA.whatsappDisplay,
+    horario: horarioLegible(config?.horaInicio, config?.horaCierre, config?.diasLaborales),
+    correo,
+    mailto: `mailto:${correo}?subject=${encodeURIComponent('Soporte · ' + empresa)}`,
+  }
+}
+
+/** «Ayuda» del diseño nuevo. Sin negocio todavía, se puede escribir a la plataforma; reportar un problema necesita uno. */
+async function Ayuda({ user }: { user: SessionUser }) {
+  const { clienteId, companyId } = user.metadata
+  const [config, ficha, preguntas, reportes, pasos] = await Promise.all([
+    companyId ? getComunicacionConfig(companyId).catch(() => null) : null,
+    clienteId ? getClientePerfil(clienteId).catch(() => null) : null,
+    getFaqs(companyId ?? null, { activeOnly: true }).catch(() => []),
+    misReportes(user).catch(() => []),
+    primerosPasos(user).catch(() => []),
+  ])
+  const contacto = contactoDeAyuda(config, ficha?.nombre, ficha?.company?.name ?? 'Membego')
+  return (
+    <AyudaNueva
+      whatsapp={{ enlace: contacto.waLink, nota: contacto.horario ?? contacto.waNumero }}
+      correo={{ enlace: contacto.mailto, direccion: contacto.correo }}
+      pasos={pasos}
+      preguntas={preguntas}
+      reportes={reportes}
+      puedeReportar={Boolean(clienteId)}
+    />
+  )
+}
+
 export default async function AyudaPage() {
   const user = await requireRole('CLIENTE')
+  if (await redisenoEncendido(user.email)) return <Ayuda user={user} />
   const companyId = user.metadata.companyId
   const clienteId = user.metadata.clienteId
   // Una cuenta de Membego que todavía no es cliente de ningún negocio. No
@@ -90,29 +137,7 @@ export default async function AyudaPage() {
   }
 
   const empresaNombre = cliente?.company.name ?? 'la empresa'
-  const mensajeWa = config
-    ? renderPlantilla(config.mensajePlantilla, {
-        cliente: cliente?.nombre,
-        empresa: empresaNombre,
-      })
-    : `Hola, soy ${cliente?.nombre ?? 'cliente de MembeGo'}. Necesito ayuda con mi cuenta de ${empresaNombre}.`
-  // Contacto del negocio si lo configuró; si no, el soporte de la plataforma
-  // (los botones de ayuda nunca quedan "no disponibles").
-  const waLink =
-    config?.activo && config.numero
-      ? buildWaLink(config.codigoPais, config.numero, mensajeWa)
-      : buildWaLink(
-          SOPORTE_PLATAFORMA.whatsappCodigoPais,
-          SOPORTE_PLATAFORMA.whatsappNumero,
-          mensajeWa
-        )
-  const waNumero =
-    config?.activo && config.numero
-      ? `+${config.codigoPais.replace(/\D/g, '')} ${config.numero}`
-      : SOPORTE_PLATAFORMA.whatsappDisplay
-  const horario = horarioLegible(config?.horaInicio, config?.horaCierre, config?.diasLaborales)
-  const correoSoporte = config?.correoSoporte || SOPORTE_PLATAFORMA.email
-  const mailto = `mailto:${correoSoporte}?subject=${encodeURIComponent('Soporte · ' + empresaNombre)}`
+  const { waLink, waNumero, horario, correo: correoSoporte, mailto } = contactoDeAyuda(config, cliente?.nombre, empresaNombre)
 
   return (
     <div className="space-y-6 animate-fade-up">

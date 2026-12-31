@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, SESION_LOCAL_DISPONIBLE, type RolE2E } from './supply-v2-sesion'
 import { empresaCatalogo, itemSembrado, type EmpresaCatalogo, type ItemSembrado } from './catalogo-arnes'
+import { botonDeSalir } from './ficha-arnes'
 
 /**
  * SEPARACIÓN LANDING · APP · PANELES — LOS INVARIANTES (fase F0).
@@ -225,8 +226,7 @@ test.describe('Separación · invariantes de acceso y consulta pública', () => 
     // mediría el arnés, no el producto. El caso corre solo con Supabase real.
     test.skip(process.env.E2E_SUPABASE_REAL !== '1', 'requiere Supabase Auth real (E2E_SUPABASE_REAL=1); la guardia estática fija el destino del logout')
     const { ctx, page } = await conSesion(browser, 'pedidosCliente')
-    await page.goto('/cliente/menu')
-    await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+    await (await botonDeSalir(page)).click()
     await expect(page).toHaveURL(/\/login$/)
     await page.goto('/cliente/inicio')
     await expect(page).toHaveURL(/\/login\?redirect=/)

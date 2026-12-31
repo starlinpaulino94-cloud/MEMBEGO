@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { requireRole } from '@/lib/auth/guards'
-import { getClientePerfil } from '@/modules/cliente/queries'
+import { getClientePerfil, getVehiculosCliente } from '@/modules/cliente/queries'
 import { ProfileForm } from '@/components/cliente/ProfileForm'
 import { IdMembegoCard } from '@/components/cliente/IdMembegoCard'
 import { ensureCodigoCorto } from '@/lib/referidos'
@@ -27,9 +27,39 @@ import {
   User,
 } from 'lucide-react'
 import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
+import { AjustesNuevos } from '@/components/cliente/cuenta/AjustesNuevos'
+import { zonaEnTexto } from '@/modules/cliente/cuenta-nucleo'
+import { miNombre } from '@/modules/cliente/cuenta-nueva'
+import { getNavOcultoClienteCached } from '@/modules/cliente/navDisponible'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import type { SessionUser } from '@/types'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Configuración' }
+
+/** «Ajustes» del diseño nuevo. También para quien no es cliente de ningún negocio: su cuenta, sus avisos y su salida son suyos. */
+async function Ajustes({ user }: { user: SessionUser }) {
+  const { clienteId, companyId, dbUserId } = user.metadata
+  const [ficha, nombre, casa, ocultas, panel] = await Promise.all([
+    clienteId ? getClientePerfil(clienteId).catch(() => null) : null,
+    miNombre(user),
+    dbUserId ? LocationService.primaria(dbUserId).catch(() => null) : null,
+    clienteId ? getNavOcultoClienteCached(clienteId, companyId).catch((): string[] => []) : ([] as string[]),
+    dbUserId ? leerPanelDeIdentidad(dbUserId).catch(() => null) : null,
+  ])
+  const vehiculos = ficha ? await getVehiculosCliente(user.supabaseId).catch(() => []) : []
+  return (
+    <AjustesNuevos
+      nombre={nombre}
+      foto={ficha?.avatarUrl ?? null}
+      avisos={ficha ? { promos: ficha.notifPromos, recordatorios: ficha.notifRecordatorios } : null}
+      zona={zonaEnTexto(casa)}
+      vehiculos={vehiculos.length}
+      conVehiculos={ficha !== null && !ocultas.includes('/cliente/vehiculos')}
+      conIdentidad={Boolean(panel?.visible)}
+    />
+  )
+}
 
 /**
  * CONFIGURACIÓN — pantalla propia, separada de Cuenta (decisión del usuario,
@@ -44,6 +74,7 @@ export const metadata = { title: 'Configuración' }
  */
 export default async function AjustesPage() {
   const user = await requireRole('CLIENTE')
+  if (await redisenoEncendido(user.email)) return <Ajustes user={user} />
 
   if (!user.metadata.clienteId) {
     return (

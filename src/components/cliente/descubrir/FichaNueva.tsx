@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { Avatar } from '@/components/cliente/inicio-nuevo/TarjetaPortada'
 import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
+import { BarraAlBajar } from '@/components/cliente/pedidos/BarraAlBajar'
 import { ETIQUETA_DISPONIBILIDAD } from '@/modules/catalog/publico-nucleo'
 import { rutaDeEmpresa, rutaDeOfertaMembego } from '@/modules/comercio/rutas'
 import type { FichaDeItemDatos } from '@/modules/comercio/ficha-item'
@@ -80,6 +81,7 @@ export function FichaNueva({
   return (
     <div className="ini des des-ficha" data-sin-encabezado="ficha" data-oculta-barra={compra || ofertaSlug ? '' : undefined} data-modo-comercial={comercial.modo}>
       <Galeria fotos={item.images} nombre={item.name} respaldo={respaldo} corazon={corazon} />
+      <BarraAlBajar texto={item.name} desde={264} />
 
       <div className="des-hoja">
         {!ofertaSlug && negocio ? <FilaDeNegocio negocio={negocio} /> : null}

@@ -3,6 +3,7 @@ import { ChevronLeft, Star } from 'lucide-react'
 import { Foto } from '@/components/cliente/inicio/Modulo'
 import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
 import { enlaceParaCompartir, type CompanyProfileProps } from '@/components/marketplace/CompanyProfile'
+import { BarraAlBajar } from '@/components/cliente/pedidos/BarraAlBajar'
 import { ShareButton } from '@/components/public/ShareButton'
 import type { ItemPublicoResumen } from '@/modules/catalog/publico-nucleo'
 import { rutaDeItem, rutaDeOfertaMembego } from '@/modules/comercio/rutas'
@@ -153,6 +154,7 @@ export async function TiendaNueva({
           <ChevronLeft aria-hidden />
         </Link>
       </div>
+      <BarraAlBajar texto={company.name} desde={105} />
 
       <div className="des-hoja tie-hoja">
         <div className="tie-cabeza">

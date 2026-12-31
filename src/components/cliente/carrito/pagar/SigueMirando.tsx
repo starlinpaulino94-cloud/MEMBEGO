@@ -6,8 +6,8 @@ import { Vitrina } from '@/components/cliente/descubrir/Vitrina'
 import { sigueMirando } from '@/modules/descubrir/actions'
 import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
 
-/** La vitrina que cierra «Pedido enviado». Si falla, la pantalla se queda sin ella. */
-export function SigueMirando({ quien, comprados }: { quien: string; comprados: readonly string[] }) {
+/** La vitrina que cierra «Pedido enviado» y, como «Para ti», la Cuenta. Si falla, la pantalla se queda sin ella. */
+export function SigueMirando({ quien, comprados, titulo = 'Sigue mirando' }: { quien: string; comprados: readonly string[]; titulo?: string }) {
   const [productos, setProductos] = useState<readonly ProductoDelInicio[]>([])
   const sin = comprados.join(' ')
   useEffect(() => {
@@ -19,5 +19,5 @@ export function SigueMirando({ quien, comprados }: { quien: string; comprados: r
       vigente = false
     }
   }, [quien, sin])
-  return <Vitrina titulo="Sigue mirando" productos={productos} />
+  return <Vitrina titulo={titulo} productos={productos} />
 }

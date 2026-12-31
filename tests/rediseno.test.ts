@@ -1,3 +1,4 @@
+import { ATAJOS_DE_CUENTA, OPCIONES } from '../src/modules/cliente/cuenta-nucleo'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -136,21 +137,25 @@ test('cada pantalla del cliente enciende como mucho un destino, y ninguna que ho
   }
 })
 
+/** Todo a lo que se llega desde «Cuenta»: sus tarjetas y atajos, y «Todas mis opciones». */
+const ENTRADAS_DE_CUENTA = new Set([
+  ...[...readFileSync('src/components/cliente/cuenta/CuentaNueva.tsx', 'utf8').matchAll(/href(?:: '|=")(\/[^'"]+)/g)].map((m) => m[1]!),
+  ...ATAJOS_DE_CUENTA.map((a) => a.href),
+  ...OPCIONES.flatMap((g) => g.filas.map((f) => f.href)),
+])
+
 test('la lista de «Mis negocios» es de Cuenta; la página de un negocio es de Explorar', () => {
   assert.deepEqual(encendidos('/cliente/empresas'), ['Cuenta'])
   assert.deepEqual(encendidos('/cliente/empresas/mi-negocio'), ['Explorar'])
   const menu = readFileSync('src/app/(cliente)/cliente/menu/page.tsx', 'utf8')
-  assert.match(menu, /MIS_NEGOCIOS: Fila = \{ href: '\/cliente\/empresas'/)
-  assert.match(menu, /disenoNuevo \? filasDeCuenta\(\) : FILAS/, 'apagado, el Menú queda como hoy')
-  assert.match(menu, /\[MIS_NEGOCIOS, \.\.\.FILAS, \.\.\.FILAS_NUEVAS\]/, 'ya no está en la barra: tiene que ir de primera en Cuenta')
+  assert.match(menu, /if \(await redisenoEncendido\(user\.email\)\) return <Cuenta /, 'apagado, el Menú queda como hoy')
+  assert.ok(ENTRADAS_DE_CUENTA.has('/cliente/empresas'), 'ya no está en la barra: tiene que estar en Cuenta')
 })
 
 test('lo que salió del Inicio nuevo tiene su entrada en Cuenta', () => {
-  const menu = readFileSync('src/app/(cliente)/cliente/menu/page.tsx', 'utf8')
-  for (const ruta of ['empresas', 'planes', 'novedades', 'invita-y-gana', 'excursiones', 'cerca', 'cupones', 'bonos', 'mis-promociones', 'pedidos']) {
-    assert.ok(menu.includes(`href: '/cliente/${ruta}'`), `/cliente/${ruta} se queda sin entrada`)
+  for (const ruta of ['empresas', 'planes', 'novedades', 'invita-y-gana', 'excursiones', 'cerca', 'cupones', 'bonos', 'mis-promociones', 'pedidos', 'guardados']) {
+    assert.ok(ENTRADAS_DE_CUENTA.has(`/cliente/${ruta}`), `/cliente/${ruta} se queda sin entrada`)
   }
-  assert.match(menu, /SIEMPRE_EN_CUENTA = new Set\(\[\.\.\.FILAS_NUEVAS\.map\(\(f\) => f\.href\), '\/cliente\/invita-y-gana'\]\)/)
 })
 
 test('el Inicio nuevo pinta solo las secciones de la demo', () => {
@@ -198,6 +203,7 @@ const YA_REDISENADOS = [
   'src/components/layout/BarraCliente.tsx',
   ...archivos('src/components/cliente/inicio-nuevo'),
   ...archivos('src/components/cliente/descubrir'),
+  ...archivos('src/components/cliente/cuenta'),
 ]
 
 test('lo ya rediseñado no lleva tamaños de letra puestos a mano', () => {

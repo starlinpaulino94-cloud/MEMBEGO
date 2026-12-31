@@ -1103,6 +1103,9 @@
 
   & .pag-campo { display: grid; gap: 0.375rem; font-size: 0.8125rem; font-weight: 600; }
   & .pag-campo :is(input, select) { width: 100%; min-height: 2.75rem; padding: 0.5625rem 0.75rem; border: 0; border-radius: 0.8125rem; background: var(--card); box-shadow: inset 0 0 0 1.5px #cfc9db; color: inherit; font-size: max(1rem, 16px); font-weight: 500; text-overflow: ellipsis; appearance: none; }
+  & .pag-campo textarea { width: 100%; padding: 0.6875rem 0.75rem; border: 0; border-radius: 0.8125rem; background: var(--card); box-shadow: inset 0 0 0 1.5px #cfc9db; color: inherit; font-size: max(1rem, 16px); font-weight: 500; }
+  & .des-c .pag-campo :is(input, select, textarea) { background: #fff; }
+  & .pag-campo input:disabled { opacity: 1; -webkit-text-fill-color: currentcolor; }
   & .pag-campo input::placeholder { color: var(--ini-suave); opacity: 1; }
   & .pag-lista { position: relative; }
   & .pag-lista select { padding-right: 2.25rem; }
@@ -1165,8 +1168,11 @@
   & .ped-portada { height: 10.75rem; }
   /* Al bajar, «volver» se queda y aparece el nombre de la pantalla. En computadora ya está el menú de arriba. */
   @media (max-width: 63.99rem) {
-    & .ped .tie-volver { position: fixed; z-index: 31; }
+    & :is(.ped, .tie) .tie-volver { position: fixed; z-index: 31; }
+    & .des-ficha:has(.ped-techo) .des-sobre { position: fixed; z-index: 31; }
     & .ped-techo { position: fixed; top: 0; right: 0; left: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center; height: calc(env(safe-area-inset-top, 0px) + 3.375rem); padding: 0 3.6875rem 1.125rem; background: var(--background); font-family: var(--rd-letra-titulo); font-size: 0.9375rem; font-weight: 700; opacity: 0; pointer-events: none; }
+    & .ped-techo > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & .des-ficha .ped-techo { padding-inline: 3.6875rem 6.625rem; }
     & .ped-techo[data-abajo] { opacity: 1; box-shadow: 0 8px 20px -12px #1a0f3a40; }
   }
   @media (min-width: 64rem) { & .ped-techo { display: none; } }
@@ -1239,5 +1245,79 @@
     & :is(.ped, .com) .tie-portada, & :is(.ped, .com) > .des-hoja, & :is(.ped, .com-lista) > .des-pad, & :is(.ped, .com-lista, .exc-pagina) > .des-tit, & .exc { width: 100%; max-width: 40rem; margin-inline: auto; }
     & :is(.ped, .com) > .des-hoja.tie-hoja { margin-inline: auto; }
     & .ped-portada { height: 13rem; }
+  }
+}
+
+/* 15 · CUENTA. Medidas de `.ahorro`, `.atajos`, `.g2`, `.cx`, `.msgs` y `.li` de la demo. */
+:root:has([data-rediseno]) {
+  & .cue-hola { position: static; padding-left: 0.8125rem; }
+  & .des .cue-hola h1 { padding-left: 0; font-size: 1.4375rem; }
+  & .cue-ahorro { display: grid; gap: 0.25rem; padding: 1rem; border-radius: 1.5625rem; background: var(--rd-amarillo); color: var(--rd-amarillo-tinta); font-weight: 600; }
+  & .cue-chica { font-size: 0.8125rem; }
+  & .cue-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+  & .cue-dos > li { display: grid; }
+  & .cue-atajos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0.25rem; border-radius: 1.3125rem; background: var(--card); }
+  & .cue-atajos a { display: grid; justify-items: center; gap: 0.3125rem; padding: 0.6875rem 0.125rem; border-radius: 1.0625rem; font-size: 0.75rem; font-weight: 600; text-align: center; }
+  & .cue-atajos svg { width: 1.4375rem; height: 1.4375rem; color: var(--primary); }
+  & .cue-grupo { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  & .cue-grupo > :is(ul, ol, form, .des-c) { width: 100%; }
+  & .cue .ini-mut { white-space: normal; }
+  & .des.cue .des-c > h2 { font-family: var(--rd-letra-titulo); font-size: 1rem; font-weight: 700; }
+  & .cue .ped-estado { flex: none; margin: 0; }
+  & .cue-izquierda.cue-izquierda { justify-self: start; }
+
+  & .cue-retrato { position: relative; display: grid; flex: none; place-items: center; width: 3.0625rem; height: 3.0625rem; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--primary); font-family: var(--rd-letra-titulo); font-size: 1rem; font-weight: 800; }
+  & .cue-retrato[data-grande] { width: 4.625rem; height: 4.625rem; font-size: 1.4375rem; }
+  & .cue-retrato img { object-fit: cover; }
+  & .cue-foto { position: relative; display: flex; align-items: center; gap: 0.875rem; cursor: pointer; }
+  & .cue-foto:has(:focus-visible) { border-radius: 1rem; outline: 2px solid var(--primary); outline-offset: 4px; }
+  & .cue-numero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5625rem; }
+  & .cue-numero .des-entre-filas { font-weight: 700; }
+  & .cue .ini-pill.des-claro { background: var(--accent); color: var(--primary); }
+
+  & .cue-vehiculo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4375rem; }
+  & .cue-vehiculo b { font-size: 0.9375rem; }
+  & .cue-vehiculo .des-entre-filas > div { min-width: 0; }
+  & .cue-quitar[data-slot][data-size] { justify-self: start; height: auto; min-height: 2.5rem; padding: 0; color: var(--destructive); font-size: 0.8125rem; font-weight: 700; }
+
+  & .cue-interes { position: relative; isolation: isolate; height: 7.5625rem; overflow: hidden; border-radius: 1.4375rem; color: #fff; text-align: left; }
+  & .cue-interes::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(#0000 38%, #000b); }
+  & .cue-fondo { position: absolute; inset: 0; z-index: -2; }
+  & img.cue-fondo { width: 100%; height: 100%; object-fit: cover; }
+  & .cue-sin-foto { display: grid; place-items: center; }
+  & .cue-sin-foto svg { width: 2.75rem; height: 2.75rem; translate: 0 -0.75rem; }
+  & .cue-interes b { position: absolute; right: 0.75rem; bottom: 0.5625rem; left: 0.75rem; font-family: var(--rd-letra-titulo); font-size: 1.125rem; font-weight: 700; line-height: 1.1; }
+  & .cue-interes[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--primary); }
+  & .cue-interes i { position: absolute; top: 0.5rem; right: 0.5rem; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--primary); }
+  & .cue-interes i svg { width: 1rem; height: 1rem; }
+
+  & .cue-paso { flex: none; width: 1.3125rem; height: 1.3125rem; color: #9a93a8; }
+  & .cue-paso[data-hecho] { color: var(--success); }
+
+  & .cue-contacto { grid-template-columns: minmax(0, 1fr); gap: 0.125rem; background: var(--card); }
+  & .cue .des-c .des-op { border-color: #fff; background: #fff; }
+  & .cue-contacto > :not(svg) { grid-column: 1; overflow-wrap: anywhere; }
+  & .cue-contacto > span { font-size: 0.75rem; }
+  & .cue-pregunta summary { display: flex; align-items: center; min-height: 3rem; font-weight: 600; cursor: pointer; list-style: none; }
+  & .cue-pregunta summary::-webkit-details-marker { display: none; }
+  & .cue-pregunta p { padding-bottom: 0.75rem; white-space: pre-line; }
+  & .cue-reporte.cue-reporte { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4375rem; }
+  & .cue-reporte .des-entre-filas > b { min-width: 0; overflow-wrap: anywhere; }
+  & .cue-mensajes { display: grid; gap: 0.4375rem; }
+  & .cue-mensajes > span { justify-self: start; max-width: 82%; padding: 0.5625rem 0.8125rem; border-radius: 1rem 1rem 1rem 0.375rem; background: #fff; font-size: 0.8125rem; overflow-wrap: anywhere; white-space: pre-line; }
+  & .cue-mensajes > [data-mio] { justify-self: end; border-radius: 1rem 1rem 0.375rem 1rem; background: var(--primary); color: #fff; }
+
+  & .cue-presenta { display: grid; gap: 0.4375rem; }
+  & .des .cue-presenta h2 { font-size: 1.25rem; font-weight: 800; }
+  & .cue-mal { background: var(--danger-soft); color: var(--danger-ink); }
+  & .cue-permiso { display: flex; align-items: flex-start; gap: 0.625rem; cursor: pointer; }
+  & .cue-permiso input[type="checkbox"] { flex: none; width: 1.3125rem; height: 1.3125rem; accent-color: var(--primary); }
+  & .cue-puntos { display: grid; gap: 0.3125rem; padding-left: 1rem; list-style: disc; }
+  & .cue-puntos.ini-mut { overflow: visible; }
+  & .cue-pasos { display: grid; gap: 0.4375rem; padding-left: 2rem; list-style: decimal; }
+
+  @media (min-width: 64rem) {
+    & .cue > :is(.des-tit, .des-pad) { width: 100%; max-width: 40rem; margin-inline: auto; }
+    & .cue .des-lista-c { grid-template-columns: minmax(0, 1fr); }
   }
 }

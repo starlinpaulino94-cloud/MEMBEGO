@@ -57,6 +57,8 @@ export const LocationService = {
         data: {
           userId,
           ...data.campos,
+          // Sin esto la nueva nacía sin marcar y la anterior ya estaba desmarcada: la persona se quedaba sin ubicación.
+          isPrimary: data.esPrimaria,
           source: data.campos.source ?? CustomerLocationSource.MANUAL,
         },
       })

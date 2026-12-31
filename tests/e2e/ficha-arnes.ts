@@ -109,3 +109,22 @@ export async function comprarDesdeLaFicha(p: Page, cantidad: string) {
   }
   await expect(p.getByText('Agregado al carrito.').first()).toBeVisible()
 }
+
+/** Quita un vehículo desde «Mis vehículos», confirmándolo. */
+export async function quitarVehiculo(p: Page, tarjeta: Locator, nombre: string | RegExp) {
+  const nuevo = await conDisenoNuevo(p)
+  await tarjeta.getByRole('button', { name: nuevo ? /^Quitar/ : 'Eliminar vehículo' }).click()
+  const dialogo = p.getByRole('alertdialog')
+  await expect(dialogo).toContainText(nombre)
+  await dialogo.getByRole('button', { name: nuevo ? 'Quitar' : 'Eliminar' }).click()
+  const aviso = p.getByText(nuevo ? 'Vehículo quitado.' : 'Vehículo eliminado.')
+  await expect(aviso).toBeVisible({ timeout: 10_000 })
+  await expect(aviso).toHaveCount(1)
+}
+
+/** Deja delante el botón de cerrar sesión: en el Menú de siempre, o en Ajustes con el diseño nuevo. */
+export async function botonDeSalir(p: Page): Promise<Locator> {
+  await p.goto('/cliente/menu', { waitUntil: 'domcontentloaded' })
+  if (await conDisenoNuevo(p)) await p.goto('/cliente/ajustes', { waitUntil: 'domcontentloaded' })
+  return p.getByRole('button', { name: /cerrar sesión/i }).first()
+}

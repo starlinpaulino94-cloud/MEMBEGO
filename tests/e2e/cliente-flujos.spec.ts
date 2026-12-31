@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { PrismaClient } from '@prisma/client'
+import { botonDeSalir, conDisenoNuevo, quitarVehiculo } from './ficha-arnes'
 
 /**
  * QA DE FLUJOS DE ACCIÓN DEL CLIENTE
@@ -426,53 +427,74 @@ async function captura(page: Page, nombre: string) {
 
 const unico = () => String(Date.now()).slice(-6)
 
-test('perfil: los campos editables se renderizan una sola vez', async ({ page }) => {
+/** Los datos de la persona: en Configuración, o en «Mi perfil» con el diseño nuevo (allí la ciudad está en «Mi ubicación»). */
+async function abrirMisDatos(page: Page) {
   await page.goto('/cliente/ajustes', { waitUntil: 'domcontentloaded' })
+  const nuevo = await conDisenoNuevo(page)
+  if (nuevo) await page.goto('/cliente/perfil', { waitUntil: 'domcontentloaded' })
+  const campo = (nombre: string) => page.locator(nuevo ? `form [name="${nombre}"]:not([type="hidden"])` : `#${nombre}`)
+  await expect(campo('nombre')).toBeVisible()
+  return { nuevo, campo, guardar: page.getByRole('button', { name: nuevo ? 'Guardar' : /guardar cambios/i }).first(), aviso: nuevo ? 'Perfil guardado' : 'Perfil actualizado.' }
+}
 
-  await expect(page.locator('#nombre')).toHaveCount(1)
-  await expect(page.locator('#telefono')).toHaveCount(1)
-  await expect(page.locator('#ciudad')).toHaveCount(1)
-  await expect(page.locator('#genero')).toHaveCount(1)
+test('perfil: los campos editables se renderizan una sola vez', async ({ page }) => {
+  const { nuevo, campo } = await abrirMisDatos(page)
+
+  await expect(campo('nombre')).toHaveCount(1)
+  await expect(campo('telefono')).toHaveCount(1)
+  await expect(campo('ciudad')).toHaveCount(nuevo ? 0 : 1)
+  await expect(campo('genero')).toHaveCount(1)
 })
 
 test('perfil: guardar cambios y persistir tras recargar', async ({ page }) => {
   const telefono = `809-555-${unico()}`
   const ciudad = `Ciudad QA ${unico()}`
 
-  await page.goto('/cliente/ajustes', { waitUntil: 'domcontentloaded' })
-  await expect(page.locator('#nombre')).toBeVisible()
+  const { nuevo, campo, guardar, aviso } = await abrirMisDatos(page)
 
-  await page.locator('#telefono').fill(telefono)
-  await page.locator('#ciudad').fill(ciudad)
-  await page.locator('#genero').selectOption('M')
-  await page.getByRole('button', { name: /guardar cambios/i }).first().click()
+  await campo('telefono').fill(telefono)
+  if (!nuevo) await campo('ciudad').fill(ciudad)
+  await campo('genero').selectOption('M')
+  await guardar.click()
 
-  await expect(page.getByText('Perfil actualizado.').first()).toBeVisible({ timeout: 25_000 })
+  await expect(page.getByText(aviso).first()).toBeVisible({ timeout: 25_000 })
   await captura(page, '01-perfil-guardado')
 
   await page.reload({ waitUntil: 'domcontentloaded' })
-  await expect(page.locator('#telefono')).toHaveValue(telefono, { timeout: 25_000 })
-  await expect(page.locator('#ciudad')).toHaveValue(ciudad)
-  await expect(page.locator('#genero')).toHaveValue('M')
+  await expect(campo('telefono')).toHaveValue(telefono, { timeout: 25_000 })
+  if (!nuevo) await expect(campo('ciudad')).toHaveValue(ciudad)
+  await expect(campo('genero')).toHaveValue('M')
 })
 
 test('perfil: un nombre vacío no se guarda', async ({ page }) => {
-  await page.goto('/cliente/ajustes', { waitUntil: 'domcontentloaded' })
-  const nombre = page.locator('#nombre')
-  await expect(nombre).toBeVisible()
+  const { campo, guardar, aviso } = await abrirMisDatos(page)
+  const nombre = campo('nombre')
 
   const original = await nombre.inputValue()
   await nombre.fill('')
-  await page.getByRole('button', { name: /guardar cambios/i }).first().click()
+  await guardar.click()
 
-  await expect(page.getByText('Perfil actualizado.')).toHaveCount(0)
+  await expect(page.getByText(aviso)).toHaveCount(0)
   await page.reload({ waitUntil: 'domcontentloaded' })
-  await expect(page.locator('#nombre')).toHaveValue(original, { timeout: 25_000 })
+  await expect(nombre).toHaveValue(original, { timeout: 25_000 })
   await captura(page, '02-perfil-nombre-vacio')
 })
 
 test('intereses: alternar una categoría y persistirla', async ({ page }) => {
   await page.goto('/cliente/intereses', { waitUntil: 'domcontentloaded' })
+
+  if (await conDisenoNuevo(page)) {
+    const libre = page.locator('main button[aria-pressed="false"]').first()
+    await expect(libre).toBeVisible({ timeout: 25_000 })
+    const nombre = (await libre.innerText()).trim()
+    await libre.click()
+    await page.getByRole('button', { name: 'Listo' }).click()
+    await expect(page.getByText('Intereses guardados')).toBeVisible({ timeout: 25_000 })
+    await page.waitForURL(/\/cliente\/inicio/, { timeout: 25_000 })
+    await page.goto('/cliente/intereses', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('button', { name: nombre, exact: true })).toHaveAttribute('aria-pressed', 'true', { timeout: 25_000 })
+    return
+  }
 
   const casillas = page.locator('input[name="categoryIds"]')
   await expect(casillas.first()).toBeAttached({ timeout: 25_000 })
@@ -684,17 +706,14 @@ test.describe('navegación y alta de vehículo (todo 24)', () => {
     await expect(tarjeta).toBeVisible({ timeout: 25_000 })
     await captura(page, '08-vehiculo-agregado')
 
-    await tarjeta.locator('button[aria-label="Eliminar vehículo"]').click()
-    const dialogo = page.getByRole('alertdialog')
-    await expect(dialogo).toContainText(placa)
-    await dialogo.getByRole('button', { name: 'Eliminar' }).click()
-    await expect(page.getByText('Vehículo eliminado.').first()).toBeVisible({ timeout: 10_000 })
+    await quitarVehiculo(page, tarjeta, placa)
     await expect(page.locator('li').filter({ hasText: placa })).toHaveCount(0, { timeout: 25_000 })
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.locator('li').filter({ hasText: placa })).toHaveCount(0, { timeout: 25_000 })
     await captura(page, '10-vehiculo-eliminado')
   })
 
+  // En el diseño nuevo «Cuenta» enseña solo lo de cada día y el resto va detrás de «Ver todo»: un toque más.
   test('navegación: el menú llega a /cliente/planes en 2 toques desde inicio', async ({ page }) => {
     await page.goto('/cliente/inicio', { waitUntil: 'domcontentloaded' })
 
@@ -706,6 +725,11 @@ test.describe('navegación y alta de vehículo (todo 24)', () => {
     toques++
     await page.waitForURL(/\/cliente\/menu$/, { timeout: 25_000 })
 
+    const nuevo = await conDisenoNuevo(page)
+    if (nuevo) {
+      await page.getByRole('link', { name: 'Ver todo' }).click()
+      toques++
+    }
     await page.locator('a[href="/cliente/planes"]').first().click()
     toques++
     await page.waitForURL(/\/cliente\/planes(\?|$)/, { timeout: 25_000 })
@@ -713,7 +737,7 @@ test.describe('navegación y alta de vehículo (todo 24)', () => {
     const destino = new URL(page.url())
     expect(destino.pathname.startsWith('/cliente/')).toBe(true)
     expect(destino.pathname.startsWith('/plan/')).toBe(false)
-    expect(toques).toBeLessThanOrEqual(2)
+    expect(toques).toBeLessThanOrEqual(nuevo ? 3 : 2)
     await captura(page, '20-menu-a-planes')
   })
 
@@ -753,6 +777,7 @@ test.describe('navegación y alta de vehículo (todo 24)', () => {
 
   test('navegación: el directorio del menú lista las siete rutas', async ({ page }) => {
     await page.goto('/cliente/menu', { waitUntil: 'domcontentloaded' })
+    if (await conDisenoNuevo(page)) await page.goto('/cliente/menu/opciones', { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 25_000 })
 
     const hrefs = await page
@@ -781,8 +806,7 @@ test.describe('navegación y alta de vehículo (todo 24)', () => {
 // El logout certifica el cierre de la sesión, así que va DESPUÉS del bloque que
 // reutiliza esa misma sesión: cerrarla antes dejaría al bloque sin cookies.
 test('logout: cierra la sesión y vuelve a /login', async ({ page }) => {
-  await page.goto('/cliente/menu', { waitUntil: 'domcontentloaded' })
-  const salir = page.getByRole('button', { name: /cerrar sesión/i }).first()
+  const salir = await botonDeSalir(page)
   await expect(salir).toBeVisible({ timeout: 25_000 })
   await salir.click()
 

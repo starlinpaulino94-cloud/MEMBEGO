@@ -18,6 +18,12 @@ import {
 } from 'lucide-react'
 import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
 import { RailOverflowHint } from '@/components/ui/RailOverflowHint'
+import { PerfilNuevo } from '@/components/cliente/cuenta/PerfilNuevo'
+import { Pantalla } from '@/components/cliente/cuenta/piezas'
+import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { ensureCodigoCorto } from '@/lib/referidos'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import type { SessionUser } from '@/types'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Mi cuenta' }
@@ -35,6 +41,43 @@ function fmtFechaCorta(d: Date) {
   return new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short' }).format(d)
 }
 
+/** «Mi perfil» del diseño nuevo: solo los datos de la persona. Sus membresías, beneficios y negocios tienen su propia entrada. */
+async function Perfil({ user }: { user: SessionUser }) {
+  const { clienteId } = user.metadata
+  const ficha = clienteId ? await getClientePerfil(clienteId).catch(() => null) : null
+  if (!ficha) {
+    return (
+      <Pantalla clave="perfil" titulo="Mi perfil" volver="/cliente/menu/opciones">
+        {clienteId ? (
+          <Vacio texto="No pudimos cargar tus datos" href="/cliente/perfil" accion="Reintentar" />
+        ) : (
+          <>
+            <p>Tu cuenta está lista. Tus datos se completan al unirte a tu primer negocio.</p>
+            <Vacio texto="Todavía no tienes negocios" href="/cliente/explorar?ver=negocios" accion="Ver negocios" />
+          </>
+        )}
+      </Pantalla>
+    )
+  }
+  return (
+    <PerfilNuevo
+      p={{
+        clienteId: ficha.id,
+        nombre: ficha.nombre,
+        telefono: ficha.telefono,
+        nacimiento: ficha.fechaNacimiento ? ficha.fechaNacimiento.toISOString().slice(0, 10) : null,
+        genero: ficha.genero,
+        correo: user.email,
+        foto: ficha.avatarUrl,
+        numero: await ensureCodigoCorto(ficha.id).catch(() => null),
+        ciudad: ficha.ciudad,
+        promos: ficha.notifPromos,
+        recordatorios: ficha.notifRecordatorios,
+      }}
+    />
+  )
+}
+
 /**
  * CX2 · Cuenta = centro de la persona (contrato Stitch S02).
  *
@@ -50,6 +93,7 @@ export default async function PerfilPage({
   searchParams: Promise<Record<string, string | undefined>>
 }) {
   const user = await requireRole('CLIENTE')
+  if (await redisenoEncendido(user.email)) return <Perfil user={user} />
 
   if (!user.metadata.clienteId) {
     return <SinEmpresaTodavia que="ficha en ningún negocio" detalle="Tu cuenta de Membego está lista. Los datos de contacto se completan al unirte a tu primer negocio." />
