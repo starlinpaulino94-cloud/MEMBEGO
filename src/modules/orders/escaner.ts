@@ -1,6 +1,7 @@
 import type { MembegoOrderStatus } from '@prisma/client'
 import { sinEmpresa } from '@/lib/tenant'
 import { qrDePedidoVencido } from './domain'
+import { formatearFechaHora } from './formato'
 
 /**
  * COMMERCE CORE · pedidos — el QR del pedido en el escáner (Fase 3).
@@ -67,10 +68,10 @@ export async function buscarPedidoPorQr(token: string, ahora = new Date()): Prom
   if (p.status === 'READY') {
     if (qrDePedidoVencido(p.qrExpiresAt, ahora)) mensaje = 'Este código QR venció. El cliente puede generar uno nuevo desde su pedido.'
     else if (reclamo && reclamo.status === 'CLAIMED' && reclamo.expiresAt.getTime() <= ahora.getTime()) {
-      mensaje = `El cupón de esta oferta venció el ${reclamo.expiresAt.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' })}.`
+      mensaje = `El cupón de esta oferta venció el ${formatearFechaHora(reclamo.expiresAt)}.`
     } else puedeCerrar = true
   } else if (p.status === 'COMPLETED' || p.status === 'REFUNDED') {
-    mensaje = `Este pedido ya se canjeó${p.completedAt ? ` el ${p.completedAt.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}.`
+    mensaje = `Este pedido ya se canjeó${p.completedAt ? ` el ${formatearFechaHora(p.completedAt)}` : ''}.`
   } else {
     mensaje = 'Este pedido todavía no está listo para canjear.'
   }

@@ -5,6 +5,7 @@ import type {
   MembegoPaymentMethod,
   MembegoVerificationLevel,
 } from '@prisma/client'
+import { formatDateTime } from '@/lib/format'
 
 /**
  * COMMERCE CORE · pedidos — textos y formato para la interfaz.
@@ -93,10 +94,12 @@ export function formatearMonto(monto: number | string, moneda = 'DOP'): string {
   }
 }
 
-/** Fecha y hora cortas en español de RD (zona del servidor; solo para mostrar). */
+/**
+ * Fecha y hora cortas en español, SIEMPRE en hora dominicana (`TZ_PLATAFORMA`). Nunca la zona del proceso: en
+ * el despliegue es UTC y adelantaba cuatro horas —de noche, también el día— cada fecha de un pedido.
+ */
 export function formatearFechaHora(d: Date | string): string {
-  const fecha = typeof d === 'string' ? new Date(d) : d
-  return fecha.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' })
+  return formatDateTime(d)
 }
 
 /** Los pasos del camino feliz, para el indicador de progreso (un pedido cancelado o reembolsado se pinta aparte). */
