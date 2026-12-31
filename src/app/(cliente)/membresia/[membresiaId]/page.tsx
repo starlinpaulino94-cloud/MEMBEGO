@@ -332,7 +332,7 @@ export default async function MembershipDetail({
           membership.clienteId !== user.metadata.clienteId
             ? null
             : {
-                membershipId: membership.id,
+                objetivo: { membershipId: membership.id },
                 negocio: company.name,
                 logo: company.logoUrl,
                 total: dinero(montoAPagar),

@@ -34,6 +34,13 @@ import { misClienteIds } from '@/modules/cliente/afiliacion'
 import { requisitosParaPromocion } from '@/modules/elegibilidad'
 import { hrefRegistrarVehiculo } from '@/modules/bienvenida-registro/nucleo'
 import { formatPrice } from '@/lib/format'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { BeneficioNuevo, PagoDeCompra } from '@/components/cliente/ganado/BeneficioNuevo'
+import { toQrDataUrl } from '@/lib/qr'
+import { citaDelBeneficio } from '@/modules/cliente/ganado'
+import { estadoDelBeneficio, plazoDelRegalo, teQuedanDe } from '@/modules/cliente/ganado-nucleo'
+import { fechaCorta, precioDePlan } from '@/modules/membresia/pantalla-nueva'
+import { getRegalosConfig } from '@/modules/regalos/config'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,11 +55,11 @@ export default async function MiCompraPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ retorno?: string }>
+  searchParams: Promise<{ retorno?: string; pagar?: string }>
 }) {
   const user = await requireRole('CLIENTE')
   const { id } = await params
-  const { retorno: retornoParam } = await searchParams
+  const { retorno: retornoParam, pagar } = await searchParams
   // Fase 4 · contexto de ubicación: quien adquirió desde el mapa vuelve al
   // detalle de la empresa (sanitizado contra open redirect); el resto a la
   // lista de sus beneficios.
@@ -70,7 +77,7 @@ export default async function MiCompraPage({
         where: { id },
         include: {
           promocion: true,
-          company: { select: { name: true, zonaHoraria: true, logoUrl: true } },
+          company: { select: { name: true, zonaHoraria: true, logoUrl: true, bannerUrl: true, moneda: true } },
           metodoPago: true,
           transiciones: { orderBy: { createdAt: 'asc' } },
           qrTokens: { where: { activo: true }, orderBy: { createdAt: 'desc' }, take: 1 },
@@ -185,6 +192,78 @@ export default async function MiCompraPage({
   const tarjetaEnOtroNegocio = tarjetaDisponible && user.metadata.clienteId !== compra.clienteId
   // La config pública (sin llave privada) solo se calcula si la tarjeta aplica.
   const tokensConfig = tarjetaDisponible ? getTokensPublicConfig() : null
+
+  if (await redisenoEncendido(user.email)) {
+    const titulo = promo?.titulo ?? 'Beneficio'
+    const foto = promo?.imagenUrl ?? compra.company.bannerUrl ?? compra.company.logoUrl
+    const total = precioDePlan(precio, compra.company.moneda)
+    const rechazo = compra.estado === 'RECHAZADA' ? (compra.rechazadoReason ?? 'no pudimos confirmarlo') : null
+    const deLaFichaActiva = compra.clienteId === user.metadata.clienteId
+    if (esperaPago && pagar) {
+      return (
+        <PagoDeCompra
+          p={{
+            id: compra.id,
+            titulo,
+            negocio: compra.company.name,
+            foto,
+            total,
+            rechazo,
+            formas: deLaFichaActiva
+              ? {
+                  objetivo: { compraId: compra.id },
+                  negocio: compra.company.name,
+                  logo: compra.company.logoUrl,
+                  total,
+                  transferencias: metodosPago,
+                  sucursales: [],
+                  presencial: null,
+                  avisado: false,
+                  referencia: null,
+                  sucursalElegida: null,
+                  ofrece: { tarjeta: tokensConfig != null, transferencia: transferenciaActiva, sucursal: false },
+                  tokens: tokensConfig && { publicKey: tokensConfig.publicKey, captureUrl: tokensConfig.captureUrl, scriptUrl: tokensConfig.scriptUrl, ambiente: tokensConfig.ambiente },
+                }
+              : null,
+          }}
+        />
+      )
+    }
+
+    const usable = compra.estado === 'ACTIVA' && compra.usosRestantes > 0
+    const [cita, regalos] = await Promise.all([usable ? citaDelBeneficio(compra) : null, usable && deLaFichaActiva && precio > 0 && promo?.visibilidad !== 'exclusiva' ? getRegalosConfig(compra.companyId) : null])
+    const aviso =
+      compra.estado === 'CONSUMIDA'
+        ? ({ texto: 'Ya lo usaste. Gracias por venir.', tono: 'bien' } as const)
+        : compra.estado === 'EN_VALIDACION'
+          ? ({ texto: `${compra.company.name} está revisando tu pago. Te avisamos al aprobarlo y aquí sale tu QR.`, tono: 'amarillo' } as const)
+          : usable && !qr
+            ? ({ texto: `Tu código todavía no está listo. Vuelve a abrir esta pantalla o escríbele a ${compra.company.name}.`, tono: 'amarillo' } as const)
+            : null
+    return (
+      <BeneficioNuevo
+        volver={retorno}
+        b={{
+          titulo,
+          negocio: compra.company.name,
+          foto,
+          estado: estadoDelBeneficio(compra.estado),
+          descripcion: null,
+          qr: usable && qr ? await toQrDataUrl(qr.token, 350) : null,
+          usos: teQuedanDe(compra.usosRestantes, compra.usosIncluidos),
+          vence: compra.fechaVencimiento ? fechaCorta(compra.fechaVencimiento) : null,
+          cita: cita?.inicio ? fmtCita(cita.inicio) : null,
+          agendar: cita?.puede ? `/cliente/mis-promociones/${compra.id}/agendar${retornoQs.replace('&', '?')}` : null,
+          vehiculo: pideVehiculo ? hrefRegistrarVehiculo(compra.companyId, `/cliente/mis-promociones/${compra.id}`) : null,
+          cadena: usable && siguienteEnCadena ? `La primera vez que lo uses se te activa «${siguienteEnCadena.titulo}» en ${siguienteEnCadena.company.name}.` : null,
+          aviso,
+          pago: esperaPago ? { total, href: `/cliente/mis-promociones/${compra.id}?pagar=1`, rechazo } : null,
+          cancelar: esperaPago || compra.estado === 'EN_VALIDACION' ? compra.id : null,
+          regalar: regalos?.permitirTransferencias ? { compraId: compra.id, quedan: compra.usosRestantes, plazo: plazoDelRegalo(regalos.vigenciaHoras) } : null,
+        }}
+      />
+    )
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">

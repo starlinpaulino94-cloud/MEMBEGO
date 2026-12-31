@@ -584,7 +584,7 @@ test('ruleta: gira con saldo o explica el guardia', async ({ page }) => {
   await page.goto('/cliente/ruleta', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 25_000 })
 
-  const boton = page.getByRole('button', { name: /girar la ruleta|te faltan/i }).first()
+  const boton = page.getByRole('button', { name: /^girar|te faltan/i }).first()
 
   if (!(await boton.isVisible().catch(() => false))) {
     await expect(page.getByText(/no hay premios/i).first()).toBeVisible({ timeout: 25_000 })
@@ -595,7 +595,17 @@ test('ruleta: gira con saldo o explica el guardia', async ({ page }) => {
   const etiqueta = ((await boton.textContent()) ?? '').trim()
   await captura(page, '11-ruleta-antes')
 
-  if (await boton.isEnabled()) {
+  if (await conDisenoNuevo(page)) {
+    if (await boton.isEnabled()) {
+      expect(etiqueta).toBe('Girar')
+      await boton.click()
+      await expect(page.getByRole('button', { name: 'Girando…' })).toBeVisible({ timeout: 25_000 })
+      await expect(page.getByRole('main').getByRole('status').filter({ hasText: /\S/ }).first()).toBeVisible({ timeout: 60_000 })
+      await expect(page.getByText(/no se pudo girar/i)).toHaveCount(0)
+    } else {
+      expect(etiqueta).toMatch(/^Te faltan [\d,]+ puntos$/)
+    }
+  } else if (await boton.isEnabled()) {
     expect(etiqueta).toMatch(/girar la ruleta/i)
     await boton.click()
     await expect(page.getByText(/girando\./i).first()).toBeVisible({ timeout: 25_000 })
@@ -638,6 +648,15 @@ test('regalos: la pantalla ofrece el flujo y lo bloquea sin saldo transferible',
 
   await page.goto('/cliente/regalos/enviar', { waitUntil: 'domcontentloaded' })
   const enviar = page.getByRole('button', { name: /enviar regalo/i }).first()
+
+  // El diseño nuevo junta en una pantalla todo lo que se puede regalar: su guardia es que nada se envía sin decir para quién.
+  if (await conDisenoNuevo(page)) {
+    await expect(page.getByRole('heading', { name: 'Regalar a alguien' })).toBeVisible({ timeout: 25_000 })
+    const mandar = page.getByRole('button', { name: /^(Enviar regalo|Continuar al pago)$/ })
+    if (await mandar.isVisible().catch(() => false)) await expect(mandar).toBeDisabled()
+    await captura(page, '17-enviar-regalo-no-ejecutado')
+    return
+  }
 
   // Sin usos transferibles la pantalla no pinta un formulario deshabilitado,
   // sino su estado vacío. Ese es el guardia: sin fuente que transferir no hay

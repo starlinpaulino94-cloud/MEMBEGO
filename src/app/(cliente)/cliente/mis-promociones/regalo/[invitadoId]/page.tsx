@@ -10,6 +10,11 @@ import { asegurarQrRegalo } from '@/modules/ofertas/qr-regalo'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { QRDisplay } from '@/components/qr/QRDisplay'
 import { StatusChip } from '@/components/ui/status-chip'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { BeneficioNuevo } from '@/components/cliente/ganado/BeneficioNuevo'
+import { toQrDataUrl } from '@/lib/qr'
+import { teQuedanDe } from '@/modules/cliente/ganado-nucleo'
+import { fechaCorta } from '@/modules/membresia/pantalla-nueva'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,7 +47,7 @@ export default async function RegaloPage({
     tx.ofertaInvitado.findUnique({
       where: { id: invitadoId },
       include: {
-        oferta: { include: { company: { select: { name: true, zonaHoraria: true } } } },
+        oferta: { include: { company: { select: { name: true, zonaHoraria: true, bannerUrl: true, logoUrl: true } } } },
         qrTokens: { where: { activo: true }, orderBy: { createdAt: 'desc' }, take: 1 },
       },
     })
@@ -84,6 +89,37 @@ export default async function RegaloPage({
     })
   ).catch(() => 0)
   const restantes = Math.max(0, oferta.usosPorPeriodo - usados)
+
+  if (await redisenoEncendido(user.email)) {
+    const cada = oferta.periodo === 'TOTAL' ? '' : ` ${PERIODO_LABEL[oferta.periodo]}`
+    return (
+      <BeneficioNuevo
+        volver="/cliente/mis-promociones"
+        b={{
+          titulo: oferta.titulo,
+          negocio: oferta.company.name,
+          foto: oferta.company.bannerUrl ?? oferta.company.logoUrl,
+          estado: vigente ? { texto: 'Activo', tono: 'bien' } : { texto: 'No disponible' },
+          descripcion: oferta.descripcion,
+          qr: vigente && qr && restantes > 0 ? await toQrDataUrl(qr.token, 350) : null,
+          usos: `${teQuedanDe(restantes, oferta.usosPorPeriodo)}${cada}`,
+          vence: oferta.vigenciaHasta ? fechaCorta(oferta.vigenciaHasta) : null,
+          aviso: !vigente
+            ? { texto: 'Este regalo ya no está disponible.', tono: 'amarillo' }
+            : restantes === 0
+              ? { texto: oferta.periodo === 'TOTAL' ? 'Ya lo usaste. Gracias por venir.' : `Ya usaste los de este período. Se renuevan ${oferta.periodo === 'SEMANAL' ? 'cada semana' : 'cada mes'}.`, tono: 'bien' }
+              : null,
+          cita: null,
+          agendar: null,
+          vehiculo: null,
+          cadena: null,
+          pago: null,
+          cancelar: null,
+          regalar: null,
+        }}
+      />
+    )
+  }
 
   return (
     <div className="mx-auto max-w-lg space-y-5 animate-fade-up">

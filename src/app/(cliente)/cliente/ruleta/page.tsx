@@ -12,6 +12,10 @@ import { Button } from '@/components/ui/button'
 import { Gamificacion } from '@/components/engagement/Gamificacion'
 import { getEngagementConfig } from '@/modules/engagement/config'
 import { normalizeEngagementConfig } from '@/lib/engagementConfig'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { RuletaNueva } from '@/components/cliente/ganado/RuletaNueva'
+import { conEmpresa } from '@/lib/tenant'
+import { fechaCorta } from '@/modules/membresia/pantalla-nueva'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Ruleta de premios' }
@@ -38,6 +42,21 @@ export default async function RuletaPage() {
   ])
 
   const saldo = game?.saldo ?? 0
+
+  if (await redisenoEncendido(user.email)) {
+    const empresa = await conEmpresa(companyId, (tx) => tx.company.findUnique({ where: { id: companyId }, select: { name: true } })).catch(() => null)
+    return (
+      <RuletaNueva
+        r={{
+          negocio: empresa?.name ?? 'tu negocio',
+          premios,
+          costo: COSTO_RULETA,
+          saldo,
+          giros: jugadas.map((j) => ({ id: j.id, premio: j.premioNombre, cuando: fechaCorta(j.createdAt), gano: j.gano })),
+        }}
+      />
+    )
+  }
 
   return (
     <main className="container max-w-2xl py-8">

@@ -9,6 +9,11 @@ import { formatDate } from '@/lib/format'
 import { ChipAsignacion } from '@/components/supply-v2/chips'
 import { misBeneficios } from '@/modules/supply-v2/benefits/queries'
 import { BENEFIT_FUNDING_LABELS, dineroSupplyV2, RUTA_OFERTAS_CLIENTE } from '@/modules/supply-v2/core/catalogo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { BonosNuevos } from '@/components/cliente/ganado/BonosNuevos'
+import { ofertasDondeSirve } from '@/modules/cliente/ganado'
+import { teQuedan } from '@/modules/cliente/ganado-nucleo'
+import { fechaCorta } from '@/modules/membresia/pantalla-nueva'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Mis bonos y descuentos' }
@@ -26,6 +31,24 @@ export default async function MisBonosPage() {
   const user = await requireRole('CLIENTE')
   const beneficios = user.metadata.dbUserId ? await misBeneficios(user.metadata.dbUserId) : []
   const usables = beneficios.filter((b) => b.usable)
+
+  if (await redisenoEncendido(user.email)) {
+    const con = (slug: string, bono: string) => `${RUTA_OFERTAS_CLIENTE}/${slug}?beneficio=${bono}`
+    return (
+      <BonosNuevos
+        sirveEn={await ofertasDondeSirve(usables.flatMap((b) => b.ofertas.map((o) => ({ slug: o.slug, titulo: o.title, negocio: o.supplier, precio: o.salePrice, moneda: b.currency, href: con(o.slug, b.customerBenefitId) }))))}
+        bonos={[...usables, ...beneficios.filter((b) => !b.usable)].map((b) => ({
+          id: b.customerBenefitId,
+          nombre: b.name,
+          valor: b.valueType === 'PERCENTAGE' ? `${Number(b.valor).toLocaleString('es-DO')} %` : dineroSupplyV2(b.valor, b.currency),
+          linea: `${teQuedan(b.usesAllowed - b.usesConsumed)}, ${b.vigenteHasta ? `vence el ${fechaCorta(b.vigenteHasta)}` : 'no vence'}`,
+          motivo: b.motivo,
+          usar: b.usable && b.ofertas[0] ? con(b.ofertas[0].slug, b.customerBenefitId) : null,
+          ofertas: b.ofertas.map((o) => ({ href: con(o.slug, b.customerBenefitId), titulo: o.title })),
+        }))}
+      />
+    )
+  }
 
   return (
     <div className="space-y-6">

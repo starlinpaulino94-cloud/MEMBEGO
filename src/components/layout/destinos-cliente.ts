@@ -83,16 +83,16 @@ export const DESTINOS_CLIENTE_NUEVO: readonly DestinoCliente[] = [
     ],
     hijasDe: ['/cliente/empresas'],
   },
-  {
-    href: '/cliente/qr',
-    label: 'Mi QR',
-    match: ['/membresia', '/mis-membresias', '/cliente/mis-promociones'],
-  },
+  { href: '/cliente/qr', label: 'Mi QR' },
   { href: '/cliente/carrito', label: 'Carrito' },
   {
     href: '/cliente/menu',
     label: 'Cuenta',
     match: [
+      // En el diseño nuevo se llega desde la cuenta: «Mi QR» es solo su pantalla.
+      '/membresia',
+      '/mis-membresias',
+      '/cliente/mis-promociones',
       '/cliente/perfil',
       '/cliente/ajustes',
       '/cliente/identidad',

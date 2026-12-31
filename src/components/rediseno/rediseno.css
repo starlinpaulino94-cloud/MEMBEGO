@@ -1403,3 +1403,74 @@
     & .mem-vio > :is(.des-tit, .des-pad) { width: 100%; max-width: 40rem; margin-inline: auto; }
   }
 }
+
+/* 17 · LO QUE HE GANADO: beneficios, bonos, cupones, puntos, ruleta, regalos e invitar. Medidas de `.ahorro`, `.carne`, `.seg`, `.rul`, `.disco`, `.flecha` y `.entrada` de la demo. */
+:root:has([data-rediseno]) {
+  & .gan-botones { display: flex; gap: 0.4375rem; margin-top: 0.375rem; }
+  & .gan-rejilla { align-items: start; row-gap: 1rem; }
+  & .gan-rejilla .ini-pill { width: 100%; margin-top: 0.4375rem; }
+  & .gan-rejilla .ini-pill:disabled { cursor: default; }
+  & .gan-fila { display: flex; align-items: center; gap: 0.625rem; }
+  & .gan-fila .ped-estado { margin-top: 0.375rem; }
+  & .gan-nota { display: block; margin-top: 0.25rem; font-size: 0.8125rem; overflow-wrap: anywhere; }
+  & .gan-cancelar { display: flex; align-items: center; min-height: 2.75rem; margin-bottom: -0.75rem; }
+  & .gan-subrayado { text-decoration: underline; text-underline-offset: 0.1875rem; }
+  & .gan-fuerte { font-family: var(--rd-letra-titulo); font-size: 1rem; font-weight: 700; }
+  & .gan-centrado { text-align: center; }
+  & .des-c.des-caja > :is(p, .ini-mut) { white-space: normal; }
+  & .des .cue-ahorro .ini-pill.ini-blanca { background: #fff; color: var(--ini-tinta); }
+
+  /* Los puntos de una cuenta */
+  & .gan-carne { display: grid; gap: 0.25rem; padding: 1rem; border-radius: 1.4375rem; background: var(--primary); color: #fff; }
+  & .gan-carne > :first-child { font-weight: 600; }
+  & .gan-carne .des-precio { margin-block: 0.125rem 0.375rem; }
+  & .gan-carne .mem-barra { background: #ffffff38; }
+  & .gan-carne .mem-barra i { background: var(--rd-amarillo); }
+  & .cue .des-interruptores [data-suma] { color: var(--success); }
+  & .cue .des-interruptores > li { padding-block: 0.375rem; }
+
+  /* La ruleta */
+  & .gan-ruleta { justify-items: center; text-align: center; }
+  & .gan-rueda { --gan-gajo-1: var(--rd-amarillo); --gan-gajo-2: #2b2438; --gan-gajo-3: #7b5cf0; --gan-gajo-4: #0b6b45; --gan-gajo-5: #c4182b; --gan-gajo-6: #b4540f; --gan-letra-clara: #fff; --gan-letra-oscura: var(--ini-tinta); position: relative; width: 16.6875rem; margin-block: 1rem 0.5rem; aspect-ratio: 1; }
+  & .gan-disco { position: absolute; inset: 0; border: 9px solid #fff; border-radius: 50%; transition: transform 4.5s cubic-bezier(0.16, 1, 0.3, 1); }
+  & .gan-disco::after { content: ""; position: absolute; top: 50%; left: 50%; width: 2.875rem; height: 2.875rem; border-radius: 50%; background: #fff; translate: -50% -50%; }
+  & .gan-disco span { position: absolute; top: 50%; left: 50%; width: 0; height: 0; }
+  & .gan-disco b { position: absolute; bottom: 5.3125rem; left: -2.5625rem; display: -webkit-box; width: 5.125rem; overflow: hidden; font-family: var(--rd-letra-titulo); font-size: 0.75rem; font-weight: 700; line-height: 1.1; text-align: center; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  & .gan-flecha { position: absolute; top: -0.625rem; left: 50%; z-index: 2; margin-left: -17px; border: 17px solid transparent; border-top: 32px solid var(--rd-amarillo); border-bottom: 0; }
+  & .gan-sale:empty { display: none; }
+  & .gan-ruleta > .des-cta.env-seguir { width: 100%; background: #fff; color: var(--primary); }
+  & .gan-ruleta > .des-cta.env-seguir:disabled { background: #ffffff26; color: #fff; opacity: 1; }
+  & .gan-giros { width: 100%; justify-items: stretch; text-align: left; }
+  & .mem-vio .gan-giros .des-sec { color: var(--ini-tinta); }
+  & .gan-giros ul { display: grid; gap: 0.5rem; }
+
+  /* Invitar */
+  & .gan-titular { display: grid; gap: 0.4375rem; background: transparent; }
+  & .gan-enlace { min-height: 2.875rem; padding: 0.75rem 0.875rem; border: 1.5px solid #cfc9db; border-radius: 0.8125rem; background: #fff; overflow-wrap: anywhere; user-select: all; }
+  & .gan-amigos > li { display: flex; align-items: center; justify-content: space-between; gap: 0.625rem; min-height: 3rem; padding-block: 0.4375rem; }
+  & .gan-amigos > li + li { border-top: 1px solid #1a0f3a14; }
+  & .gan-amigos .ped-estado { flex: none; margin: 0; }
+  & .des.cue .des-c.gan-titular > h2 { font-size: 1.25rem; font-weight: 800; line-height: 1.15; }
+  & .des-caja > .gan-segmentos { display: grid; min-height: 0; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.3125rem; margin-block: 0.625rem 0.4375rem; }
+  & .gan-segmentos i { height: 0.375rem; border-radius: 0.4375rem; background: #e3dfeb; }
+  & .gan-segmentos i[data-lleno] { background: var(--primary); }
+  & .des-c.des-caja > :is(.gan-enlace, .des-cta) { margin-top: 0.5rem; }
+
+  /* Regalar a alguien */
+  & .gan-regalar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; }
+  & .gan-quien { display: grid; gap: 0.4375rem; }
+  & .gan-quien:empty, & .gan-quien:not(:has(*)) { display: none; }
+
+  /* La bienvenida */
+  & .gan-bienvenida .env-cabeza { padding-top: calc(env(safe-area-inset-top, 0px) + 4.625rem); }
+  & .des.gan-bienvenida .env-cabeza h1 { font-size: 1.6875rem; line-height: 1.1; }
+  & .gan-bienvenida .env-cabeza > .gan-redonda { position: relative; width: 11.8125rem; height: 11.8125rem; overflow: hidden; }
+  & .gan-bienvenida .gan-translucido.gan-translucido { background: #ffffff26; color: #fff; }
+
+  @media (prefers-reduced-motion: reduce) {
+    & .gan-disco { transition: none; }
+  }
+  @media (min-width: 64rem) {
+    & .gan-bienvenida .env-cabeza { padding-top: 3rem; }
+  }
+}

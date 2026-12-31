@@ -169,5 +169,5 @@ export async function continuarPagoEnSuEmpresa(
   // El diseño nuevo separa el detalle del pago: dice a qué parte volver (`1`, pagar; `otro`, enviar otro comprobante).
   const pagar = formData.get('pagar')
   const parte = pagar === '1' || pagar === 'otro' ? `?pagar=${pagar}` : ''
-  redirect(membershipId ? `/membresia/${membershipId}${parte}` : `/cliente/mis-promociones/${compraId}`)
+  redirect(membershipId ? `/membresia/${membershipId}${parte}` : `/cliente/mis-promociones/${compraId}${parte}`)
 }

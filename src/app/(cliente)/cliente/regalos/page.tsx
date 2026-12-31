@@ -7,6 +7,13 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Button } from '@/components/ui/button'
 import { CreditCard, Gift, Send } from 'lucide-react'
 import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { RegalosNuevos } from '@/components/cliente/ganado/RegalosNuevos'
+import { conEmpresa } from '@/lib/tenant'
+import { ensureCodigoCorto } from '@/lib/referidos'
+import { regalosPorAceptar } from '@/modules/cliente/ganado'
+import { cosaRegalada, estadoDelRegalo, estadoDeTarjetaRegalo } from '@/modules/cliente/ganado-nucleo'
+import { precioDePlan } from '@/modules/membresia/pantalla-nueva'
 
 const fmtRD = (n: number) => `RD$${n.toLocaleString('es-DO', { minimumFractionDigits: 2 })}`
 
@@ -24,7 +31,7 @@ export const metadata = { title: 'Regalos' }
  * Regalos P2P · Fase R2 — centro de regalos del cliente: recibidos (aceptar/
  * rechazar antes de que expiren) y enviados (con cancelar si sigue pendiente).
  */
-export default async function RegalosPage() {
+export default async function RegalosPage({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
   const user = await requireRole('CLIENTE')
   const clienteId = user.metadata.clienteId
   // Una cuenta de Membego que todavía no es cliente de ningún negocio. No
@@ -47,6 +54,66 @@ export default async function RegalosPage() {
       getGiftCardsCliente(user.supabaseId).catch(() => ({ recibidas: [], compradas: [] })),
     ])
   const giftCards = [...gcRecibidas, ...gcCompradas]
+
+  if (await redisenoEncendido(user.email)) {
+    const { ver } = await searchParams
+    const companyId = user.metadata.companyId
+    const [codigo, empresa] = await Promise.all([
+      ensureCodigoCorto(clienteId).catch(() => null),
+      companyId ? conEmpresa(companyId, (tx) => tx.company.findUnique({ where: { id: companyId }, select: { name: true } })).catch(() => null) : null,
+    ])
+    const usables = gcRecibidas.filter((g) => g.estado === 'ACTIVA')
+    return (
+      <RegalosNuevos
+        enviados={ver === 'enviados'}
+        r={{
+          porAceptar: regalosPorAceptar(recibidos),
+          tarjetas: usables.map((g) => ({ id: g.id, de: g.contraparte, saldo: precioDePlan(g.saldo, 'DOP'), negocio: g.negocio, codigo: g.codigo, mensaje: g.mensaje })),
+          recibidos: [
+            ...gcRecibidas
+              .filter((g) => g.estado !== 'ACTIVA')
+              .map((g) => ({
+                id: g.id,
+                titulo: `Tarjeta de regalo de ${precioDePlan(g.monto, 'DOP')}`,
+                linea: `De ${g.contraparte}, ${g.negocio}`,
+                estado: estadoDeTarjetaRegalo(g.estado),
+                comoPagar: null,
+                pagar: null,
+                cancelable: false,
+              })),
+            ...recibidos
+              .filter((x) => x.estado !== 'PENDIENTE')
+              .map((x) => ({ id: x.id, titulo: cosaRegalada(x), linea: `De ${x.contraparte}, ${x.negocio}`, estado: estadoDelRegalo(x), comoPagar: null, pagar: null, cancelable: false })),
+          ],
+          enviados: [
+            ...gcCompradas.map((g) => ({
+              id: g.id,
+              titulo: `Tarjeta de regalo de ${precioDePlan(g.monto, 'DOP')}`,
+              linea: `Para ${g.contraparte}, ${g.negocio}`,
+              estado: estadoDeTarjetaRegalo(g.estado),
+              comoPagar: g.estado === 'PENDIENTE_PAGO' ? `Di este código al pagar en ${g.negocio}: ${g.codigo}` : g.estado === 'ACTIVA' ? `Código ${g.codigo}, le quedan ${precioDePlan(g.saldo, 'DOP')}` : null,
+              pagar: null,
+              cancelable: false,
+            })),
+            ...enviados.map((x) => {
+              const debe = x.espera === 'PAGO' && x.pago && !x.pago.pagado
+              const enRevision = x.pago?.estado === 'EN_VALIDACION'
+              return {
+                id: x.id,
+                titulo: cosaRegalada(x),
+                linea: `Para ${x.contraparte}, ${x.negocio}`,
+                estado: debe && enRevision ? { texto: 'Revisando tu pago', tono: 'va' as const } : estadoDelRegalo(x),
+                comoPagar: debe && !enRevision && x.pago?.referencia ? `Di esta referencia al pagar en ${x.negocio}: ${x.pago.referencia}` : null,
+                pagar: debe && !enRevision ? (x.pago?.href ?? null) : null,
+                cancelable: x.estado === 'PENDIENTE',
+              }
+            }),
+          ],
+          numero: codigo && empresa ? { codigo, negocio: empresa.name } : null,
+        }}
+      />
+    )
+  }
 
   return (
     <div className="space-y-6 animate-fade-up">

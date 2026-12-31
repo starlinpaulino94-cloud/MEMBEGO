@@ -205,7 +205,7 @@ export function CompletarPago({ p, volver }: { p: PagoVisto; volver: string }) {
           <dd className="ini-pr">{p.total}</dd>
         </div>
       </dl>
-      {p.formas ? <FormasDePago d={p.formas} /> : <SeguirEnSuNegocio membershipId={p.id} negocio={p.negocio} pagar={p.enRevision ? 'otro' : '1'} />}
+      {p.formas ? <FormasDePago d={p.formas} /> : <SeguirEnSuNegocio objetivo={{ membershipId: p.id }} negocio={p.negocio} pagar={p.enRevision ? 'otro' : '1'} />}
       <CancelarEstePago membershipId={p.id} esCambio={p.esCambio} />
     </Pantalla>
   )

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
 import { avisarPagoPresencial, cancelarPago, enviarComprobante } from '@/modules/membresia/actions'
 import { continuarPagoEnSuEmpresa } from '@/modules/membresia/compra-directa-actions'
+import { enviarComprobanteCompra } from '@/modules/promociones/compraActions'
 import { pedirSubidaComprobante } from '@/modules/storage/comprobantes'
 import { SIN_CONEXION, formulario, useAccion } from './usarAccion'
 
@@ -22,8 +23,12 @@ export interface CuentaDelNegocio {
   readonly instrucciones: string | null
 }
 
+/** Lo que se paga: una membresía o un beneficio. Las dos usan estas mismas pantallas; solo cambia a qué acción le llegan. */
+export type Objetivo = { readonly membershipId: string } | { readonly compraId: string }
+export const rutaDelPago = (o: Objetivo): string => ('compraId' in o ? `/cliente/mis-promociones/${o.compraId}` : `/membresia/${o.membershipId}`)
+
 export interface DatosDePago {
-  readonly membershipId: string
+  readonly objetivo: Objetivo
   readonly negocio: string
   readonly logo: string | null
   readonly total: string
@@ -50,7 +55,7 @@ export function FormasDePago({ d }: { d: DatosDePago }) {
   // Sin una cuenta de banco no hay a dónde transferir: esa forma no se ofrece.
   const formas = (['tarjeta', 'transferencia', 'sucursal'] as const).filter((f) => d.ofrece[f] && (f !== 'transferencia' || d.transferencias.length > 0))
   const [forma, setForma] = useState<Forma | undefined>(d.avisado && d.ofrece.sucursal ? 'sucursal' : formas[0])
-  if (!forma) return <p className="des-aviso des-amarillo">Ahora mismo {d.negocio} no tiene una forma de pago disponible. Escríbele para completar tu plan.</p>
+  if (!forma) return <p className="des-aviso des-amarillo">Ahora mismo {d.negocio} no tiene una forma de pago disponible. Escríbele para completar tu {'compraId' in d.objetivo ? 'compra' : 'plan'}.</p>
   return (
     <>
       <fieldset className="mem-formas">
@@ -66,7 +71,7 @@ export function FormasDePago({ d }: { d: DatosDePago }) {
       {forma === 'tarjeta' && d.tokens ? (
         <div className="mem-tarjeta">
           <PagoTokenCardnet
-            objetivo={{ membershipId: d.membershipId }}
+            objetivo={d.objetivo}
             montoTexto={d.total}
             publicKey={d.tokens.publicKey}
             captureUrl={d.tokens.captureUrl}
@@ -108,11 +113,13 @@ function Transferencia({ d }: { d: DatosDePago }) {
   }
 
   const enviar = async (f: File) => {
-    const { subida, error } = await pedirSubidaComprobante('membresia', d.membershipId, EXTENSION[f.type] ?? 'jpg')
+    const o = d.objetivo
+    const { subida, error } = await ('compraId' in o ? pedirSubidaComprobante('compra', o.compraId, EXTENSION[f.type] ?? 'jpg') : pedirSubidaComprobante('membresia', o.membershipId, EXTENSION[f.type] ?? 'jpg'))
     if (!subida) return { error: error ?? SIN_CONEXION }
     const r = await createClient().storage.from('comprobantes').uploadToSignedUrl(subida.path, subida.token, f, { contentType: f.type })
     if (r.error) return { error: 'No se pudo subir el archivo. Intenta de nuevo.' }
-    return enviarComprobante({}, formulario({ membershipId: d.membershipId, comprobanteUrl: subida.path, metodoPagoId: cuenta, nota }))
+    const datos = formulario({ ...o, comprobanteUrl: subida.path, metodoPagoId: cuenta, nota })
+    return 'compraId' in o ? enviarComprobanteCompra({}, datos) : enviarComprobante({}, datos)
   }
 
   return (
@@ -122,7 +129,7 @@ function Transferencia({ d }: { d: DatosDePago }) {
       onSubmit={(e) => {
         e.preventDefault()
         // Sin `?pagar=1`: enviado el comprobante, lo que toca ver es «Estamos revisando tu pago».
-        if (archivo) hacer(() => enviar(archivo), 'Comprobante enviado', () => router.replace(`/membresia/${d.membershipId}`))
+        if (archivo) hacer(() => enviar(archivo), 'Comprobante enviado', () => router.replace(rutaDelPago(d.objetivo)))
       }}
     >
       <section className="des-c mem-caja" aria-label="Cómo transferir">
@@ -234,7 +241,7 @@ function EnLaSucursal({ d }: { d: DatosDePago }) {
           className="des-cta"
           loading={ocupado}
           disabled={ocupado}
-          onClick={() => hacer(() => avisarPagoPresencial({}, formulario({ membershipId: d.membershipId, metodoPagoId: d.presencial?.id, sucursalId: sucursal })), 'Aviso enviado. Te esperan en la sucursal.')}
+          onClick={() => hacer(() => avisarPagoPresencial({}, formulario({ ...d.objetivo, metodoPagoId: d.presencial?.id, sucursalId: sucursal })), 'Aviso enviado. Te esperan en la sucursal.')}
         >
           Avisar que voy a pagar
         </Button>
@@ -276,13 +283,15 @@ export function CancelarEstePago({ membershipId, esCambio }: { membershipId: str
 }
 
 /** La compra es de un negocio que no es el activo: para pagarla hay que pasar a él, y la sesión se cambia con este botón. */
-export function SeguirEnSuNegocio({ membershipId, negocio, pagar }: { membershipId: string; negocio: string; pagar: '1' | 'otro' }) {
+export function SeguirEnSuNegocio({ objetivo, negocio, pagar }: { objetivo: Objetivo; negocio: string; pagar: '1' | 'otro' }) {
   const [estado, accion, ocupado] = useActionState(continuarPagoEnSuEmpresa, {})
   return (
     <form action={accion} className="mem-pago">
-      <input type="hidden" name="membershipId" value={membershipId} />
+      {'compraId' in objetivo ? <input type="hidden" name="compraId" value={objetivo.compraId} /> : <input type="hidden" name="membershipId" value={objetivo.membershipId} />}
       <input type="hidden" name="pagar" value={pagar} />
-      <p className="des-aviso">Este plan es de {negocio}. Pasa a ese negocio para elegir cómo pagarlo.</p>
+      <p className="des-aviso">
+        {'compraId' in objetivo ? 'Este beneficio' : 'Este plan'} es de {negocio}. Pasa a ese negocio para elegir cómo pagarlo.
+      </p>
       <Button type="submit" className="des-cta" loading={ocupado} disabled={ocupado}>
         Seguir con el pago
       </Button>

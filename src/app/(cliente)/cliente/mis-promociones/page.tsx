@@ -12,6 +12,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { compraEstadoVisual } from '@/components/cliente/compra-estado'
 import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { MisBeneficiosNuevos } from '@/components/cliente/ganado/MisBeneficiosNuevos'
+import { regalosPorAceptar } from '@/modules/cliente/ganado'
+import { estadoDelBeneficio, ordenDelBeneficio, teQuedan } from '@/modules/cliente/ganado-nucleo'
+import { getRegalosCliente as misRegalosDePersonas } from '@/modules/regalos/queries'
 
 export const dynamic = 'force-dynamic'
 
@@ -149,6 +154,35 @@ export default async function MisPromocionesPage() {
         take: 100,
       })
   ).catch(() => [])
+
+  if (await redisenoEncendido(user.email)) {
+    const dePersonas = await misRegalosDePersonas(user.supabaseId).catch(() => null)
+    return (
+      <MisBeneficiosNuevos
+        regalos={regalosPorAceptar(dePersonas?.recibidos ?? [])}
+        beneficios={[
+          ...regalos.map((r) => ({
+            id: r.invitadoId,
+            href: `/cliente/mis-promociones/regalo/${r.invitadoId}`,
+            titulo: r.titulo,
+            negocio: r.empresa,
+            imagen: null,
+            nota: `${teQuedan(r.usosPorPeriodo - r.usosPeriodo)}${r.periodo === 'TOTAL' ? '' : ` ${PERIODO_LABEL[r.periodo]}`}`,
+          })),
+          ...compras
+            .toSorted((a, b) => ordenDelBeneficio(a.estado, a.usosRestantes) - ordenDelBeneficio(b.estado, b.usosRestantes))
+            .map((c) => ({
+              id: c.id,
+              href: `/cliente/mis-promociones/${c.id}`,
+              titulo: c.promocion?.titulo ?? 'Beneficio',
+              negocio: c.company.name,
+              imagen: c.promocion?.imagenUrl ?? null,
+              nota: c.estado === 'ACTIVA' ? teQuedan(c.usosRestantes) : estadoDelBeneficio(c.estado).texto,
+            })),
+        ]}
+      />
+    )
+  }
 
   const activas = compras.filter((c) => c.estado === 'ACTIVA')
   const pendientes = compras.filter((c) => PENDIENTES.includes(c.estado))
