@@ -118,12 +118,13 @@ test('la barra separa el Marketplace de Mis negocios, y cada negocio se abre des
   if (nuevo) await expect(page.getByRole('heading', { name: 'Negocios' })).toBeVisible()
   else await expect(page.getByRole('navigation', { name: 'Qué explorar' }).getByRole('link')).toHaveText(['Ofertas', 'Negocios'])
 
-  // Con el diseño nuevo «Mis negocios» ya no está en la barra: es la primera fila de «Cuenta».
+  // Con el diseño nuevo «Mis negocios» ya no está en la barra: está en «Cuenta», detrás de «Ver todo».
   const directo = barra.getByRole('link', { name: 'Mis negocios' })
   if (await directo.count()) await directo.click()
   else {
     await barra.getByRole('link', { name: 'Cuenta' }).click()
-    await page.getByRole('link', { name: /^Mis negocios/ }).click()
+    await page.getByRole('link', { name: 'Ver todo' }).click()
+    await page.getByRole('main').getByRole('link', { name: /^Mis negocios/ }).click()
   }
   await expect(page.getByRole('heading', { name: 'Mis negocios' })).toBeVisible()
   const fila = page.getByRole('link', { name: new RegExp(`Recorrido barra ${SUFIJO}`) })

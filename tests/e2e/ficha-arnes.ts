@@ -124,7 +124,7 @@ export async function quitarVehiculo(p: Page, tarjeta: Locator, nombre: string |
 
 /** Deja delante el botón de cerrar sesión: en el Menú de siempre, o en Ajustes con el diseño nuevo. */
 export async function botonDeSalir(p: Page): Promise<Locator> {
-  await p.goto('/cliente/menu', { waitUntil: 'domcontentloaded' })
-  if (await conDisenoNuevo(p)) await p.goto('/cliente/ajustes', { waitUntil: 'domcontentloaded' })
+  await p.goto('/cliente/menu')
+  if (await conDisenoNuevo(p)) await p.goto('/cliente/ajustes')
   return p.getByRole('button', { name: /cerrar sesión/i }).first()
 }

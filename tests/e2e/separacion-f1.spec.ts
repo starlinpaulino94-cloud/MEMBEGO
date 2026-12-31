@@ -60,8 +60,14 @@ test.describe('Separación F1 · los enlaces de la app se quedan en la app', () 
     await entrarComo(ctx, 'separacionCliente', BASE)
     const page = await ctx.newPage()
     await page.goto('/cliente/pedidos')
-    await page.getByRole('link', { name: 'Ver el catálogo' }).click()
-    await expect(page).toHaveURL(/\/cliente\/explorar\?ver=productos$/)
+    // El diseño nuevo invita a las ofertas, como la demo. En los dos casos, sin salir de la app.
+    if (await conDisenoNuevo(page)) {
+      await page.getByRole('main').getByRole('link', { name: 'Ver ofertas' }).click()
+      await expect(page).toHaveURL(/\/cliente\/ofertas$/)
+    } else {
+      await page.getByRole('link', { name: 'Ver el catálogo' }).click()
+      await expect(page).toHaveURL(/\/cliente\/explorar\?ver=productos$/)
+    }
     // La barra de la landing («Registrarse») no puede aparecer dentro de la app.
     await expect(page.getByRole('link', { name: 'Registrarse' })).toHaveCount(0)
     await ctx.close()

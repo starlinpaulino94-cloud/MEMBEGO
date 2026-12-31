@@ -429,9 +429,10 @@ const unico = () => String(Date.now()).slice(-6)
 
 /** Los datos de la persona: en Configuración, o en «Mi perfil» con el diseño nuevo (allí la ciudad está en «Mi ubicación»). */
 async function abrirMisDatos(page: Page) {
-  await page.goto('/cliente/ajustes', { waitUntil: 'domcontentloaded' })
+  // Con la página entera: mientras llega por partes todavía no se sabe qué diseño es.
+  await page.goto('/cliente/ajustes')
   const nuevo = await conDisenoNuevo(page)
-  if (nuevo) await page.goto('/cliente/perfil', { waitUntil: 'domcontentloaded' })
+  if (nuevo) await page.goto('/cliente/perfil')
   const campo = (nombre: string) => page.locator(nuevo ? `form [name="${nombre}"]:not([type="hidden"])` : `#${nombre}`)
   await expect(campo('nombre')).toBeVisible()
   return { nuevo, campo, guardar: page.getByRole('button', { name: nuevo ? 'Guardar' : /guardar cambios/i }).first(), aviso: nuevo ? 'Perfil guardado' : 'Perfil actualizado.' }
@@ -481,7 +482,7 @@ test('perfil: un nombre vacío no se guarda', async ({ page }) => {
 })
 
 test('intereses: alternar una categoría y persistirla', async ({ page }) => {
-  await page.goto('/cliente/intereses', { waitUntil: 'domcontentloaded' })
+  await page.goto('/cliente/intereses')
 
   if (await conDisenoNuevo(page)) {
     const libre = page.locator('main button[aria-pressed="false"]').first()
@@ -776,8 +777,8 @@ test.describe('navegación y alta de vehículo (todo 24)', () => {
   })
 
   test('navegación: el directorio del menú lista las siete rutas', async ({ page }) => {
-    await page.goto('/cliente/menu', { waitUntil: 'domcontentloaded' })
-    if (await conDisenoNuevo(page)) await page.goto('/cliente/menu/opciones', { waitUntil: 'domcontentloaded' })
+    await page.goto('/cliente/menu')
+    if (await conDisenoNuevo(page)) await page.goto('/cliente/menu/opciones')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 25_000 })
 
     const hrefs = await page
