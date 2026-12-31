@@ -1,3 +1,4 @@
+import { conDisenoNuevo } from './ficha-arnes'
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, cookieDeSesion, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, type EmpresaCatalogo } from './catalogo-arnes'
@@ -124,15 +125,24 @@ test.describe('Comprobante de pago del cliente · web con sesión, app con enlac
     const p = await ctx.newPage()
     await interceptarPrint(p)
     await p.goto('/cliente/pagos')
-    await expect(p.getByRole('heading', { name: 'Comprobantes de pago' })).toBeVisible({ timeout: 20_000 })
-    const fila = p.locator('li', { hasText: codigo })
-    await expect(fila).toContainText('Tarjeta (CardNET)')
-    await fila.getByRole('link', { name: 'Imprimir' }).click()
-
-    await expect(p.getByRole('heading', { name: 'Comprobante de pago' })).toBeVisible({ timeout: 20_000 })
-    await expect(p.getByText(codigo).first()).toBeVisible()
+    await expect(p.getByRole('heading', { name: /^(Comprobantes de pago|Pagos y comprobantes)$/ })).toBeVisible({ timeout: 20_000 })
+    const nuevo = await conDisenoNuevo(p)
+    if (nuevo) {
+      // La lista lleva al detalle del pago, y de ahí a la factura.
+      await p.getByTestId('mi-pago').filter({ hasText: 'RD$1,500' }).first().click()
+      await expect(p.getByText('Tarjeta (CardNET)')).toBeVisible({ timeout: 20_000 })
+      await p.getByRole('link', { name: 'Ver factura' }).click()
+      await expect(p.getByRole('heading', { name: 'Factura' })).toBeVisible({ timeout: 20_000 })
+      await expect(p.getByRole('button', { name: 'Copiar enlace' })).toBeVisible()
+    } else {
+      const fila = p.locator('li', { hasText: codigo })
+      await expect(fila).toContainText('Tarjeta (CardNET)')
+      await fila.getByRole('link', { name: 'Imprimir' }).click()
+      await expect(p.getByRole('heading', { name: 'Comprobante de pago' })).toBeVisible({ timeout: 20_000 })
+      await expect(p.getByText(codigo).first()).toBeVisible()
+    }
     await expect(p.locator('[data-impresion]')).toHaveCount(1)
-    await p.getByRole('button', { name: 'Imprimir / Guardar PDF' }).click()
+    await p.getByRole('button', { name: nuevo ? 'Imprimir o guardar PDF' : 'Imprimir / Guardar PDF' }).click()
     await p.waitForFunction(() => (window as unknown as { __prints: number }).__prints >= 1, undefined, { timeout: 20_000 })
     const m = await medirCarta(p)
     expect(m.activas, 'una sola área activa').toBe(1)
@@ -153,9 +163,17 @@ test.describe('Comprobante de pago del cliente · web con sesión, app con enlac
     const p = await ctx.newPage()
     const token = firmarEnlaceComprobante(transactionId)
     await p.goto(`/comprobante/${token}`)
-    await expect(p.getByRole('heading', { name: 'Comprobante de pago' })).toBeVisible({ timeout: 20_000 })
-    await expect(p.getByText(codigo).first()).toBeVisible()
-    await expect(p.getByRole('button', { name: 'Imprimir / Guardar PDF' })).toBeVisible()
+    await expect(p.getByRole('heading', { name: /^(Comprobante de pago|Factura)$/ })).toBeVisible({ timeout: 20_000 })
+    if (await conDisenoNuevo(p)) {
+      await expect(p.getByTestId('factura')).toContainText('RD$1,500')
+      await expect(p.getByRole('button', { name: 'Imprimir o guardar PDF' })).toBeVisible()
+      // Quien abre el enlace no puede volver a la cuenta de otro ni sacar otro enlace.
+      await expect(p.getByRole('link', { name: 'Volver' })).toHaveCount(0)
+      await expect(p.getByRole('button', { name: 'Copiar enlace' })).toHaveCount(0)
+    } else {
+      await expect(p.getByText(codigo).first()).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Imprimir / Guardar PDF' })).toBeVisible()
+    }
 
     const [id, exp, firma] = token.split('.')
     const roto = await p.goto(`/comprobante/${id}.${Number(exp) + 86_400}.${firma}`)

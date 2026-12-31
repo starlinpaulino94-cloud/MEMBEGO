@@ -1,3 +1,4 @@
+import { conDisenoNuevo } from './ficha-arnes'
 import { test, expect } from '@playwright/test'
 import { Prisma } from '@prisma/client'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
@@ -208,6 +209,20 @@ test.describe('Pago con tarjeta · comprobante visible e imprimible', () => {
     const p = await ctx.newPage()
     await entrarComo(ctx, 'tarjetaCliente', BASE)
     await p.goto('/cliente/pagos')
+    await expect(p.getByRole('heading', { name: /Pagos y comprobantes|pagos/i }).first()).toBeVisible({ timeout: 30_000 })
+    if (await conDisenoNuevo(p)) {
+      await p.getByTestId('mi-pago').filter({ hasText: `Plan Tarjeta ${sufijo}` }).first().click()
+      await expect(p.getByText('Tarjeta VISA ••••4242 (en la app)')).toBeVisible({ timeout: 20_000 })
+      await expect(p.getByText(TICKET)).toBeVisible()
+      const factura = p.getByRole('link', { name: 'Ver factura' })
+      await expect(factura).toHaveAttribute('href', /\/cliente\/pagos\/comprobante\/[a-z0-9]+$/)
+      await factura.click()
+      await expect(p.getByRole('button', { name: 'Imprimir o guardar PDF' })).toBeVisible({ timeout: 20_000 })
+      // La autorización del banco sale en la hoja que se imprime.
+      await expect(p.locator('[data-impresion]')).toContainText(AUTORIZACION)
+      await ctx.close()
+      return
+    }
     await expect(p.getByText('Pago aprobado').first()).toBeVisible({ timeout: 30_000 })
     await expect(p.getByText('Tarjeta VISA ••••4242 (en la app)').first()).toBeVisible()
 

@@ -22,7 +22,7 @@ export function CuentaNueva({ nombre, resumen, pedido, quien }: { nombre: string
     <div className="ini des cue" data-sin-encabezado="cuenta">
       <div className="des-tit cue-hola">
         <h1>Hola, {nombre}</h1>
-        <Link href="/cliente/novedades" className="des-ico" aria-label="Avisos">
+        <Link href="/cliente/avisos" className="des-ico" aria-label="Avisos">
           <Bell aria-hidden />
         </Link>
       </div>

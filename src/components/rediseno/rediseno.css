@@ -1526,3 +1526,44 @@
     & .exc-lista > * { width: 100%; max-width: 40rem; margin-inline: auto; }
   }
 }
+
+/* 19 · ACTIVIDAD Y DINERO: visitas, pagos, comprobantes, historial, avisos y novedades. Medidas de `.li`, `.qr`, `.av` y `.foto` de la demo. */
+:root:has([data-rediseno]) {
+  & .des .act-titulo { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+  & .act-sello { justify-self: start; }
+  & .act-ademas { display: grid; gap: 0.1875rem; }
+  & .act-ademas dt { color: inherit; }
+  & .act-ademas dd { font-family: var(--rd-letra-titulo); font-size: 1rem; letter-spacing: -0.01em; }
+
+  /* La lista en una sola tarjeta */
+  & .des-c.act-lista { padding: 0.125rem 0.8125rem; }
+  & .act-lista > li + li { border-top: 1px solid #1a0f3a14; }
+  & .act-fila { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 3rem; padding-block: 0.4375rem; text-align: left; }
+  & .act-fila .des-x > * { display: block; overflow-wrap: anywhere; }
+  & .act-monto { display: grid; flex: none; justify-items: end; gap: 0.1875rem; }
+  & .act-foto.act-foto { position: relative; flex: none; width: 2.375rem; height: 2.375rem; border-radius: 0.6875rem; overflow: hidden; }
+  & .act-punto { flex: none; width: 0.4375rem; height: 0.4375rem; border-radius: 50%; }
+  & .act-punto[data-nuevo] { background: var(--primary); }
+  & .act-bote svg { width: 1.125rem; height: 1.125rem; }
+  & .act-mensaje { white-space: pre-line; overflow-wrap: anywhere; }
+
+  /* El papel del pago, el comprobante y la factura */
+  & .act-papel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; padding: 1.125rem; border-radius: 1.625rem; background: var(--card); }
+  & .act-papel .ini-mut { white-space: normal; }
+  & .act-papel .des-caja[data-compacto] { gap: 0.5rem; }
+  & .act-papel .des-caja[data-compacto] > div { min-height: 0; }
+  & .act-negocio { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+  & .act-negocio b { min-width: 0; overflow-wrap: anywhere; }
+  & .act-empresa { font-size: 1.0625rem; }
+  & .act-total > span { color: var(--ini-suave); }
+  & .act-fuerte { background: var(--rd-amarillo); color: var(--rd-amarillo-tinta); }
+  & .act-ver.act-ver { justify-self: center; min-height: 2.75rem; }
+  & .act-fuera { width: 100%; max-width: 40rem; min-height: 100dvh; margin-inline: auto; padding: 1rem 1rem 1.5rem; }
+  @media (min-width: 64rem) { & .act-fuera { padding-inline: 1.5rem; } }
+
+  /* Novedades */
+  & .act-novedad > :is(.act-titular, span:not([class]), .act-texto) { display: block; }
+  & .act-novedad .act-negocio { margin-block: 0.625rem 0.375rem; }
+  & .act-titular { font-family: var(--rd-letra-titulo); font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; }
+  & .act-texto { overflow-wrap: anywhere; }
+}

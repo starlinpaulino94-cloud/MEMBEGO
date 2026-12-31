@@ -1,5 +1,10 @@
 import { notFound } from 'next/navigation'
-import { verificarEnlaceComprobante } from '@/modules/transacciones/enlaceComprobante'
+import { ComprobanteNuevo, FacturaNueva } from '@/components/cliente/actividad/DocumentoNuevo'
+import { PuertaRediseno } from '@/components/rediseno/PuertaRediseno'
+import { getUser } from '@/lib/auth/index'
+import { comprobanteDePedido } from '@/modules/cliente/actividad'
+import { redisenoEncendido, redisenoPermitidoAqui } from '@/modules/rediseno/interruptor'
+import { pedidoDeRef, verificarEnlaceComprobante } from '@/modules/transacciones/enlaceComprobante'
 import { ticketPorEnlaceVerificado } from '@/modules/transacciones/comprobanteCliente'
 import { ComprobanteImprimible } from '@/components/cliente/pagos/ComprobanteImprimible'
 
@@ -19,8 +24,30 @@ export default async function ComprobantePublicoPage({ params }: { params: Promi
   const { token } = await params
   const transactionId = verificarEnlaceComprobante(token)
   if (!transactionId) notFound()
+  // El de un pedido solo se firma desde el diseño nuevo; quien lo abre puede no tener cuenta.
+  const pedido = pedidoDeRef(transactionId)
+  if (pedido) {
+    const c = redisenoPermitidoAqui() ? await comprobanteDePedido(pedido, 'ENLACE_FIRMADO') : null
+    if (!c) notFound()
+    return (
+      <PuertaRediseno superficie="cliente">
+        <main className="act-fuera">
+          <ComprobanteNuevo c={c} enlace={null} />
+        </main>
+      </PuertaRediseno>
+    )
+  }
   const ticket = await ticketPorEnlaceVerificado(transactionId)
   if (!ticket) notFound()
+  if (redisenoPermitidoAqui() && (await redisenoEncendido((await getUser())?.email))) {
+    return (
+      <PuertaRediseno superficie="cliente">
+        <main className="act-fuera">
+          <FacturaNueva ticket={ticket} enlace={null} />
+        </main>
+      </PuertaRediseno>
+    )
+  }
 
   return (
     <main className="container max-w-4xl py-6">

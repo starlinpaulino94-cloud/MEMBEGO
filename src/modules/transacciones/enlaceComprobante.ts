@@ -28,9 +28,9 @@ function firma(transactionId: string, exp: number): string {
 }
 
 /** `id.exp.firma`, con `exp` en segundos Unix. */
-export function firmarEnlaceComprobante(transactionId: string, ahoraMs = Date.now()): string {
+export function firmarEnlaceComprobante(transactionId: string, ahoraMs = Date.now(), minutos = VIGENCIA_ENLACE_MIN): string {
   if (!/^[A-Za-z0-9_-]+$/.test(transactionId)) throw new Error('Id de transacción no válido para firmar')
-  const exp = Math.floor(ahoraMs / 1000) + VIGENCIA_ENLACE_MIN * 60
+  const exp = Math.floor(ahoraMs / 1000) + minutos * 60
   return `${transactionId}.${exp}.${firma(transactionId, exp)}`
 }
 
@@ -51,3 +51,8 @@ export function verificarEnlaceComprobante(token: string, ahoraMs = Date.now()):
 export function rutaComprobantePublico(token: string): string {
   return `/comprobante/${token}`
 }
+
+/** El comprobante de un pedido se firma con el mismo sello; el prefijo lo distingue de una venta (sus ids no llevan guion bajo). */
+const PEDIDO = 'pedido_'
+export const refDePedido = (orderId: string): string => PEDIDO + orderId
+export const pedidoDeRef = (ref: string): string | null => (ref.startsWith(PEDIDO) ? ref.slice(PEDIDO.length) : null)

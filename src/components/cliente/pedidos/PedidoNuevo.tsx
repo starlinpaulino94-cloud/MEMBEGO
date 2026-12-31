@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import Link from 'next/link'
 import { Foto } from '@/components/cliente/inicio/Modulo'
 import { BotonVolver } from '@/components/cliente/descubrir/PiezasDeFicha'
 import { Vitrina } from '@/components/cliente/descubrir/Vitrina'
@@ -11,6 +12,7 @@ import type { DetalleMiPedido } from '@/modules/orders/cliente-queries'
 import { cuandoCorto, ESTADO_PARA_EL_CLIENTE, ETIQUETA_METODO, motivoEnFrase, pasoActual, PASOS_PARA_EL_CLIENTE, TITULO_PARA_EL_CLIENTE } from '@/modules/orders/formato'
 import type { getCuentasTransferencia } from '@/modules/pagos/metodosDisponibles'
 import type { MiResenaInfo } from '@/modules/resenas/queries'
+import { refDePedido } from '@/modules/transacciones/enlaceComprobante'
 import { CancelarPedido, Calificar, ConfirmarMonto, CopiarCuenta, GenerarOtroQr, SubirComprobante } from './AccionesDelPedido'
 import { BarraAlBajar } from './BarraAlBajar'
 
@@ -206,6 +208,11 @@ export function PedidoNuevo({ p, cuentas, resena }: { p: Pedido; cuentas: Cuenta
 
         <LoPedido p={p} ahora={ahora} faltaAceptar={faltaAceptarElCambio} />
 
+        {p.status === 'COMPLETED' && p.pagado ? (
+          <Link href={`/cliente/pagos/comprobante/${refDePedido(p.id)}`} className="ini-lnk act-ver">
+            Ver comprobante
+          </Link>
+        ) : null}
         {p.status === 'COMPLETED' && resena.esCliente ? (
           yaOpino ? <p className="des-aviso des-bien">Gracias por tu opinión.</p> : <Calificar companyId={p.companyId} negocio={p.empresa.name} anterior={resena.resena ? { rating: resena.resena.rating, comment: resena.resena.comment } : null} />
         ) : null}

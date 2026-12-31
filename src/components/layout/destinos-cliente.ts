@@ -114,6 +114,8 @@ export const DESTINOS_CLIENTE_NUEVO: readonly DestinoCliente[] = [
       '/cliente/referidos',
       '/cliente/intereses',
       '/cliente/ayuda',
+      '/cliente/novedades',
+      '/cliente/avisos',
     ],
     exactas: ['/cliente/empresas'],
   },

@@ -1,5 +1,10 @@
 import { notFound } from 'next/navigation'
 import { requireRole } from '@/lib/auth/guards'
+import { ComprobanteNuevo, FacturaNueva } from '@/components/cliente/actividad/DocumentoNuevo'
+import { misClienteIds } from '@/modules/cliente/afiliacion'
+import { comprobanteDePedido, enlaceParaCompartir } from '@/modules/cliente/actividad'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { pedidoDeRef } from '@/modules/transacciones/enlaceComprobante'
 import { ticketParaCliente } from '@/modules/transacciones/comprobanteCliente'
 import { ComprobanteImprimible } from '@/components/cliente/pagos/ComprobanteImprimible'
 
@@ -16,8 +21,17 @@ export const metadata = {
 export default async function ComprobanteClientePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const user = await requireRole('CLIENTE')
+  const nuevo = await redisenoEncendido(user.email)
+  // El comprobante de un pedido de tienda solo existe en el diseño nuevo.
+  const pedido = pedidoDeRef(id)
+  if (pedido) {
+    const c = nuevo ? await comprobanteDePedido(pedido, await misClienteIds(user.supabaseId)) : null
+    if (!c) notFound()
+    return <ComprobanteNuevo c={c} volver="/cliente/pagos" enlace={enlaceParaCompartir(id)} />
+  }
   const ticket = await ticketParaCliente(id, user.supabaseId)
   if (!ticket) notFound()
+  if (nuevo) return <FacturaNueva ticket={ticket} volver="/cliente/pagos" enlace={enlaceParaCompartir(id)} />
 
   return (
     <div className="container max-w-4xl py-8">

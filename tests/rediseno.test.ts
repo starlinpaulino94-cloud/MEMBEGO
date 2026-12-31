@@ -98,7 +98,7 @@ test('los estilos y las letras nuevas solo entran por `AmbitoRediseno`', () => {
  * QUIÉN ENCIENDE EL ÁMBITO. En la fase 1, la página interna de piezas; en la 2, el portal del cliente entero (su marco: encabezado y
  * barra). Cada fase añade aquí las suyas, junto con su comparación de capturas con el interruptor apagado.
  */
-const PANTALLAS_CON_REDISENO = ['src/app/(admin)/admin/personalizacion/portada/layout.tsx', 'src/app/(cliente)/layout.tsx', 'src/app/(rediseno)/superadmin/rediseno/piezas/page.tsx']
+const PANTALLAS_CON_REDISENO = ['src/app/(admin)/admin/personalizacion/portada/layout.tsx', 'src/app/(cliente)/layout.tsx', 'src/app/(rediseno)/superadmin/rediseno/piezas/page.tsx', 'src/app/comprobante/[token]/page.tsx']
 const PUERTA = 'src/components/rediseno/PuertaRediseno.tsx'
 
 test('solo las pantallas ya rediseñadas usan el ámbito, y todas preguntan antes por el interruptor', () => {
@@ -174,7 +174,6 @@ test('el marco nuevo conserva todo lo que hace el de hoy', () => {
     'action="/cliente/buscar"',
     'role="search"',
     'id="buscador-membego"',
-    'href="/cliente/novedades"',
     'data-testid="campana-avisos"',
     'data-testid="campana-sin-leer"',
     'href="/cliente/cerca"',
@@ -186,6 +185,9 @@ test('el marco nuevo conserva todo lo que hace el de hoy', () => {
     assert.ok(hoy.includes(cosa), `el marco de hoy ya no tiene ${cosa}: actualiza los dos`)
     assert.ok(marco.includes(cosa), `falta ${cosa}`)
   }
+  // La campana: hoy los avisos salen arriba de «Novedades»; en el diseño nuevo tienen su pantalla y «Novedades» está en Cuenta.
+  assert.ok(hoy.includes('href="/cliente/novedades"'))
+  assert.ok(marco.includes('href="/cliente/avisos"'))
   // Lo único que no lleva: la demo no dibuja el micrófono (decisión de Starlin, 30-12-2026). Apagado, sigue.
   assert.ok(hoy.includes('<BotonVoz inputId="buscador-membego"'))
   assert.ok(!marco.includes('BotonVoz'))

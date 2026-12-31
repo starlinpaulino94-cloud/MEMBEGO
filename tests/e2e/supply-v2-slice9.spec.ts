@@ -1,3 +1,4 @@
+import { conDisenoNuevo } from './ficha-arnes'
 import { createHmac } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarEmpresaProveedora, asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
@@ -568,7 +569,13 @@ test.describe('Slice 9 · bloque 4 · Centro de Operaciones', () => {
       select: { id: true },
     })
     await expect(cliente.getByTestId(`aviso-${avisoDeLaCompra.id}`)).toContainText('Tu compra está confirmada')
-    await expect(cliente.getByTestId(`aviso-${avisoDeLaCompra.id}`)).toContainText(compra.numero)
+    if (await conDisenoNuevo(cliente)) {
+      // La lista nueva dice el título; el mensaje completo se abre al tocarlo.
+      await cliente.getByTestId(`aviso-${avisoDeLaCompra.id}`).click()
+      await expect(cliente.getByRole('dialog')).toContainText(compra.numero)
+    } else {
+      await expect(cliente.getByTestId(`aviso-${avisoDeLaCompra.id}`)).toContainText(compra.numero)
+    }
     await suyo.close()
 
     // 5 · Y DESDE OPERACIONES se encuentra todo por el hilo: la compra, su
@@ -691,7 +698,8 @@ test.describe('Slice 9 · bloque 4 · Centro de Operaciones', () => {
     const suyo = await browser.newContext()
     await entrarComo(suyo, 'cliente', BASE)
     const cliente = await suyo.newPage()
-    await cliente.goto(`${BASE}/cliente/novedades`)
+    // Apagado, `/cliente/avisos` lleva a «Novedades», donde salen los avisos de siempre.
+    await cliente.goto(`${BASE}/cliente/avisos`)
     await expect(cliente.getByTestId('mis-avisos')).toBeVisible({ timeout: 20_000 })
     await expect(cliente.getByTestId(`aviso-${aviso.id}`)).toHaveCount(1)
     await expect(cliente.getByTestId(`aviso-${aviso.id}`)).toContainText('Un beneficio tuyo está por vencer')
