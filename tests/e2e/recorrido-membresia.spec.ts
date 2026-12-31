@@ -51,17 +51,26 @@ for (const [rubro, toques] of [
 
     await page.goto(`/cliente/empresas/${e.slug}`)
     let dados = 0
-    // En la tienda de la demo la membresía es una tarjeta que abre su plan, y se elige en él: son dos toques más.
+    // En la tienda de la demo la membresía es una tarjeta que abre su plan, y se une en él.
     const nuevo = await conDisenoNuevo(page)
     if (nuevo) {
       await page.getByRole('tab', { name: 'Membresías' }).click()
       await page.getByRole('link', { name: /Plan Recorrido/ }).click()
       await expect(page).toHaveURL(/\/cliente\/planes\//)
-      dados += 2
+      // El tipo de vehículo se elige en la misma página y el botón dice lo que se paga; el pago es su propia pantalla.
+      if (rubro === 'carwash') await page.getByText('Sedán', { exact: true }).click()
+      await page.getByRole('button', { name: 'Unirme por RD$800' }).click()
+      await expect(page).toHaveURL(/\/membresia\//)
+      await expect(page.getByRole('heading', { name: 'Completar pago' })).toBeVisible()
+      await expect(page.getByText('¿Cómo quieres pagar?')).toBeVisible()
+      await expect(page.getByText('RD$800').first()).toBeVisible()
+      const pedida = await prismaDeArnes().membership.findMany({ where: { companyId: e.companyId } })
+      expect(pedida.map((m) => m.estado)).toEqual(['PENDIENTE'])
+      return
     }
     const url = page.url()
 
-    await page.getByRole('button', { name: nuevo ? 'Elegir este plan' : 'Obtener' }).click()
+    await page.getByRole('button', { name: 'Obtener' }).click()
     dados++
     if (rubro === 'carwash') {
       await page.getByRole('button', { name: /Sedán/ }).click()
@@ -71,7 +80,7 @@ for (const [rubro, toques] of [
     const hoja = page.getByRole('dialog', { name: 'Completa tu compra' })
     await expect(hoja).toBeVisible()
     await expect(hoja.getByText('Total a pagar')).toBeVisible()
-    expect(dados).toBe(nuevo ? toques + 2 : toques)
+    expect(dados).toBe(toques)
     expect(page.url()).toBe(url)
 
     const compra = await prismaDeArnes().membership.findMany({ where: { companyId: e.companyId } })

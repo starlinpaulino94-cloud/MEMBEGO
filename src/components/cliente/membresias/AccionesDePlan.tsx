@@ -7,8 +7,7 @@ import { Button } from '@/components/ui/button'
 import { solicitarCambioPlan } from '@/modules/membresia/actions'
 import { obtenerPlan } from '@/modules/membresia/compra-directa-actions'
 import { precioDePlan } from '@/modules/membresia/pantalla-nueva'
-
-const SIN_CONEXION = 'No se pudo completar. Revisa tu conexión e intenta de nuevo.'
+import { SIN_CONEXION } from './usarAccion'
 
 export interface TipoConPrecio {
   readonly id: string

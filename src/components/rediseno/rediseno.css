@@ -821,7 +821,8 @@
   & .des-fin { margin-left: auto; }
   & .des-abajo { position: fixed; right: 0; bottom: 0; left: 0; z-index: 30; padding: 0.625rem var(--ini-borde) calc(env(safe-area-inset-bottom, 0px) + 0.625rem); background: var(--background); box-shadow: 0 -8px 20px -14px #0005; }
   & :is(.des-cta, .des-cta[data-slot][data-size]) { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; min-height: 2.875rem; height: auto; padding: 0.625rem 1rem; border-radius: 1rem; background: var(--primary); box-shadow: none; color: #fff; font-family: var(--rd-letra-titulo); font-size: 0.9375rem; font-weight: 700; text-align: center; }
-  & .des-cta:disabled { opacity: 0.55; }
+  & .des-cta:disabled[aria-busy="true"] { opacity: 0.55; }
+  & .des-cta.des-cta:disabled:not([aria-busy="true"]) { background: var(--rd-apagado); color: var(--rd-apagado-tinta); }
   & .des-cta.des-claro.des-claro { background: var(--accent); color: var(--primary); }
   & .des-dos { display: grid; grid-template-columns: 1fr 1.6fr; align-items: end; gap: 0.5rem; }
   & .des-fl { display: grid; gap: 0.375rem; font-size: 0.8125rem; font-weight: 600; }
@@ -1388,8 +1389,8 @@
   & :is(.mem-pago, .mem-formas) .des-op:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
   & .ped-formulario .cue-permiso .ini-mut { display: block; overflow: visible; white-space: normal; }
   /* El formulario del banco es la pieza de siempre: solo se le quita el marco y se le da el botón del diseño. */
-  & .mem-tarjeta button[data-variant="default"][data-size] { border-radius: 1rem; }
-  & .mem-tarjeta [role="switch"][aria-checked="false"] { background: #cfc9db; }
+  & .mem-tarjeta button[data-variant="premium"][data-size] { height: auto; min-height: 3rem; padding-block: 0.75rem; border-radius: 1rem; }
+  & .mem-tarjeta input:not(:checked) + .bg-muted { background: #cfc9db; }
   & .mem-tarjeta-guardada { display: grid; gap: 0.625rem; }
   & .mem-tarjeta-guardada > .des-plan > svg { flex: none; width: 1.5625rem; height: 1.5625rem; color: var(--primary); }
   & .ini-lnk.mem-rojo { color: var(--destructive); }
