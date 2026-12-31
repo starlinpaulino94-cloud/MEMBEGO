@@ -39,7 +39,7 @@ import { cargarPanelDeRenovacion } from '@/modules/pagos/renovacionPuerta'
 import { renovacionVisible } from '@/modules/pagos/renovacionFormato'
 import { CompletarPago, MembresiaNueva, PagoEnRevision, type PagoVisto } from '@/components/cliente/membresias/MembresiaNueva'
 import { capacidadesDeEmpresa } from '@/modules/capacidades/catalogo'
-import { nombreDelVehiculo } from '@/modules/cliente/cuenta-nucleo'
+import { marcaYModelo } from '@/modules/cliente/cuenta-nucleo'
 import { codigosDeMembresias } from '@/modules/membresia/mis-membresias-nuevo'
 import { cadaCuanto, cuentaDeUsos, fechaCorta, precioDePlan, queTrae } from '@/modules/membresia/pantalla-nueva'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
@@ -119,7 +119,7 @@ export default async function MembershipDetail({
         plan: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } },
         planSolicitado: { include: { preciosPorCategoria: TARIFAS_DEL_PLAN } },
         metodoPago: { select: { tipo: true } },
-        vehiculos: { select: { vehiculo: { select: { placa: true, placaNormalizada: true, tipoVehiculoId: true, marca: true, modelo: true } } } },
+        vehiculos: { select: { vehiculo: { select: { placa: true, placaNormalizada: true, tipoVehiculoId: true, tipoVehiculo: { select: { nombre: true } }, marca: true, modelo: true } } } },
       },
       }).then((m) => m && conPrecioDeSuVehiculo(m))
     )
@@ -391,7 +391,8 @@ export default async function MembershipDetail({
           precio: `${dinero(Number(membership.plan.precio))} ${cadaCuanto(membership.plan.vigenciaDias)}`,
           vehiculo:
             membership.vehiculos
-              .map(({ vehiculo: v }) => [nombreDelVehiculo(v), v.placa].filter(Boolean).join(', '))
+              .map(({ vehiculo: v }) => [marcaYModelo(v) ?? v.tipoVehiculo?.nombre, v.placa].filter(Boolean).join(', '))
+              .filter(Boolean)
               .join(' y ') || null,
           trae: queTrae({
             beneficios: membership.plan.beneficios,

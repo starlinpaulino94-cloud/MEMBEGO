@@ -69,6 +69,8 @@ test('se conserva todo lo que hacía la membresía: cambio de plan, renovación,
     assert.ok(todo.includes(accion), `${accion} se queda sin entrada`)
   // Con el comprobante enviado se puede mandar otro: hoy también.
   assert.match(leer(`${PIEZAS}/MembresiaNueva.tsx`), /pagar=otro/)
+  // Pasar al negocio del plan vuelve al pago, no al detalle: en un cambio de plan son pantallas distintas.
+  assert.match(codigo(`${PIEZAS}/PagoDelPlan.tsx`), /name="pagar" value=\{pagar\}/)
 })
 
 test('encender la renovación sigue siendo una autorización: el texto registrado, su enlace y una casilla sin marcar', () => {

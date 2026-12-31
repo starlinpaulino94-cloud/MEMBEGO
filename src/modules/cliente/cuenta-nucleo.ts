@@ -123,8 +123,13 @@ export const ATAJOS_DE_CUENTA = [
 /** Lo que nadie escribió se guarda como «Sin marca», «Sin color»…: relleno de la base, no un dato que enseñar. */
 const escrito = (x: string) => (x.trim() && !x.startsWith('Sin ') ? x.trim() : null)
 
+/** «Toyota Corolla», o `null` si nadie escribió ni la marca ni el modelo. */
+export function marcaYModelo(v: { marca: string; modelo: string }): string | null {
+  return [escrito(v.marca), escrito(v.modelo)].filter(Boolean).join(' ') || null
+}
+
 export function nombreDelVehiculo(v: { marca: string; modelo: string }): string {
-  return [escrito(v.marca), escrito(v.modelo)].filter(Boolean).join(' ') || 'Vehículo'
+  return marcaYModelo(v) ?? 'Vehículo'
 }
 
 /** «Sedán, 2021, Gris, placa A123456», sin lo que falte. El año de relleno es el de hoy: solo se enseña si se escribió algo más. */

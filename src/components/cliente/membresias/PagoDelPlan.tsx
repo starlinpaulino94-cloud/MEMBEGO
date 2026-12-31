@@ -276,11 +276,12 @@ export function CancelarEstePago({ membershipId, esCambio }: { membershipId: str
 }
 
 /** La compra es de un negocio que no es el activo: para pagarla hay que pasar a él, y la sesión se cambia con este botón. */
-export function SeguirEnSuNegocio({ membershipId, negocio }: { membershipId: string; negocio: string }) {
+export function SeguirEnSuNegocio({ membershipId, negocio, pagar }: { membershipId: string; negocio: string; pagar: '1' | 'otro' }) {
   const [estado, accion, ocupado] = useActionState(continuarPagoEnSuEmpresa, {})
   return (
     <form action={accion} className="mem-pago">
       <input type="hidden" name="membershipId" value={membershipId} />
+      <input type="hidden" name="pagar" value={pagar} />
       <p className="des-aviso">Este plan es de {negocio}. Pasa a ese negocio para elegir cómo pagarlo.</p>
       <Button type="submit" className="des-cta" loading={ocupado} disabled={ocupado}>
         Seguir con el pago
