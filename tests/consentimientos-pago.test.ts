@@ -287,14 +287,18 @@ test('quien llama a guardarTarjeta pasa lo que el cliente aceptó, y es EL texto
   // consentimiento y decidir bajo qué texto.
   assert.deepEqual(llamadores, [
     'src/app/api/pagos/cardnet-token/activar/route.ts',
+    'src/app/api/pagos/cardnet-token/cobrar/route.ts',
     'src/app/api/pagos/cardnet-token/confirmar/route.ts',
     'src/app/api/pagos/cardnet-token/guardar/route.ts',
+    'src/modules/pagos/cardnet3dsToken.ts',
     'src/modules/pagos/cardnetClienteCompra.ts',
   ])
   const esperado: Record<string, string> = {
     'src/app/api/pagos/cardnet-token/activar/route.ts': 'TEXTO_VERSION_GUARDAR_WEB',
+    'src/app/api/pagos/cardnet-token/cobrar/route.ts': 'TEXTO_VERSION_GUARDAR_WEB',
     'src/app/api/pagos/cardnet-token/confirmar/route.ts': 'TEXTO_VERSION_GUARDAR_WEB',
     'src/app/api/pagos/cardnet-token/guardar/route.ts': 'TEXTO_VERSION_GUARDAR_WEB',
+    'src/modules/pagos/cardnet3dsToken.ts': 'intencionGuardado\\.textoVersion',
     'src/modules/pagos/cardnetClienteCompra.ts': 'TEXTO_VERSION_GUARDAR_MOVIL',
   }
   for (const f of llamadores) {
@@ -306,12 +310,16 @@ test('quien llama a guardarTarjeta pasa lo que el cliente aceptó, y es EL texto
       new RegExp(`textoVersion:\\s*${esperado[f]}`),
       `${f}: registra otro texto que el de su pantalla (${esperado[f]})`
     )
+    if (f === 'src/modules/pagos/cardnet3dsToken.ts') {
+      assert.match(src, /_consentimientoTexto:\s*TEXTO_VERSION_GUARDAR_WEB/)
+    }
   }
 })
 
 test('las rutas web registran de dónde llegó la aceptación; el móvil no inventa lo que no tiene', () => {
   for (const f of [
     'src/app/api/pagos/cardnet-token/activar/route.ts',
+    'src/app/api/pagos/cardnet-token/cobrar/route.ts',
     'src/app/api/pagos/cardnet-token/confirmar/route.ts',
     'src/app/api/pagos/cardnet-token/guardar/route.ts',
   ]) {

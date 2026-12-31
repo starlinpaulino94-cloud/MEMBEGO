@@ -22,6 +22,7 @@ import {
   Lock,
   LogOut,
   MapPin,
+  ReceiptText,
   ScrollText,
   ShieldCheck,
   User,
@@ -101,7 +102,8 @@ export default async function AjustesPage() {
       <ul className="space-y-2">
         {[
           { href: '/cliente/ayuda', icon: Headset, label: 'Servicio al cliente y soporte 24/7' },
-          { href: '/cliente/pagos', icon: CreditCard, label: 'Métodos de pago y facturas' },
+          { href: '/cliente/tarjetas', icon: CreditCard, label: 'Mis tarjetas guardadas' },
+          { href: '/cliente/pagos', icon: ReceiptText, label: 'Métodos de pago y facturas' },
           { href: '/privacy', icon: ScrollText, label: 'Términos legales y privacidad' },
         ].map((r) => (
           <li key={r.href + r.label}>

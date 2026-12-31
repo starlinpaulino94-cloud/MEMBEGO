@@ -1,6 +1,6 @@
 -- =============================================================================
 -- ¿ESTÁN APLICADAS TODAS LAS MIGRACIONES DE prisma/migrations? (versión larga)
--- Generado con scripts/generar-verificar-migraciones.mjs en 9fe60d0: 266 migraciones, última 20261214_promocion_exclusiva.
+-- Generado con scripts/generar-verificar-migraciones.mjs en 5179fcc3: 268 migraciones, última 20261221_cardnet_v19_trazabilidad_postventa_webhook.
 -- Solo lee; no modifica nada. Es UNA sola sentencia.
 --
 -- Ejecútalo desde el archivo, no pegado (es largo y los pegados se recortan):
@@ -279,7 +279,9 @@ WITH repo(nombre, checksum) AS (VALUES
   ('20261211_promotions_columnas_heredadas','afdcadf49d4f8f227bcf30313799318ae498a14e73cf80258f81dea090ddd5e6'),
   ('20261212_conciliacion_cobro_en_duda','e941a72f67a58e560ae76bdc2383f8e6e6b29f2995ca18b2592bc01c01b78e3c'),
   ('20261213_placa_por_persona','7aa210792f20b8679891ae3425613fdea49eaaf72671edcba768afb518489aad'),
-  ('20261214_promocion_exclusiva','27095ce6ac29ba91fc686e5dab508ab975e4cad03d242549ece8bbde9b7063f9')
+  ('20261214_promocion_exclusiva','27095ce6ac29ba91fc686e5dab508ab975e4cad03d242549ece8bbde9b7063f9'),
+  ('20261220_cardnet_v19_enums','da6aef310ba45537d4cb423b79f688de72aa5787a37d1336eab84bd3f7b2f2b1'),
+  ('20261221_cardnet_v19_trazabilidad_postventa_webhook','7d21f35add52450e48e9a895cfe7defda80b2add8553739419222e56cce09518')
 ),
 hallazgos AS (
   SELECT 1 AS orden, 'FALTANTE' AS tipo, r.nombre AS migracion,

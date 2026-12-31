@@ -159,7 +159,14 @@ interface RespuestaPago {
   motivo?: string
   compraId?: string | null
   membershipId?: string | null
+  challengeUrl?: string
+  challengeToken?: string
 }
+
+import {
+  recolectarDeviceData,
+  redirigirAReto3DS,
+} from '@/lib/payments/cardnet-3ds-browser'
 
 /** Respaldo del texto de «en verificación» por si el servidor no manda el suyo. */
 const TEXTO_EN_VERIFICACION =
@@ -193,6 +200,8 @@ export function PagoTokenCardnet({
   const [estado, setEstado] = useState<Estado>('cargando')
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [guardar, setGuardar] = useState(false)
+  const [tieneTarjetasGuardadas, setTieneTarjetasGuardadas] = useState(false)
+  const [modoNuevaTarjeta, setModoNuevaTarjeta] = useState(false)
   /**
    * EL COBRO ANTERIOR SE ESTÁ COMPROBANDO (el texto que se le enseña), o `null`.
    *
@@ -357,10 +366,27 @@ export function PagoTokenCardnet({
         const resp = await fetch('/api/pagos/cardnet-token/cobrar', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...objetivo, trxToken }),
+          body: JSON.stringify({
+            ...objetivo,
+            trxToken,
+            guardar: guardarRef.current,
+            customerId: customerIdRef.current,
+            deviceData: recolectarDeviceData(),
+          }),
         })
         const data = (await resp.json().catch(() => ({}))) as RespuestaPago
         rastro('[pago] resultado del cobro:', data.estado ?? resp.status, data.motivo ?? '')
+        if (data.estado === 'reto_3ds') {
+          if (data.challengeUrl && data.challengeToken) {
+            toast.info('Redirigiendo a tu banco para verificar el pago. No cierres esta ventana.')
+            redirigirAReto3DS(data.challengeUrl, data.challengeToken)
+            return
+          }
+          setTipoError('otro')
+          setEstado('error')
+          setMensaje('No se pudo abrir la verificación 3DS del banco. Intenta de nuevo.')
+          return
+        }
         if (data.estado === 'aprobado') {
           if (guardarRef.current) await guardarTarjeta()
           anotarComprobante(data)
@@ -599,10 +625,22 @@ export function PagoTokenCardnet({
           guardar: guardarRef.current,
           conteoAntes: conteoAntesRef.current,
           customerId: customerIdRef.current,
+          deviceData: recolectarDeviceData(),
         }),
       })
       const data = (await resp.json().catch(() => ({}))) as RespuestaPago
       rastro('[pago] confirmación en servidor:', data.estado ?? resp.status, data.motivo ?? '')
+      if (data.estado === 'reto_3ds') {
+        if (data.challengeUrl && data.challengeToken) {
+          toast.info('Redirigiendo a tu banco para verificar el pago. No cierres esta ventana.')
+          redirigirAReto3DS(data.challengeUrl, data.challengeToken)
+          return true
+        }
+        setTipoError('otro')
+        setEstado('error')
+        setMensaje('No se pudo abrir la verificación 3DS del banco. Intenta de nuevo.')
+        return true
+      }
       if (data.estado === 'aprobado') {
         anotarComprobante(data)
         setEstado('aprobado')
@@ -1096,10 +1134,23 @@ export function PagoTokenCardnet({
           codigo: codigoNormalizado,
           customerId: customerIdRef.current,
           guardar: guardarRef.current,
+          deviceData: recolectarDeviceData(),
         }),
       })
       const data = (await resp.json().catch(() => ({}))) as RespuestaPago
       rastro('[pago] resultado de la activación:', data.estado ?? resp.status)
+      if (data.estado === 'reto_3ds') {
+        setTarjetaPendiente(null)
+        if (data.challengeUrl && data.challengeToken) {
+          toast.info('Redirigiendo a tu banco para verificar el pago. No cierres esta ventana.')
+          redirigirAReto3DS(data.challengeUrl, data.challengeToken)
+          return
+        }
+        setTipoError('otro')
+        setEstado('error')
+        setMensaje('No se pudo abrir la verificación 3DS del banco. Intenta de nuevo.')
+        return
+      }
       if (data.estado === 'aprobado') {
         // Ya no hay nada pendiente: el aviso de «tarjeta esperando su código»
         // desaparece con ella.
@@ -1763,104 +1814,116 @@ export function PagoTokenCardnet({
       {!pasarelaNoDisponible && estado !== 'activacion' && (
         <div className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
         {(estado === 'listo' || estado === 'error') ? (
-          <PagoCardnetGuardada objetivo={objetivo} montoTexto={montoTexto} onAprobado={pagoGuardadoAprobado} onIniciar={prepararPagoGuardado} />
+          <PagoCardnetGuardada
+            objetivo={objetivo}
+            montoTexto={montoTexto}
+            onAprobado={pagoGuardadoAprobado}
+            onIniciar={prepararPagoGuardado}
+            modoNueva={modoNuevaTarjeta}
+            onCambiarModoNueva={setModoNuevaTarjeta}
+            onTarjetasCargadas={setTieneTarjetasGuardadas}
+          />
         ) : null}
-        {/* Guardar tarjeta, con consentimiento explícito y separado de la renovación. */}
-        {(estado === 'listo' || estado === 'error') && (
-          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-border/60 bg-card p-4 transition-colors hover:border-primary/30">
-            <span className="text-sm">
-              <span className="font-semibold text-foreground">Guardar esta tarjeta para futuras compras</span>
-              <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-                CardNET conserva el perfil de pago de forma segura. Este permiso no activa renovaciones automáticas.
-              </span>
-            </span>
-            <span className="relative inline-flex shrink-0">
-              <input
-                type="checkbox"
-                checked={guardar}
-                onChange={(e) => setGuardar(e.target.checked)}
-                className="peer sr-only"
-              />
-              <span
-                className="block h-6 w-11 rounded-full bg-muted transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40"
-              aria-hidden
-              />
-              <span
-                className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5"
-                aria-hidden
-              />
-            </span>
-          </label>
-        )}
+        {(!tieneTarjetasGuardadas || modoNuevaTarjeta || estado === 'capturando' || estado === 'cobrando') && (
+          <>
+            {/* Guardar tarjeta, con consentimiento explícito y separado de la renovación. */}
+            {(estado === 'listo' || estado === 'error') && (
+              <label className="flex cursor-pointer items-start gap-3.5 rounded-xl border border-border/60 bg-muted/20 p-3.5 transition-colors hover:border-primary/30">
+                <span className="relative mt-0.5 inline-flex shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={guardar}
+                    onChange={(e) => setGuardar(e.target.checked)}
+                    className="peer sr-only"
+                  />
+                  <span
+                    className="block h-6 w-11 rounded-full bg-muted transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40"
+                    aria-hidden
+                  />
+                  <span
+                    className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5"
+                    aria-hidden
+                  />
+                </span>
+                <span className="text-sm">
+                  <span className="font-semibold text-foreground">Guardar esta tarjeta para futuras compras</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                    CardNET conserva el perfil de pago de forma segura. Este permiso no activa renovaciones automáticas.
+                  </span>
+                </span>
+              </label>
+            )}
 
-        <Button
-          type="button"
-          variant="premium"
-          onClick={() => void abrirCaptura()}
-          disabled={ocupado}
-          className="w-full rounded-2xl py-7 text-base font-semibold"
-        >
-          {estado === 'cargando' ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparando pago seguro…
-            </>
-          ) : estado === 'cobrando' ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Procesando pago…
-            </>
-          ) : estado === 'capturando' ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Abriendo ventana segura…
-            </>
-          ) : estado === 'error' ? (
-            <>
-              <CreditCard className="mr-2 h-5 w-5" /> Reintentar pago
-            </>
-          ) : (
-            <>
-              <Lock className="mr-2 h-4 w-4" /> Pagar {montoTexto}
-            </>
-          )}
-        </Button>
+            <Button
+              type="button"
+              variant="premium"
+              onClick={() => void abrirCaptura()}
+              disabled={ocupado}
+              className="w-full rounded-2xl py-7 text-base font-semibold"
+            >
+              {estado === 'cargando' ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparando pago seguro…
+                </>
+              ) : estado === 'cobrando' ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Procesando pago…
+                </>
+              ) : estado === 'capturando' ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Abriendo ventana segura…
+                </>
+              ) : estado === 'error' ? (
+                <>
+                  <CreditCard className="mr-2 h-5 w-5" /> Reintentar pago
+                </>
+              ) : (
+                <>
+                  <Lock className="mr-2 h-4 w-4" /> Pagar {montoTexto}
+                </>
+              )}
+            </Button>
 
-        {/* Salida de emergencia: si el cliente cerró la ventana del proveedor,
-            la pantalla no se queda colgada. */}
-        {estado === 'capturando' && (
-          <button
-            type="button"
-            onClick={() => {
-              setEstado('listo')
-              setMensaje(null)
-            }}
-            className="mx-auto block text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          >
-            ¿Cerraste la ventana de pago? Volver a intentar
-          </button>
-        )}
+            {/* Salida de emergencia: si el cliente cerró la ventana del proveedor,
+                la pantalla no se queda colgada. */}
+            {estado === 'capturando' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEstado('listo')
+                  setMensaje(null)
+                }}
+                className="mx-auto block text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              >
+                ¿Cerraste la ventana de pago? Volver a intentar
+              </button>
+            )}
 
-        {/* EL CARGO DE RD$1.00, DICHO ANTES DE QUE OCURRA.
+            {/* EL CARGO DE RD$1.00, DICHO ANTES DE QUE OCURRA.
 
-            Estaba explicado solo dentro de la pantalla de activación, o sea
-            DESPUÉS de que el banco ya lo había hecho. Al cliente le aparecía un
-            cobro que nadie le había anunciado — y un cargo inesperado en la
-            tarjeta es exactamente lo que hace que la gente llame al banco a
-            reclamar un fraude.
+                Estaba explicado solo dentro de la pantalla de activación, o sea
+                DESPUÉS de que el banco ya lo había hecho. Al cliente le aparecía un
+                cobro que nadie le había anunciado — y un cargo inesperado en la
+                tarjeta es exactamente lo que hace que la gente llame al banco a
+                reclamar un fraude.
 
-            Se redacta en condicional a propósito, y no es una evasiva: la
-            verificación depende del juego de llaves con el que opera la empresa.
-            Con las llaves CON autenticación la tarjeta nace deshabilitada y hay
-            cargo; sin ellas no lo hay. Prometer un cargo que puede no ocurrir
-            sería tan inexacto como callarlo. */}
-        {(estado === 'listo' || estado === 'error') && !tarjetaPendiente && (
-          <p className="flex items-start gap-2 rounded-xl border border-border/60 bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
-            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span>
-              Si tu banco pide verificar la tarjeta, verás un cargo de{' '}
-              <strong className="font-semibold text-foreground">RD$1.00</strong> con un
-              código de 6 caracteres en su descripción. Sirve solo para confirmar que
-              la tarjeta es tuya, y te lo pediremos aquí para completar el pago.
-            </span>
-          </p>
+                Se redacta en condicional a propósito, y no es una evasiva: la
+                verificación depende del juego de llaves con el que opera la empresa.
+                Con las llaves CON autenticación la tarjeta nace deshabilitada y hay
+                cargo; sin ellas no lo hay. Prometer un cargo que puede no ocurrir
+                sería tan inexacto como callarlo. */}
+            {(estado === 'listo' || estado === 'error') && !tarjetaPendiente && (
+              <p className="flex items-start gap-2 rounded-xl border border-border/60 bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span>
+                  Si tu banco pide verificar la tarjeta, verás un cargo de{' '}
+                  <strong className="font-semibold text-foreground">RD$1.00</strong> con un
+                  código de 6 caracteres en su descripción. Sirve solo para confirmar que
+                  la tarjeta es tuya, y te lo pediremos aquí para completar el pago.
+                </span>
+              </p>
+            )}
+          </>
         )}
 
         {/* Sellos de confianza: discretos, debajo del CTA.

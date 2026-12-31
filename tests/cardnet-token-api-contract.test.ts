@@ -57,7 +57,7 @@ test('Purchase with an unknown network outcome is not retried against another AP
   assert.equal(result.aprobada, false)
   assert.equal(result.crudo._http, 0)
   assert.equal(requests.length, 1)
-  assert.match(requests[0] ?? '', /^https:\/\/lab\.cardnet\.com\.do\//)
+  assert.match(requests[0] ?? '', /^https:\/\/labservicios\.cardnet\.com\.do\//)
 })
 
 test('New-card purchase sends the attempt reference as Order and the stable key as UniqueID', async () => {
@@ -122,13 +122,13 @@ test('Saved-card purchase sends the stable idempotency key and archived-credenti
   assert.equal(purchase.body.Amount, 125000)
 })
 
-test('PaymentProfileDelete sends the documented numeric id using Basic user authentication', async () => {
+test('PaymentProfileDelete sends the documented numeric PaymentProfileID using raw Basic authentication (v1.9 §3.3 · §6.4.2)', async () => {
   const publicKey = 'qa-public-key'
   const privateKey = 'qa-private-key'
   process.env.CARDNET_TOKENS_PUBLIC_KEY = publicKey
   process.env.CARDNET_TOKENS_PRIVATE_KEY = privateKey
   process.env.CARDNET_TOKENS_AMBIENTE = 'pruebas'
-  const expectedAuthorization = `Basic ${Buffer.from(`${privateKey}:`).toString('base64')}`
+  const expectedAuthorization = `Basic ${privateKey}`
   const requests: Array<{ url: string; authorization: string | null; body: unknown }> = []
   globalThis.fetch = async (input, init) => {
     const headers = new Headers(init?.headers)
@@ -145,8 +145,8 @@ test('PaymentProfileDelete sends the documented numeric id using Basic user auth
   assert.equal(requests[0]?.authorization, expectedAuthorization)
   assert.ok(requests.some((request) => request.authorization === expectedAuthorization))
   const accepted = requests.find((request) => request.authorization === expectedAuthorization)
-  assert.deepEqual(accepted?.body, { PaymentProfileId: 67890 })
-  assert.equal(typeof (accepted?.body as { PaymentProfileId: unknown }).PaymentProfileId, 'number')
+  assert.deepEqual(accepted?.body, { PaymentProfileID: 67890 })
+  assert.equal(typeof (accepted?.body as { PaymentProfileID: unknown }).PaymentProfileID, 'number')
   assert.ok(accepted?.url.endsWith('/Customer/12345/PaymentProfileDelete'))
 })
 

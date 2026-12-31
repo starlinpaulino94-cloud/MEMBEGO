@@ -56,3 +56,18 @@ regexes = [
   # (nombre con guion bajo + 64 hex entre comillas) deja saltar cualquier otro hex pegado aparte.
   '''_[a-z0-9_]+',\s*'[0-9a-f]{64}'''',
 ]
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Valores sintéticos exactos del manual CardNET v1.9 y su prueba de contrato"
+condition = "AND"
+paths = [
+  '''^docs/DOCUMENTACION_SERVICIO_DE_TOKENIZACION_CARDNET_V1\.9\.md$''',
+  '''^tests/cardnet-v19\.test\.ts$''',
+]
+regexes = [
+  '''^CT__a1B2c3D4e5F6g7H8i9J0kLmNoPqRsTuVwXyZ$''',
+  '''^eyJhY3NUcmFuc0lEIjoi(123456789|\.\.\.)$''',
+]

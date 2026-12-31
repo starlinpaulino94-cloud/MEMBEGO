@@ -63,6 +63,20 @@ const nextConfig: NextConfig = {
         port: '54321',
         pathname: '/storage/v1/object/public/**',
       },
+      {
+        // Local Supabase Storage - MEMBEGO dedicated port (127.0.0.1)
+        protocol: 'http',
+        hostname: '127.0.0.1',
+        port: '54421',
+        pathname: '/storage/v1/object/public/**',
+      },
+      {
+        // Local Supabase Storage - MEMBEGO dedicated port (localhost)
+        protocol: 'http',
+        hostname: 'localhost',
+        port: '54421',
+        pathname: '/storage/v1/object/public/**',
+      },
     ],
   },
   transpilePackages: ['@membego/ui'],
@@ -221,10 +235,13 @@ const nextConfig: NextConfig = {
               // (ORIGENES_META), y la lista se mantiene igual en los dos
               // sitios a propósito: si un día se abre uno aquí y no allá, el
               // mensaje llegaría y se descartaría sin explicación.
-              "frame-src 'self' https://www.facebook.com https://web.facebook.com https://*.cardnet.com.do https://*.gtp-seglan.com",
+              // *.seglan.com: el reto 3DS de CardNET v1.9 (p. ej. test-3ds.seglan.com)
+              // se carga dentro del iframe de captura al registrar la tarjeta y
+              // al redirigir por POST en Purchase3DS.
+              "frame-src 'self' https://www.facebook.com https://web.facebook.com https://*.cardnet.com.do https://*.gtp-seglan.com https://*.seglan.com",
               "frame-ancestors 'none'",
               "base-uri 'self'",
-              "form-action 'self' https://*.cardnet.com.do https://*.gtp-seglan.com",
+              "form-action 'self' https://*.cardnet.com.do https://*.gtp-seglan.com https://*.seglan.com",
               "object-src 'none'",
             ].join('; '),
           },

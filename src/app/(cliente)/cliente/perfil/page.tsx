@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/system/EmptyState'
 import {
   Car,
   ChevronRight,
+  CreditCard,
   Gift,
   QrCode,
   Settings,
@@ -169,6 +170,24 @@ export default async function PerfilPage({
           </Link>
         ))}
       </section>
+
+      <Link
+        href="/cliente/tarjetas"
+        className="flex items-center gap-3 rounded-lg border border-border bg-card p-4 elevation-1 outline-none transition-colors duration-fast hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-primary-soft text-primary">
+          <CreditCard className="h-5 w-5" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-small font-semibold text-foreground">
+            Mis tarjetas
+          </span>
+          <span className="block truncate text-label-md text-muted-foreground">
+            Administra tus tarjetas guardadas o agrega una nueva
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />
+      </Link>
 
       {/* ── Pestañas con conteos reales ────────────────────────────────── */}
       <RailOverflowHint className="from-background via-background/90 to-transparent text-primary">

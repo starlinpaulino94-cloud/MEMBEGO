@@ -14,6 +14,7 @@ import {
   type ResultadoDeLote,
 } from '@/modules/observabilidad/conciliacion-servicio'
 import { consultarCobroEnDuda, liberarCobroEnDuda } from '@/modules/observabilidad/conciliacion-cobro-en-duda'
+import { anularCobroCardnet, devolverCobroCardnet, type ResultadoPostventa } from '@/modules/pagos/cardnetPostventa'
 
 /**
  * Acciones de /admin/conciliacion, llamadas desde los botones de cada caso.
@@ -90,4 +91,37 @@ export async function generarComprobantesPendientesAccion(dias: number): Promise
   if (!auth) return { ok: false, error: 'No autorizado.' }
   if (!PERIODOS_VALIDOS.has(dias)) return { ok: false, error: 'El periodo no es válido.' }
   return generarComprobantesPendientes(auth.companyId, dias, auth.actor)
+}
+
+/** Anula una compra de CardNET antes del cierre (`refund`, v1.9 §9.2). No cancela automáticamente la membresía. */
+export async function anularCobroCardnetAccion(intentoId: string, motivo: string): Promise<ResultadoPostventa> {
+  const auth = await autorizar()
+  if (!auth) return { ok: false, error: 'No autorizado.' }
+  const idLimpio = id(intentoId)
+  if (!idLimpio) return { ok: false, error: 'Cobro no válido.' }
+  return anularCobroCardnet({
+    companyId: auth.companyId,
+    intentoId: idLimpio,
+    motivo: typeof motivo === 'string' ? motivo : '',
+    actor: auth.actor,
+  })
+}
+
+/** Devuelve total o parcialmente una compra cerrada de CardNET (`refund_settled`, v1.9 §9.3). */
+export async function devolverCobroCardnetAccion(
+  intentoId: string,
+  motivo: string,
+  montoPesos?: number | null
+): Promise<ResultadoPostventa> {
+  const auth = await autorizar()
+  if (!auth) return { ok: false, error: 'No autorizado.' }
+  const idLimpio = id(intentoId)
+  if (!idLimpio) return { ok: false, error: 'Cobro no válido.' }
+  return devolverCobroCardnet({
+    companyId: auth.companyId,
+    intentoId: idLimpio,
+    montoPesos: typeof montoPesos === 'number' ? montoPesos : null,
+    motivo: typeof motivo === 'string' ? motivo : '',
+    actor: auth.actor,
+  })
 }

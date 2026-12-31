@@ -650,6 +650,10 @@ enum AuditAccion {
   CONCILIACION_PAGO_ANULADO
   /// Se dio por NO cobrado un cobro web con tarjeta que quedó sin respuesta de la pasarela (el cliente puede volver a pagar), con nota.
   CONCILIACION_COBRO_EN_DUDA_LIBERADO
+  /// Se anuló una compra de CardNET antes del cierre (`refund`, v1.9 §9.2).
+  PAGO_CARDNET_ANULADO
+  /// Se devolvió total o parcialmente una compra cerrada de CardNET (`refund_settled`, v1.9 §9.3).
+  PAGO_CARDNET_DEVUELTO
 }
 
 // ─────────────────────────────────────────────
@@ -1169,6 +1173,7 @@ model Company {
   servicios             Servicio[]
   bahias                Bahia[]
   pagoIntentos          PagoIntento[]
+  pagoDevoluciones      PagoDevolucion[]
   cardnetCaptureSessions CardnetCaptureSession[]
   cuentasCorporativas   CuentaCorporativa[]
   comisiones            Comision[]

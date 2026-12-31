@@ -335,6 +335,7 @@ test('CSP: no se abrió ningún comodín nuevo', () => {
   const permitidos = new Set([
     'https://*.cardnet.com.do',
     'https://*.gtp-seglan.com',
+    'https://*.seglan.com',
     'https://*.supabase.co',
     'https://*.ingest.sentry.io',
     'https://*.sentry.io',

@@ -43,6 +43,7 @@ export const DESTINOS_CLIENTE: readonly DestinoCliente[] = [
     match: [
       '/cliente/perfil',
       '/cliente/pagos',
+      '/cliente/tarjetas',
       '/cliente/historial',
       '/cliente/ayuda',
       '/cliente/vehiculos',

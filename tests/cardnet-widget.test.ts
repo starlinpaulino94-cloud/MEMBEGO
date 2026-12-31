@@ -143,7 +143,7 @@ test('solo acepta mensajes del iframe activo de captura CardNET', () => {
     contentWindow: source,
   }
   assert.equal(
-    esMensajeCapturaCardnetConfiable({ origin: 'https://lab.cardnet.com.do', source }, session, [iframe]),
+    esMensajeCapturaCardnetConfiable({ origin: 'https://labservicios.cardnet.com.do', source }, session, [iframe]),
     true
   )
   assert.equal(
@@ -152,28 +152,28 @@ test('solo acepta mensajes del iframe activo de captura CardNET', () => {
   )
   assert.equal(
     esMensajeCapturaCardnetConfiable(
-      { origin: 'https://lab.cardnet.com.do', source },
+      { origin: 'https://labservicios.cardnet.com.do', source },
       session,
-      [{ ...iframe, src: 'https://lab.cardnet.com.do/attacker?key=sandbox-public&session_id=session-qa-123' }]
+      [{ ...iframe, src: 'https://labservicios.cardnet.com.do/attacker?key=sandbox-public&session_id=session-qa-123' }]
     ),
     false
   )
   assert.equal(
     esMensajeCapturaCardnetConfiable(
-      { origin: 'https://lab.cardnet.com.do', source },
+      { origin: 'https://labservicios.cardnet.com.do', source },
       session,
       [{ ...iframe, src: `${captureUrl}?key=sandbox-public&session_id=session-qa-123&unexpected=1` }]
     ),
     false
   )
   assert.equal(
-    esMensajeCapturaCardnetConfiable({ origin: 'https://lab.cardnet.com.do', source: {} }, session, [iframe]),
+    esMensajeCapturaCardnetConfiable({ origin: 'https://labservicios.cardnet.com.do', source: {} }, session, [iframe]),
     false
   )
   assert.equal(
     esMensajeCapturaCardnetConfiable(
-      { origin: 'https://lab.cardnet.com.do', source },
-      { ...session, captureUrl: 'https://lab.cardnet.com.do.attacker.invalid/servicios/tokens/v1/Capture/' },
+      { origin: 'https://labservicios.cardnet.com.do', source },
+      { ...session, captureUrl: 'https://labservicios.cardnet.com.do.attacker.invalid/servicios/tokens/v1/Capture/' },
       [iframe]
     ),
     false

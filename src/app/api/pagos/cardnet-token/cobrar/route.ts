@@ -2,7 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { paymentLimiter, getClientIdentifier } from '@/lib/rate-limit'
 import { cobrarObjetivoConToken } from '@/modules/pagos/cardnetToken'
+import { deviceDataNavegadorSchema } from '@/modules/pagos/cardnet3dsToken'
 import { logErrorBd } from '@/lib/prisma-errors'
+import { TEXTO_VERSION_GUARDAR_WEB } from '@/modules/pagos/consentimientosCore'
 
 export const dynamic = 'force-dynamic'
 
@@ -55,6 +57,8 @@ export async function POST(req: NextRequest) {
   const membershipId = typeof cuerpo.membershipId === 'string' ? cuerpo.membershipId : null
   const compraId = typeof cuerpo.compraId === 'string' ? cuerpo.compraId : null
   const trxToken = typeof cuerpo.trxToken === 'string' ? cuerpo.trxToken : ''
+  const guardar = cuerpo.guardar === true
+  const customerId = typeof cuerpo.customerId === 'string' ? cuerpo.customerId : null
   if (!membershipId && !compraId) {
     return NextResponse.json({ estado: 'error', motivo: 'Falta indicar qué se paga.' }, { status: 400 })
   }
@@ -62,6 +66,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ estado: 'error', motivo: 'No se recibió la tarjeta.' }, { status: 400 })
   }
 
+  const parsedDevice = deviceDataNavegadorSchema.safeParse(cuerpo.deviceData)
   try {
     const res = await cobrarObjetivoConToken({
       objetivo: {
@@ -73,8 +78,56 @@ export async function POST(req: NextRequest) {
       trxToken,
       clienteIp: id,
       userAgent: req.headers.get('user-agent'),
+      acceptHeader: req.headers.get('accept'),
+      deviceData: parsedDevice.success ? parsedDevice.data : null,
+      customerId,
+      emailCliente: user.email || `${user.metadata.clienteId}@membego.local`,
+      guardarTarjeta: guardar,
     })
-    return NextResponse.json(res)
+
+    if (res.estado === 'aprobado') {
+      if (guardar && res.perfil?.paymentProfileId && res.perfil.token) {
+        const { guardarTarjeta } = await import('@/modules/pagos/cardnetTokenGuardado')
+        await guardarTarjeta({
+          companyId: user.metadata.companyId,
+          clienteId: user.metadata.clienteId,
+          customerId: res.perfil.customerId,
+          paymentProfileId: res.perfil.paymentProfileId,
+          token: res.perfil.token,
+          marca: res.perfil.marca,
+          ultimos4: res.perfil.ultimos4,
+          vencMes: res.perfil.vencMes ?? null,
+          vencAnio: res.perfil.vencAnio ?? null,
+          consentimiento: {
+            textoVersion: TEXTO_VERSION_GUARDAR_WEB,
+            ip: id,
+            userAgent: req.headers.get('user-agent'),
+          },
+        }).catch((e) => logErrorBd('pagos:cobrar:guardarTarjeta', e, { membershipId, compraId }))
+      }
+      // El perfil (con token) es de uso interno: nunca se expone al navegador.
+      return NextResponse.json({
+        estado: res.estado,
+        compraId: res.compraId,
+        membershipId: res.membershipId,
+      })
+    }
+    if (res.estado === 'reto_3ds') {
+      return NextResponse.json({
+        estado: res.estado,
+        challengeUrl: res.challengeUrl,
+        challengeToken: res.challengeToken,
+        intentoId: res.intentoId,
+      })
+    }
+    if (res.estado === 'pendiente_activacion') {
+      return NextResponse.json({
+        estado: res.estado,
+        motivo: res.motivo,
+        ultimos4: res.ultimos4,
+      })
+    }
+    return NextResponse.json({ estado: res.estado, motivo: res.motivo })
   } catch (e) {
     logErrorBd('pagos:cardnet-token:cobrar', e, { clienteId: user.metadata.clienteId })
     return NextResponse.json(

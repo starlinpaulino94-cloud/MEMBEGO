@@ -111,6 +111,7 @@ export interface CobroWebParaConciliar {
   activadoAt: Date | null
   canal: string | null
   cardnetUniqueId: string | null
+  cardnetPurchaseId: string | null
   /** `respuesta._clasificacion`, si el cobro la dejó. */
   clasificacion: string | null
   /** El CustomerId guardado en la ficha, TAL CUAL (puede venir con la etiqueta de cuenta). */
@@ -135,6 +136,7 @@ export async function cargarCobroWeb(intentoId: string): Promise<CobroWebParaCon
           activadoAt: true,
           canal: true,
           cardnetUniqueId: true,
+          cardnetPurchaseId: true,
           respuesta: true,
           cliente: { select: { cardnetCustomerId: true } },
         },
@@ -157,6 +159,7 @@ export async function cargarCobroWeb(intentoId: string): Promise<CobroWebParaCon
     activadoAt: i.activadoAt,
     canal: i.canal,
     cardnetUniqueId: i.cardnetUniqueId,
+    cardnetPurchaseId: i.cardnetPurchaseId,
     clasificacion,
     customerIdGuardado: i.cliente?.cardnetCustomerId ?? null,
   }

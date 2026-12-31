@@ -7,6 +7,8 @@ import {
   interpretarCompraToken,
   desenvolverRespuesta,
   extraerPerfiles,
+  interpretarDevoluciones,
+  tienePasoCheckout,
   sinSensibles,
   esIpValida,
   marcarCustomerIdConCuenta,
@@ -21,16 +23,20 @@ import {
   type AmbienteTokens,
   type ResultadoCompraToken,
   type PerfilPagoCardnet,
+  type DevolucionCardnetItem,
 } from '@/lib/payments/cardnet-tokens-core'
 
 export {
   urlsTokens,
   montoEnteroMenor,
   interpretarCompraToken,
+  interpretarDevoluciones,
+  tienePasoCheckout,
   sinSensibles,
   type AmbienteTokens,
   type ResultadoCompraToken,
   type PerfilPagoCardnet,
+  type DevolucionCardnetItem,
 }
 
 /**
@@ -81,17 +87,43 @@ export function cardnetTokensConfigurado(): boolean {
 }
 
 /**
- * Formatos posibles del header de autenticación. Los documentos de CardNET se
- * contradicen: el Postman manda la llave CRUDA tras "Basic", el manual (§2.4)
- * dice que va como "username" de HTTP Basic (base64(key:)). El servidor prueba
- * en orden y se queda con el que el proveedor acepte (el 401 dice literalmente
- * "or is incorrectly formatted", así que el formato importa).
+ * Interruptor de `POST /v1/api/Purchase3DS` (manual v1.9 cap. 8).
+ * Activo por defecto en MembeGo: solo se desactiva si `CARDNET_TOKENS_USAR_3DS="false"`
+ * (afiliados sin 3D Secure).
+ */
+export function usarPurchase3ds(): boolean {
+  return process.env.CARDNET_TOKENS_USAR_3DS?.trim().toLowerCase() !== 'false'
+}
+
+export type IndicadorReto3DS = '01' | '02' | '03' | '04'
+
+/**
+ * Preferencia global del comercio sobre el reto 3D Secure (`ThreeDSRequestorChallengeInd`, EMV 3DS 2.x).
+ * - `'01'`: Sin preferencia
+ * - `'02'`: Sin reto solicitado (*No challenge requested* — valor por defecto en MembeGo)
+ * - `'03'`: Reto preferido por el comercio
+ * - `'04'`: Reto obligatorio
+ * Nota: es una preferencia enviada al banco emisor; el banco siempre puede exigir reto (HTTP 201).
+ */
+export function indicadorReto3ds(): IndicadorReto3DS {
+  const valor = process.env.CARDNET_TOKENS_3DS_CHALLENGE_IND?.trim()
+  if (valor === '01' || valor === '02' || valor === '03' || valor === '04') {
+    return valor
+  }
+  return '02'
+}
+
+/**
+ * Formatos del header de autenticación (manual v1.9 §3.3).
+ *
+ * La v1.9 confirma que la llave va SIN codificar en Base64 tras `Basic`. Se
+ * envía `cruda` PRIMERO para evitar dos `401` innecesarios en cada cold start.
  */
 function variantesAuth(privateKey: string): { nombre: string; valor: string }[] {
   return [
+    { nombre: 'cruda', valor: `Basic ${privateKey}` },
     { nombre: 'basic-user', valor: `Basic ${Buffer.from(`${privateKey}:`).toString('base64')}` },
     { nombre: 'base64-simple', valor: `Basic ${Buffer.from(privateKey).toString('base64')}` },
-    { nombre: 'cruda', valor: `Basic ${privateKey}` },
   ]
 }
 
@@ -128,10 +160,13 @@ export interface CobrarConTokenInput {
   orden: string
   /** IP del cliente, para el antifraude de CardNET. */
   clienteIp: string
+  /** User-Agent del navegador/app (v1.9 §7.2). */
+  userAgent?: string | null
   customerId?: string
   purchaseUniqueId?: string
   /** Factura/impuesto opcionales (DataDo). */
   invoice?: string
+  /** Impuesto en pesos (se convierte a centavos enteros para `DataDo.Tax`). */
   tax?: number
 }
 
@@ -190,8 +225,9 @@ export async function cobrarConToken(input: CobrarConTokenInput): Promise<Cobrar
     // que no mandar nada: un valor con formato inválido puede rechazar el
     // cobro y el rechazo llegaría disfrazado de "tarjeta declinada".
     ...(esIpValida(input.clienteIp) ? { CustomerIP: input.clienteIp } : {}),
+    ...(input.userAgent?.trim() ? { CustomerUserAgent: input.userAgent.trim().slice(0, 300) } : {}),
     DataDo: {
-      Tax: String(input.tax ?? 0),
+      Tax: montoEnteroMenor(input.tax ?? 0),
       Invoice: input.invoice ? referenciaCobro(input.invoice) : referencia,
     },
   }
@@ -276,7 +312,8 @@ async function llamadaBase(
         Accept: 'application/json',
       },
       body: metodo === 'POST' && cuerpo ? JSON.stringify(cuerpo) : undefined,
-      signal: AbortSignal.timeout(20_000),
+      // Manual v1.9 §13.4 y Anexo B: timeout de lectura de 60 s.
+      signal: AbortSignal.timeout(60_000),
     })
     const texto = await resp.text().catch(() => '')
     let json: Record<string, unknown>
@@ -352,10 +389,28 @@ async function llamarTokens(
   const cfg = getTokensConfig()
   if (!cfg) return { ok: false, status: 0, json: {} }
 
-  if (baseConfirmada && authConfirmada) {
-    return llamadaBase(metodo, baseConfirmada, path, cuerpo, authConfirmada)
-  }
+  const ejecutar = () =>
+    baseConfirmada && authConfirmada
+      ? llamadaBase(metodo, baseConfirmada, path, cuerpo, authConfirmada)
+      : llamarTokensSinCache(metodo, path, cuerpo, cfg, esCobro)
 
+  // Manual v1.9 §13.4: reintentar automáticamente SOLO consultas GET.
+  if (metodo !== 'GET') return ejecutar()
+  for (let intento = 0; ; intento++) {
+    const r = await ejecutar()
+    const transitorio = r.status === 0 || r.status >= 500
+    if (r.ok || !transitorio || intento >= 2) return r
+    await new Promise((resolve) => setTimeout(resolve, 400 * 2 ** intento))
+  }
+}
+
+async function llamarTokensSinCache(
+  metodo: 'GET' | 'POST',
+  path: string,
+  cuerpo: Record<string, unknown> | null,
+  cfg: TokensConfig,
+  esCobro: boolean
+): Promise<{ ok: boolean; status: number; json: Record<string, unknown> }> {
   let mejor: { ok: boolean; status: number; json: Record<string, unknown> } | null = null
   for (const base of apiCandidatos(cfg.ambiente)) {
     for (const auth of variantesAuth(cfg.privateKey)) {
@@ -545,7 +600,7 @@ export async function probarSesionTokens(): Promise<
         'POST',
         base,
         '/customer',
-        { Email: 'diagnostico@membego.com', Enable: 'true' },
+        { Email: 'diagnostico@membego.com', Enabled: true },
         auth.valor
       )
       resultados.push({
@@ -634,22 +689,24 @@ export async function crearClienteCardnet(input: {
     Email: input.email,
     ...(input.nombre ? { FirstName: input.nombre } : {}),
     ...(input.apellido ? { LastName: input.apellido } : {}),
-    Enable: 'true',
+    Enabled: true,
   })
-  if (!ok) {
-    // ANTES ESTE FALLO ERA MUDO. Devolvía `null`, la ruta de sesión respondía
-    // «No se pudo iniciar la ventana de pago» y no quedaba ni una línea en
-    // ningún sitio diciendo qué había contestado el proveedor. Con llaves
-    // recién cambiadas, ese mensaje puede significar cinco cosas distintas y
-    // no había forma de saber cuál sin repetir el fallo a mano.
-    anotarFalloProveedor('crearCliente', status, json)
-    return { ok: false, motivo: clasificarFalloProveedor(status) }
-  }
-  const { datos } = desenvolverRespuesta(json)
+  const { datos, errores } = desenvolverRespuesta(json)
   const id = (datos.CustomerId ?? datos.customerId ?? datos.Id ?? datos.id ?? '') as
     | string
     | number
   const customerId = String(id).trim()
+
+  // v1.9 §5.1: un email repetido responde CS005 con el Customer existente en Response.
+  const emailExistente = errores.some((e) => e.codigo.trim().toUpperCase() === 'CS005')
+  if (ok && customerId && (errores.length === 0 || emailExistente)) {
+    return { ok: true, customerId }
+  }
+
+  if (!ok) {
+    anotarFalloProveedor('crearCliente', status, json)
+    return { ok: false, motivo: clasificarFalloProveedor(status) }
+  }
   // Respuesta 2xx pero sin id: el proveedor contestó, así que no nos denegó
   // nada — es un final raro y pasajero.
   return customerId ? { ok: true, customerId } : { ok: false, motivo: 'transitorio' }
@@ -688,7 +745,7 @@ export async function registrarClienteDiagnostico(email: string): Promise<
     respuesta: Record<string, unknown>
   }[] = []
   for (const ruta of variantesDeRuta('/Customer')) {
-    const r = await llamarTokens('POST', ruta, { Email: email, Enable: 'true' })
+    const r = await llamarTokens('POST', ruta, { Email: email, Enabled: true })
     salida.push({
       ruta,
       url: `${base}${ruta}`,
@@ -713,6 +770,7 @@ export async function cobrarConCredencialGuardada(input: {
   pesos: number
   orden: string
   clienteIp: string
+  userAgent?: string | null
   purchaseUniqueId?: string
 }): Promise<CobrarConTokenSalida> {
   const referencia = referenciaCobro(input.orden)
@@ -729,10 +787,11 @@ export async function cobrarConCredencialGuardada(input: {
     // Mismo criterio que en el cobro con token: una IP con formato inválido
     // puede tumbar la autorización y el fallo llega disfrazado de rechazo.
     ...(esIpValida(input.clienteIp) ? { CustomerIP: input.clienteIp } : {}),
+    ...(input.userAgent?.trim() ? { CustomerUserAgent: input.userAgent.trim().slice(0, 300) } : {}),
     // Indica credencial archivada. Una compra iniciada por el cliente no
     // concede consentimiento para una renovación futura.
     Environment: 'Ecommerce_COF',
-    DataDo: { Tax: '0', Invoice: referencia },
+    DataDo: { Tax: 0, Invoice: referencia },
   }
   const { ok, status, json } = await llamarTokensConRuta('POST', '/Purchase', cuerpo, true)
   const interpretado = interpretarCompraToken(json)
@@ -811,9 +870,363 @@ export async function borrarPerfilCardnet(input: {
   const paymentProfileId = Number(input.paymentProfileId)
   if (!Number.isSafeInteger(paymentProfileId) || paymentProfileId <= 0) return false
 
+  // v1.9 §6.4.2: el campo es `PaymentProfileID`.
   const { ok, json } = await postTokens(`/Customer/${encodeURIComponent(input.customerId)}/PaymentProfileDelete`, {
-    PaymentProfileId: paymentProfileId,
+    PaymentProfileID: paymentProfileId,
   })
   if (!ok) return false
   return desenvolverRespuesta(json).errores.length === 0
+}
+
+// ── Operaciones CardNET v1.9 (Anexo A) ──────────────────────────────────────
+
+/** Consulta individual de compra por `PurchaseId` (v1.9 §7.5). */
+export async function consultarCompraPorId(
+  purchaseId: string
+): Promise<{ ok: boolean; status: number; json: Record<string, unknown> }> {
+  const id = purchaseId.trim()
+  if (!id || !/^\d+$/.test(id)) return { ok: false, status: 400, json: { _error: 'PurchaseId inválido' } }
+  return llamarTokensConRuta('GET', `/Purchase/${encodeURIComponent(id)}`, null)
+}
+
+/** Actualiza datos de un Customer con cuerpo plano (v1.9 §5.3). */
+export async function actualizarClienteCardnet(
+  customerId: string,
+  campos: {
+    firstName?: string
+    lastName?: string
+    phoneNumber?: string
+    docNumber?: string
+    documentTypeId?: number
+  }
+): Promise<{ ok: boolean; status: number; errores: { codigo: string; mensaje: string }[]; crudo: Record<string, unknown> }> {
+  const cuerpo: Record<string, unknown> = {}
+  if (campos.firstName !== undefined) cuerpo.FirstName = campos.firstName
+  if (campos.lastName !== undefined) cuerpo.LastName = campos.lastName
+  if (campos.phoneNumber !== undefined) cuerpo.PhoneNumber = campos.phoneNumber
+  if (campos.docNumber !== undefined) cuerpo.DocNumber = campos.docNumber
+  if (campos.documentTypeId !== undefined) cuerpo.DocumentTypeId = campos.documentTypeId
+  const { ok, status, json } = await llamarTokensConRuta(
+    'POST',
+    `/Customer/${encodeURIComponent(customerId)}/update`,
+    cuerpo
+  )
+  const { errores } = desenvolverRespuesta(json)
+  return { ok: ok && errores.length === 0, status, errores, crudo: evidencia(status, json) }
+}
+
+/**
+ * Actualiza vencimiento de un PaymentProfile (v1.9 §6.4.1).
+ * `expiration` es obligatorio en formato `yyyyMM` (sin él CardNET responde HTTP 500).
+ */
+export async function actualizarPerfilCardnet(input: {
+  customerId: string
+  paymentProfileId: string
+  expiration: string
+  enable?: boolean
+}): Promise<{
+  ok: boolean
+  status: number
+  errores: { codigo: string; mensaje: string }[]
+  habilitado: boolean | null
+  crudo: Record<string, unknown>
+}> {
+  const paymentProfileId = Number(input.paymentProfileId)
+  if (!Number.isSafeInteger(paymentProfileId) || paymentProfileId <= 0) {
+    return { ok: false, status: 400, errores: [{ codigo: 'CS011', mensaje: 'PaymentProfileID inválido.' }], habilitado: null, crudo: {} }
+  }
+  if (!/^\d{6}$/.test(input.expiration)) {
+    return { ok: false, status: 400, errores: [{ codigo: 'TK003', mensaje: 'La expiración debe tener formato yyyyMM.' }], habilitado: null, crudo: {} }
+  }
+  const { ok, status, json } = await llamarTokensConRuta(
+    'POST',
+    `/Customer/${encodeURIComponent(input.customerId)}/PaymentProfileUpdate`,
+    {
+      PaymentProfileID: paymentProfileId,
+      Expiration: input.expiration,
+      Enable: input.enable ?? true,
+    }
+  )
+  const { errores } = desenvolverRespuesta(json)
+  const perfil = extraerPerfiles(json).find((p) => p.paymentProfileId === String(paymentProfileId))
+  return {
+    ok: ok && errores.length === 0,
+    status,
+    errores,
+    habilitado: perfil ? perfil.habilitado : null,
+    crudo: evidencia(status, json),
+  }
+}
+
+export interface CustomerInfo3DS {
+  Email: string
+  PhoneNumber?: string
+  CardholderName?: string
+  BillingAddress?: {
+    Line1?: string
+    City?: string
+    State?: string
+    Country?: string
+    PostCode?: string
+  }
+}
+
+export interface DeviceData3DS {
+  BrowserIP: string
+  BrowserUserAgent: string
+  BrowserLanguage: string
+  BrowserColorDepth: string
+  BrowserScreenHeight: string
+  BrowserScreenWidth: string
+  BrowserTZ: string
+  BrowserAcceptHeader: string
+  BrowserJavaEnabled: boolean
+  BrowserJavascriptEnabled: boolean
+  DeviceChannel: 'BRW'
+}
+
+export interface CobrarPurchase3DSInput {
+  trxToken: string
+  pesos: number
+  orden: string
+  clienteIp: string
+  userAgent?: string | null
+  invoice?: string
+  tax?: number
+  capture?: boolean
+  customerInfo: CustomerInfo3DS
+  deviceData: DeviceData3DS
+  urlRedirect: string
+  integratorTxId: string
+  challengeInd?: IndicadorReto3DS
+}
+
+export type CobrarPurchase3DSSalida =
+  | {
+      tipo: 'reto'
+      challengeUrl: string
+      challengeToken: string
+      crudo: Record<string, unknown>
+    }
+  | {
+      tipo: 'resultado'
+      resultado: CobrarConTokenSalida
+    }
+
+/**
+ * Cobra con autenticación EMV 3-D Secure (`POST /v1/api/Purchase3DS`, v1.9 cap. 8).
+ * - HTTP 201 con `BrowserChallengeUrl` y `BrowserChallengeToken` → hay reto bancario.
+ * - HTTP 200 (u otro estado) → resultado final o error.
+ */
+export async function cobrarConPurchase3DS(
+  input: CobrarPurchase3DSInput
+): Promise<CobrarPurchase3DSSalida> {
+  const cfg = getTokensConfig()
+  if (!cfg) {
+    return {
+      tipo: 'resultado',
+      resultado: {
+        aprobada: false,
+        autorizacion: null,
+        codigo: '',
+        motivo: 'El pago con tarjeta no está disponible.',
+        requiereActivacion: false,
+        crudo: {},
+      },
+    }
+  }
+
+  const referencia = referenciaCobro(input.orden)
+  const integratorCode = process.env.CARDNET_TOKENS_INTEGRATOR_CODE?.trim()
+  const cuerpo: Record<string, unknown> = {
+    TrxToken: input.trxToken,
+    Order: referencia,
+    Amount: montoEnteroMenor(input.pesos),
+    Tip: 0,
+    Currency: MONEDA_DOP_TOKENS,
+    Capture: input.capture ?? true,
+    ...(esIpValida(input.clienteIp) ? { CustomerIP: input.clienteIp } : {}),
+    ...(input.userAgent?.trim() ? { CustomerUserAgent: input.userAgent.trim().slice(0, 300) } : {}),
+    DataDo: {
+      Invoice: input.invoice ? referenciaCobro(input.invoice) : referencia,
+      Tax: montoEnteroMenor(input.tax ?? 0),
+    },
+    CustomerInfo: input.customerInfo,
+    DeviceData: input.deviceData,
+    ThreeDSRequestorAuthenticationInd: '01',
+    ThreeDSRequestorChallengeInd: input.challengeInd ?? indicadorReto3ds(),
+    UrlRedirect: input.urlRedirect,
+    IntegratorTxId: input.integratorTxId,
+    ...(integratorCode ? { IntegratorCode: integratorCode } : {}),
+  }
+
+  const { ok, status, json } = await llamarTokensConRuta('POST', '/Purchase3DS', cuerpo, true)
+  if (status === 0) {
+    return {
+      tipo: 'resultado',
+      resultado: {
+        aprobada: false,
+        autorizacion: null,
+        codigo: '',
+        motivo: 'No se pudo contactar la pasarela. Intenta de nuevo.',
+        requiereActivacion: false,
+        crudo: evidencia(status, json),
+      },
+    }
+  }
+
+  const { datos } = desenvolverRespuesta(json)
+  const action = (datos.CommerceAction && typeof datos.CommerceAction === 'object'
+    ? datos.CommerceAction
+    : {}) as Record<string, unknown>
+  const challengeUrl = String(
+    json.BrowserChallengeUrl ?? datos.BrowserChallengeUrl ?? action.BrowserChallengeUrl ?? ''
+  ).trim()
+  const challengeToken = String(
+    json.BrowserChallengeToken ?? datos.BrowserChallengeToken ?? action.BrowserChallengeToken ?? ''
+  ).trim()
+
+  if (status === 201 && challengeUrl && challengeToken) {
+    return {
+      tipo: 'reto',
+      challengeUrl,
+      challengeToken,
+      crudo: evidencia(status, json),
+    }
+  }
+
+  const interpretado = interpretarCompraToken(json)
+  return {
+    tipo: 'resultado',
+    resultado: {
+      ...interpretado,
+      aprobada: ok && interpretado.aprobada,
+      crudo: evidencia(status, json),
+    },
+  }
+}
+
+/** Anula una compra ANTES del cierre (`POST /v1/api/purchase/{id}/refund`, v1.9 §9.2). */
+export async function anularCompraCardnet(purchaseId: string): Promise<{
+  ok: boolean
+  status: number
+  errores: { codigo: string; mensaje: string }[]
+  devoluciones: DevolucionCardnetItem[]
+  estadoTx: string | null
+  crudo: Record<string, unknown>
+}> {
+  const id = purchaseId.trim()
+  if (!id || !/^\d+$/.test(id)) {
+    return { ok: false, status: 400, errores: [{ codigo: 'PR002', mensaje: 'PurchaseId inválido.' }], devoluciones: [], estadoTx: null, crudo: {} }
+  }
+  const { ok, status, json } = await llamarTokensConRuta(
+    'POST',
+    `/Purchase/${encodeURIComponent(id)}/refund`,
+    {}
+  )
+  const { datos, errores } = desenvolverRespuesta(json)
+  const tx = (datos.Transaction && typeof datos.Transaction === 'object' ? datos.Transaction : {}) as Record<string, unknown>
+  const estadoTx = typeof tx.Status === 'string' ? tx.Status : null
+  return {
+    ok: ok && errores.length === 0,
+    status,
+    errores,
+    devoluciones: interpretarDevoluciones(json),
+    estadoTx,
+    crudo: evidencia(status, json),
+  }
+}
+
+/**
+ * Devuelve total o parcialmente una compra YA CERRADA (`POST /v1/api/purchase/{id}/refund_settled`, v1.9 §9.3).
+ * Sin `montoPesos`, devuelve el saldo completo.
+ */
+export async function devolverCompraCardnet(
+  purchaseId: string,
+  montoPesos?: number
+): Promise<{
+  ok: boolean
+  status: number
+  errores: { codigo: string; mensaje: string }[]
+  devoluciones: DevolucionCardnetItem[]
+  crudo: Record<string, unknown>
+}> {
+  const id = purchaseId.trim()
+  if (!id || !/^\d+$/.test(id)) {
+    return { ok: false, status: 400, errores: [{ codigo: 'PR002', mensaje: 'PurchaseId inválido.' }], devoluciones: [], crudo: {} }
+  }
+  const cuerpo: Record<string, unknown> =
+    montoPesos != null && montoPesos > 0 ? { Amount: montoEnteroMenor(montoPesos) } : {}
+  const { ok, status, json } = await llamarTokensConRuta(
+    'POST',
+    `/Purchase/${encodeURIComponent(id)}/refund_settled`,
+    cuerpo
+  )
+  const { errores } = desenvolverRespuesta(json)
+  return {
+    ok: ok && errores.length === 0,
+    status,
+    errores,
+    devoluciones: interpretarDevoluciones(json),
+    crudo: evidencia(status, json),
+  }
+}
+
+/**
+ * Confirma una preautorización (`POST /v1/api/purchase/{id}/commit`, v1.9 §7.6.2).
+ * El cuerpo NO puede ir vacío: debe reenviar los datos originales con `Capture: true`.
+ */
+export async function confirmarPreautorizacionCardnet(
+  purchaseId: string,
+  datosOriginales: {
+    trxToken: string
+    orden: string
+    pesos: number
+    propinaPesos?: number
+    moneda?: string
+    clienteIp?: string
+    invoice?: string
+    taxPesos?: number
+  }
+): Promise<{
+  ok: boolean
+  status: number
+  capturada: boolean
+  errores: { codigo: string; mensaje: string }[]
+  crudo: Record<string, unknown>
+}> {
+  const id = purchaseId.trim()
+  if (!id || !/^\d+$/.test(id)) {
+    return { ok: false, status: 400, capturada: false, errores: [{ codigo: 'PR002', mensaje: 'PurchaseId inválido.' }], crudo: {} }
+  }
+  const referencia = referenciaCobro(datosOriginales.orden)
+  const cuerpo: Record<string, unknown> = {
+    TrxToken: datosOriginales.trxToken,
+    Order: referencia,
+    Amount: montoEnteroMenor(datosOriginales.pesos),
+    Tip: montoEnteroMenor(datosOriginales.propinaPesos ?? 0),
+    Currency: datosOriginales.moneda ?? MONEDA_DOP_TOKENS,
+    Capture: true,
+    ...(datosOriginales.clienteIp && esIpValida(datosOriginales.clienteIp)
+      ? { CustomerIP: datosOriginales.clienteIp }
+      : {}),
+    DataDo: {
+      Invoice: datosOriginales.invoice ? referenciaCobro(datosOriginales.invoice) : referencia,
+      Tax: montoEnteroMenor(datosOriginales.taxPesos ?? 0),
+    },
+  }
+  const { ok, status, json } = await llamarTokensConRuta(
+    'POST',
+    `/Purchase/${encodeURIComponent(id)}/commit`,
+    cuerpo,
+    true
+  )
+  const { errores } = desenvolverRespuesta(json)
+  return {
+    ok: ok && errores.length === 0,
+    status,
+    capturada: ok && errores.length === 0 && tienePasoCheckout(json),
+    errores,
+    crudo: evidencia(status, json),
+  }
 }

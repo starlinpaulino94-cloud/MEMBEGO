@@ -102,8 +102,16 @@ export async function asegurarVentaDelIntento(
     if (!opciones.explicito && antiguedadMs > VENTANA_COMPROBANTE_DIAS * 86_400_000) return null
 
     const canal: CanalDeCobro | null = esCanalDeCobro(intento.canal) ? intento.canal : null
+    // v1.9 §7.2.1: preferir la tarjeta estampada en el propio intento (cubre web, app y renovaciones).
+    const tarjetaDelIntento =
+      intento.tarjetaMarca || intento.tarjetaUltimos4
+        ? { marca: intento.tarjetaMarca, ultimos4: intento.tarjetaUltimos4 }
+        : null
     const tarjetaDelCobro =
-      canal === 'RENOVACION_AUTOMATICA' && antiguedadMs <= TARJETA_VIGENTE_MS ? (intento.membership?.tarjetaTokenizada ?? null) : null
+      tarjetaDelIntento ??
+      (canal === 'RENOVACION_AUTOMATICA' && antiguedadMs <= TARJETA_VIGENTE_MS
+        ? (intento.membership?.tarjetaTokenizada ?? null)
+        : null)
     const plan = intento.membership?.plan.nombre
     const detalle = intento.planDestino
       ? `Cambio a ${intento.planDestino.nombre}`

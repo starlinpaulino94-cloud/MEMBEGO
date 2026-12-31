@@ -1,9 +1,9 @@
 import 'server-only'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { logErrorBd } from '@/lib/prisma-errors'
-import { consultarComprasCardnet } from '@/lib/payments/cardnet-tokens'
+import { consultarCompraPorId, consultarComprasCardnet } from '@/lib/payments/cardnet-tokens'
 import { interpretarCompraToken, referenciaCobro } from '@/lib/payments/cardnet-tokens-core'
-import { veredictoDeCompra, type VeredictoDeCompra } from '@/modules/pagos/cardnetClientCore'
+import { purchaseDecision, veredictoDeCompra, type VeredictoDeCompra } from '@/modules/pagos/cardnetClientCore'
 import { reintentarEntrega } from '@/modules/pagos/intentos'
 import { registrarRechazoDeRenovacion } from '@/modules/pagos/cardnetTokenGuardado'
 import { etiquetaTarjeta } from '@/modules/pagos/avisosRenovacionCore'
@@ -76,6 +76,7 @@ export async function conciliarRenovacionDudosa(intentoId: string): Promise<Resu
           estado: true,
           activadoAt: true,
           cardnetUniqueId: true,
+          cardnetPurchaseId: true,
           membership: {
             select: {
               fechaVencimiento: true,
@@ -94,21 +95,38 @@ export async function conciliarRenovacionDudosa(intentoId: string): Promise<Resu
   if (!tarjeta?.customerId) return 'sigue_dudosa'
 
   const ahora = new Date()
-  const esperado = {
-    customerId: tarjeta.customerId,
-    orderNumber: referenciaCobro(i.id),
-    uniqueId: i.cardnetUniqueId,
-    from: new Date(i.createdAt.getTime() - DIA_MS),
-    to: new Date(ahora.getTime() + DIA_MS),
+  let veredicto: VeredictoDeCompra = { kind: 'unknown' }
+
+  // v1.9 §7.5: si el intento ya guarda `PurchaseId`, consultar primero directo por id.
+  if (i.cardnetPurchaseId) {
+    const porId = await consultarCompraPorId(i.cardnetPurchaseId).catch(() => null)
+    if (porId?.ok) {
+      const decision = purchaseDecision(porId.status, porId.json)
+      if (decision.kind === 'approved') {
+        veredicto = { kind: 'approved', authorization: decision.authorization, fila: porId.json }
+      } else if (decision.kind === 'declined') {
+        veredicto = { kind: 'declined', fila: porId.json }
+      }
+    }
   }
-  const consulta = await consultarComprasCardnet({
-    customerId: esperado.customerId,
-    from: fechaConsulta(esperado.from),
-    to: fechaConsulta(esperado.to),
-    orderNumber: esperado.orderNumber,
-  }).catch(() => null)
-  if (!consulta?.ok) return 'sigue_dudosa'
-  const veredicto = veredictoDeCompra(consulta.json, esperado)
+
+  if (veredicto.kind === 'unknown') {
+    const esperado = {
+      customerId: tarjeta.customerId,
+      orderNumber: referenciaCobro(i.id),
+      uniqueId: i.cardnetUniqueId,
+      from: new Date(i.createdAt.getTime() - DIA_MS),
+      to: new Date(ahora.getTime() + DIA_MS),
+    }
+    const consulta = await consultarComprasCardnet({
+      customerId: esperado.customerId,
+      from: fechaConsulta(esperado.from),
+      to: fechaConsulta(esperado.to),
+      orderNumber: esperado.orderNumber,
+    }).catch(() => null)
+    if (!consulta?.ok) return 'sigue_dudosa'
+    veredicto = veredictoDeCompra(consulta.json, esperado)
+  }
 
   if (veredicto.kind === 'approved') {
     // Se registra como lo que es —un cobro aprobado sin entregar— y se entrega

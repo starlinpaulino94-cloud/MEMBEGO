@@ -60,6 +60,7 @@ test('una ruta que cuelga de un destino lo marca activo; una parecida no', () =>
   assert.equal(esDestinoActivo('/cliente/empresas/mi-negocio', negocios), true)
   assert.equal(esDestinoActivo('/cliente/perfil', menu), true, '«Cuenta» vive dentro de Menú.')
   assert.equal(esDestinoActivo('/cliente/pagos/abc', menu), true)
+  assert.equal(esDestinoActivo('/cliente/tarjetas', menu), true, '«Mis tarjetas» vive dentro de Menú.')
   assert.equal(esDestinoActivo('/mis-membresias', qr), true, 'La wallet vive bajo Mi QR.')
   // `/cliente/perfilado` NO es `/cliente/perfil`: el prefijo se compara por
   // segmento, no por texto, o media app se marcaría activa a la vez.
@@ -89,6 +90,7 @@ test('las pestañas de escritorio dicen en cuál estás', () => {
 test('existen las rutas /cliente/menu y /cliente/qr', () => {
   assert.ok(existsSync(join(RAIZ, 'src/app/(cliente)/cliente/menu/page.tsx')))
   assert.ok(existsSync(join(RAIZ, 'src/app/(cliente)/cliente/qr/page.tsx')))
+  assert.ok(existsSync(join(RAIZ, 'src/app/(cliente)/cliente/tarjetas/page.tsx')))
 })
 
 test('el layout del cliente usa CustomerShell + Inter + retail, no AppShell', () => {

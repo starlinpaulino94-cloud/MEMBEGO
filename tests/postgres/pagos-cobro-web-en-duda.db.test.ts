@@ -58,6 +58,11 @@ before(() => {
     const json = (estado: number, cuerpo: unknown) =>
       new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'content-type': 'application/json' } })
     if ((init?.method ?? 'GET') === 'GET') {
+      const { pathname } = new URL(String(url))
+      if (pathname.startsWith('/api/Customer/')) {
+        return json(200, { Response: { PaymentProfiles: [] }, Errors: [] })
+      }
+      assert.equal(pathname, '/api/Purchase', 'GET inesperado a CardNET')
       pasarela.consultas.push(String(url))
       return json(pasarela.consulta.status, { Response: { Purchases: pasarela.consulta.filas }, Errors: [] })
     }
