@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { conDisenoNuevo } from './ficha-arnes'
 
 /**
  * EXCURSIONES · RESERVAS — los dos caminos por los que nace una reserva.
@@ -55,19 +56,22 @@ test.describe('Flujos de Reserva de Excursiones', () => {
     // 4. Subir a 2 adultos. Aquí NO hay campo de texto: los pasajeros se
     //    cambian con los botones +/-, y el `input[name="adultos"]` que viaja
     //    en el formulario es oculto.
-    await page.getByRole('button', { name: 'Añadir un adulto' }).click()
-    await page.getByRole('button', { name: /agregar al carrito/i }).click()
+    await expect(page.getByRole('button', { name: /^(Añadir un adulto|Sumar a Adultos)$/ })).toBeVisible()
+    const nuevo = await conDisenoNuevo(page)
+    await page.getByRole('button', { name: nuevo ? 'Sumar a Adultos' : 'Añadir un adulto' }).click()
+    await page.getByRole('button', { name: nuevo ? 'Al carrito' : /agregar al carrito/i }).click()
 
     // 5. Hay UN solo carrito (sin cajón lateral): el aviso lleva al carrito de la app, que muestra la excursión.
-    await expect(page.getByText('Excursión agregada al carrito.').first()).toBeVisible()
-    await page.locator('[data-testid=carrito-icono]:visible').click()
+    await expect(page.getByText(nuevo ? 'Está en tu carrito' : 'Excursión agregada al carrito.').first()).toBeVisible()
+    if (nuevo) await page.goto('/cliente/carrito')
+    else await page.locator('[data-testid=carrito-icono]:visible').click()
     await expect(page).toHaveURL(/\/cliente\/carrito$/)
     await expect(page.getByTestId('carrito-excursiones')).toBeVisible()
-    await page.getByRole('link', { name: 'Revisar y reservar' }).click()
+    await page.getByRole('link', { name: nuevo ? /^Reservar / : 'Revisar y reservar' }).click()
     await expect(page).toHaveURL(/\/cliente\/carrito\/excursiones$/)
 
     // 6. Confirmar la compra.
-    await page.getByRole('button', { name: /confirmar reservas/i }).click()
+    await page.getByRole('button', { name: /confirmar reservas?/i }).click()
 
     // 7. Termina en «mis excursiones» con la confirmación a la vista.
     await expect(page).toHaveURL(/\/cliente\/mis-excursiones/)

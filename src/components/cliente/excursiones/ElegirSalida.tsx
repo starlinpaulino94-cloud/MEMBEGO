@@ -82,10 +82,10 @@ export function ElegirSalida({ e, hoy, children, resto }: { e: ExcursionPorElegi
               </div>
             </>
           ) : null}
-          <h2 className="des-sec" id="exc-cuando">
+          <h2 className="des-sec" id="seccion-reserva">
             ¿Cuándo vas?
           </h2>
-          <div className="des-chips" role="radiogroup" aria-labelledby="exc-cuando">
+          <div className="des-chips" role="radiogroup" aria-labelledby="seccion-reserva">
             {dias.map((d) => (
               <label key={d} className="des-chip">
                 <input type="radio" name="dia" className="sr-only" checked={d === salida.fecha} onChange={() => setDia(d)} />

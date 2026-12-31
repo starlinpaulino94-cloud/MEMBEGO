@@ -622,6 +622,27 @@ test('citas: reservar un turno disponible y cancelarlo', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 25_000 })
   await captura(page, '13-citas')
 
+  if (await conDisenoNuevo(page)) {
+    // El diseño nuevo abre en la lista: se reserva desde un servicio, y cada cita se cancela en su hoja.
+    const servicio = page.getByRole('main').locator('a[href*="/catalogo/"]').first()
+    test.skip(!(await servicio.isVisible().catch(() => false)), 'ningún negocio ofrece un servicio con cita')
+    await servicio.click()
+    await page.getByRole('main').getByRole('link', { name: /^Reservar/ }).first().click()
+    await expect(page).toHaveURL(/\/cliente\/citas\?/)
+    const hora = page.getByRole('radiogroup', { name: 'Hora' }).locator('label').first()
+    test.skip(!(await hora.isVisible().catch(() => false)), 'la empresa no publicó horarios libres: no hay nada que reservar')
+    await hora.click()
+    await page.getByRole('button', { name: 'Confirmar cita' }).click()
+    await expect(page).toHaveURL(/\/cliente\/citas$/, { timeout: 30_000 })
+    await captura(page, '14-cita-reservada')
+    await page.getByTestId('mi-cita').first().click()
+    await page.getByRole('button', { name: 'Cancelar cita' }).click()
+    await page.getByRole('button', { name: 'Sí, cancelar' }).click()
+    await expect(page.getByText('Cita cancelada').first()).toBeVisible({ timeout: 30_000 })
+    await captura(page, '15-cita-cancelada')
+    return
+  }
+
   const horario = page.locator('button[data-hora]').first()
   test.skip(
     !(await horario.isVisible().catch(() => false)),

@@ -194,7 +194,15 @@ test('en la página del negocio, «Seguir» abre sus ofertas reservadas y se res
   const manana = diaLocal(new Date(Date.now() + 86_400_000), 'America/Santo_Domingo')
   await page.locator(`a[href*="fecha=${manana}"]`).click()
   await expect(page).toHaveURL(new RegExp(`fecha=${manana}`))
-  await page.getByRole('button', { name: /^Reservar a las / }).and(page.locator(':not([disabled])')).first().click()
-  await page.getByRole('dialog').getByRole('button', { name: /confirmar|reservar/i }).click()
+  if (nuevo) {
+    // El diseño nuevo elige la hora en la misma pantalla y tiene un solo botón, apagado hasta elegirla.
+    const confirmar = main.getByRole('button', { name: 'Confirmar cita' })
+    await expect(confirmar).toBeDisabled()
+    await main.getByRole('radiogroup', { name: 'Hora' }).locator('label').first().click()
+    await confirmar.click()
+  } else {
+    await page.getByRole('button', { name: /^Reservar a las / }).and(page.locator(':not([disabled])')).first().click()
+    await page.getByRole('dialog').getByRole('button', { name: /confirmar|reservar/i }).click()
+  }
   await expect.poll(() => db.cita.count({ where: { companyId: e.companyId, cliente: { supabaseId: usuario.supabaseId } } })).toBe(1)
 })
