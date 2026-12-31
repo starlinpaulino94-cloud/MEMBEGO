@@ -122,19 +122,21 @@ export function CancelarPedido({ pedidoId }: { pedidoId: string }) {
       </button>
       {abierta ? (
         <Hoja titulo="¿Por qué lo cancelas?" cerrar={cerrar}>
-          <div className="des-opciones" role="group" aria-label="Motivo">
-            {RAZONES.map((r) => (
-              <button key={r} type="button" className="des-chip" aria-pressed={motivo === r} onClick={() => setMotivo(r)}>
-                {r}
-              </button>
-            ))}
+          <div className="ped-formulario">
+            <div className="des-opciones" role="group" aria-label="Motivo">
+              {RAZONES.map((r) => (
+                <button key={r} type="button" className="des-chip" aria-pressed={motivo === r} onClick={() => setMotivo(r)}>
+                  {r}
+                </button>
+              ))}
+            </div>
+            <Button className="des-cta car-rojo" loading={ocupado} disabled={ocupado} onClick={() => hacer(() => cancelarMiPedido({ pedidoId, motivo }), 'Pedido cancelado', cerrar)}>
+              Cancelar pedido
+            </Button>
+            <button type="button" className="des-cta des-claro" onClick={cerrar}>
+              No, dejarlo
+            </button>
           </div>
-          <Button className="des-cta car-rojo" loading={ocupado} disabled={ocupado} onClick={() => hacer(() => cancelarMiPedido({ pedidoId, motivo }), 'Pedido cancelado', cerrar)}>
-            Cancelar pedido
-          </Button>
-          <button type="button" className="des-cta des-claro" onClick={cerrar}>
-            No, dejarlo
-          </button>
         </Hoja>
       ) : null}
     </>

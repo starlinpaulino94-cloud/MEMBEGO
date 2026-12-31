@@ -12,6 +12,7 @@ import { cuandoCorto, ESTADO_PARA_EL_CLIENTE, ETIQUETA_METODO, motivoEnFrase, pa
 import type { getCuentasTransferencia } from '@/modules/pagos/metodosDisponibles'
 import type { MiResenaInfo } from '@/modules/resenas/queries'
 import { CancelarPedido, Calificar, ConfirmarMonto, CopiarCuenta, GenerarOtroQr, SubirComprobante } from './AccionesDelPedido'
+import { BarraAlBajar } from './BarraAlBajar'
 
 type Cuentas = Awaited<ReturnType<typeof getCuentasTransferencia>>
 type Pedido = DetalleMiPedido
@@ -133,6 +134,7 @@ export function PedidoNuevo({ p, cuentas, resena }: { p: Pedido; cuentas: Cuenta
         {p.empresa.bannerUrl ? <Foto src={p.empresa.bannerUrl} nombre={p.empresa.name} sizes="(min-width: 64rem) 40rem, 100vw" className="tie-banner" /> : null}
         <BotonVolver respaldo="/cliente/pedidos" className="des-ico des-bola tie-volver" />
       </div>
+      <BarraAlBajar texto="Tu pedido" />
 
       <div className="des-hoja tie-hoja">
         <div className="des-entre-filas">
