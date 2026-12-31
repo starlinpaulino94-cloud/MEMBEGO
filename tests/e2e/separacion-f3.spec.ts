@@ -253,6 +253,8 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
     await page.route('**/cliente/carrito/excursiones', async (route) => {
       if (!route.request().headers()['next-action']) return route.continue()
       const [items] = JSON.parse(route.request().postData() ?? '[]')
+      // La que reserva lleva los pasajeros. Tras un rechazo el diseño nuevo vuelve a leer el precio: esa no se toca ni se cuenta.
+      if (items?.[0]?.adultos === undefined) return route.continue()
       manipuladas += 1
       await route.continue({ postData: JSON.stringify([items, 'ONLINE_SIMULADO']) })
     })
