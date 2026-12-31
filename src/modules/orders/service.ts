@@ -22,6 +22,7 @@ import {
   ESTADOS_CANCELABLES_POR_CLIENTE,
   ESTADOS_CON_PAGO_REGISTRABLE,
   ESTADOS_CONFIRMABLES,
+  ESTADOS_CON_TRANSFERENCIA_PENDIENTE,
   calcularPedido,
   confirmacionVigente,
   nivelDeVerificacion,
@@ -548,6 +549,21 @@ export async function confirmarMontoEnTx(
     total: decimalATexto(p.total),
   })
   return { pedidoId: p.id, repetido: false }
+}
+
+/**
+ * El cliente envía la foto de su transferencia. Uno por pedido, y solo mientras se espera ese dinero. NO registra ningún pago ni mueve el
+ * estado ni el nivel de verificación: la empresa mira su banco y lo registra ella. `ruta` ya viene comprobada (es de este
+ * pedido). El rastro es la propia fecha de envío, que no se puede cambiar.
+ */
+export async function recibirComprobanteEnTx(tx: Tx, companyId: string, pedidoId: string, e: { customerId: string; ruta: string }, ctx: ContextoPedido, ahora = new Date()) {
+  const p = await pedidoBloqueado(tx, companyId, pedidoId)
+  exigirDelCliente(p, { ...ctx, actor: 'CLIENTE' }, e.customerId)
+  if (p.receiptPath) fallo('ESTADO_INVALIDO', 'Ya enviaste el comprobante de este pedido. La tienda lo está revisando.')
+  if (p.paymentMethod !== 'TRANSFER' || p.payment) fallo('ESTADO_INVALIDO', 'Este pedido no espera una transferencia.')
+  exigirEstado(p, ESTADOS_CON_TRANSFERENCIA_PENDIENTE, 'El comprobante se envía mientras el pedido está abierto')
+  await tx.membegoOrder.update({ where: { id: p.id }, data: { receiptPath: e.ruta, receiptSentAt: ahora } })
+  return { pedidoId: p.id }
 }
 
 /**

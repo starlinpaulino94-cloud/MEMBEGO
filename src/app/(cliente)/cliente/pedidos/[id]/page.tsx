@@ -9,6 +9,9 @@ import { miPedido } from '@/modules/orders/cliente-queries'
 import { BADGE_ESTADO, ETIQUETA_ESTADO, PASOS, formatearFechaHora, formatearMonto, pasoActual } from '@/modules/orders/formato'
 import { AccionesMiPedido } from '@/components/pedidos/AccionesMiPedido'
 import { QrDePedido } from '@/components/pedidos/QrDePedido'
+import { PedidoNuevo } from '@/components/cliente/pedidos/PedidoNuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { getMiResena } from '@/modules/resenas/queries'
 import { getCuentasTransferencia } from '@/modules/pagos/metodosDisponibles'
 
 export const dynamic = 'force-dynamic'
@@ -26,8 +29,10 @@ export default async function MiPedidoPage({ params }: { params: Promise<{ id: s
   if (!p) notFound()
 
   // Dijo que pagaría por transferencia y todavía no hay pago registrado: se le dice adónde y con qué referencia.
-  const porTransferir = p.metodoPago === 'TRANSFER' && !p.pagado && ['AWAITING_MERCHANT', 'IN_PROGRESS', 'READY'].includes(p.status)
+  const porTransferir = p.porTransferir
   const cuentas = porTransferir ? await getCuentasTransferencia(p.companyId) : []
+
+  if (await redisenoEncendido(user.email)) return <PedidoNuevo p={p} cuentas={cuentas} resena={await getMiResena(p.companyId, user.supabaseId)} />
 
   const paso = pasoActual(p.status)
   const cerrado = p.status === 'CANCELLED' || p.status === 'REFUNDED'

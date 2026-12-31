@@ -20,9 +20,11 @@ export function UsarBeneficio({
   entitlementId,
   proveedor,
   sesionInicial,
+  etiqueta = 'Usar beneficio',
 }: {
   entitlementId: string
   proveedor: string
+  etiqueta?: string
   sesionInicial: { id: string; nonce: string; expiresAt: Date } | null
 }) {
   const [estado, enviar, pendiente] = useActionState<EstadoAccion<QrParaMostrar>, FormData>(usarBeneficioAction, {})
@@ -43,7 +45,7 @@ export function UsarBeneficio({
       <form action={enviar} className="flex flex-col items-start gap-1">
         <input type="hidden" name="entitlementId" value={entitlementId} />
         <Button type="submit" size="sm" disabled={pendiente} loading={pendiente} data-testid="btn-usar-beneficio">
-          Usar beneficio
+          {etiqueta}
         </Button>
         {estado.error && <p className="text-caption text-destructive" role="alert" data-testid="usar-beneficio-error">{estado.error}</p>}
       </form>

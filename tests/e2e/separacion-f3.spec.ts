@@ -219,11 +219,13 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
 
     await page.getByRole('link', { name: (await conDisenoNuevo(page)) ? `Reservar ${EXCURSION}` : 'Revisar y reservar' }).click()
     await expect(page).toHaveURL(/\/cliente\/carrito\/excursiones$/)
-    await page.getByRole('button', { name: /Continuar al Pago/ }).click()
-    // Una sola forma de pago: se paga en el punto de salida y no hay nada que elegir.
-    await expect(page.getByText('Pagar en Destino')).toBeVisible()
+    // Una sola forma de pago: se paga en el punto de salida y no hay nada que elegir. El diseño nuevo lo enseña todo en una pantalla.
+    const nuevo = await conDisenoNuevo(page)
+    if (!nuevo) await page.getByRole('button', { name: /Continuar al Pago/ }).click()
+    await expect(page.getByText(nuevo ? 'En el punto de salida' : 'Pagar en Destino')).toBeVisible()
     await expect(page.getByText(/en línea|simulad|tarjeta/i)).toHaveCount(0)
-    await page.getByRole('button', { name: /Revisar y Confirmar/ }).click()
+    if (!nuevo) await page.getByRole('button', { name: /Revisar y Confirmar/ }).click()
+    const confirmar = page.getByRole('button', { name: nuevo ? 'Confirmar reserva' : 'Confirmar Reservas' })
 
     // La misma petición de la pantalla, pero pidiendo el pago simulado que existió: el servidor la rechaza y no crea nada.
     const reservas = () => prismaDeArnes().reservaExc.findMany({ where: { companyId: empresa.id }, select: { estado: true, pagos: true } })
@@ -234,13 +236,13 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
       manipuladas += 1
       await route.continue({ postData: JSON.stringify([items, 'ONLINE_SIMULADO']) })
     })
-    await page.getByRole('button', { name: 'Confirmar Reservas' }).click()
+    await confirmar.click()
     await expect(page.getByText(/pago en línea no está disponible/i).first()).toBeVisible({ timeout: 20_000 })
     expect(manipuladas).toBe(1)
     expect(await reservas()).toEqual([])
     await page.unroute('**/cliente/carrito/excursiones')
 
-    await page.getByRole('button', { name: 'Confirmar Reservas' }).click()
+    await confirmar.click()
     await expect(page).toHaveURL(/\/cliente\/mis-excursiones/, { timeout: 20_000 })
     await expect(page.getByText(EXCURSION).first()).toBeVisible()
     expect(await reservas()).toEqual([{ estado: 'PENDIENTE', pagos: [] }])

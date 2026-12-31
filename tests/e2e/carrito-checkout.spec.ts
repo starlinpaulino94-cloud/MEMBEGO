@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
-import { abrirElPedidoEnviado, comprarDesdeLaFicha, conDisenoNuevo, enviarElPedido, esperarTotalDelPago } from './ficha-arnes'
+import { abrirElPedidoEnviado, codigoDelPedido, comprarDesdeLaFicha, conDisenoNuevo, enviarElPedido, esperarTotalDelPago, montoEnPantalla } from './ficha-arnes'
 
 /**
  * CHECKOUT DEL MARKETPLACE · de punta a punta (F8).
@@ -337,13 +337,13 @@ test.describe('Checkout del marketplace · recorrido', () => {
     await esperarTotalDelPago(p, 'RD$800.00')
     await enviarElPedido(p, { nota: 'paso a las 5', transferencia: true })
     pedidoId = await abrirElPedidoEnviado(p)
-    codigo = (await p.getByRole('heading', { name: /^MBG-PED-/ }).innerText()).trim()
+    codigo = await codigoDelPedido(p)
 
-    await expect(p.getByText('Esperando a la empresa').first()).toBeVisible()
+    await expect(p.getByText(/Esperando a la (empresa|tienda)/).first()).toBeVisible()
     await expect(p.getByText(PRODUCTO).first()).toBeVisible()
     await expect(p.getByText(SERVICIO).first()).toBeVisible()
-    await expect(p.getByText('RD$800.00').first()).toBeVisible()
-    await expect(p.getByText('Pagará por transferencia. paso a las 5')).toBeVisible()
+    await expect(p.getByText(await montoEnPantalla(p, 'RD$800.00')).first()).toBeVisible()
+    await expect(p.getByText((await conDisenoNuevo(p)) ? 'Tu nota: paso a las 5' : 'Pagará por transferencia. paso a las 5')).toBeVisible()
     const instrucciones = p.getByTestId('instrucciones-transferencia')
     await expect(instrucciones).toBeVisible()
     await expect(instrucciones.getByText(codigo)).toBeVisible()
@@ -385,7 +385,7 @@ test.describe('Checkout del marketplace · recorrido', () => {
     await entrarComo(cliente, 'carritoCliente', BASE)
     await pc.goto(`/cliente/pedidos/${pedidoId}`)
     await expect(pc.getByRole('img', { name: `QR del pedido ${codigo}` })).toBeVisible()
-    await expect(pc.getByTestId('instrucciones-transferencia')).toBeVisible() // aún sin pago registrado
+    await expect(pc.getByRole('main').getByTestId('instrucciones-transferencia')).toBeVisible() // aún sin pago registrado
 
     // El negocio ve la transferencia en su banco y la registra con su referencia.
     const pago = pa.getByRole('form', { name: 'Registrar el pago del pedido' })

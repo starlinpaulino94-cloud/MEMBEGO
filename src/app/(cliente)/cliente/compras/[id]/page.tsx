@@ -4,7 +4,10 @@ import { requireRole } from '@/lib/auth/guards'
 import { PageHeader } from '@/components/ui/page-header'
 import { ChipCompra } from '@/components/supply-v2/chips'
 import { CheckoutCliente } from '@/components/supply-v2/checkout-cliente'
+import { CompraNueva } from '@/components/cliente/compras/CompraNueva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { miCompra } from '@/modules/supply-v2/commerce/queries'
+import { sesionesQrVivasDelCliente } from '@/modules/supply-v2/redemption/queries'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Mi compra' }
@@ -19,6 +22,7 @@ export default async function CompraClientePage({ params }: { params: Promise<{ 
   const { id } = await params
   const compra = await miCompra(user.metadata.dbUserId, id)
   if (!compra) notFound()
+  if (await redisenoEncendido(user.email)) return <CompraNueva compra={compra} sesiones={await sesionesQrVivasDelCliente(user.metadata.dbUserId)} />
 
   return (
     <div className="space-y-6">

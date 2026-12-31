@@ -1,6 +1,6 @@
 -- =============================================================================
 -- ¿ESTÁN APLICADAS TODAS LAS MIGRACIONES DE prisma/migrations? (versión larga)
--- Generado con scripts/generar-verificar-migraciones.mjs en 166b019c: 271 migraciones, última 20261231_carritos_compartidos.
+-- Generado con scripts/generar-verificar-migraciones.mjs en d4ddb3e4: 272 migraciones, última 20270101_comprobante_de_pedido.
 -- Solo lee; no modifica nada. Es UNA sola sentencia.
 --
 -- Ejecútalo desde el archivo, no pegado (es largo y los pegados se recortan):
@@ -284,7 +284,8 @@ WITH repo(nombre, checksum) AS (VALUES
   ('20261216_oferta_exclusiva','bb923720baba8ae32f6361ee0bdd184c15a55013ce82a0d3b50e8aaa262a6b3b'),
   ('20261229_tarjetas_portada','140b51140824da462f9ecb30f5e5ab42e5944dc129c035f58904fe7cb295a8d0'),
   ('20261230_productos_guardados','d3c913e8bbb0d7d9e89a162719d8328404ef7bdc3d42ae0e8aca2f72d66b3259'),
-  ('20261231_carritos_compartidos','cd850c8f6e91128d01b028108daeb13a8c7a36ab23a76c31453065cf987b6666')
+  ('20261231_carritos_compartidos','cd850c8f6e91128d01b028108daeb13a8c7a36ab23a76c31453065cf987b6666'),
+  ('20270101_comprobante_de_pedido','a5bfce4c25d9e43d2854d414cd704b8a146712f2bd659fa4bff1f202834f7112')
 ),
 hallazgos AS (
   SELECT 1 AS orden, 'FALTANTE' AS tipo, r.nombre AS migracion,

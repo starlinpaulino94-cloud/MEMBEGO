@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { asegurarEmpresaProveedora, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, pasarALaFichaDeLaApp } from './supply-v2-sesion'
+import { beneficioEnEstado, compraEnEstado } from './ficha-arnes'
 
 /**
  * MEMBEGO SUPPLY · SLICE 6 de punta a punta en navegador (§37).
@@ -210,8 +211,7 @@ function beneficio(cliente: Page, producto: string) {
 
 async function redimir(cliente: Page, empleado: Page, producto: string): Promise<void> {
   await cliente.goto('/cliente/compras')
-  const b = beneficio(cliente, producto)
-  await expect(b.getByTestId('derecho-estado')).toHaveText('Disponible')
+  const b = await beneficioEnEstado(cliente, beneficio(cliente, producto), 'Disponible')
   await b.getByTestId('btn-usar-beneficio').click()
   const nonce = (await b.getByTestId('qr-beneficio').getByTestId('qr-codigo').innerText()).trim()
   await empleado.goto('/admin/supply/escaner')
@@ -222,7 +222,7 @@ async function redimir(cliente: Page, empleado: Page, producto: string): Promise
   await empleado.getByTestId('btn-confirmar-entrega').click()
   await expect(empleado.getByTestId('entrega-confirmada')).toContainText('Entrega confirmada')
   await cliente.goto('/cliente/compras')
-  await expect(beneficio(cliente, producto).getByTestId('derecho-estado')).toHaveText('Utilizado')
+  await beneficioEnEstado(cliente, beneficio(cliente, producto), 'Utilizado')
 }
 
 // ── SQL: lo que la interfaz dijo tiene que estar en PostgreSQL (§36, §39) ────
@@ -314,7 +314,7 @@ async function recorridoCompleto(browser: Browser) {
 
   await cliente.locator('#referenciaPago').fill(`BONO-${d.sufijo}`)
   await cliente.getByTestId('btn-avisar-pago').click()
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pago en revisión')
+  await compraEnEstado(cliente, 'Pago en revisión')
 
   await finanzas.goto('/superadmin/supply/ofertas/ventas')
   const venta = finanzas.getByTestId('pagos-por-revisar').getByTestId('venta').filter({ hasText: `BONO-${d.sufijo}` })
@@ -379,7 +379,7 @@ async function recorridoCompleto(browser: Browser) {
   await cliente.screenshot({ path: 'test-results/shots/supply-v2-s6-cobertura-total.png', fullPage: true })
   await cliente.getByTestId('btn-confirmar-cobertura').click()
   await expect(cliente.getByTestId('checkout-pagada')).toContainText('cubrió el total')
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pagada')
+  await compraEnEstado(cliente, 'Pagada')
 
   const idTotal = urlCoberturaTotal.split('/').pop()!
   await enBaseDeDatos(idTotal, { total: '0.00', contractual: '400.00', subsidio: '400.00', descuento: '0.00', comision: '32.00', neto: '368.00', paymentStatus: 'COVERED_BY_BENEFIT' })
@@ -405,7 +405,7 @@ async function recorridoCompleto(browser: Browser) {
   // está «por revisar», con un fallo que parece de la pantalla de finanzas y es
   // una carrera de la prueba. Dos párrafos más arriba (línea 317) esto ya se
   // hacía; aquí se había quedado sin hacer.
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pago en revisión')
+  await compraEnEstado(cliente, 'Pago en revisión')
   await finanzas.goto('/superadmin/supply/ofertas/ventas')
   const ventaShared = finanzas.getByTestId('pagos-por-revisar').getByTestId('venta').filter({ hasText: `SHARED-${d.sufijo}` })
   await expect(ventaShared.getByTestId('venta-financiacion')).toContainText(RD(900))

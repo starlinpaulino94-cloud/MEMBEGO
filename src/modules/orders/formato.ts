@@ -126,6 +126,24 @@ export const PASOS: ReadonlyArray<{ estado: MembegoOrderStatus; etiqueta: string
   { estado: 'COMPLETED', etiqueta: 'Completado' },
 ]
 
+/** El camino de un pedido como lo cuenta el diseño nuevo, y el título de su pantalla en cada estado. */
+export const PASOS_PARA_EL_CLIENTE = ['Pedido enviado', 'Preparando', 'Listo para recoger', 'Entregado'] as const
+export const TITULO_PARA_EL_CLIENTE: Record<MembegoOrderStatus, string> = {
+  CREATED: 'Esperando a la tienda',
+  AWAITING_MERCHANT: 'Esperando a la tienda',
+  IN_PROGRESS: 'Lo están preparando',
+  READY: 'Ya puedes recogerlo',
+  COMPLETED: 'Entregado',
+  CANCELLED: 'Cancelado',
+  REFUNDED: 'Reembolsado',
+}
+
+/** Un motivo escrito por una persona, para seguir una frase: «Motivo: ya no lo necesito.» Lo que empieza en siglas se deja igual. */
+export function motivoEnFrase(motivo: string): string {
+  const m = motivo.trim().replace(/[.\s]+$/, '')
+  return /^\p{Lu}\p{Lu}/u.test(m) ? m : m.charAt(0).toLowerCase() + m.slice(1)
+}
+
 /** Cuántos pasos del camino feliz lleva un pedido (0 si no entra en él). */
 export function pasoActual(estado: MembegoOrderStatus): number {
   const i = PASOS.findIndex((p) => p.estado === estado)

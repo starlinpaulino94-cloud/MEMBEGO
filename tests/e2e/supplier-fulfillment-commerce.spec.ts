@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type Page } from '@playwright/test'
 import { asegurarEmpresaProveedora, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, pasarALaFichaDeLaApp } from './supply-v2-sesion'
 import { OVERRIDES_SUPPLIER_LITE } from '../../src/modules/supply-v2/suppliers/acceso-dominio'
+import { beneficioEnEstado, compraEnEstado } from './ficha-arnes'
 
 /**
  * SUPPLIER & FULFILLMENT COMMERCE · el recorrido del §86 en navegador.
@@ -95,7 +96,7 @@ async function compraPagada(cliente: Page, finanzas: Page, d: Datos, ref: string
   await cliente.waitForURL(/\/cliente\/compras\/[a-z0-9]+$/)
   await cliente.locator('#referenciaPago').fill(ref)
   await cliente.getByTestId('btn-avisar-pago').click()
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pago en revisión')
+  await compraEnEstado(cliente, 'Pago en revisión')
   await finanzas.goto('/superadmin/supply/ofertas/ventas')
   const venta = finanzas.getByTestId('pagos-por-revisar').getByTestId('venta').filter({ hasText: d.oferta })
   await venta.getByTestId('btn-confirmar-pago').click()
@@ -109,13 +110,12 @@ async function compraPagada(cliente: Page, finanzas: Page, d: Datos, ref: string
  * beneficio sigue siendo el mismo.
  */
 function beneficioDisponible(cliente: Page, d: Datos) {
-  return cliente.getByTestId('beneficio').filter({ hasText: d.producto }).filter({ has: cliente.getByTestId('derecho-estado').filter({ hasText: /^Disponible$/ }) }).filter({ visible: true })
+  return cliente.getByTestId('beneficio').filter({ hasText: d.producto }).filter({ has: cliente.getByTestId('derecho-estado').filter({ hasText: /^(Disponible|Activa)$/ }) }).filter({ visible: true })
 }
 
 async function generarQr(cliente: Page, d: Datos): Promise<string> {
   await cliente.goto('/cliente/compras')
-  const b = beneficioDisponible(cliente, d).first()
-  await expect(b.getByTestId('derecho-estado')).toHaveText('Disponible')
+  const b = await beneficioEnEstado(cliente, beneficioDisponible(cliente, d).first(), 'Disponible')
   await b.getByTestId('btn-usar-beneficio').click()
   const qr = b.getByTestId('qr-beneficio')
   await expect(qr).toBeVisible()

@@ -171,10 +171,19 @@ export function metodoDePedidoDelCheckout(m: MetodoCheckout): MembegoPaymentMeth
 
 export const NOTAS_MAXIMAS = 300
 
+const COMO_PAGA = { transferencia: 'Pagará por transferencia', recoger: 'Pagará al recoger' } as const
+
+/** Lo contrario de `notaDelPedido`: qué dijo que pagaría y, aparte, el recado que escribió la persona. */
+export function leerNotaDelPedido(nota: string | null): { pago: keyof typeof COMO_PAGA | null; recado: string | null } {
+  const pago = (Object.keys(COMO_PAGA) as (keyof typeof COMO_PAGA)[]).find((k) => nota === COMO_PAGA[k] || nota?.startsWith(`${COMO_PAGA[k]}. `)) ?? null
+  const recado = pago ? (nota as string).slice(COMO_PAGA[pago].length + 2) : nota
+  return { pago, recado: recado || null }
+}
+
 /** La nota que ve el negocio: cómo piensa pagar el cliente y, si lo dejó, su recado. */
 export function notaDelPedido(metodo: MetodoCheckout, notasDelCliente: unknown): string | null {
   const recado = typeof notasDelCliente === 'string' ? notasDelCliente.trim().replace(/\s+/g, ' ') : ''
-  const pago = metodo === 'TRANSFERENCIA' ? 'Pagará por transferencia' : 'Pagará al recoger'
+  const pago = metodo === 'TRANSFERENCIA' ? COMO_PAGA.transferencia : COMO_PAGA.recoger
   const completa = recado ? `${pago}. ${recado}` : pago
   return completa.slice(0, NOTAS_MAXIMAS)
 }

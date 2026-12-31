@@ -203,6 +203,20 @@ export async function parecidosALoGuardado(guardados: readonly ProductoDelInicio
   return [...candidatos.filter(suyas), ...candidatos.filter((p) => !suyas(p))].slice(0, MAX_PARECIDOS)
 }
 
+/** «Pide otra vez»: lo que ya compró (y sigue a la venta) delante, y después lo más nuevo. */
+export async function pideOtraVez(comprados: readonly string[]): Promise<ProductoDelInicio[]> {
+  const [suyos, todos] = await Promise.all([comprados.length > 0 ? cargarProductos({ ids: comprados }).catch(() => []) : [], cargarProductos().catch(() => [])])
+  const porId = new Map(suyos.map((p) => [p.id, p]))
+  const unicos = new Map([...comprados.flatMap((id) => porId.get(id) ?? []), ...todos].map((p) => [p.id, p]))
+  return [...unicos.values()].filter((p) => !p.agotado).slice(0, MAX_PARECIDOS)
+}
+
+/** «Más de X» en un pedido: lo demás que vende esa tienda, sin lo que ya va en él. */
+export async function masDelNegocio(slug: string, sin: readonly string[]): Promise<ProductoDelInicio[]> {
+  const todos = await cargarProductos().catch(() => [])
+  return todos.filter((p) => p.empresaSlug === slug && !p.agotado && !sin.includes(p.id)).slice(0, MAX_PARECIDOS)
+}
+
 export const MAX_COMBINAN = 12
 
 /**

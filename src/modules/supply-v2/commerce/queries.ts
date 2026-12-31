@@ -2,6 +2,7 @@ import 'server-only'
 
 import type { Prisma, SupplyV2EntitlementStatus, SupplyV2CustomerOrderStatus, SupplyV2PaymentStatus } from '@prisma/client'
 import { sinEmpresa } from '@/lib/tenant'
+import { urlPublicaCatalogo } from '@/modules/catalog/formato'
 import type { PaymentAccountRef } from '../contracts/gateways'
 
 /**
@@ -45,18 +46,21 @@ export interface CompraCliente {
   expiresAt: Date
   createdAt: Date
   paidAt: Date | null
-  lineas: { titulo: string; producto: string; proveedor: string; offerSlug: string; quantity: number; publicUnitPrice: string; saleUnitPrice: string; total: string; contractualValue: string; supplierDiscountAmount: string; membegoSubsidyAmount: string }[]
-  derechos: { id: string; producto: string; proveedor: string; precio: string; status: string; expiresAt: Date | null; issuedAt: Date }[]
+  lineas: { titulo: string; producto: string; proveedor: string; offerSlug: string; quantity: number; publicUnitPrice: string; saleUnitPrice: string; total: string; contractualValue: string; supplierDiscountAmount: string; membegoSubsidyAmount: string; imagen: string | null }[]
+  derechos: { id: string; producto: string; proveedor: string; precio: string; status: string; expiresAt: Date | null; issuedAt: Date; imagen: string | null; redencion: { redeemedAt: Date; sucursal: string | null } | null }[]
 }
 
 const INCLUDE = {
-  lines: { include: { offer: { select: { slug: true, catalogItem: { select: { name: true } }, supplier: { select: { commercialName: true } } } }, benefit: { select: { id: true, code: true, name: true, funding: true } } } },
-  entitlements: { include: { catalogItem: { select: { name: true } }, supplier: { select: { commercialName: true } } }, orderBy: { issuedAt: 'asc' as const } },
+  lines: { include: { offer: { select: { slug: true, imagePath: true, catalogItem: { select: { name: true, imagePath: true } }, supplier: { select: { commercialName: true } } } }, benefit: { select: { id: true, code: true, name: true, funding: true } } } },
+  entitlements: { include: { catalogItem: { select: { name: true, imagePath: true } }, supplier: { select: { commercialName: true } }, redemptions: { where: { reversedAt: null }, take: 1, select: { redeemedAt: true, branch: { select: { nombre: true } } } } }, orderBy: { issuedAt: 'asc' as const } },
   campaign: { select: { code: true, name: true } },
   membershipPlan: { select: { name: true, durationDays: true, program: { select: { name: true, supplier: { select: { commercialName: true } } } } } },
 } satisfies Prisma.SupplyV2CustomerOrderInclude
 
 type Fila = Prisma.SupplyV2CustomerOrderGetPayload<{ include: typeof INCLUDE }>
+
+const foto = (ruta: string | null): string | null => (ruta ? urlPublicaCatalogo(ruta) : null)
+const redencionDe = (r: readonly { redeemedAt: Date; branch: { nombre: string } | null }[]) => (r[0] ? { redeemedAt: r[0].redeemedAt, sucursal: r[0].branch?.nombre ?? null } : null)
 
 function aDto(o: Fila): CompraCliente {
   const beneficio = o.lines.find((l) => l.benefit)?.benefit ?? null
@@ -103,6 +107,7 @@ function aDto(o: Fila): CompraCliente {
       contractualValue: l.contractualValue.toFixed(2),
       supplierDiscountAmount: l.supplierDiscountAmount.toFixed(2),
       membegoSubsidyAmount: l.membegoSubsidyAmount.toFixed(2),
+      imagen: foto(l.offer.imagePath ?? l.offer.catalogItem.imagePath),
     })),
     derechos: o.entitlements.map((e) => ({
       id: e.id,
@@ -112,6 +117,8 @@ function aDto(o: Fila): CompraCliente {
       status: e.status,
       expiresAt: e.expiresAt,
       issuedAt: e.issuedAt,
+      imagen: foto(e.catalogItem.imagePath),
+      redencion: redencionDe(e.redemptions),
     })),
   }
 }
@@ -177,6 +184,6 @@ export async function misDerechos(customerId: string): Promise<DerechoCliente[]>
     expiresAt: e.expiresAt,
     orderNumber: e.order.number,
     orderId: e.order.id,
-    redencion: e.redemptions[0] ? { redeemedAt: e.redemptions[0].redeemedAt, sucursal: e.redemptions[0].branch?.nombre ?? null } : null,
+    redencion: redencionDe(e.redemptions),
   }))
 }

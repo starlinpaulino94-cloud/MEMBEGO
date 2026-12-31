@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, publicarSinDestacar, sucursalSembrada, type EmpresaCatalogo } from './catalogo-arnes'
-import { abrirElPedidoEnviado, comprarDesdeLaFicha, conDisenoNuevo, enviarElPedido, esperarPrecioDeCompra, esperarTotalDelPago } from './ficha-arnes'
+import { abrirElPedidoEnviado, codigoDelPedido, comprarDesdeLaFicha, conDisenoNuevo, enviarElPedido, esperarPrecioDeCompra, esperarTotalDelPago, montoEnPantalla } from './ficha-arnes'
 
 /**
  * EXPERIENCIA COMERCIAL · de punta a punta, por la INTERFAZ (2026-10-08).
@@ -261,8 +261,8 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await esperarTotalDelPago(p, 'RD$21,600.00')
     await enviarElPedido(p)
     pedidoId = await abrirElPedidoEnviado(p)
-    codigo = (await p.getByRole('heading', { name: /^MBG-PED-/ }).innerText()).trim()
-    await expect(p.getByText('RD$21,600.00').first()).toBeVisible()
+    codigo = await codigoDelPedido(p)
+    await expect(p.getByText(await montoEnPantalla(p, 'RD$21,600.00')).first()).toBeVisible()
     const n = await existencias()
     expect(n.onHand).toBe(100)
     expect(n.reserved).toBe(2)

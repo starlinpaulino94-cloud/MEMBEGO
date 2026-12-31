@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { asegurarEmpresaProveedora, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, pasarALaFichaDeLaApp } from './supply-v2-sesion'
+import { beneficioEnEstado, compraEnEstado } from './ficha-arnes'
 
 /**
  * MEMBEGO SUPPLY · SLICE 7 de punta a punta en navegador (§32–§33).
@@ -296,7 +297,7 @@ async function recorridoCompleto(browser: Browser) {
   await expect(cliente.getByTestId('checkout-campana')).toContainText(d.campana)
   await cliente.locator('#referenciaPago').fill(`CP-${d.sufijo}`)
   await cliente.getByTestId('btn-avisar-pago').click()
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pago en revisión')
+  await compraEnEstado(cliente, 'Pago en revisión')
 
   await finanzas.goto('/superadmin/supply/ofertas/ventas')
   const venta = finanzas.getByTestId('pagos-por-revisar').getByTestId('venta').filter({ hasText: `CP-${d.sufijo}` })
@@ -308,8 +309,8 @@ async function recorridoCompleto(browser: Browser) {
 
   // ── 13–15 · derecho, QR y entrega del proveedor ───────────────────────
   await cliente.goto('/cliente/compras')
-  const beneficio = cliente.getByTestId('beneficio').filter({ hasText: d.pizza }).filter({ visible: true })
-  await expect(beneficio.getByTestId('derecho-estado')).toHaveText('Disponible')
+  const enCompras = cliente.getByTestId('beneficio').filter({ hasText: d.pizza }).filter({ visible: true })
+  const beneficio = await beneficioEnEstado(cliente, enCompras, 'Disponible')
   await beneficio.getByTestId('btn-usar-beneficio').click()
   const nonce = (await beneficio.getByTestId('qr-beneficio').getByTestId('qr-codigo').innerText()).trim()
   await empleado.goto('/admin/supply/escaner')
@@ -320,7 +321,7 @@ async function recorridoCompleto(browser: Browser) {
   await empleado.getByTestId('btn-confirmar-entrega').click()
   await expect(empleado.getByTestId('entrega-confirmada')).toContainText('Entrega confirmada')
   await cliente.goto('/cliente/compras')
-  await expect(cliente.getByTestId('beneficio').filter({ hasText: d.pizza }).filter({ visible: true }).getByTestId('derecho-estado')).toHaveText('Utilizado')
+  await beneficioEnEstado(cliente, enCompras, 'Utilizado')
 
   // El proveedor ve su campaña, su aporte y el de Membego por separado.
   await empleado.goto('/admin/supply/campanas')
@@ -483,7 +484,7 @@ async function movil(browser: Browser) {
   // de pulsar `cliente` y a veces llega antes de que la venta esté «por
   // revisar». El fallo parece de la pantalla de finanzas y es una carrera de la
   // prueba. (La misma familia de carrera estaba en los slices 6, 7 y 8.)
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pago en revisión')
+  await compraEnEstado(cliente, 'Pago en revisión')
   await finanzas.goto('/superadmin/supply/ofertas/ventas')
   const venta = finanzas.getByTestId('pagos-por-revisar').getByTestId('venta').filter({ hasText: `MOV-${d.sufijo}` })
   await venta.getByTestId('btn-confirmar-pago').click()
@@ -492,7 +493,7 @@ async function movil(browser: Browser) {
 
   // Sus beneficios y el portal del proveedor, también en el teléfono.
   await cliente.goto('/cliente/compras')
-  await expect(cliente.getByTestId('beneficio').filter({ visible: true }).first().getByTestId('derecho-estado')).toHaveText('Disponible')
+  await beneficioEnEstado(cliente, cliente.getByTestId('beneficio').filter({ visible: true }).first(), 'Disponible')
   await empleado.goto('/admin/supply/campanas')
   await expect(empleado.getByTestId('campana-proveedor').filter({ hasText: d.campana })).toBeVisible()
   expect(await empleado.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)

@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test'
 import { asegurarEmpresaProveedora, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, pasarALaFichaDeLaApp } from './supply-v2-sesion'
+import { beneficioEnEstado, compraEnEstado } from './ficha-arnes'
 
 /**
  * MEMBEGO SUPPLY · SLICE 3 de punta a punta en navegador (§73–§76).
@@ -101,7 +102,7 @@ async function compraPagada(cliente: Page, finanzas: Page, d: Datos): Promise<vo
   await cliente.waitForURL(/\/cliente\/compras\/[a-z0-9]+$/)
   await cliente.locator('#referenciaPago').fill(`TRX-S3-${d.sufijo}`)
   await cliente.getByTestId('btn-avisar-pago').click()
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pago en revisión')
+  await compraEnEstado(cliente, 'Pago en revisión')
   await finanzas.goto('/superadmin/supply/ofertas/ventas')
   const venta = finanzas.getByTestId('pagos-por-revisar').getByTestId('venta').filter({ hasText: d.oferta })
   await venta.getByTestId('btn-confirmar-pago').click()
@@ -117,8 +118,7 @@ function beneficio(cliente: Page, d: Datos) {
 /** CLIENTE: «Usar beneficio» → QR en pantalla → devuelve el código temporal. */
 async function generarQr(cliente: Page, d: Datos): Promise<string> {
   await cliente.goto('/cliente/compras')
-  const b = beneficio(cliente, d)
-  await expect(b.getByTestId('derecho-estado')).toHaveText('Disponible')
+  const b = await beneficioEnEstado(cliente, beneficio(cliente, d), 'Disponible')
   await expect(b.getByTestId('qr-beneficio')).toHaveCount(0)
   await b.getByTestId('btn-usar-beneficio').click()
   const qr = b.getByTestId('qr-beneficio')
@@ -204,9 +204,9 @@ async function recorrido(browser: Browser, opciones: { conReversa: boolean; clie
 
   // ── CLIENTE · Utilizado ───────────────────────────────────────────────
   await cliente.goto('/cliente/compras')
-  await expect(beneficio(cliente, d).getByTestId('derecho-estado')).toHaveText('Utilizado')
-  await expect(beneficio(cliente, d).getByTestId('beneficio-utilizado')).toContainText('Bávaro')
-  await expect(beneficio(cliente, d).getByTestId('btn-usar-beneficio')).toHaveCount(0)
+  const usado = await beneficioEnEstado(cliente, beneficio(cliente, d), 'Utilizado')
+  await expect(usado.getByTestId('beneficio-utilizado')).toContainText('Bávaro')
+  await expect(usado.getByTestId('btn-usar-beneficio')).toHaveCount(0)
 
   // ── ADMIN · redención visible y supply ISSUED −1 / REDEEMED +1 ────────
   await compras.goto('/superadmin/supply/redenciones')
@@ -248,8 +248,8 @@ async function recorrido(browser: Browser, opciones: { conReversa: boolean; clie
   await db.supplyV2QrSession.update({ where: { nonce: nonce2 }, data: { createdAt: new Date(Date.now() - 6 * 60_000), expiresAt: new Date(Date.now() - 60_000) } })
   await escanear(empleado, nonce2)
   await expect(empleado.getByTestId('preview-rechazado')).toHaveText(/expiró/)
-  await cliente.reload()
-  await expect(beneficio(cliente, d).getByTestId('derecho-estado')).toHaveText('Disponible')
+  await cliente.goto('/cliente/compras')
+  await beneficioEnEstado(cliente, beneficio(cliente, d), 'Disponible')
 
   // ── Nuevo QR → entrega otra vez ───────────────────────────────────────
   const nonce3 = await generarQr(cliente, d)
@@ -258,7 +258,7 @@ async function recorrido(browser: Browser, opciones: { conReversa: boolean; clie
   await empleado.getByTestId('btn-confirmar-entrega').click()
   await expect(empleado.getByTestId('entrega-confirmada')).toBeVisible()
   await cliente.goto('/cliente/compras')
-  await expect(beneficio(cliente, d).getByTestId('derecho-estado')).toHaveText('Utilizado')
+  await beneficioEnEstado(cliente, beneficio(cliente, d), 'Utilizado')
   expect(await pool(compras, d)).toMatchObject({ disponibles: 900, asignadas: 99, emitidas: 0, redimidas: 1 })
   await compras.goto('/superadmin/supply/redenciones')
   await expect(compras.getByTestId('redencion').filter({ hasText: d.producto })).toHaveCount(2)

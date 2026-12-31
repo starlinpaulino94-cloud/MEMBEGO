@@ -19,8 +19,9 @@ import { formSubmitLimiter } from '@/lib/rate-limit'
 import { misClienteIds } from '@/modules/cliente/afiliacion'
 import { InventarioError } from '@/modules/inventory/errores'
 import { PedidoError } from './errores'
-import { avisarPasoDelPedido } from './avisos'
-import { cancelarPedidoEnTx, confirmarMontoEnTx, renovarQrEnTx, type ContextoPedido } from './service'
+import { rutaValida } from '@/modules/storage/comprobantes'
+import { avisarComprobante, avisarPasoDelPedido } from './avisos'
+import { cancelarPedidoEnTx, confirmarMontoEnTx, recibirComprobanteEnTx, renovarQrEnTx, type ContextoPedido } from './service'
 
 export type ResultadoCliente<T = unknown> = ({ ok: true } & T) | { ok: false; error: string; sinSesion?: boolean }
 
@@ -105,4 +106,22 @@ export async function renovarQrDeMiPedido(pedidoId: string): Promise<ResultadoCl
     await renovarQrEnTx(tx, companyId, texto(pedidoId), { customerId }, ctx)
     return {}
   })
+}
+
+/**
+ * Entrega a la tienda el archivo que ya se subió al bucket privado (la ruta la eligió el servidor en `pedirSubidaComprobante`). La ruta tiene
+ * que ser de ESTE pedido, y el pedido, de quien lo envía. No es un pago: la tienda lo revisa y lo registra.
+ */
+export async function enviarComprobanteDePedido(entrada: { pedidoId: string; ruta: string }): Promise<ResultadoCliente> {
+  if (!esObjeto(entrada)) return { ok: false, error: 'Datos no válidos.' }
+  const pedidoId = texto(entrada.pedidoId)
+  const ruta = texto(entrada.ruta)
+  if (ruta.length > 200 || !(await rutaValida('pedido-tienda', pedidoId, ruta))) return { ok: false, error: 'No encontramos el archivo. Súbelo otra vez.' }
+  const r = await accionSobreMiPedido(pedidoId, async (companyId, customerId, ctx, tx) => {
+    await recibirComprobanteEnTx(tx, companyId, pedidoId, { customerId, ruta }, ctx)
+    return { companyId }
+  })
+  if (!r.ok) return r
+  void avisarComprobante(r.companyId, pedidoId)
+  return { ok: true }
 }

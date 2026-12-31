@@ -171,7 +171,7 @@ test('las acciones del cliente exigen sesión de cliente, ubican el pedido entre
   assert.match(s, /async function clienteAutenticado/)
   assert.match(s, /user\.metadata\.role !== 'CLIENTE'/)
   const exportadas = [...s.matchAll(/export async function (\w+)/g)].map((m) => m[1])
-  assert.deepEqual(exportadas.sort(), ['cancelarMiPedido', 'confirmarMontoPedido', 'renovarQrDeMiPedido'])
+  assert.deepEqual(exportadas.sort(), ['cancelarMiPedido', 'confirmarMontoPedido', 'enviarComprobanteDePedido', 'renovarQrDeMiPedido'])
   // La empresa sale del pedido propio; jamás de lo que mande el navegador.
   assert.doesNotMatch(s, /entrada\.companyId|\be\.companyId|companyId:\s*texto\(/)
   // Cada acción sobre un pedido ya existente lo busca entre MIS fichas antes de tocarlo.

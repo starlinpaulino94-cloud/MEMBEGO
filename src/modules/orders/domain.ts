@@ -68,6 +68,8 @@ export const ESTADOS_AJUSTABLES: readonly MembegoOrderStatus[] = ['AWAITING_MERC
  * sirve (sube el nivel de verificación).
  */
 export const ESTADOS_CONFIRMABLES: readonly MembegoOrderStatus[] = ['IN_PROGRESS', 'READY', 'COMPLETED']
+/** Estados en los que un pedido por transferencia sigue esperando el dinero del cliente (si no hay pago registrado). */
+export const ESTADOS_CON_TRANSFERENCIA_PENDIENTE: readonly MembegoOrderStatus[] = ['AWAITING_MERCHANT', 'IN_PROGRESS', 'READY']
 /** Estados en los que se puede registrar el pago hecho fuera de la plataforma. */
 export const ESTADOS_CON_PAGO_REGISTRABLE: readonly MembegoOrderStatus[] = ['READY', 'COMPLETED']
 

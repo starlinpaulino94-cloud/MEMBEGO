@@ -10,5 +10,5 @@
 /** Bucket privado donde viven comprobantes de pago y adjuntos de soporte. */
 export const BUCKET_COMPROBANTES = 'comprobantes'
 
-/** A qué se adjunta el comprobante. Determina quién puede subirlo y verlo. */
-export type TipoComprobante = 'membresia' | 'compra' | 'soporte' | 'pedido' | 'pago' | 'supply-v2'
+/** A qué se adjunta el comprobante. Determina quién puede subirlo y verlo. `pedido` es de Supply; el de una tienda es `pedido-tienda`. */
+export type TipoComprobante = 'membresia' | 'compra' | 'soporte' | 'pedido' | 'pedido-tienda' | 'pago' | 'supply-v2'

@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { asegurarEmpresaProveedora, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, fichaDeLaApp } from './supply-v2-sesion'
+import { compraEnEstado } from './ficha-arnes'
 
 /**
  * MEMBEGO SUPPLY · SLICE 8 de punta a punta en navegador.
@@ -296,7 +297,7 @@ async function recorridoCompleto(browser: Browser) {
   // ── 7 · paga y finanzas confirma ────────────────────────────────────────
   await cliente.locator('#referenciaPago').fill(`MEM-${d.sufijo}`)
   await cliente.getByTestId('btn-avisar-pago').click()
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pago en revisión')
+  await compraEnEstado(cliente, 'Pago en revisión')
 
   await finanzas.goto('/superadmin/supply/ofertas/ventas')
   const venta = finanzas.getByTestId('pagos-por-revisar').getByTestId('venta').filter({ hasText: `MEM-${d.sufijo}` })
@@ -328,7 +329,7 @@ async function recorridoCompleto(browser: Browser) {
   // de pulsar `cliente` y a veces llega antes de que la venta esté «por
   // revisar». El fallo parece de la pantalla de finanzas y es una carrera de la
   // prueba. (La misma familia de carrera estaba en los slices 6, 7 y 8.)
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pago en revisión')
+  await compraEnEstado(cliente, 'Pago en revisión')
   await finanzas.goto('/superadmin/supply/ofertas/ventas')
   const venta2 = finanzas.getByTestId('pagos-por-revisar').getByTestId('venta').filter({ hasText: `PTS-${d.sufijo}` })
   await venta2.getByTestId('btn-confirmar-pago').click()

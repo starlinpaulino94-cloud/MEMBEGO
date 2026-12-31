@@ -65,7 +65,7 @@ export async function getCompanyResenas(
 export interface MiResenaInfo {
   /** ¿El visitante es cliente de esta empresa? (condición para opinar). */
   esCliente: boolean
-  resena: { rating: number; comment: string | null } | null
+  resena: { rating: number; comment: string | null; updatedAt: Date } | null
 }
 
 /** Reseña propia del visitante + si puede opinar (es cliente de la empresa). */
@@ -84,7 +84,7 @@ export async function getMiResena(
     const r = await conEmpresa(companyId, (tx) =>
       tx.companyRating.findUnique({
         where: { companyId_clienteId: { companyId, clienteId: cliente.id } },
-        select: { rating: true, comment: true },
+        select: { rating: true, comment: true, updatedAt: true },
       })
     )
     return { esCliente: true, resena: r ?? null }
