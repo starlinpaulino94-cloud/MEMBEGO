@@ -17,12 +17,10 @@ import type { FichaDeExcursionDatos } from '@/modules/comercio/ficha-excursion'
  *   · la app del cliente (`/cliente/...`) pone ahí el formulario de reserva;
  *   · la landing pone el traspaso a la app (`TraspasoALaApp`).
  *
- * `corazon` es el botón de guardar del diseño nuevo, sobre la portada; la landing y el diseño de hoy no lo pasan.
- *
  * Por eso este componente puede usarse en los dos espacios sin que la landing arrastre ninguna operación: no importa
  * ni una.
  */
-export function FichaDeExcursion({ ficha, espacio, ranuraReserva, corazon = null }: { ficha: FichaDeExcursionDatos; espacio: Espacio; ranuraReserva: ReactNode; corazon?: ReactNode }) {
+export function FichaDeExcursion({ ficha, espacio, ranuraReserva }: { ficha: FichaDeExcursionDatos; espacio: Espacio; ranuraReserva: ReactNode }) {
   const { company, exc, config, precioDesde, galeria } = ficha
   return (
     <div className="min-h-screen bg-background">
@@ -54,7 +52,6 @@ export function FichaDeExcursion({ ficha, espacio, ranuraReserva, corazon = null
                   sizes="(max-width: 1024px) 100vw, 60vw"
                   priority
                 />
-                {corazon}
               </div>
             )}
 

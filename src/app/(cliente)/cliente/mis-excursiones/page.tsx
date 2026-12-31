@@ -3,6 +3,10 @@ import { redirect } from 'next/navigation'
 import Image from 'next/image'
 import { CalendarDays, Clock, Users, Ticket, Compass, ChevronRight } from 'lucide-react'
 import { getUser } from '@/lib/auth'
+import { BoletosNuevo } from '@/components/cliente/excursiones/BoletosNuevo'
+import { hoyDeLaPlataforma } from '@/modules/excursiones/lista-nueva'
+import { misBoletos } from '@/modules/excursiones/reservas/boletos'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { sinEmpresa } from '@/lib/tenant'
 import { reservasCliente } from '@/modules/excursiones/reservas/queries'
 import { formatMoney, formatDate } from '@/lib/format'
@@ -23,6 +27,7 @@ const TONO_CLASE: Record<string, string> = {
 export default async function MisExcursionesPage() {
   const user = await getUser()
   if (!user) redirect('/login')
+  if (await redisenoEncendido(user.email)) return <BoletosNuevo boletos={await misBoletos(user.supabaseId)} hoy={hoyDeLaPlataforma()} />
 
   // Obtener TODAS las fichas de cliente del usuario (en todas las empresas).
   //

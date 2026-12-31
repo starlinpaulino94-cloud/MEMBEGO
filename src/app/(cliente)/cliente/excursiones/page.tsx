@@ -18,6 +18,9 @@ import {
   type ExcursionFeed,
 } from '@/modules/excursiones/catalogo/cliente-queries'
 import { cn } from '@/lib/utils'
+import { ExcursionesNuevo } from '@/components/cliente/excursiones/ExcursionesNuevo'
+import { excursionesParaLista } from '@/modules/excursiones/lista-nueva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { ExcursionCard, type ExcursionCardData } from '@/components/public/ExcursionCard'
 import { EmptyState } from '@/components/system/EmptyState'
 import { PageHeader } from '@/components/ui/page-header'
@@ -86,6 +89,13 @@ export default async function ExcursionesDisponiblesPage({
   const empresa = soloTexto(params.empresa)
   const stock = soloTexto(params.stock)
   const buscando = Boolean(q || categoria || empresa || stock)
+
+  if (await redisenoEncendido(user.email)) {
+    const base = { empresaId: empresa || undefined, soloConStock: stock === '1' }
+    // Lo que se escribió se busca además en el servidor: la lista trae las más nuevas, no todas.
+    const [todas, halladas] = await Promise.all([buscarExcursionesCliente(base), q ? buscarExcursionesCliente({ ...base, texto: q }) : []])
+    return <ExcursionesNuevo lista={excursionesParaLista([...todas, ...halladas])} volver="/cliente/menu" texto={q} filtro={categoria} />
+  }
 
   let feed: ExcursionFeed | null = null
   let categorias: { slug: string; name: string }[] = []

@@ -9,6 +9,7 @@ export const SIN_CONEXION = 'No se pudo completar. Revisa tu conexión e intenta
 interface Respuesta {
   readonly success?: boolean
   readonly error?: string
+  readonly mensaje?: string
 }
 
 export function formulario(campos: Record<string, string | null | undefined>): FormData {
@@ -21,11 +22,11 @@ export function formulario(campos: Record<string, string | null | undefined>): F
 export function useAccion() {
   const router = useRouter()
   const [ocupado, empezar] = useTransition()
-  const hacer = (accion: () => Promise<Respuesta>, exito: string, despues?: () => void) =>
+  const hacer = (accion: () => Promise<Respuesta>, exito: string | ((r: Respuesta) => string), despues?: () => void) =>
     empezar(async () => {
       const r = await accion().catch((): Respuesta => ({ error: SIN_CONEXION }))
       if (r.success) {
-        toast.success(exito)
+        toast.success(typeof exito === 'string' ? exito : exito(r))
         despues?.()
       } else {
         toast.error(r.error ?? SIN_CONEXION)

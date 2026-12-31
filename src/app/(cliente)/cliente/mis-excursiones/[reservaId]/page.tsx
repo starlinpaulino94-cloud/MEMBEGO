@@ -4,6 +4,11 @@ import Image from 'next/image'
 import { ArrowLeft, CalendarDays, Clock, MapPin, Users, CreditCard, Check, X, Shield, Compass } from 'lucide-react'
 import { getUser } from '@/lib/auth'
 import { sinEmpresa } from '@/lib/tenant'
+import { toQrDataUrl } from '@/lib/qr'
+import { BoletoNuevo } from '@/components/cliente/excursiones/BoletoNuevo'
+import { codigoDeCheckin } from '@/modules/excursiones/checkin/nucleo'
+import { boletoParaCambiar } from '@/modules/excursiones/reservas/boletos'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { reservaCliente } from '@/modules/excursiones/reservas/queries'
 import { formatMoney, formatDate } from '@/lib/format'
 import {
@@ -71,6 +76,24 @@ export default async function ReservaDetallePage({ params }: ReservaDetallePageP
   const tono = TONO_RESERVA[reserva.estado as keyof typeof TONO_RESERVA] ?? 'neutral'
 
   const config = await getExcursionesConfig(reserva.companyId)
+
+  if (await redisenoEncendido(user.email)) {
+    const [empresa, cambiar] = await Promise.all([
+      sinEmpresa('boleto: el nombre del negocio de MI reserva', (tx) => tx.company.findUnique({ where: { id: reserva.companyId }, select: { name: true } })),
+      boletoParaCambiar(user.supabaseId, reserva.id),
+    ])
+    const token = checkinToken?.replace(/^EXC:/, '')
+    return (
+      <BoletoNuevo
+        key={reserva.updatedAt.getTime()}
+        b={data}
+        negocio={empresa?.name ?? ''}
+        imagen={token ? await toQrDataUrl(codigoDeCheckin(token), 350) : null}
+        cambiar={cambiar ? { reserva: cambiar.reserva, puede: cambiar.modificable, porQueNo: cambiar.porQueNo } : null}
+        notas={config.notasPoliticas}
+      />
+    )
+  }
   const ahora = new Date()
   const { modificable, horasRestantes } = esModificable(
     reserva.fecha,

@@ -202,5 +202,7 @@ test('la tabla de guardados nace con RLS, y la política es la misma en la migra
 
 test('el corazón de una excursión solo sale con el diseño encendido', () => {
   const pagina = readFileSync('src/app/(cliente)/cliente/empresas/[companySlug]/excursiones/[excursionSlug]/page.tsx', 'utf8')
-  assert.match(pagina, /redisenoEncendido\(user\.email\)\) \? user\.metadata\.dbUserId : null/)
+  // El corazón va dentro de la ficha nueva, y la ficha nueva solo se devuelve con el interruptor.
+  assert.match(pagina, /if \(user && \(await redisenoEncendido\(user\.email\)\)\) \{[\s\S]*?return <ExcursionNueva [^\n]*<BotonGuardar[^\n]*\n  \}/)
+  assert.equal(pagina.split('<BotonGuardar').length, 2)
 })

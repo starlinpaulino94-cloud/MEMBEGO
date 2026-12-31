@@ -1475,3 +1475,54 @@
     & .gan-bienvenida .env-cabeza { padding-top: 3rem; }
   }
 }
+
+/* 18 · CITAS Y EXCURSIONES. Medidas de `.edi`, `.cant`, `.g2`, `.li` y `.tk` de la demo. */
+:root:has([data-rediseno]) {
+  & .exc-tarjetas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; }
+  & .exc-busca { background: var(--muted); color: inherit; }
+  & .exc-busca svg { flex: none; width: 1.0625rem; height: 1.0625rem; }
+  & .exc-busca input { width: 100%; min-width: 0; height: 100%; border: 0; background: none; outline: 0; font-size: max(1rem, 16px); }
+  & .exc-busca input::placeholder { color: var(--ini-suave); opacity: 1; }
+  & .exc-busca:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+  & .exc-lista .des-edi { min-height: 11.8125rem; }
+
+  /* El contador de la demo */
+  & .exc-quienes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  & .exc-contador { display: flex; align-items: center; justify-content: space-between; gap: 0.625rem; }
+  & .exc-contador .des-x > * { display: block; }
+  & .exc-cant { display: flex; flex: none; align-items: center; border-radius: 0.75rem; background: #fff; color: var(--ini-tinta); font-weight: 700; }
+  & .car-hoja .exc-cant { background: var(--muted); color: inherit; }
+  & .exc-cant button { width: 2.75rem; height: 2.75rem; font-size: 1.125rem; text-align: center; }
+  & .exc-cant button:disabled { opacity: 0.35; }
+  & .exc-cant output { min-width: 1.25rem; text-align: center; font-variant-numeric: tabular-nums; }
+
+  /* Cómo va el día */
+  & .des-c.exc-pasos { display: block; padding-block: 0.125rem; }
+  & .exc-pasos > li { display: flex; align-items: center; gap: 0.625rem; min-height: 2.875rem; padding-block: 0.5625rem; }
+  & .exc-pasos > li + li { border-top: 1px solid #1a0f3a14; }
+  & .exc-pasos b { flex: none; width: 5.25rem; }
+  & .exc-notas { white-space: pre-line; }
+  & .des-c.exc-incluye { display: grid; }
+  & .des-chips label:has(:checked) { background: var(--ini-tinta); color: #fff; }
+  & .des-chips label:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+  /* Tu boleto */
+  & .exc-talon { width: 100%; padding-bottom: 0.6875rem; border-bottom: 2px dashed #cfc9db; text-align: center; }
+  & .des .exc-talon h2 { font-family: var(--rd-letra-titulo); font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance; }
+  & .exc-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; width: 100%; text-align: left; }
+  & .exc-datos dt { font-size: 0.8125rem; }
+  & .exc-datos dd { font-weight: 700; }
+  & .exc-detalle.exc-detalle { justify-items: stretch; text-align: left; }
+  & .mem-vio .exc-detalle .des-sec { color: var(--ini-tinta); }
+  & .exc-detalle .ini-pill { width: 100%; min-height: 2.75rem; background: #ede7ff; color: #4a1cd1; }
+
+  /* Citas */
+  & .cit-fila { width: 100%; text-align: left; }
+  & .cit-fila .des-x > * { display: block; }
+  & .cit-estado { color: var(--ini-suave); font-size: 0.8125rem; font-weight: 600; }
+  & .cit-estado[data-tono="bien"] { color: var(--success); }
+
+  @media (min-width: 64rem) {
+    & .exc-lista > * { width: 100%; max-width: 40rem; margin-inline: auto; }
+  }
+}

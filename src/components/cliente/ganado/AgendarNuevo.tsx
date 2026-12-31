@@ -32,7 +32,8 @@ export function AgendarNuevo({ a, aqui, destino }: { a: AgendaVista; aqui: strin
   const confirmar = (cuando: string) =>
     hacer(
       () => reservarCita({}, formulario({ empresaId: a.empresaId, compraId: a.compraId, fecha: a.dia, hora: cuando, sucursalId: sucursal })),
-      'Cita confirmada',
+      // Si el negocio confirma a mano, la cita todavía no está confirmada: se dice lo que contesta el servidor.
+      (r) => r.mensaje ?? 'Cita reservada',
       () => router.push(destino),
     )
 

@@ -1,7 +1,12 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { getUser } from '@/lib/auth'
 import { SITE_NAME } from '@/lib/site'
 import { cargarExcursionesDeEmpresa } from '@/modules/comercio/lista-excursiones'
+import { rutaDeEmpresa } from '@/modules/comercio/rutas'
+import { excursionesParaLista } from '@/modules/excursiones/lista-nueva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { ExcursionesNuevo } from '@/components/cliente/excursiones/ExcursionesNuevo'
 import { ListaDeExcursionesDeEmpresa } from '@/components/excursiones/ListaDeExcursionesDeEmpresa'
 
 export const dynamic = 'force-dynamic'
@@ -28,5 +33,15 @@ export default async function ExcursionesDeEmpresaEnLaAppPage({
   const enlaceVendedor = typeof sp?.e === 'string' ? sp.e : undefined
   const datos = await cargarExcursionesDeEmpresa(companySlug)
   if (!datos) notFound()
+  const user = await getUser()
+  if (user && (await redisenoEncendido(user.email))) {
+    return (
+      <ExcursionesNuevo
+        titulo={`Excursiones de ${datos.company.name}`}
+        lista={excursionesParaLista(datos.excursiones, enlaceVendedor ? `e=${encodeURIComponent(enlaceVendedor)}` : undefined)}
+        volver={rutaDeEmpresa('app', companySlug)}
+      />
+    )
+  }
   return <ListaDeExcursionesDeEmpresa datos={datos} espacio="app" enlaceVendedor={enlaceVendedor} />
 }
