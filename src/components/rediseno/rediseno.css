@@ -1078,3 +1078,83 @@
     & .car-hoja { width: 100%; max-width: 32rem; margin-inline: auto; }
   }
 }
+
+/* 13 · PAGAR Y «PEDIDO ENVIADO». Medidas de `.cs`, `.cair`, `.cbd`, `.cpg`, `.cpie` y `.vio` de la demo. */
+:root:has([data-rediseno]) {
+  & .pag { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 7.5rem); }
+  /* El título queda en el centro de verdad: a la derecha se reserva lo que ocupa «volver». */
+  & .pag-tit { padding-right: 3.5rem; }
+  & .pag-banda { display: flex; align-items: center; justify-content: center; min-height: 2.125rem; margin: 0.125rem var(--ini-borde) 0; padding: 0 0.5rem; border-radius: 0.6875rem; box-shadow: inset 0 0 0 1.5px var(--success); color: var(--success); font-size: 0.75rem; font-weight: 600; text-align: center; }
+  & .pag-fallo { display: grid; justify-items: start; gap: 0.375rem; margin: 0.625rem var(--ini-borde) 0; padding: 0.6875rem 0.8125rem; border-radius: 0.875rem; box-shadow: inset 0 0 0 1.5px var(--destructive); font-size: 0.8125rem; }
+  & .pag-fallo > b { color: var(--destructive); font-weight: 700; }
+  & .pag-fallo ul { display: grid; gap: 0.375rem; }
+
+  & .pag-seccion { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4375rem; padding: 0.6875rem var(--ini-borde) 0.8125rem; }
+  & :is(.pag-raya, .pag-seccion) + .pag-seccion { border-top: 0.5rem solid var(--card); }
+  & .des :is(.pag-seccion h2, .pag-seccion legend) { font-family: var(--rd-letra-titulo); font-size: 1rem; font-weight: 700; }
+  /* La leyenda va por encima del borde por costumbre de los navegadores: flotando ocupa su renglón como un título. */
+  & .pag-seccion legend { float: left; width: 100%; }
+  & .des .pag-seccion h3 { padding-top: 0.25rem; font-family: inherit; font-size: 0.8125rem; font-weight: 700; }
+  & .des .pag-seccion .ini-mut { white-space: normal; }
+  & .pag-donde { display: flex; align-items: center; gap: 0.5rem; min-height: 2.875rem; padding-top: 0.375rem; }
+  & .pag-donde > svg { flex: none; align-self: flex-start; width: 1.25rem; height: 1.25rem; color: var(--primary); }
+  & .pag-donde > span > * { display: block; }
+  & .pag-raya { height: 0.375rem; background: repeating-linear-gradient(-55deg, var(--primary) 0 20px, #fff 20px 32px, var(--rd-amarillo) 32px 52px, #fff 52px 64px); }
+
+  & .pag-campo { display: grid; gap: 0.375rem; font-size: 0.8125rem; font-weight: 600; }
+  & .pag-campo :is(input, select) { width: 100%; min-height: 2.75rem; padding: 0.5625rem 0.75rem; border: 0; border-radius: 0.8125rem; background: var(--card); box-shadow: inset 0 0 0 1.5px #cfc9db; color: inherit; font-size: max(1rem, 16px); font-weight: 500; text-overflow: ellipsis; appearance: none; }
+  & .pag-campo input::placeholder { color: var(--ini-suave); opacity: 1; }
+  & .pag-lista { position: relative; }
+  & .pag-lista select { padding-right: 2.25rem; }
+  & .pag-lista svg { position: absolute; top: 50%; right: 0.75rem; width: 1rem; height: 1rem; translate: 0 -50%; pointer-events: none; }
+
+  & .pag-fila, & .pag-fila + .pag-fila { padding-block: 0.4375rem; border: 0; }
+  & .pag-fila .car-foto { width: 4.6875rem; height: 4.6875rem; }
+
+  /* El círculo es un botón de opción de verdad: se elige también con las flechas del teclado. */
+  & .pag-forma { display: flex; align-items: center; gap: 0.625rem; min-height: 3.375rem; padding-block: 0.375rem; cursor: pointer; }
+  & .pag-forma:has(+ .pag-forma) { border-bottom: 1px solid var(--rd-linea); }
+  & .pag-forma input { flex: none; width: 1.3125rem; height: 1.3125rem; margin: 0; border: 2px solid #8e889b; border-radius: 50%; appearance: none; }
+  & .pag-forma input:checked { border: 0.40625rem solid var(--primary); }
+  & .pag-forma > span:last-child > * { display: block; }
+  & .pag-icono { display: grid; flex: none; place-items: center; width: 2.625rem; height: 1.875rem; border-radius: 0.5rem; box-shadow: inset 0 0 0 1.5px #cfc9db; }
+  & .pag-icono svg { width: 1.25rem; height: 1.25rem; }
+
+  & .pag-pie { position: fixed; right: 0; bottom: 0; left: 0; z-index: 30; padding: 0.5rem 0.6875rem calc(env(safe-area-inset-bottom, 0px) + 0.6875rem); background: #fff; box-shadow: 0 -10px 24px -14px #1a0f3a4d; }
+  & .pag-pie > div { display: flex; align-items: center; gap: 0.625rem; padding: 1.25rem 0 0 0.125rem; }
+  & .pag-pie .des-cta { min-height: 3.125rem; padding-block: 0.375rem; line-height: 1.15; }
+  & .pag-pie small { display: block; font-family: var(--font-sans), sans-serif; font-size: 0.75rem; font-weight: 500; line-height: 1.2; }
+
+  /* Pantalla violeta entera: el fondo es el de la página, para que no asome otro color al estirarla. */
+  &:has(.env), &:has(.env) body { background: var(--primary); }
+  &:has(.env) .con-dock-inferior { padding-bottom: 0; }
+  & .env { min-height: 100svh; padding-bottom: 1.5rem; background: var(--primary); color: #fff; }
+  & .env-cabeza { display: grid; justify-items: center; gap: 0.6875rem; padding: calc(env(safe-area-inset-top, 0px) + 5.3125rem) 1.25rem 2.75rem; text-align: center; }
+  & .env-cabeza > span { display: grid; place-items: center; width: 5.3125rem; height: 5.3125rem; border-radius: 50%; background: var(--rd-amarillo); color: var(--rd-amarillo-tinta); }
+  & .env-cabeza svg { width: 2.8125rem; height: 2.8125rem; }
+  & .des.env .env-cabeza h1 { font-family: var(--rd-letra-titulo); font-size: 1.875rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+  & .env-cabeza p { max-width: 20rem; font-size: 0.9375rem; }
+  & .env .des-c { background: #fff; }
+  & .env :is(.des-c, .ini-ag) { color: var(--ini-tinta); }
+  & .env .env-seguir.env-seguir { background: #fff; color: var(--primary); }
+  & .env .des-vit { border-top: 0; }
+  & .env .des-vit, & .env .des-vit :is(h2, h3, b, s, p, .ini-mut, .ini-pr) { color: #fff; }
+
+  /* El estado de un pedido */
+  & .ped-estado { display: inline-block; margin-top: 0.1875rem; padding: 0.25rem 0.5rem; border-radius: 0.5rem; background: var(--rd-linea); font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+  & .ped-estado[data-tono="espera"] { background: var(--rd-amarillo); color: var(--rd-amarillo-tinta); }
+  & .ped-estado[data-tono="va"] { background: var(--accent); color: var(--primary); }
+  & .ped-estado[data-tono="bien"] { background: #d9f5e6; color: #07402a; }
+  & .ped-estado[data-tono="mal"] { background: var(--danger-soft); color: var(--danger-ink); }
+
+  @media (min-width: 64rem) {
+    & .pag { max-width: 40rem; padding-bottom: 8rem; }
+    & .pag-pie { right: auto; bottom: 0.625rem; left: 50%; width: min(38rem, calc(100% - 2rem)); padding-inline: 1rem; border-radius: 1.5625rem; box-shadow: var(--rd-sombra-barra); translate: -50% 0; }
+    /* En computadora el encabezado sigue arriba: lo violeta es una hoja, no la página. */
+    &:has(.env), &:has(.env) body { background: var(--background); }
+    &:has(.env) .con-dock-inferior { padding-bottom: 2rem; }
+    & .env { min-height: 0; margin: 1rem 0 0; border-radius: 1.625rem; }
+    & .env-cabeza { padding-top: 3.5rem; }
+    & .env > .des-pad { width: 100%; max-width: 40rem; margin-inline: auto; }
+  }
+}

@@ -11,7 +11,7 @@ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { compartirMiCarrito } from '@/modules/checkout/carrito-actions'
 import { cuentaDeFila, ponerOfertas, sePuedePedir, type Fila, type TotalPorMoneda } from '@/modules/checkout/carrito-nuevo'
 import type { CarritoParaCompartir } from '@/modules/checkout/compartir'
-import { rutaDeCarritoCompartido, rutaDePago } from '@/modules/comercio/rutas'
+import { rutaDeCarritoCompartido } from '@/modules/comercio/rutas'
 import { Casillero, dinero, dineros, FilaSencilla } from './piezas'
 
 /** La hoja que sube desde abajo, igual para todo el carrito. */
@@ -110,24 +110,6 @@ export function HojaOpcion({ f, alElegir, cerrar }: { f: Fila; alElegir: (varian
           </button>
         ))}
       </div>
-    </Hoja>
-  )
-}
-
-/** Son varias tiendas: cada una tiene su pedido y se paga por separado. */
-export function HojaTiendas({ tiendas, cerrar }: { tiendas: readonly { slug: string; nombre: string; total: string }[]; cerrar: () => void }) {
-  return (
-    <Hoja titulo={`Son ${tiendas.length} pedidos, uno por tienda.`} cerrar={cerrar}>
-      <ul className="car-menu">
-        {tiendas.map((t) => (
-          <li key={t.slug}>
-            <Link href={rutaDePago(t.slug)}>
-              <span>{t.nombre}</span>
-              <b className="ini-pr">{t.total}</b>
-            </Link>
-          </li>
-        ))}
-      </ul>
     </Hoja>
   )
 }

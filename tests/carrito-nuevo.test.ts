@@ -8,9 +8,12 @@ import {
   cuentaDeFila,
   elegir,
   elegirSolo,
+  formasDePago,
+  juntarNombres,
+  montoDelPedido,
+  porTienda,
   esCodigoDeCarrito,
   leerEleccion,
-  lineasElegidas,
   pasarAlCarrito,
   ponerOfertas,
   precioDeUna,
@@ -89,10 +92,22 @@ test('«Antes de que se acabe» solo dice lo que es verdad: pocas existencias y 
   assert.deepEqual(avisosDelCarrito(armar(carrito({ a: { v1: 1, v2: 1, v3: 1, v4: 1 } }), ts), ahora), ['Quedan 5 de Celular', 'El precio de Jeans termina el 4 ene'])
 })
 
+test('pagar varias tiendas: un pedido por cada una, y solo las formas de pago que aceptan todas', () => {
+  const ts = [tienda('a', { v1: articulo({ precio: 100 }), v2: articulo({ precio: 50.5 }) }), tienda('b', { v3: articulo({ precio: 30 }) })]
+  const grupos = porTienda(armar(carrito({ a: { v1: 2, v2: 1 }, b: { v3: 1 } }), ts))
+  assert.deepEqual(grupos.map((g) => [g.slug, g.filas.length, montoDelPedido(g.filas)]), [['a', 2, '250.50'], ['b', 1, '30.00']])
+  const con = { nombre: 'Tecno', transferencia: true }
+  const sin = { nombre: 'Café', transferencia: false }
+  assert.deepEqual(formasDePago([con]), { metodos: ['TRANSFERENCIA', 'AL_RECOGER'], sinTransferencia: [] })
+  assert.deepEqual(formasDePago([con, sin]), { metodos: ['AL_RECOGER'], sinTransferencia: ['Café'] })
+  assert.equal(juntarNombres(['A']), 'A')
+  assert.equal(juntarNombres(['A', 'B', 'C']), 'A, B y C')
+})
+
 test('lo nuevo entra elegido; se deja fuera por producto, y «Comprar» pide solo eso', () => {
   const c = carrito({ a: { v1: 1, v2: 1 }, b: { v3: 1 } })
   let e = elegir(leerEleccion(null), ['v2'], false)
-  assert.deepEqual(lineasElegidas(lineasDe(c, 'a'), e).map((l) => l.varianteId), ['v1'])
+  assert.deepEqual(e.fuera, ['v2'])
   e = elegir(e, ['v2'], true)
   assert.deepEqual(e.fuera, [])
   assert.deepEqual(elegirSolo(e, c, 'v3').fuera, ['v1', 'v2'])
@@ -156,7 +171,7 @@ test('las acciones exigen cuenta de cliente y límite antes de leer nada, y toma
 })
 
 test('el pago del diseño de hoy sigue pidiendo todo: solo el nuevo mira la elección', () => {
-  const pagar = limpio('src/components/checkout/PagarFormulario.tsx')
-  assert.match(pagar, /soloElegidas \? lineasElegidas\(todas, eleccion\) : todas/)
-  assert.match(limpio('src/app/(cliente)/cliente/carrito/pagar/[companySlug]/page.tsx'), /soloElegidas=\{await redisenoEncendido\(/)
+  assert.doesNotMatch(limpio('src/components/checkout/PagarFormulario.tsx'), /eleccion|fuera/i)
+  assert.match(limpio('src/components/cliente/carrito/pagar/PagarNuevo.tsx'), /sePuedePedir\(f\) && !eleccion\.fuera\.includes\(f\.varianteId\)/)
+  assert.match(limpio('src/app/(cliente)/cliente/carrito/pagar/[companySlug]/page.tsx'), /if \(await redisenoEncendido\(user\?\.email\)\) \{/)
 })

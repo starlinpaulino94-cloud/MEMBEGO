@@ -24,6 +24,17 @@ export const ETIQUETA_ESTADO: Record<MembegoOrderStatus, string> = {
   REFUNDED: 'Reembolsado',
 }
 
+/** Cómo se llama cada estado en el diseño nuevo del cliente, y su color: `espera` amarillo, `va` violeta, `bien` verde, `mal` rojo. */
+export const ESTADO_PARA_EL_CLIENTE: Record<MembegoOrderStatus, { texto: string; tono: 'espera' | 'va' | 'bien' | 'mal' }> = {
+  CREATED: { texto: 'Por aceptar', tono: 'espera' },
+  AWAITING_MERCHANT: { texto: 'Por aceptar', tono: 'espera' },
+  IN_PROGRESS: { texto: 'Preparando', tono: 'va' },
+  READY: { texto: 'Listo para recoger', tono: 'va' },
+  COMPLETED: { texto: 'Entregado', tono: 'bien' },
+  CANCELLED: { texto: 'Cancelado', tono: 'mal' },
+  REFUNDED: { texto: 'Reembolsado', tono: 'mal' },
+}
+
 export type VarianteBadge = 'default' | 'secondary' | 'destructive' | 'warning' | 'success' | 'outline'
 
 export const BADGE_ESTADO: Record<MembegoOrderStatus, VarianteBadge> = {
@@ -97,6 +108,14 @@ export function formatearMonto(monto: number | string, moneda = 'DOP'): string {
 export function formatearFechaHora(d: Date | string): string {
   const fecha = typeof d === 'string' ? new Date(d) : d
   return fecha.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+/** «Hoy, 9:12 a. m.» o «29 dic, 9:12 a. m.», en hora dominicana. */
+export function cuandoCorto(d: Date, ahora: Date): string {
+  const zona = { timeZone: 'America/Santo_Domingo' } as const
+  const dia = (x: Date) => x.toLocaleDateString('en-CA', zona)
+  const hora = d.toLocaleTimeString('es-DO', { hour: 'numeric', minute: '2-digit', ...zona })
+  return `${dia(d) === dia(ahora) ? 'Hoy' : d.toLocaleDateString('es-DO', { day: 'numeric', month: 'short', ...zona })}, ${hora}`
 }
 
 /** Los pasos del camino feliz, para el indicador de progreso (un pedido cancelado o reembolsado se pinta aparte). */

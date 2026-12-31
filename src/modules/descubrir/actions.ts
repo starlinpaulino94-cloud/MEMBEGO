@@ -6,7 +6,7 @@ import { requireRole } from '@/lib/auth/guards'
 import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
 import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
 import { ponerGuardado } from './guardados'
-import { combinanCon } from './datos'
+import { combinanCon, MAX_PARECIDOS } from './datos'
 import { esTipoGuardado, MAX_VISTOS, type TipoGuardado } from './reglas'
 
 /**
@@ -21,6 +21,14 @@ export async function productosVistos(ids: string[]): Promise<ProductoDelInicio[
   const productos = await cargarProductos({ ids: pedidos })
   const porId = new Map(productos.map((p) => [p.id, p]))
   return pedidos.flatMap((id) => porId.get(id) ?? [])
+}
+
+/** «Sigue mirando»: lo último que se abrió en este teléfono y después lo demás, sin lo que se acaba de comprar ni lo agotado. */
+export async function sigueMirando(vistos: string[], comprados: string[]): Promise<ProductoDelInicio[]> {
+  const [abiertos, todos] = await Promise.all([productosVistos(vistos), cargarProductos().catch(() => [])])
+  const ya = new Set(Array.isArray(comprados) ? comprados : [])
+  const unicos = new Map([...abiertos, ...todos].map((p) => [p.id, p]))
+  return [...unicos.values()].filter((p) => !p.agotado && !ya.has(p.id)).slice(0, MAX_PARECIDOS)
 }
 
 /**

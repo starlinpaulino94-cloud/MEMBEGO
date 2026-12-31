@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Check, ChevronRight, ChevronUp, Clock, List } from 'lucide-react'
+import { ChevronRight, Clock, List } from 'lucide-react'
 import { toast } from 'sonner'
 import { cambiarEleccion } from '@/components/checkout/eleccion'
 import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
@@ -14,16 +14,16 @@ import { useExcursionCart } from '@/components/excursiones/ExcursionCarritoConte
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { avisosDelCarrito, elegir, sePuedePedir, totales, unidades, type Fila } from '@/modules/checkout/carrito-nuevo'
 import { cambiarOpcion, fijarCantidad, quitarVarios } from '@/modules/checkout/domain'
-import { rutaDeEmpresa, rutaDePago } from '@/modules/comercio/rutas'
+import { RUTA_PAGO, rutaDeEmpresa } from '@/modules/comercio/rutas'
 import { combinaConMiCarrito, guardarVarios } from '@/modules/descubrir/actions'
 import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'
 import { ExcursionesDelCarrito } from './ExcursionesDelCarrito'
 import { FilaDelCarrito, type HojaDeFila } from './FilaDelCarrito'
-import { HojaAdministrar, HojaCompartir, HojaDescuento, HojaMenu, HojaOpcion, HojaResumen, HojaTiendas } from './Hojas'
-import { Casillero, dinero, dineros } from './piezas'
+import { HojaAdministrar, HojaCompartir, HojaDescuento, HojaMenu, HojaOpcion, HojaResumen } from './Hojas'
+import { Ahorro, Casillero, TotalElegido } from './piezas'
 import { useCarritoAlDetalle } from './useCarritoAlDetalle'
 
-type Abierta = { de: 'administrar' | 'compartir' | 'resumen' | 'tiendas' } | { de: HojaDeFila; varianteId: string }
+type Abierta = { de: 'administrar' | 'compartir' | 'resumen' } | { de: HojaDeFila; varianteId: string }
 
 /** EL CARRITO DE LA DEMO: se elige qué pedir ahora y lo demás se queda guardado aquí. */
 export function CarritoNuevo() {
@@ -86,18 +86,15 @@ export function CarritoNuevo() {
 
   const pedibles = filas.filter(sePuedePedir)
   const cuenta = totales(elegidas)
-  const ahorro = cuenta.filter((t) => t.normal > t.paga)
   const avisos = avisosDelCarrito(filas, en)
   const tiendas = [...new Set(filas.map((f) => f.slug))]
   const deUna = hoja && 'varianteId' in hoja ? filas.find((f) => f.varianteId === hoja.varianteId) : undefined
   const cerrar = () => setHoja(null)
 
   const pedir = () => {
-    const suyas = [...new Set(elegidas.map((f) => f.slug))]
     // Lo que ya no está disponible se queda en el carrito: si fuera al pago, lo detendría.
     marcar(filas.filter((f) => !sePuedePedir(f)), false)
-    if (suyas.length === 1) router.push(rutaDePago(suyas[0]!))
-    else setHoja({ de: 'tiendas' })
+    router.push(RUTA_PAGO)
   }
 
   const fila = (f: Fila) => (
@@ -209,21 +206,9 @@ export function CarritoNuevo() {
       <Vitrina titulo={vitrina.titulo} productos={vitrina.productos} />
 
       <div className="car-barra">
-        <button type="button" className="car-total" onClick={() => setHoja({ de: 'resumen' })} aria-label={`Total ${dineros(cuenta, 'paga')}, ver detalle`}>
-          {ahorro.length > 0 ? <s className="car-antes">{dineros(cuenta, 'normal')}</s> : null}
-          <span>
-            <b className="ini-pr" data-testid="carrito-total">
-              {dineros(cuenta, 'paga')}
-            </b>
-            <ChevronUp aria-hidden />
-          </span>
-        </button>
+        <TotalElegido cuenta={cuenta} prueba="carrito-total" abrir={() => setHoja({ de: 'resumen' })} />
         <div className="car-ir">
-          {ahorro.length > 0 ? (
-            <span className="car-ahorro">
-              <Check aria-hidden /> Ahorras {ahorro.map((t) => dinero(t.normal - t.paga, t.moneda)).join(' + ')}
-            </span>
-          ) : null}
+          <Ahorro cuenta={cuenta} />
           <button type="button" className="des-cta" disabled={elegidas.length === 0} onClick={pedir}>
             {elegidas.length > 0 ? `Hacer pedido (${unidades(elegidas)})` : 'Elige qué pedir'}
           </button>
@@ -244,12 +229,6 @@ export function CarritoNuevo() {
       ) : null}
       {hoja?.de === 'compartir' ? <HojaCompartir filas={filas} elegidas={elegidas.map((f) => f.varianteId)} cerrar={cerrar} /> : null}
       {hoja?.de === 'resumen' ? <HojaResumen totales={cuenta} cerrar={cerrar} /> : null}
-      {hoja?.de === 'tiendas' ? (
-        <HojaTiendas
-          cerrar={cerrar}
-          tiendas={[...new Set(elegidas.map((f) => f.slug))].map((slug) => ({ slug, nombre: nombres.get(slug) ?? slug, total: dineros(totales(elegidas.filter((f) => f.slug === slug)), 'paga') }))}
-        />
-      ) : null}
       {deUna && hoja?.de === 'menu' ? (
         <HojaMenu
           f={deUna}

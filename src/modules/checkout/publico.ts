@@ -18,7 +18,9 @@ export interface OpcionesDeCheckout {
   companyId: string
   nombre: string
   slug: string
-  sucursales: { id: string; nombre: string }[]
+  sucursales: { id: string; nombre: string; direccion: string | null }[]
+  /** El horario que el negocio enseña en su perfil. */
+  horario: string | null
   transferencia: boolean
 }
 
@@ -36,11 +38,11 @@ export async function opcionesDeCheckout(companySlug: string): Promise<OpcionesD
     const e = await sinEmpresa('checkout: empresa pública de la página de pago (por slug)', (tx) =>
       tx.company.findFirst({
         where: { slug: companySlug, isPublished: true, isActive: true, esDemo: false },
-        select: { id: true, slug: true, name: true, sucursales: { where: { activa: true }, select: { id: true, nombre: true }, orderBy: [{ nombre: 'asc' }, { id: 'asc' }] } },
+        select: { id: true, slug: true, name: true, horario: true, sucursales: { where: { activa: true }, select: { id: true, nombre: true, direccion: true }, orderBy: [{ nombre: 'asc' }, { id: 'asc' }] } },
       })
     )
     if (!e || e.sucursales.length === 0 || !(await empresaRecibePedidos(e.id))) return null
-    return { companyId: e.id, nombre: e.name, slug: e.slug, sucursales: e.sucursales, transferencia: await transferenciaDisponible(e.id) }
+    return { companyId: e.id, nombre: e.name, slug: e.slug, sucursales: e.sucursales, horario: e.horario, transferencia: await transferenciaDisponible(e.id) }
   } catch (err) {
     console.error('[opcionesDeCheckout]', err)
     return null

@@ -34,7 +34,8 @@ export interface Vocabulario {
 const MAX_POPULARES = 10
 
 async function leerVocabulario(): Promise<Vocabulario> {
-  const pedidos = await leerPedidosPorProducto()
+  // Sin este conteo el buscador sigue sugiriendo productos y negocios: solo falta «Popular ahora».
+  const pedidos: Record<string, number> = await leerPedidosPorProducto().catch(() => ({}))
   const populares = hayMasPedidos(pedidos) ? Object.keys(pedidos).slice(0, MAX_POPULARES * 2) : []
   const porId = new Map((populares.length > 0 ? await itemsDelInicio(undefined, { ids: populares }) : []).map((i) => [i.id, i]))
   const [productos, negocios, categorias] = await Promise.all([
@@ -53,17 +54,17 @@ async function leerVocabulario(): Promise<Vocabulario> {
 const DIAS_DE_PEDIDOS = 90
 
 /** Cuántos pedidos distintos lleva cada producto en los últimos 90 días, de más a menos. Los cancelados y devueltos no cuentan. */
-async function leerPedidosPorProducto(): Promise<Record<string, number>> {
+export async function leerPedidosPorProducto(): Promise<Record<string, number>> {
   const desde = new Date(Date.now() - DIAS_DE_PEDIDOS * 24 * 3_600_000)
   const filas = await sinEmpresa('explorar: lo más pedido entre todos los negocios (solo conteos)', (tx) =>
     tx.$queryRaw<{ id: string; pedidos: number }[]>`
-      SELECT v."itemId" AS id, COUNT(DISTINCT l."orderId")::int AS pedidos
+      SELECT v."catalogItemId" AS id, COUNT(DISTINCT l."orderId")::int AS pedidos
       FROM "membego_order_lines" l
       JOIN "membego_orders" o ON o."id" = l."orderId"
       JOIN "catalog_variants" v ON v."id" = l."catalogVariantId"
       WHERE o."createdAt" >= ${desde} AND o."status" NOT IN ('CANCELLED', 'REFUNDED')
-      GROUP BY v."itemId"
-      ORDER BY pedidos DESC, v."itemId" ASC
+      GROUP BY v."catalogItemId"
+      ORDER BY pedidos DESC, v."catalogItemId" ASC
       LIMIT 200`
   )
   return Object.fromEntries(filas.map((f) => [f.id, f.pedidos]))

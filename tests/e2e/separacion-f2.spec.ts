@@ -220,7 +220,7 @@ test.describe('Separación F2 · la landing informa, la app opera', () => {
     await page.locator('[data-testid=carrito-icono]:visible').click()
     await expect(page).toHaveURL(/\/cliente\/carrito$/)
     await expect(page.getByTestId(`carrito-${empresa.slug}`).getByText(PRODUCTO)).toBeVisible()
-    await expect(page.getByTestId(`carrito-${empresa.slug}`).getByText('RD$2,800.00').first()).toBeVisible()
+    await expect(page.getByTestId(`carrito-${empresa.slug}`).getByText(/^RD\$2,800(\.00)?$/).first()).toBeVisible()
     // El carrito no se pierde al recargar.
     await page.reload()
     await expect(page.locator('[data-testid=carrito-contador]:visible')).toHaveText('3')

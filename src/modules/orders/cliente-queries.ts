@@ -1,6 +1,7 @@
 import type { MembegoOrderStatus, MembegoPaymentMethod } from '@prisma/client'
 import { sinEmpresa } from '@/lib/tenant'
 import { toQrDataUrl } from '@/lib/qr'
+import { urlImagenCatalogo } from '@/modules/catalog/formato'
 import { ESTADOS_CANCELABLES_POR_CLIENTE, ESTADOS_CONFIRMABLES, qrDePedidoVencido } from './domain'
 
 /**
@@ -68,6 +69,51 @@ export async function misPedidos(clienteIds: readonly string[]): Promise<FilaMiP
     resumen: resumir(p.lines),
     requiereConfirmacion: ESTADOS_CONFIRMABLES.includes(p.status) && p.status !== 'COMPLETED' && !(p.confirmation && p.confirmation.confirmedTotal.equals(p.total)),
   }))
+}
+
+export interface PedidoRecienHecho {
+  id: string
+  status: MembegoOrderStatus
+  total: string
+  currency: string
+  createdAt: Date
+  empresaNombre: string
+  /** La foto de lo primero que lleva. */
+  imagen: string | null
+  itemIds: string[]
+}
+
+/** Los pedidos que se acaban de hacer, para «Pedido enviado». Un id ajeno o inventado simplemente no sale. */
+export async function pedidosRecienHechos(clienteIds: readonly string[], ids: readonly string[]): Promise<PedidoRecienHecho[]> {
+  if (clienteIds.length === 0 || ids.length === 0) return []
+  const filas = await sinEmpresa('pedidos: los que acabo de hacer (todas mis fichas)', (tx) =>
+    tx.membegoOrder.findMany({
+      where: { id: { in: [...ids] }, customerId: { in: [...clienteIds] } },
+      select: {
+        id: true,
+        status: true,
+        total: true,
+        currency: true,
+        createdAt: true,
+        company: { select: { name: true } },
+        lines: { select: { variant: { select: { item: { select: { id: true, images: { take: 1, orderBy: { position: 'asc' }, select: { path: true, variantesBase: true } } } } } } }, orderBy: { createdAt: 'asc' } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    })
+  )
+  return filas.map((p) => {
+    const foto = p.lines.flatMap((l) => l.variant.item.images)[0]
+    return {
+      id: p.id,
+      status: p.status,
+      total: dos(p.total),
+      currency: p.currency,
+      createdAt: p.createdAt,
+      empresaNombre: p.company.name,
+      imagen: foto ? urlImagenCatalogo(foto, 'tarjeta') : null,
+      itemIds: [...new Set(p.lines.map((l) => l.variant.item.id))],
+    }
+  })
 }
 
 export interface DetalleMiPedido {

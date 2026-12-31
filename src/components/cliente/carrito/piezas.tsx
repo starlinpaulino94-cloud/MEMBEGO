@@ -1,8 +1,8 @@
 'use client'
 
-import { Check } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp } from 'lucide-react'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
-import { cuentaDeFila, sePuedePedir, textoDeExistencias, type ArticuloConPrecio, type Fila, type TotalPorMoneda } from '@/modules/checkout/carrito-nuevo'
+import { cuentaDeFila, precioDeUna, sePuedePedir, textoDeExistencias, topeDeCantidad, type ArticuloConPrecio, type Fila, type TotalPorMoneda } from '@/modules/checkout/carrito-nuevo'
 import { precioCorto } from '@/modules/home/inicio-nuevo'
 
 export const dinero = (monto: number, moneda: string) => precioCorto(monto.toFixed(2), moneda)
@@ -43,6 +43,52 @@ export function Precio({ a, cantidad }: { a: ArticuloConPrecio; cantidad: number
         {c.porcentaje > 0 ? <span className="ini-tag">-{c.porcentaje} %</span> : null}
       </span>
     </>
+  )
+}
+
+/** Cuántas: la lista de números de la demo, hasta lo que se puede pedir. */
+export function Cantidad({ a, cantidad, alCambiar, apagada }: { a: ArticuloConPrecio; cantidad: number; alCambiar: (n: number) => void; apagada?: boolean }) {
+  return (
+    <span className="car-cantidad">
+      <select aria-label={`Cantidad de ${a.nombre}`} value={cantidad} onChange={(e) => alCambiar(Number(e.target.value))} disabled={apagada}>
+        {Array.from({ length: topeDeCantidad(a.quedan, cantidad) }, (_, i) => (
+          <option key={i + 1}>{i + 1}</option>
+        ))}
+      </select>
+      <ChevronDown aria-hidden />
+    </span>
+  )
+}
+
+/** Lo que bajó o subió una unidad desde que entró al carrito. */
+export function CambioDePrecio({ a, alEntrar }: { a: ArticuloConPrecio; alEntrar: number | undefined }) {
+  const cambio = alEntrar === undefined ? 0 : Math.round((alEntrar - precioDeUna(a)) * 100) / 100
+  if (cambio === 0) return null
+  return cambio > 0 ? <span className="car-bajo">{dinero(cambio, a.moneda)} menos que antes</span> : <span className="ini-mut">{dinero(-cambio, a.moneda)} más que antes</span>
+}
+
+/** Lo elegido en total, con lo tachado y la flecha que abre el resumen. Es el mismo en el carrito y al pagar. */
+export function TotalElegido({ cuenta, prueba, abrir }: { cuenta: readonly TotalPorMoneda[]; prueba: string; abrir: () => void }) {
+  return (
+    <button type="button" className="car-total" onClick={abrir} aria-label={`Total ${dineros(cuenta, 'paga')}, ver detalle`}>
+      {cuenta.some((t) => t.normal > t.paga) ? <s className="car-antes">{dineros(cuenta, 'normal')}</s> : null}
+      <span>
+        <b className="ini-pr" data-testid={prueba}>
+          {dineros(cuenta, 'paga')}
+        </b>
+        <ChevronUp aria-hidden />
+      </span>
+    </button>
+  )
+}
+
+export function Ahorro({ cuenta }: { cuenta: readonly TotalPorMoneda[] }) {
+  const ahorro = cuenta.filter((t) => t.normal > t.paga)
+  if (ahorro.length === 0) return null
+  return (
+    <span className="car-ahorro">
+      <Check aria-hidden /> Ahorras {ahorro.map((t) => dinero(t.normal - t.paga, t.moneda)).join(' + ')}
+    </span>
   )
 }
 

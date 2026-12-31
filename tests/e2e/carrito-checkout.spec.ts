@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
-import { comprarDesdeLaFicha, conDisenoNuevo } from './ficha-arnes'
+import { abrirElPedidoEnviado, comprarDesdeLaFicha, conDisenoNuevo, enviarElPedido, esperarTotalDelPago } from './ficha-arnes'
 
 /**
  * CHECKOUT DEL MARKETPLACE · de punta a punta (F8).
@@ -188,10 +188,15 @@ test.describe('Checkout del marketplace · recorrido', () => {
 
   test('pagar desde el carrito de la app lleva a la pantalla de pago de la app', async () => {
     const p = pCliente
-    if (await conDisenoNuevo(p)) await p.getByRole('button', { name: /^Hacer pedido/ }).click()
-    else await p.getByRole('link', { name: 'Continuar al pago' }).click()
-    await expect(p).toHaveURL(new RegExp(`/cliente/carrito/pagar/${a.slug}$`))
-    await expect(p.getByTestId('pago-total')).toHaveText('RD$800.00')
+    if (await conDisenoNuevo(p)) {
+      // Con un solo botón se paga todo lo elegido, sea de una tienda o de varias.
+      await p.getByRole('button', { name: /^Hacer pedido/ }).click()
+      await expect(p).toHaveURL(/\/cliente\/carrito\/pagar$/)
+    } else {
+      await p.getByRole('link', { name: 'Continuar al pago' }).click()
+      await expect(p).toHaveURL(new RegExp(`/cliente/carrito/pagar/${a.slug}$`))
+    }
+    await esperarTotalDelPago(p, 'RD$800.00')
     // El carrito sigue intacto al volver.
     await p.goto('/cliente/carrito')
     await expect(bloque(p, a.slug).getByTestId('carrito-renglon')).toHaveCount(2)
@@ -280,7 +285,7 @@ test.describe('Checkout del marketplace · recorrido', () => {
     await agregar(p, urlProducto, '50')
     await p.goto(`/cliente/carrito/pagar/${a.slug}`)
     await expect(p.getByText(/^Solo quedan \d+ en esta sucursal\.$/)).toBeVisible()
-    await expect(p.getByRole('button', { name: 'Enviar pedido' })).toBeDisabled()
+    await expect(p.getByRole('button', { name: /^(Enviar pedido|Finalizar compra)/ })).toBeDisabled()
     // Con el carrito corregido sí se puede.
     await p.goto('/cliente/carrito')
     await sacarLoDe(p, a.slug)
@@ -293,8 +298,14 @@ test.describe('Checkout del marketplace · recorrido', () => {
     await entrarComo(ctx, 'carritoCliente', BASE)
     await agregar(p, urlServicioB, '1')
     await p.goto(`/cliente/carrito/pagar/${b.slug}`)
-    await expect(p.getByLabel('Cómo vas a pagar')).toBeVisible()
-    await expect(p.getByLabel('Cómo vas a pagar').locator('option')).toHaveText(['Pago al recoger en el negocio'])
+    await expect(p.getByTestId('pago-total')).toBeVisible()
+    if (await conDisenoNuevo(p)) {
+      await expect(p.getByRole('radio')).toHaveCount(1)
+      await expect(p.getByRole('radio', { name: /Efectivo/ })).toBeChecked()
+      await expect(p.getByText(/ no recibe transferencia\.$/)).toBeVisible()
+    } else {
+      await expect(p.getByLabel('Cómo vas a pagar').locator('option')).toHaveText(['Pago al recoger en el negocio'])
+    }
     await p.goto('/cliente/carrito/pagar/negocio-que-no-existe')
     // La respuesta sale en streaming y el texto aparece también en la copia oculta de la hidratación: se mira el primero.
     await expect(p.getByText(/no recibe pedidos por ahora/).first()).toBeVisible()
@@ -317,20 +328,15 @@ test.describe('Checkout del marketplace · recorrido', () => {
       await p.getByRole('button', { name: /^Hacer pedido \(3\)/ }).click()
     } else await p.goto(`/cliente/carrito/pagar/${a.slug}`)
     await expect(p.getByTestId('pago-renglon')).toHaveCount(2)
-    await expect(p.getByTestId('pago-total')).toHaveText('RD$800.00')
-    await p.getByLabel('Cómo vas a pagar').selectOption({ label: 'Pago por transferencia bancaria' })
-    await p.getByLabel(/Nota para el negocio/).fill('paso a las 5')
-    await p.getByRole('button', { name: 'Enviar pedido' }).click()
+    await esperarTotalDelPago(p, 'RD$800.00')
+    await enviarElPedido(p, { nota: 'paso a las 5', transferencia: true })
     // El pedido lleva un SERVICIO y el negocio trabaja con vehículos: primero se registra el vehículo, sin crear pedido.
     await expect(p).toHaveURL(/\/cliente\/vehiculos\/nuevo\?empresa=/, { timeout: 30_000 })
     await vehiculoRegistrado(a.id, await asegurarUsuario('carritoCliente'))
     await p.goto(`/cliente/carrito/pagar/${a.slug}`)
-    await expect(p.getByTestId('pago-total')).toHaveText('RD$800.00')
-    await p.getByLabel('Cómo vas a pagar').selectOption({ label: 'Pago por transferencia bancaria' })
-    await p.getByLabel(/Nota para el negocio/).fill('paso a las 5')
-    await p.getByRole('button', { name: 'Enviar pedido' }).click()
-    await expect(p).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
-    pedidoId = p.url().split('/').pop() as string
+    await esperarTotalDelPago(p, 'RD$800.00')
+    await enviarElPedido(p, { nota: 'paso a las 5', transferencia: true })
+    pedidoId = await abrirElPedidoEnviado(p)
     codigo = (await p.getByRole('heading', { name: /^MBG-PED-/ }).innerText()).trim()
 
     await expect(p.getByText('Esperando a la empresa').first()).toBeVisible()
@@ -415,6 +421,58 @@ test.describe('Checkout del marketplace · recorrido', () => {
     const despues = await existencias()
     expect(despues.onHand).toBe(antes.onHand - 2)
     expect(despues.reserved).toBe(antes.reserved - 2)
+    await ctx.close()
+  })
+  test('un solo botón paga dos tiendas: lo que una no puede recibir se queda en el carrito con su motivo (solo diseño nuevo)', async ({ browser }) => {
+    test.setTimeout(150_000)
+    const ctx = await browser.newContext()
+    const p = await ctx.newPage()
+    await entrarComo(ctx, 'carritoCliente', BASE)
+    await agregar(p, urlProducto, '1')
+    if (!(await conDisenoNuevo(p))) {
+      await ctx.close()
+      return
+    }
+    await p.goto('/cliente/carrito')
+    if ((await bloque(p, b.slug).count()) === 0) await agregar(p, urlServicioB, '1')
+    await p.goto('/cliente/carrito')
+    await expect(bloque(p, b.slug)).toBeVisible()
+    await p.getByRole('checkbox', { name: 'Elegir todos' }).click()
+    await p.getByRole('button', { name: /^Hacer pedido \(2\)/ }).click()
+    await expect(p.getByText('Son 2 pedidos, uno por tienda.')).toBeVisible()
+    // Una de las dos no recibe transferencia: solo queda lo que aceptan las dos, y se dice cuál.
+    await expect(p.getByRole('radio')).toHaveCount(1)
+    await expect(p.getByText(/ no recibe transferencia\.$/)).toBeVisible()
+    await esperarTotalDelPago(p, 'RD$370.00')
+
+    // La segunda lava vehículos y esta persona no tiene ninguno registrado ahí.
+    await enviarElPedido(p, { nota: 'dos tiendas' })
+    const aviso = p.getByRole('alert').filter({ hasText: 'Una parte de tu compra no salió' })
+    await expect(aviso).toBeVisible({ timeout: 30_000 })
+    await expect(aviso.getByRole('link', { name: 'Registrar mi vehículo' })).toHaveAttribute('href', new RegExp(`empresa=${b.id}`))
+    await expect(p.getByTestId('pago-renglon')).toHaveCount(1)
+    await esperarTotalDelPago(p, 'RD$120.00')
+    const db = prismaDeArnes()
+    const deEsta = () => db.membegoOrder.findMany({ where: { lines: { some: {} }, companyId: { in: [a.id, b.id] }, notes: { contains: 'dos tiendas' } }, select: { companyId: true, total: true } })
+    expect((await deEsta()).map((x) => [x.companyId, x.total.toFixed(2)])).toEqual([[a.id, '250.00']])
+
+    // Con el vehículo, el mismo botón envía solo lo que faltaba: el primero no se repite.
+    await vehiculoRegistrado(b.id, await asegurarUsuario('carritoCliente'))
+    await enviarElPedido(p)
+    await expect(p).toHaveURL(/\/cliente\/carrito\/enviado\?p=[a-z0-9]+,[a-z0-9]+$/, { timeout: 30_000 })
+    const enviado = p.url()
+    await expect(p.getByTestId('pedido-enviado')).toHaveCount(2)
+    expect(await deEsta()).toHaveLength(2)
+    await p.goto('/cliente/carrito')
+    await expect(p.getByText('Tu carrito está vacío')).toBeVisible()
+
+    // El enlace de otra persona no enseña nada: lleva a sus propios pedidos.
+    const otra = await browser.newContext()
+    await entrarComo(otra, 'pedidosCliente', BASE)
+    const pOtra = await otra.newPage()
+    await pOtra.goto(enviado)
+    await expect(pOtra).toHaveURL(/\/cliente\/pedidos$/)
+    await otra.close()
     await ctx.close()
   })
 })

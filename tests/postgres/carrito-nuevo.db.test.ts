@@ -5,7 +5,8 @@
  *   1 · el carrito enseña un total distinto del que cobra el servidor;
  *   2 · un enlace revela una oferta exclusiva, algo que dejó de ser público o un dato personal;
  *   3 · un enlace vencido o inventado abre algo;
- *   4 · las políticas de la tabla dejan ver o borrar lo que compartió otra persona.
+ *   4 · «Pedido enviado» enseña el pedido de otra persona, o pagar pide un total distinto del que se vio;
+ *   5 · las políticas de la tabla dejan ver o borrar lo que compartió otra persona.
  */
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,11 +14,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { prisma } from '../../src/lib/prisma'
 import { conEmpresa } from '../../src/lib/tenant'
-import { armarFilas, cuentaDeFila, sePuedePedir, totales, type Fila } from '../../src/modules/checkout/carrito-nuevo'
+import { armarFilas, cuentaDeFila, montoDelPedido, sePuedePedir, totales, type Fila } from '../../src/modules/checkout/carrito-nuevo'
 import { abrirCarritoCompartido, crearCarritoCompartido, lineasParaCompartir } from '../../src/modules/checkout/compartir'
 import { carritoAlDetalle, COMO_VISITANTE, type FichaPara } from '../../src/modules/checkout/detalle'
 import { agregar, CARRITO_VACIO, lineasDe, type Carrito } from '../../src/modules/checkout/domain'
-import { resumenDelCarritoEnTx } from '../../src/modules/checkout/service'
+import { pedidosRecienHechos } from '../../src/modules/orders/cliente-queries'
+import { crearPedidoDelCarritoEnTx, resumenDelCarritoEnTx } from '../../src/modules/checkout/service'
+import { leerPedidosPorProducto } from '../../src/modules/descubrir/datos'
 import { crearOfertaEnTx, publicarOfertaEnTx } from '../../src/modules/deals/service'
 import { cambiarEstadoItemEnTx, crearItemEnTx } from '../../src/modules/catalog/service'
 import { recibirEnTx } from '../../src/modules/inventory/service'
@@ -107,6 +110,28 @@ test('«QUEDAN N» es lo que se puede recoger en UNA sucursal; un servicio no ll
   await prisma.sucursal.update({ where: { id: f.sur }, data: { activa: true } })
 })
 
+test('PAGAR: se crea por el total que la persona vio, repetir el envío no lo duplica y con otro total no se crea', async () => {
+  const c = carritoCon({ [f.gorra]: 1, [f.lavado]: 1 })
+  const visto = montoDelPedido(await filasDe(c, de(f.clienteAna)))
+  const quien = { actor: 'CLIENTE' as const, actorId: f.ana }
+  const pedir = (montoVisto: string, clave: string) =>
+    en((tx) => crearPedidoDelCarritoEnTx(tx, f.empresa, { customerId: f.clienteAna, locationId: f.sur, lineas: lineasDe(c, slug), metodo: 'AL_RECOGER', clave, ofertas: true, montoVisto }, quien))
+  await assert.rejects(pedir((Number(visto) - 1).toFixed(2), `otro-${s}`))
+  const uno = await pedir(visto, `pago-${s}`)
+  assert.equal(uno.total, visto)
+  assert.equal((await pedir(visto, `pago-${s}`)).pedidoId, uno.pedidoId, 'el mismo envío devuelve el mismo pedido')
+
+  const [mio, ...mas] = await pedidosRecienHechos([f.clienteAna], [uno.pedidoId, 'no-existe'])
+  assert.equal(mas.length, 0)
+  assert.deepEqual([mio.id, mio.total, mio.empresaNombre, mio.itemIds.length], [uno.pedidoId, visto, `Nuevo ${s}`, 2])
+  assert.deepEqual(await pedidosRecienHechos([f.clienteBeto], [uno.pedidoId]), [], 'el pedido de Ana no sale para Beto')
+  assert.deepEqual(await pedidosRecienHechos([], [uno.pedidoId]), [])
+
+  // «Popular ahora» y «lo más pedido» de Explorar cuentan pedidos por producto, no por opción.
+  const { catalogItemId } = await prisma.catalogVariant.findUniqueOrThrow({ where: { id: f.gorra }, select: { catalogItemId: true } })
+  assert.equal((await leerPedidosPorProducto())[catalogItemId], 1)
+})
+
 test('COMPARTIR guarda solo opciones y cantidades, vence a los 30 días y el texto lleva los precios de cualquiera', async () => {
   const ahora = new Date()
   const r = await crearCarritoCompartido(f.ana, [{ varianteId: f.gorra, cantidad: 2, precio: 1, nota: 'x' }, { varianteId: f.taza, cantidad: 1 }, { varianteId: 'no-existe', cantidad: 1 }], BASE, ahora)
@@ -177,7 +202,7 @@ after(async () => {
   await prisma.$executeRawUnsafe(`DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${PUBLICO}') THEN DROP OWNED BY ${PUBLICO}; DROP ROLE ${PUBLICO}; END IF; END $$`)
   await prisma.$transaction(async (tx) => {
     await tx.$executeRawUnsafe('SET LOCAL session_replication_role = replica')
-    for (const t of ['deal_audiencia', 'deal_claims', 'deals', 'inventory_movements', 'inventory_reservations', 'inventory_levels']) await tx.$executeRawUnsafe(`DELETE FROM "${t}" WHERE "companyId" = '${f.empresa}'`)
+    for (const t of ['order_attributions', 'membego_order_lines', 'membego_orders', 'deal_audiencia', 'deal_claims', 'deals', 'inventory_movements', 'inventory_reservations', 'inventory_levels']) await tx.$executeRawUnsafe(`DELETE FROM "${t}" WHERE "companyId" = '${f.empresa}'`)
   })
   await prisma.catalogItem.deleteMany({ where: { companyId: f.empresa } })
   await prisma.user.deleteMany({ where: { id: { in: [f.ana, f.beto] } } })

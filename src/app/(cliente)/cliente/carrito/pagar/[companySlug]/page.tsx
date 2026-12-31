@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { PagarFormulario } from '@/components/checkout/PagarFormulario'
+import { PagarNuevo } from '@/components/cliente/carrito/pagar/PagarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Titulo } from '@/components/cliente/descubrir/Titulo'
 import { opcionesDeCheckout } from '@/modules/checkout/publico'
 import { RUTA_CARRITO } from '@/modules/comercio/rutas'
 import { getUser } from '@/lib/auth'
@@ -28,6 +31,23 @@ export default async function PagarCarritoPage({
 }) {
   const [{ companySlug }, { sucursal, nota }] = await Promise.all([params, searchParams])
   const [opciones, user] = await Promise.all([opcionesDeCheckout(companySlug), getUser()])
+  const sucursalInicial = typeof sucursal === 'string' ? sucursal : undefined
+  const notaInicial = typeof nota === 'string' ? nota.slice(0, 200) : undefined
+
+  if (await redisenoEncendido(user?.email)) {
+    return (
+      <div className="ini des" data-sin-encabezado="pagar">
+        {opciones ? (
+          <PagarNuevo tienda={opciones.slug} sucursalInicial={sucursalInicial} notaInicial={notaInicial} />
+        ) : (
+          <>
+            <Titulo texto="Pagar" volver={RUTA_CARRITO} />
+            <Vacio texto="Este negocio no recibe pedidos por ahora" href={RUTA_CARRITO} accion="Ir al carrito" />
+          </>
+        )}
+      </div>
+    )
+  }
 
   if (!opciones) {
     return (
@@ -53,9 +73,8 @@ export default async function PagarCarritoPage({
           companySlug={opciones.slug}
           sucursales={opciones.sucursales}
           transferencia={opciones.transferencia}
-          sucursalInicial={typeof sucursal === 'string' ? sucursal : undefined}
-          notaInicial={typeof nota === 'string' ? nota.slice(0, 200) : undefined}
-          soloElegidas={await redisenoEncendido(user?.email)}
+          sucursalInicial={sucursalInicial}
+          notaInicial={notaInicial}
         />
       </div>
     </div>

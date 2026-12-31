@@ -106,9 +106,17 @@ export function rutaDeCarritoCompartido(codigo: string): string {
 /** La reserva de las excursiones del carrito (su pantalla de confirmación y pago). Solo existe en la app. */
 export const RUTA_CARRITO_EXCURSIONES = '/cliente/carrito/excursiones'
 
+/** El pago de todo lo elegido en el carrito, un pedido por negocio. Solo existe en la app, con el diseño nuevo. */
+export const RUTA_PAGO = '/cliente/carrito/pagar'
+
+/** «Pedido enviado»: los pedidos que se acaban de hacer. La pantalla solo enseña los de quien la abre. */
+export function rutaDePedidoEnviado(pedidoIds: readonly string[]): string {
+  return `${RUTA_CARRITO}/enviado?p=${pedidoIds.map(encodeURIComponent).join(',')}`
+}
+
 /** El pago del carrito de UN negocio. Solo existe en la app. */
 export function rutaDePago(empresaSlug: string): string {
-  return `/cliente/carrito/pagar/${empresaSlug}`
+  return `${RUTA_PAGO}/${empresaSlug}`
 }
 
 /** Iniciar sesión y volver a `destino`. El destino lo vuelve a validar el login: aquí solo se arma el enlace. */

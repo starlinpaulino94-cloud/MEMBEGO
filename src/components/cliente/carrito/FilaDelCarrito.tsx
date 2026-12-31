@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { ChevronDown, ChevronRight, EllipsisVertical } from 'lucide-react'
-import { cuentaDeFila, precioDeUna, sePuedePedir, topeDeCantidad, type Fila } from '@/modules/checkout/carrito-nuevo'
-import { Casillero, dinero, FotoDelCarrito, Precio } from './piezas'
+import { cuentaDeFila, sePuedePedir, type Fila } from '@/modules/checkout/carrito-nuevo'
+import { CambioDePrecio, Cantidad, Casillero, FotoDelCarrito, Precio } from './piezas'
 
 export type HojaDeFila = 'menu' | 'opcion' | 'descuento'
 
@@ -21,7 +21,6 @@ export function FilaDelCarrito({ f, marcada, precioAlEntrar, alMarcar, alCambiar
   const a = f.articulo
   const vivo = sePuedePedir(f)
   const nombre = a?.nombre ?? 'Producto no disponible'
-  const cambio = a && vivo && precioAlEntrar !== undefined ? Math.round((precioAlEntrar - precioDeUna(a)) * 100) / 100 : 0
   const cuenta = a ? cuentaDeFila(a, f.cantidad) : null
   const faltan = a !== null && vivo && a.quedan !== null && f.cantidad > a.quedan
   return (
@@ -51,20 +50,10 @@ export function FilaDelCarrito({ f, marcada, precioAlEntrar, alMarcar, alCambiar
             <div>
               <Precio a={a} cantidad={f.cantidad} />
             </div>
-            {vivo ? (
-              <span className="car-cantidad">
-                <select aria-label={`Cantidad de ${nombre}`} value={f.cantidad} onChange={(e) => alCambiarCantidad(Number(e.target.value))}>
-                  {Array.from({ length: topeDeCantidad(a.quedan, f.cantidad) }, (_, i) => (
-                    <option key={i + 1}>{i + 1}</option>
-                  ))}
-                </select>
-                <ChevronDown aria-hidden />
-              </span>
-            ) : null}
+            {vivo ? <Cantidad a={a} cantidad={f.cantidad} alCambiar={alCambiarCantidad} /> : null}
           </div>
         ) : null}
-        {a && cambio > 0 ? <span className="car-bajo">{dinero(cambio, a.moneda)} menos que antes</span> : null}
-        {a && cambio < 0 ? <span className="ini-mut">{dinero(-cambio, a.moneda)} más que antes</span> : null}
+        {a && vivo ? <CambioDePrecio a={a} alEntrar={precioAlEntrar} /> : null}
         {vivo && cuenta && cuenta.normal > cuenta.paga ? (
           <button type="button" className="car-descuento" onClick={() => abrir('descuento')}>
             Ver tu descuento <ChevronRight aria-hidden />

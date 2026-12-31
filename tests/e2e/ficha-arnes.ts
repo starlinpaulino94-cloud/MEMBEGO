@@ -3,6 +3,37 @@ import { expect, type Locator, type Page } from '@playwright/test'
 /** ¿Esta página se está viendo con el diseño nuevo? Los recorridos valen para los dos: apagado (el de siempre) y encendido. */
 export const conDisenoNuevo = async (p: Page): Promise<boolean> => (await p.locator('[data-rediseno]').count()) > 0
 
+/** El total de la pantalla de pago. El diseño nuevo no enseña los centavos que son cero. */
+export const esperarTotalDelPago = async (p: Page, monto: string) => {
+  await expect(p.getByTestId('pago-total')).toBeVisible()
+  await expect(p.getByTestId('pago-total')).toHaveText((await conDisenoNuevo(p)) ? monto.replace(/\.00$/, '') : monto)
+}
+
+/** Llena la pantalla de pago y envía, sin mirar qué pasa después. */
+export async function enviarElPedido(p: Page, { nota, transferencia }: { nota?: string; transferencia?: boolean } = {}) {
+  await expect(p.getByTestId('pago-total')).toBeVisible()
+  if (await conDisenoNuevo(p)) {
+    if (transferencia) await p.getByRole('radio', { name: /Transferencia/ }).check()
+    if (nota) await p.getByLabel('Nota para la tienda').fill(nota)
+    await p.getByRole('button', { name: /^Finalizar compra/ }).click()
+    return
+  }
+  if (transferencia) await p.getByLabel('Cómo vas a pagar').selectOption({ label: 'Pago por transferencia bancaria' })
+  if (nota) await p.getByLabel(/Nota para el negocio/).fill(nota)
+  await p.getByRole('button', { name: 'Enviar pedido' }).click()
+}
+
+/** Tras enviar UN pedido, abre su detalle y devuelve su id. El diseño nuevo pasa antes por «Pedido enviado». */
+export async function abrirElPedidoEnviado(p: Page): Promise<string> {
+  await expect(p).toHaveURL(/\/cliente\/(pedidos\/[a-z0-9]+|carrito\/enviado\?p=[a-z0-9]+)$/, { timeout: 30_000 })
+  if (p.url().includes('/enviado')) {
+    await expect(p.getByRole('heading', { name: 'Pedido enviado' })).toBeVisible()
+    await p.getByTestId('pedido-enviado').click()
+  }
+  await expect(p).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
+  return p.url().split('/').pop() as string
+}
+
 const formulario = (p: Page): Locator => p.getByRole('form', { name: /Agregar al carrito|Reservar este servicio/ })
 
 /** El precio que la ficha promete a esta persona. En el diseño nuevo va arriba y sin decimales; en el de siempre, en el formulario. */

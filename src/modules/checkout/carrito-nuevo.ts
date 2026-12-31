@@ -5,7 +5,7 @@
  * guarda aparte: así apagar el diseño nuevo no pierde ni cambia nada del carrito.
  */
 import { elegirPorAhorro } from '@/modules/deals/elegir'
-import { agregar, lineasDe, MAX_CANTIDAD_POR_LINEA, type Carrito, type LineaDeCarrito } from './domain'
+import { agregar, lineasDe, MAX_CANTIDAD_POR_LINEA, type Carrito, type MetodoCheckout } from './domain'
 
 export interface OpcionDeArticulo {
   readonly id: string
@@ -239,7 +239,39 @@ export function anotarPrecios(e: Eleccion, filas: readonly Fila[], carrito: Carr
   return { fuera, precios }
 }
 
-export const lineasElegidas = (lineas: readonly LineaDeCarrito[], e: Eleccion): LineaDeCarrito[] => lineas.filter((l) => !e.fuera.includes(l.varianteId))
+// ── Pagar ────────────────────────────────────────────────────────────────────
+
+/** Lo que hace falta de un negocio para pedirle: dónde se recoge, cómo se le paga y qué no se puede pedir así. */
+export interface TiendaParaPagar {
+  readonly slug: string
+  readonly nombre: string
+  readonly horario: string | null
+  readonly sucursales: readonly { readonly id: string; readonly nombre: string; readonly direccion: string | null }[]
+  readonly sucursalId: string
+  /** Recibe transferencias Y tiene publicada la cuenta. */
+  readonly transferencia: boolean
+  /** Por opción, por qué no se puede pedir en esa sucursal. Vacío = se puede pedir todo. */
+  readonly problemas: Readonly<Record<string, string>>
+}
+
+/** Lo elegido, negocio por negocio, en el orden del carrito: un pedido por cada uno. */
+export function porTienda(filas: readonly Fila[]): { slug: string; filas: Fila[] }[] {
+  const grupos = new Map<string, Fila[]>()
+  for (const f of filas) grupos.set(f.slug, [...(grupos.get(f.slug) ?? []), f])
+  return [...grupos].map(([slug, suyas]) => ({ slug, filas: suyas }))
+}
+
+/** Un solo pago sirve para todos los pedidos: solo se ofrece lo que aceptan todas, y se dice quién no recibe lo otro. */
+export function formasDePago(tiendas: readonly Pick<TiendaParaPagar, 'nombre' | 'transferencia'>[]): { metodos: MetodoCheckout[]; sinTransferencia: string[] } {
+  const sinTransferencia = tiendas.filter((t) => !t.transferencia).map((t) => t.nombre)
+  return { metodos: sinTransferencia.length === 0 ? ['TRANSFERENCIA', 'AL_RECOGER'] : ['AL_RECOGER'], sinTransferencia }
+}
+
+/** El total que la persona tiene delante de UN pedido, escrito como lo escribe el servidor. Si no coincide, el pedido no se crea. */
+export const montoDelPedido = (filas: readonly Fila[]): string => (totales(filas)[0]?.paga ?? 0).toFixed(2)
+
+/** «A», «A y B», «A, B y C». */
+export const juntarNombres = (nombres: readonly string[]): string => new Intl.ListFormat('es', { type: 'conjunction' }).format(nombres)
 
 // ── Compartir ────────────────────────────────────────────────────────────────
 
