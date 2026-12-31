@@ -37,6 +37,7 @@ import {
   type PagoRegistrado,
 } from './domain'
 import { fallo } from './errores'
+import { formatearFechaHora } from './formato'
 import { MOTIVO_SIN_RESPUESTA } from './motivos'
 
 /**
@@ -821,7 +822,7 @@ export async function completarPorQrEnTx(tx: Tx, companyId: string, token: strin
   // Releído ya bajo candado: el token pudo cambiar (QR renovado) mientras esperaba.
   if (p.qrToken !== token.trim()) fallo('QR_INVALIDO', 'Ese código QR ya no es el vigente de este pedido. Pide uno nuevo.')
   if (p.status === 'COMPLETED' || p.status === 'REFUNDED') {
-    const cuando = p.completedAt ? ` el ${p.completedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''
+    const cuando = p.completedAt ? ` el ${formatearFechaHora(p.completedAt)}` : ''
     fallo('YA_COMPLETADO', `El pedido ${p.code} ya se canjeó${cuando}.`)
   }
   if (p.status === 'CANCELLED') fallo('PEDIDO_CANCELADO', `El pedido ${p.code} fue cancelado.`)
