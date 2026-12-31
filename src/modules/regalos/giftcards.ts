@@ -33,6 +33,8 @@ export interface GiftCardItem {
   rol: 'RECIBIDA' | 'COMPRADA'
   /** La otra parte, enmascarada (o el contacto si aún no tiene cuenta). */
   contraparte: string
+  /** El negocio donde se usa. */
+  negocio: string
   mensaje: string | null
   createdAt: Date
   activadaAt: Date | null
@@ -83,6 +85,9 @@ export async function getGiftCardsCliente(supabaseId: string): Promise<{
   )
   const nombre = (id: string | null) =>
     id ? (clientes.find((c) => c.id === id)?.nombre ?? null) : null
+  const empresas = await sinEmpresa('giftcards: el negocio donde se usa cada una (cross-tenant)', (tx) =>
+    tx.company.findMany({ where: { id: { in: [...new Set(cards.map((c) => c.companyId))] } }, select: { id: true, name: true } })
+  )
 
   const items = cards.map((c) => {
     const rol: GiftCardItem['rol'] = esMia(c.destinatarioClienteId) ? 'RECIBIDA' : 'COMPRADA'
@@ -98,6 +103,7 @@ export async function getGiftCardsCliente(supabaseId: string): Promise<{
       saldo: Number(c.saldo),
       rol,
       contraparte: rol === 'RECIBIDA' || nombre(c.destinatarioClienteId) ? enmascarar(otra) : otra,
+      negocio: empresas.find((e) => e.id === c.companyId)?.name ?? 'el negocio',
       mensaje: c.mensaje,
       createdAt: c.createdAt,
       activadaAt: c.activadaAt,

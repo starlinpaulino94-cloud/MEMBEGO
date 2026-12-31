@@ -1,6 +1,6 @@
 import type { NegocioEnMiLista } from '@/modules/social/mis-negocios'
 import { BotonFavorito } from './BotonFavorito'
-import { Vacio } from './ExplorarNuevo'
+import { Vacio } from './Vacio'
 import { FotoFila } from './FotoFila'
 import { Titulo } from './Titulo'
 

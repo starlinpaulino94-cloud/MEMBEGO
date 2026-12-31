@@ -9,6 +9,12 @@ import { formatDate } from '@/lib/format'
 import { ChipCupon, ChipTipoCupon } from '@/components/supply-v2/chips'
 import { misCupones } from '@/modules/supply-v2/campaigns/queries'
 import { dineroSupplyV2, RUTA_CAMPANAS_CLIENTE, RUTA_OFERTAS_CLIENTE } from '@/modules/supply-v2/core/catalogo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { CuponesNuevos } from '@/components/cliente/ganado/CuponesNuevos'
+import { ofertasDondeSirve } from '@/modules/cliente/ganado'
+import { precioCorto } from '@/modules/home/inicio-nuevo'
+import { cuponesPorUsar } from '@/modules/membresia/mis-membresias-nuevo'
+import { fechaCorta } from '@/modules/membresia/pantalla-nueva'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Mis cupones' }
@@ -25,6 +31,31 @@ export default async function MisCuponesPage() {
   const user = await requireRole('CLIENTE')
   const cupones = user.metadata.dbUserId ? await misCupones(user.metadata.dbUserId) : []
   const usables = cupones.filter((c) => c.usable)
+
+  if (await redisenoEncendido(user.email)) {
+    const con = (slug: string, code: string) => `${RUTA_OFERTAS_CLIENTE}/${slug}?cupon=${encodeURIComponent(code)}`
+    const [deOfertas, sirveEn] = await Promise.all([
+      cuponesPorUsar(user).catch(() => []),
+      ofertasDondeSirve(usables.flatMap((c) => c.ofertas.map((o) => ({ slug: o.slug, titulo: o.titulo, negocio: o.proveedor, precio: o.salePrice, moneda: c.currency, href: con(o.slug, c.code) })))),
+    ])
+    return (
+      <CuponesNuevos
+        campanas={RUTA_CAMPANAS_CLIENTE}
+        sirveEn={sirveEn}
+        deOfertas={deOfertas.map((c) => ({ ...c, pagas: precioCorto(c.pagas, c.moneda), vence: fechaCorta(c.vence) }))}
+        codigos={[...usables, ...cupones.filter((c) => !c.usable)].map((c) => ({
+          id: c.id,
+          code: c.code,
+          titulo: c.promocion,
+          valor: c.valueType === 'PERCENTAGE' ? `${Number(c.valor).toLocaleString('es-DO')} %` : dineroSupplyV2(c.valor, c.currency),
+          linea: [c.campanaNombre, c.expiresAt ? `vence el ${fechaCorta(c.expiresAt)}` : 'no vence', c.minPurchase ? `en compras desde ${precioCorto(c.minPurchase, c.currency)}` : null].filter(Boolean).join(', '),
+          motivo: c.motivo,
+          usar: c.usable && c.ofertas[0] ? con(c.ofertas[0].slug, c.code) : null,
+          ofertas: c.ofertas.map((o) => ({ href: con(o.slug, c.code), titulo: o.titulo })),
+        }))}
+      />
+    )
+  }
 
   return (
     <div className="space-y-6">

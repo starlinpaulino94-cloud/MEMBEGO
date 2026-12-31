@@ -5,6 +5,9 @@ import { GiftCardForm } from '@/components/regalos/GiftCardForm'
 import { EmptyState } from '@/components/ui/empty-state'
 import { CreditCard } from 'lucide-react'
 import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { RegalarNuevo } from '@/components/cliente/ganado/RegalarNuevo'
+import { datosDeRegalar } from '@/modules/cliente/ganado'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Gift card' }
@@ -30,6 +33,8 @@ export default async function GiftCardPage() {
   if (!companyId) {
     return <p className="text-muted-foreground">Tu cuenta no está vinculada a una empresa.</p>
   }
+
+  if (await redisenoEncendido(user.email)) return <RegalarNuevo d={await datosDeRegalar(clienteId, companyId)} abre="monto" />
 
   const config = await getRegalosConfig(companyId)
 

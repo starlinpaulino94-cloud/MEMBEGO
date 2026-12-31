@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { Titulo } from '@/components/cliente/descubrir/Titulo'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { precioCorto } from '@/modules/home/inicio-nuevo'

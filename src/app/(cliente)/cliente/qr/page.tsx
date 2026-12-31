@@ -8,6 +8,9 @@ import { LocationService } from '@/modules/geo/ubicaciones/service'
 import { QRDisplay } from '@/components/qr/QRDisplay'
 import { QrSinBeneficio, type PromoDestacada } from '@/components/cliente/qr/QrSinBeneficio'
 import { nuevoTokenQr, vencimientoQr, qrVencido } from '@/modules/qr/token'
+import { MiQrNuevo } from '@/components/cliente/membresias/MiQrNuevo'
+import { cargarMisMembresias, codigosDeMembresias, cuponesPorUsar, membresiaDeCodigo } from '@/modules/membresia/mis-membresias-nuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, precioDelPlan } from '@/modules/membresia/precio'
@@ -35,6 +38,25 @@ export default async function MiQrPage({ searchParams }: MiQrPageProps) {
   const sp = await searchParams
   const rawId = sp?.id ?? (sp as Record<string, unknown>)?.membresiaId
   const pedida = (typeof rawId === 'string' ? rawId : Array.isArray(rawId) ? rawId[0] : '').trim()
+
+  if (await redisenoEncendido(user.email)) {
+    const [todas, cupones] = await Promise.all([
+      cargarMisMembresias(user).catch(() => []),
+      cuponesPorUsar(user).catch(() => []),
+    ])
+    // Se llega con el id de la membresía o con su código: la pedida va primero, y si no se puede usar se dice por qué.
+    const id = pedida && !todas.some((m) => m.id === pedida) ? await membresiaDeCodigo(pedida) : pedida
+    const suya = todas.find((m) => m.id === id) ?? null
+    const activas = todas.filter((m) => m.grupo === 'activa').sort((a, b) => Number(b === suya) - Number(a === suya))
+    return (
+      <MiQrNuevo
+        membresias={activas}
+        codigos={await codigosDeMembresias(activas.filter((m) => !m.usos.agotada)).catch(() => new Map())}
+        pedida={suya && suya.grupo !== 'activa' ? suya : null}
+        cupones={cupones}
+      />
+    )
+  }
 
   const memberships: MembershipQr[] = await getClienteAllMemberships(
     user.supabaseId,

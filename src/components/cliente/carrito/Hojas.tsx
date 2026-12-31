@@ -6,25 +6,13 @@ import { Heart, Search, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { compartirMiCarrito } from '@/modules/checkout/carrito-actions'
 import { cuentaDeFila, ponerOfertas, sePuedePedir, type Fila, type TotalPorMoneda } from '@/modules/checkout/carrito-nuevo'
 import type { CarritoParaCompartir } from '@/modules/checkout/compartir'
 import { rutaDeCarritoCompartido } from '@/modules/comercio/rutas'
+import { Hoja } from './Hoja'
 import { Casillero, dinero, dineros, FilaSencilla } from './piezas'
-
-/** La hoja que sube desde abajo, igual para todo el carrito. */
-export function Hoja({ titulo, centrado, cerrar, children }: { titulo: string; centrado?: boolean; cerrar: () => void; children: ReactNode }) {
-  return (
-    <Sheet open onOpenChange={(abierta) => (abierta ? undefined : cerrar())}>
-      <SheetContent side="bottom" aria-describedby={undefined} className={`ini des des-capa car-hoja${centrado ? ' car-centrada' : ''}`}>
-        <SheetTitle>{titulo}</SheetTitle>
-        {children}
-      </SheetContent>
-    </Sheet>
-  )
-}
 
 const Renglon = ({ de, es, bueno }: { de: string; es: string; bueno?: boolean }) => (
   <div className="car-renglon" data-bueno={bueno ? '' : undefined}>

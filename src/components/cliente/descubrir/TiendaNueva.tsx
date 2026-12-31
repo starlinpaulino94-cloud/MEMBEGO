@@ -3,6 +3,8 @@ import { ChevronLeft, Star } from 'lucide-react'
 import { Foto } from '@/components/cliente/inicio/Modulo'
 import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
 import { enlaceParaCompartir, type CompanyProfileProps } from '@/components/marketplace/CompanyProfile'
+import { TarjetaDePlan } from '@/components/cliente/membresias/piezas'
+import { BarraAlBajar } from '@/components/cliente/pedidos/BarraAlBajar'
 import { ShareButton } from '@/components/public/ShareButton'
 import type { ItemPublicoResumen } from '@/modules/catalog/publico-nucleo'
 import { rutaDeItem, rutaDeOfertaMembego } from '@/modules/comercio/rutas'
@@ -10,12 +12,12 @@ import { separarCatalogo } from '@/modules/comercio/vitrina'
 import { tarjetasDeDescuento } from '@/modules/descubrir/datos'
 import { excursionComoProducto } from '@/modules/descubrir/reglas'
 import { estaAbierto, textoHorarioHoy, type HorarioDetallado } from '@/modules/geo/cercanos/horario'
-import { aProductoDelInicio, precioCorto, type ProductoDelInicio } from '@/modules/home/inicio-nuevo'
+import { aProductoDelInicio, type ProductoDelInicio } from '@/modules/home/inicio-nuevo'
 import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
 import { COLOR_SEGURO, iniciales } from '@/modules/home/portada'
 import type { SucursalPublic } from '@/modules/marketplace/queries'
 import { opcionesDePedidoPublico } from '@/modules/orders/publico'
-import { Vacio } from './ExplorarNuevo'
+import { Vacio } from './Vacio'
 import { FotoFila } from './FotoFila'
 import { PestanasDeTienda } from './PestanasDeTienda'
 
@@ -153,6 +155,7 @@ export async function TiendaNueva({
           <ChevronLeft aria-hidden />
         </Link>
       </div>
+      <BarraAlBajar texto={company.name} desde={105} />
 
       <div className="des-hoja tie-hoja">
         <div className="tie-cabeza">
@@ -221,20 +224,10 @@ export async function TiendaNueva({
                   <Vacio texto="Esta tienda no tiene membresías" />
                 ) : (
                   planes.map((plan) => (
-                    <Link key={plan.id} href={`/cliente/planes/${plan.id}`} className="des-c">
-                      <span className="des-plan">
-                        <Foto src={plan.imagenUrl ?? company.bannerUrl ?? company.logoUrl} nombre={plan.nombre} sizes="3.125rem" className="des-mini" />
-                        <span className="des-x">
-                          <b>{plan.nombre}</b>
-                          <span className="ini-mut">{company.name}</span>
-                        </span>
-                        <span className="des-der">
-                          <b className="ini-pr">{precioCorto(plan.precio.toFixed(2), prefs?.moneda ?? 'DOP')}</b>
-                          <span className="ini-mut">{plan.vigenciaDias === 30 ? 'al mes' : `por ${plan.vigenciaDias} días`}</span>
-                        </span>
-                      </span>
-                      {plan.beneficios.length > 0 || plan.descripcion ? <span className="des-desc">{plan.beneficios.length > 0 ? `${plan.beneficios.join('. ')}.` : plan.descripcion}</span> : null}
-                    </Link>
+                    <TarjetaDePlan
+                      key={plan.id}
+                      p={{ ...plan, negocio: company.name, foto: plan.imagenUrl ?? company.bannerUrl ?? company.logoUrl, moneda: prefs?.moneda }}
+                    />
                   ))
                 )}
                 {posts.beneficios.length > 0 ? (

@@ -72,7 +72,7 @@ test('las cinco pantallas exigen sesión de cliente y solo cambian con el interr
   }
 })
 
-test('lo que no se decidió no se dibuja: ni «Tuve un problema», ni «Ver comprobante», ni pago con tarjeta de excursiones', () => {
+test('lo que no se decidió no se dibuja: ni «Tuve un problema», ni pago con tarjeta de excursiones', () => {
   const s = ['pedidos/PedidoNuevo', 'pedidos/AccionesDelPedido', 'compras/CompraNueva', 'excursiones/ReservarNuevo'].map((x) => leer(`src/components/cliente/${x}.tsx`)).join('\n')
-  assert.doesNotMatch(s, /Tuve un problema|Ver comprobante|con tarjeta|ONLINE_SIMULADO|domicilio/i)
+  assert.doesNotMatch(s, /Tuve un problema|con tarjeta|ONLINE_SIMULADO|domicilio/i)
 })

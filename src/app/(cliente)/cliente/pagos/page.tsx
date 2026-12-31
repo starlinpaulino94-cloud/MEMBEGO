@@ -11,6 +11,10 @@ import {
   Printer,
 } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
+import { PagosNuevos } from '@/components/cliente/actividad/PagosNuevos'
+import { misPagos } from '@/modules/cliente/actividad'
+import { tarjetasDePersona } from '@/modules/pagos/mis-tarjetas'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { getClientePagos } from '@/modules/cliente/queries'
 import { getRegionalPrefs } from '@/modules/empresas/regional'
 import { formatMoney, formatDate } from '@/lib/format'
@@ -108,6 +112,14 @@ export default async function PagosPage({
   const { pago } = await searchParams
   const aviso = pago ? AVISO_PAGO[pago] : undefined
   const user = await requireRole('CLIENTE')
+  if (await redisenoEncendido(user.email)) {
+    const fallo = (que: string) => (e: unknown) => {
+      console.error(`[cliente-pagos] ${que}:`, e)
+      return null
+    }
+    const [pagos, tarjetas] = await Promise.all([misPagos(user).catch(fallo('pagos')), tarjetasDePersona(user.supabaseId).catch(fallo('tarjetas'))])
+    return <PagosNuevos pagos={pagos} tarjetas={tarjetas?.length ?? null} aviso={aviso ? { titulo: aviso.titulo, texto: aviso.texto, bien: pago === 'ok' } : null} />
+  }
   const clienteId = user.metadata.clienteId
   // Una cuenta de Membego que todavía no es cliente de ningún negocio. No
   // es un error ni una falta de permiso: es el primer día. Ver

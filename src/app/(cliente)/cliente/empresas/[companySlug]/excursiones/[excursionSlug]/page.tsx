@@ -5,6 +5,9 @@ import { getUser } from '@/lib/auth'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { cargarFichaDeExcursion } from '@/modules/comercio/ficha-excursion'
 import type { SalidaDisponible } from '@/modules/excursiones/catalogo/public-queries'
+import { ExcursionNueva } from '@/components/cliente/excursiones/ExcursionNueva'
+import { negocioDeFicha } from '@/modules/descubrir/datos'
+import { hoyDeLaPlataforma } from '@/modules/excursiones/lista-nueva'
 import { FichaDeExcursion } from '@/components/excursiones/FichaDeExcursion'
 import { BotonGuardar } from '@/components/cliente/descubrir/BotonGuardar'
 import { estaGuardado } from '@/modules/descubrir/guardados'
@@ -32,8 +35,13 @@ export default async function FichaDeExcursionEnLaAppPage({ params }: { params: 
   if (!ficha) notFound()
   const { company, companyId, exc, precioDesde } = ficha
 
-  // ¿Ya sigue a la empresa? La reserva pide seguirla (se hace sola al enviar si aún no).
   const user = await getUser()
+  if (user && (await redisenoEncendido(user.email))) {
+    const [negocio, guardado] = await Promise.all([negocioDeFicha(company.slug), user.metadata.dbUserId ? estaGuardado(user.metadata.dbUserId, 'excursion', exc.id) : false])
+    return <ExcursionNueva ficha={ficha} negocio={negocio} hoy={hoyDeLaPlataforma()} corazon={<BotonGuardar key={exc.id} tipo="excursion" id={exc.id} guardado={guardado} />} />
+  }
+
+  // ¿Ya sigue a la empresa? La reserva pide seguirla (se hace sola al enviar si aún no).
   let isFollowing = false
   if (user) {
     // `users` es una tabla del NÚCLEO, no de una empresa: la identidad del usuario autenticado existe antes que
@@ -50,14 +58,10 @@ export default async function FichaDeExcursionEnLaAppPage({ params }: { params: 
     }
   }
 
-  const dbUserId = user && (await redisenoEncendido(user.email)) ? user.metadata.dbUserId : null
-  const corazon = dbUserId ? <BotonGuardar key={exc.id} tipo="excursion" id={exc.id} guardado={await estaGuardado(dbUserId, 'excursion', exc.id)} /> : null
-
   return (
     <FichaDeExcursion
       ficha={ficha}
       espacio="app"
-      corazon={corazon ? <div className="des-sobre">{corazon}</div> : null}
       ranuraReserva={
         <ReservaExcursionForm
           companyId={companyId}

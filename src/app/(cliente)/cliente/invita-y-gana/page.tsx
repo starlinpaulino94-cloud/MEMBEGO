@@ -17,10 +17,18 @@ import { EmptyState } from '@/components/system/EmptyState'
 import {
   normalizeInvitaContenido,
   mensajeCompartirConRegalo,
+  INVITA_CONTENIDO_DEFAULT,
 } from '@/lib/invitaContenido'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { InvitaNueva } from '@/components/cliente/ganado/InvitaNueva'
+import { Pantalla } from '@/components/cliente/cuenta/piezas'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
+import { estadoDelAmigo, metaDeAmigos, segmentosDeLaMeta } from '@/modules/cliente/ganado-nucleo'
+import { getProgresoCliente } from '@/modules/invitaciones/queries'
+import { fechaCorta } from '@/modules/membresia/pantalla-nueva'
 
 export const dynamic = 'force-dynamic'
 
@@ -94,6 +102,14 @@ export default async function InvitaYGanaPage({
 
   if (!elegida) {
     const t = normalizeInvitaContenido(null)
+    if (await redisenoEncendido(user.email)) {
+      return (
+        <Pantalla clave="invita" titulo="Invita y gana" volver="/cliente/menu/opciones">
+          <Vacio texto={t.sinCampanaTitulo} />
+          <p className="gan-centrado">{t.sinCampanaTexto}</p>
+        </Pantalla>
+      )
+    }
     return (
       <div className="mx-auto max-w-2xl py-8">
         <EmptyState icon={Gift} title={t.sinCampanaTitulo} description={t.sinCampanaTexto} />
@@ -137,6 +153,36 @@ export default async function InvitaYGanaPage({
   const regaloCorto = regalo.split(/[.!\n]/)[0].trim().slice(0, 80) || 'un regalo de bienvenida'
 
   const mensajeCompartir = mensajeCompartirConRegalo(t.mensajeCompartir, regaloCorto)
+
+  if (await redisenoEncendido(user.email)) {
+    const progreso = await getProgresoCliente(campana.id, clienteId).catch(() => null)
+    const llevas = progreso?.registrosCompletados ?? 0
+    const premio = (campana.beneficioInvitante as { descripcion?: string } | null)?.descripcion?.trim() || null
+    return (
+      <InvitaNueva
+        i={{
+          campanaId: campana.id,
+          titulo: campana.titulo,
+          negocio: company.name,
+          regaloAmigo: beneficioInvitado?.descripcion ?? null,
+          vence: fechaCorta(campana.fechaFin),
+          url: inviteUrl,
+          mensaje: mensajeCompartir,
+          boton: t.ctaCopiar,
+          nota: 'Ganas cuando tus amigos se registran con tu enlace, no por compartirlo.',
+          meta:
+            campana.metaRegistros > 0
+              ? { titulo: metaDeAmigos(campana.metaRegistros, premio), segmentos: segmentosDeLaMeta(llevas, campana.metaRegistros), llevas: `Llevas ${Math.min(llevas, campana.metaRegistros)} de ${campana.metaRegistros}` }
+              : null,
+          // El título del negocio, si puso uno; el de fábrica se dice como en el diseño.
+          amigosTitulo: t.historialTitulo === INVITA_CONTENIDO_DEFAULT.historialTitulo ? 'Tus amigos' : t.historialTitulo,
+          amigosVacio: t.historialVacio,
+          amigos: invitados.map((r) => ({ id: r.id, nombre: r.referidoCliente?.nombre ?? 'Tu amigo', estado: estadoDelAmigo({ estado: r.estado, premiado: r.recompensaAplicada }) })),
+          negocios: opciones.length > 1 ? opciones.map((o) => ({ slug: o.company.slug, nombre: o.company.name, activo: o.company.id === companyId })) : [],
+        }}
+      />
+    )
+  }
 
   const statCards = [
     { label: t.statInvitaciones, valor: stats.invitacionesEnviadas, icon: Send },

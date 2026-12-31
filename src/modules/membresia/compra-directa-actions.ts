@@ -7,17 +7,16 @@
  */
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { sinEmpresa } from '@/lib/tenant'
 import { formatPrice } from '@/lib/format'
-import { asegurarClienteEnEmpresa, fichaEnEmpresa } from '@/modules/cliente/afiliacion'
+import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
 import { miVehiculoDeOtroNegocio, registrarVehiculoPorTipo, type VehiculoMio } from '@/modules/cliente/vehiculo-por-tipo'
-import { categoriaDeEmpresa, vehiculosDe } from '@/modules/elegibilidad'
-import { flujoRequiereVehiculo } from '@/modules/onboarding/flujos'
 import { EMPRESA_EN_VITRINA } from '@/modules/promociones/vigencia'
 import { getUser } from '@/lib/auth'
 import { activarFichaDeCliente } from '@/modules/cliente/ficha-activa'
 import { NAV_CLIENTE_TAG } from '@/modules/cliente/cacheTags'
 import { solicitarMembresiaCliente } from '@/modules/membresia/cliente-service'
+import { tiposPorElegir } from '@/modules/membresia/vehiculo-del-plan'
 import type { SeleccionState } from '@/modules/membresia/actions'
 import type { SessionUser } from '@/types'
 import { empresaSuspendida, MENSAJE_NEGOCIO_SUSPENDIDO } from '@/modules/empresas/suspension'
@@ -94,49 +93,36 @@ export async function obtenerPlan(_prev: ObtenerState, formData: FormData): Prom
     if (await empresaSuspendida(companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
 
     let vehicleId: string | undefined
-    const { categoria, tipos } = await conEmpresa(companyId, async (tx) => ({
-      categoria: await categoriaDeEmpresa(tx, companyId),
-      tipos: await tx.tipoVehiculo.findMany({
-        where: { companyId, activo: true },
-        select: { id: true, nombre: true },
-        orderBy: { orden: 'asc' },
-      }),
-    }))
-    if (flujoRequiereVehiculo(categoria) && tipos.length > 0) {
-      const ficha = await fichaEnEmpresa(user.supabaseId, companyId)
-      const tieneTipo = ficha
-        ? await conEmpresa(companyId, async (tx) => (await vehiculosDe(tx, ficha)).some((v) => v.tipoVehiculoId))
-        : false
-      if (!tieneTipo) {
-        if (!tipoVehiculoId) {
-          return {
-            elegirVehiculo: {
-              tipos: tipos.map((t) => ({
-                id: t.id,
-                nombre: t.nombre,
-                precioTexto: formatPrice(
-                  Number(plan.preciosPorCategoria.find((p) => p.tipoVehiculoId === t.id)?.precio ?? plan.precio),
-                  plan.company
-                ),
-              })),
-              mio: await miVehiculoDeOtroNegocio(user.supabaseId, companyId),
-            },
-          }
+    const tipos = await tiposPorElegir(user.supabaseId, companyId)
+    if (tipos) {
+      if (!tipoVehiculoId) {
+        return {
+          elegirVehiculo: {
+            tipos: tipos.map((t) => ({
+              id: t.id,
+              nombre: t.nombre,
+              precioTexto: formatPrice(
+                Number(plan.preciosPorCategoria.find((p) => p.tipoVehiculoId === t.id)?.precio ?? plan.precio),
+                plan.company
+              ),
+            })),
+            mio: await miVehiculoDeOtroNegocio(user.supabaseId, companyId),
+          },
         }
-        // El tipo tiene que ser de ESTE negocio antes de crear nada en él.
-        if (!tipos.some((t) => t.id === tipoVehiculoId)) return { error: 'Ese tipo de vehículo ya no está disponible.' }
-        const alta = await asegurarClienteEnEmpresa(user.supabaseId, user.email, companyId)
-        if ('error' in alta) return { error: alta.error }
-        const carro = await registrarVehiculoPorTipo({
-          supabaseId: user.supabaseId,
-          clienteId: alta.clienteId,
-          companyId,
-          tipoVehiculoId,
-          reusarDe,
-        })
-        if ('error' in carro) return carro
-        vehicleId = carro.vehiculoId
       }
+      // El tipo tiene que ser de ESTE negocio antes de crear nada en él.
+      if (!tipos.some((t) => t.id === tipoVehiculoId)) return { error: 'Ese tipo de vehículo ya no está disponible.' }
+      const alta = await asegurarClienteEnEmpresa(user.supabaseId, user.email, companyId)
+      if ('error' in alta) return { error: alta.error }
+      const carro = await registrarVehiculoPorTipo({
+        supabaseId: user.supabaseId,
+        clienteId: alta.clienteId,
+        companyId,
+        tipoVehiculoId,
+        reusarDe,
+      })
+      if ('error' in carro) return carro
+      vehicleId = carro.vehiculoId
     }
 
     const solicitud = await solicitarMembresiaCliente(user, { planId, vehicleId })
@@ -180,5 +166,8 @@ export async function continuarPagoEnSuEmpresa(
     console.error('[membresia] continuarPagoEnSuEmpresa:', e)
     return { error: ERROR_INESPERADO }
   }
-  redirect(membershipId ? `/membresia/${membershipId}` : `/cliente/mis-promociones/${compraId}`)
+  // El diseño nuevo separa el detalle del pago: dice a qué parte volver (`1`, pagar; `otro`, enviar otro comprobante).
+  const pagar = formData.get('pagar')
+  const parte = pagar === '1' || pagar === 'otro' ? `?pagar=${pagar}` : ''
+  redirect(membershipId ? `/membresia/${membershipId}${parte}` : `/cliente/mis-promociones/${compraId}${parte}`)
 }

@@ -42,6 +42,7 @@ test('NINGUNA RUTA DE API NI ACCIÓN DE CLIENTE MARCA «VERIFICADA»: el resulta
     'src/app/(admin)/admin/supply/identidad/page.tsx', // la pantalla de quien trabaja en el portal del proveedor: solo SU verificación
     'src/app/(cliente)/cliente/ajustes/page.tsx', // el resumen de Configuración (solo lectura)
     'src/app/(cliente)/cliente/identidad/page.tsx', // la pantalla de la persona (solo lectura)
+    'src/app/(cliente)/cliente/menu/opciones/page.tsx', // «Todas mis opciones» del diseño nuevo: solo mira si la fila se enseña
     'src/app/(superadmin)/superadmin/identidad/[userId]/page.tsx', // el caso (solo SUPERADMIN)
     'src/app/(superadmin)/superadmin/identidad/page.tsx', // el panel del equipo (solo SUPERADMIN)
     'src/app/api/cron/identidad/route.ts',
@@ -368,6 +369,7 @@ test('LAS REGLAS SOLO LAS CONSULTA LA PUERTA DONDE SALE EL DINERO: ni compras, n
     'src/app/(admin)/admin/supply/identidad/page.tsx',
     'src/app/(cliente)/cliente/ajustes/page.tsx',
     'src/app/(cliente)/cliente/identidad/page.tsx',
+    'src/app/(cliente)/cliente/menu/opciones/page.tsx',
     'src/app/(superadmin)/superadmin/identidad/[userId]/page.tsx',
     'src/app/(superadmin)/superadmin/identidad/page.tsx',
     'src/app/api/cron/identidad/route.ts',
@@ -378,6 +380,7 @@ test('LAS REGLAS SOLO LAS CONSULTA LA PUERTA DONDE SALE EL DINERO: ni compras, n
     'src/app/api/v1/cliente/identidad/incidencias/route.ts',
     'src/app/api/v1/cliente/identidad/sesion/route.ts',
     'src/app/api/webhooks/identidad/[proveedor]/route.ts',
+    'src/components/cliente/cuenta/IdentidadNueva.tsx', // la misma pantalla de la persona, con el diseño nuevo
     'src/components/cliente/identidad/ResumenIdentidad.tsx',
     'src/components/cliente/identidad/VerificacionIdentidad.tsx',
     'src/modules/admin/actions.ts',

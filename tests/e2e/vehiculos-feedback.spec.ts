@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { PrismaClient } from '@prisma/client'
+import { quitarVehiculo } from './ficha-arnes'
 
 /**
  * FEEDBACK DE LAS MUTACIONES DE VEHÍCULO (todo 3)
@@ -243,14 +244,7 @@ test('eliminar muestra el toast exactamente una vez', async ({ page }) => {
   const card = tarjeta(page, placa)
   await expect(card).toBeVisible({ timeout: 25_000 })
 
-  await card.locator('button[aria-label="Eliminar vehículo"]').click()
-  const dialogo = page.getByRole('alertdialog')
-  await expect(dialogo).toContainText('¿Eliminar "MarcaQA Modelo QA')
-  await dialogo.getByRole('button', { name: 'Eliminar' }).click()
-
-  const toast = page.getByText('Vehículo eliminado.')
-  await expect(toast).toBeVisible({ timeout: 5_000 })
-  await expect(toast).toHaveCount(1)
+  await quitarVehiculo(page, card, /¿(Eliminar "|Quitar )MarcaQA Modelo QA/)
   await expect(card).toHaveCount(0, { timeout: 25_000 })
   await expect(page.getByText('No autorizado.')).toHaveCount(0)
   await captura(page, 'task-3-toast-eliminar')

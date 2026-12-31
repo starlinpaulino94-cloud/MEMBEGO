@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 
-/** El título de una pantalla de la demo, con el botón de volver cuando se llegó desde otra. */
-export function Titulo({ texto, volver }: { texto: string; volver?: string }) {
+/** El título de una pantalla de la demo, con el botón de volver cuando se llegó desde otra y, si la tiene, su acción a la derecha. */
+export function Titulo({ texto, volver, accion }: { texto: string; volver?: string; accion?: ReactNode }) {
   return (
     <div className="des-tit">
       {volver ? (
@@ -11,6 +12,7 @@ export function Titulo({ texto, volver }: { texto: string; volver?: string }) {
         </Link>
       ) : null}
       <h1>{texto}</h1>
+      {accion}
     </div>
   )
 }

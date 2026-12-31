@@ -1,3 +1,4 @@
+import { conDisenoNuevo } from './ficha-arnes'
 import { test, expect, type Browser, type Page } from '@playwright/test'
 import { asegurarEmpresaProveedora, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, pasarALaFichaDeLaApp } from './supply-v2-sesion'
 import { OVERRIDES_SUPPLIER_LITE } from '../../src/modules/supply-v2/suppliers/acceso-dominio'
@@ -236,16 +237,22 @@ async function recorrido(browser: Browser, o: { completo: boolean; cliente: 'cli
 
   // ── CLIENTE confirma su consumo (§33): nunca ve comisiones ────────────
   await cliente.goto('/cliente/visitas')
-  const visitaCliente = cliente.getByTestId('visita-fila').filter({ hasText: d.empresa }).filter({ hasText: 'pendiente de tu confirmación' }).first()
+  await cliente.getByTestId('visita-fila').first().waitFor()
+  const nuevo = await conDisenoNuevo(cliente)
+  const porConfirmar = nuevo ? 'Por confirmar' : 'pendiente de tu confirmación'
+  const visitaCliente = cliente.getByTestId('visita-fila').filter({ hasText: d.empresa }).filter({ hasText: porConfirmar }).first()
   await expect(visitaCliente).toBeVisible()
   await visitaCliente.click()
   await cliente.waitForURL(/\/cliente\/visitas\/[a-z0-9]+$/)
-  await expect(cliente.getByTestId('confirmar-visita')).toContainText(RD(400))
+  // La pantalla nueva escribe el total sin centavos cuando no los hay.
+  if (nuevo) await expect(cliente.locator('.act-ademas')).toContainText('RD$400')
+  else await expect(cliente.getByTestId('confirmar-visita')).toContainText(RD(400))
   await expect(cliente.getByTestId('visita-incluido')).toContainText(d.producto)
   expect(await cliente.content()).not.toMatch(/comisi[óo]n/i)
   await cliente.getByTestId('btn-confirmar-visita').click()
   await expect(cliente.getByTestId('visita-confirmada')).toBeVisible()
-  await expect(cliente.getByTestId('chip-evidencia').first()).toHaveText('Confirmado por el cliente')
+  if (nuevo) await expect(cliente.getByTestId('visita-confirmada')).toHaveText('Confirmada')
+  else await expect(cliente.getByTestId('chip-evidencia').first()).toHaveText('Confirmado por el cliente')
   expect(await cliente.content()).not.toMatch(/Pago verificado/)
 
   if (!o.completo) return
@@ -256,7 +263,7 @@ async function recorrido(browser: Browser, o: { completo: boolean; cliente: 'cli
   await entregaConExtras(empleado, nonce2, d, ana.nombre)
 
   await cliente.goto('/cliente/visitas')
-  const segunda = cliente.getByTestId('visita-fila').filter({ hasText: d.empresa }).filter({ hasText: 'pendiente de tu confirmación' }).first()
+  const segunda = cliente.getByTestId('visita-fila').filter({ hasText: d.empresa }).filter({ hasText: porConfirmar }).first()
   await segunda.click()
   await cliente.waitForURL(/\/cliente\/visitas\/[a-z0-9]+$/)
   await cliente.getByTestId('btn-reportar-visita').click()
@@ -264,7 +271,8 @@ async function recorrido(browser: Browser, o: { completo: boolean; cliente: 'cli
   await cliente.getByTestId('reporte-monto').fill('150')
   await cliente.getByTestId('btn-reportar-enviar').click()
   await expect(cliente.getByTestId('visita-reportada')).toBeVisible()
-  await expect(cliente.getByTestId('chip-disputa').first()).toHaveText('Abierta')
+  if (nuevo) await expect(cliente.getByTestId('visita-reportada')).toHaveText('Reportada')
+  else await expect(cliente.getByTestId('chip-disputa').first()).toHaveText('Abierta')
 
   await compras.goto('/superadmin/supply/visitas?disputas=1')
   const enDisputa = compras.getByTestId('visita-fila').filter({ hasText: d.empresa }).first()

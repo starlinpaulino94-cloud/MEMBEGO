@@ -7,6 +7,11 @@ import { safeInternalPath } from '@/lib/utils'
 import { getAgendaConfig } from '@/modules/citas/queries'
 import { Button } from '@/components/ui/button'
 import { misClienteIds } from '@/modules/cliente/afiliacion'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { AgendarNuevo } from '@/components/cliente/ganado/AgendarNuevo'
+import { diaDicho, horaDicha } from '@/modules/cliente/ganado-nucleo'
+import { etiquetaDia, ymdEnTz } from '@/modules/citas/disponibilidad'
+import { diasDeVentana, getDisponibilidadDia } from '@/modules/citas/queries'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,11 +33,11 @@ export default async function AgendarTrasAdquirirPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ retorno?: string }>
+  searchParams: Promise<{ retorno?: string; dia?: string }>
 }) {
   const user = await requireRole('CLIENTE')
   const { id } = await params
-  const { retorno: retornoParam } = await searchParams
+  const { retorno: retornoParam, dia } = await searchParams
   // Fase 4 · contexto de ubicación: "Omitir" lleva al detalle de la compra con
   // el retorno encadenado (el back de ese detalle vuelve al mapa).
   const retorno = safeInternalPath(retornoParam, '/cliente/mis-promociones')
@@ -51,8 +56,8 @@ export default async function AgendarTrasAdquirirPage({
           clienteId: true,
           companyId: true,
           estado: true,
-          promocion: { select: { titulo: true } },
-          company: { select: { name: true } },
+          promocion: { select: { titulo: true, imagenUrl: true } },
+          company: { select: { name: true, zonaHoraria: true } },
         },
       })
   )
@@ -84,6 +89,47 @@ export default async function AgendarTrasAdquirirPage({
   }
 
   const titulo = compra.promocion?.titulo ?? 'Tu beneficio'
+
+  if (await redisenoEncendido(user.email)) {
+    const tz = compra.company.zonaHoraria
+    const hoy = ymdEnTz(new Date(), tz)
+    const abiertos = diasDeVentana(agenda, tz).filter((d) => !d.etiquetaCerrado)
+    if (abiertos.length === 0) redirect(destino)
+    const horasDe = async (ymd: string) => {
+      const d = await getDisponibilidadDia(compra.companyId, agenda, ymd, tz)
+      return d.limiteDiaAlcanzado ? [] : d.slots.filter((s) => s.libres > 0 && !s.vencido).map((s) => ({ hm: s.hm, texto: horaDicha(s.hm) }))
+    }
+    // Sin día elegido se abre el primero con horas libres: por la noche, «Hoy» ya no tiene ninguna.
+    let elegido = abiertos.find((d) => d.ymd === dia)?.ymd ?? abiertos[0].ymd
+    let horas = await horasDe(elegido)
+    if (!dia) {
+      for (const d of abiertos.slice(1, 4)) {
+        if (horas.length > 0) break
+        elegido = d.ymd
+        horas = await horasDe(d.ymd)
+      }
+    }
+    const sucursales = await conEmpresa(compra.companyId, (tx) =>
+      tx.sucursal.findMany({ where: { companyId: compra.companyId, activa: true }, orderBy: { nombre: 'asc' }, select: { id: true, nombre: true } })
+    )
+    return (
+      <AgendarNuevo
+        aqui={`/cliente/mis-promociones/${compra.id}/agendar${retornoQs}`}
+        destino={destino}
+        a={{
+          compraId: compra.id,
+          empresaId: compra.companyId,
+          titulo,
+          negocio: compra.company.name,
+          imagen: compra.promocion?.imagenUrl ?? null,
+          dias: abiertos.map((d) => ({ ymd: d.ymd, texto: diaDicho(d.ymd, hoy, etiquetaDia(d.ymd, tz)) })),
+          dia: elegido,
+          horas,
+          sucursales,
+        }}
+      />
+    )
+  }
 
   return (
     <div className="mx-auto flex max-w-lg flex-col items-center space-y-7 py-6 text-center">

@@ -48,6 +48,8 @@ export interface RegaloItem {
   usos: number
   mensaje: string | null
   beneficio: string
+  /** El negocio donde se usa. */
+  negocio: string
   /** Nombre enmascarado de la otra parte. */
   contraparte: string
   /** Qué falta para que el regalo se complete. Solo con estado PENDIENTE. */
@@ -273,6 +275,7 @@ export async function getRegalosCliente(supabaseId: string): Promise<{
         include: {
           remitente: { select: { nombre: true } },
           destinatario: { select: { nombre: true } },
+          company: { select: { name: true } },
         },
         orderBy: { createdAt: 'desc' },
         take: 60,
@@ -295,6 +298,7 @@ export async function getRegalosCliente(supabaseId: string): Promise<{
       usos: r.usos,
       mensaje: r.mensaje,
       beneficio: etiquetas.get(r.id) ?? 'Beneficio',
+      negocio: r.company.name,
       contraparte:
         esMia(r.remitenteId)
           ? r.destinatario

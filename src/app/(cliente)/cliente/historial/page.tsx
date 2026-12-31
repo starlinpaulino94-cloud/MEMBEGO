@@ -10,6 +10,10 @@ import {
   Hash,
 } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
+import { HistorialNuevo } from '@/components/cliente/actividad/HistorialNuevo'
+import { miHistorial } from '@/modules/cliente/actividad'
+import { topeDeSucesos } from '@/modules/cliente/actividad-nucleo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { getClienteVisitas, type HistorialVisitas } from '@/modules/cliente/queries'
 import { formatDate } from '@/lib/format'
 import { Card, CardContent } from '@/components/ui/card'
@@ -28,9 +32,18 @@ function fmtDateTime(d: Date) {
 export default async function HistorialPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>
+  searchParams: Promise<{ page?: string; ver?: string }>
 }) {
   const user = await requireRole('CLIENTE')
+  const { page: pageParam, ver } = await searchParams
+  if (await redisenoEncendido(user.email)) {
+    const tope = topeDeSucesos(ver)
+    const historial = await miHistorial(user, tope).catch((e: unknown) => {
+      console.error('[historial]', e)
+      return null
+    })
+    return <HistorialNuevo historial={historial} tope={tope} />
+  }
   // «No autorizado» era falso: quien acaba de registrarse SÍ está autorizado;
   // lo que no tiene todavía es una sola visita. Ver `SinEmpresaTodavia`.
   if (!user.metadata.clienteId) {
@@ -38,7 +51,6 @@ export default async function HistorialPage({
       detalle="Cada vez que uses un beneficio en un negocio, la visita queda aquí." />
   }
 
-  const { page: pageParam } = await searchParams
   const page = Math.max(1, Number(pageParam ?? 1) || 1)
 
   let result: HistorialVisitas = { total: 0, esteMes: 0, visitas: [], pages: 0 }

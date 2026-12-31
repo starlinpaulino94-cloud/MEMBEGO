@@ -4,11 +4,15 @@ import { requireRole } from '@/lib/auth/guards'
 import { getActiveCategories } from '@/modules/empresas/queries'
 import { InteresesForm } from '@/components/cliente/InteresesForm'
 import { Card, CardContent } from '@/components/ui/card'
+import { InteresesNuevos } from '@/components/cliente/cuenta/InteresesNuevos'
+import { misIntereses } from '@/modules/cliente/cuenta-nueva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
 export default async function InteresesPage() {
   const user = await requireRole('CLIENTE')
+  if (user.metadata.dbUserId && (await redisenoEncendido(user.email))) return <InteresesNuevos {...await misIntereses(user.metadata.dbUserId)} />
 
   let categories: Awaited<ReturnType<typeof getActiveCategories>> = []
   let selected: string[] = []

@@ -22,6 +22,16 @@ import { EmptyState } from '@/components/system/EmptyState'
 import { cn, safeInternalPath } from '@/lib/utils'
 import { SinEmpresaTodavia } from '@/components/cliente/SinEmpresaTodavia'
 import { fichaEnEmpresa, misClienteIds } from '@/modules/cliente/afiliacion'
+import { Pantalla } from '@/components/cliente/cuenta/piezas'
+import { CitasNuevo } from '@/components/cliente/citas/CitasNuevo'
+import { ReservarNueva } from '@/components/cliente/citas/ReservarNueva'
+import { Vitrina } from '@/components/cliente/descubrir/Vitrina'
+import { misCitasNuevo } from '@/modules/citas/mis-citas-nuevo'
+import { fotoDelServicio } from '@/modules/citas/pantalla-nueva'
+import { nombreDelVehiculo } from '@/modules/cliente/cuenta-nucleo'
+import { diaDicho, horaDicha } from '@/modules/cliente/ganado-nucleo'
+import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 export const metadata = {
@@ -50,6 +60,16 @@ export default async function CitasClientePage({
 }) {
   const user = await requireRole('CLIENTE')
   const { fecha, compra, retorno: retornoParam, empresa, servicio: servicioParam, sucursal, cupon: cuponParam } = await searchParams
+  const nuevo = await redisenoEncendido(user.email)
+  // Diseño nuevo: sin nada que reservar en la dirección, la pantalla es la lista de sus citas.
+  if (nuevo && !fecha && !compra && !empresa && !servicioParam && !sucursal && !cuponParam) {
+    const productos = await cargarProductos()
+    return (
+      <Pantalla clave="citas" titulo="Citas y reservas" volver="/cliente/menu" despues={<Vitrina titulo="Reserva otro servicio" productos={productos.filter((p) => p.servicio && !p.agotado).slice(0, 10)} />}>
+        <CitasNuevo citas={await misCitasNuevo(user.supabaseId, productos)} />
+      </Pantalla>
+    )
+  }
   // Fase 4 · contexto de ubicación: quien agendó desde el mapa puede volver al
   // detalle de la empresa (sanitizado contra open redirect).
   const retorno = safeInternalPath(retornoParam, '/cliente/mis-promociones')
@@ -71,6 +91,14 @@ export default async function CitasClientePage({
   // Sin ficha en ese negocio no hay agenda que abrir: primero se une, con su botón y su aviso.
   if (pedida && !fichaPedida) {
     const sigo = (await getSeguidasIds(user.metadata.dbUserId)).has(pedida.id)
+    if (nuevo) {
+      return (
+        <Pantalla clave="reservar-cita" titulo={`Reserva en ${pedida.name}`} volver={retornoParam ? retorno : `/cliente/empresas/${pedida.slug}`}>
+          <p>{sigo ? 'Para reservar, únete a sus clientes.' : 'Para reservar, síguelo.'}</p>
+          <UnirseAlNegocio companyId={pedida.id} companyName={pedida.name} sigo={sigo} redirectTo={`/cliente/citas?empresa=${pedida.slug}${servicioQs}${servicio ? retornoParamQs : ''}`} />
+        </Pantalla>
+      )
+    }
     return (
       <main className="container max-w-3xl space-y-4 py-8">
         {retornoParam && (
@@ -115,7 +143,7 @@ export default async function CitasClientePage({
           id: true,
           companyId: true,
           vehiculos: { select: { id: true, marca: true, modelo: true }, orderBy: { createdAt: 'desc' } },
-          company: { select: { name: true, zonaHoraria: true, idioma: true } },
+          company: { select: { name: true, slug: true, bannerUrl: true, logoUrl: true, zonaHoraria: true, idioma: true } },
         },
       })
   )
@@ -173,7 +201,7 @@ export default async function CitasClientePage({
             estado: 'ACTIVA',
             usosRestantes: { gt: 0 },
           },
-          select: { id: true, promocion: { select: { titulo: true } } },
+          select: { id: true, promocion: { select: { titulo: true, imagenUrl: true } } },
         })
       ).catch(() => null)
     : null
@@ -199,6 +227,58 @@ export default async function CitasClientePage({
     : []
   const fechaSel =
     fecha && diasAbiertos.some((d) => d.ymd === fecha) ? fecha : (diasAbiertos[0]?.ymd ?? null)
+
+  if (nuevo) {
+    const horasDe = async (ymd: string) => {
+      const d = await getDisponibilidadDia(cliente.companyId, cfg!, ymd, tz)
+      return d.limiteDiaAlcanzado ? [] : d.slots.filter((s) => s.libres > 0 && !s.vencido)
+    }
+    // Sin día elegido se abre el primero con horas libres: por la noche, «Hoy» ya no tiene ninguna.
+    let dia = fechaSel ?? ''
+    let horas = dia && !citaDelCupon ? await horasDe(dia) : []
+    if (dia && !citaDelCupon && dia !== fecha) {
+      for (const d of diasAbiertos.slice(1, 4)) {
+        if (horas.length > 0) break
+        dia = d.ymd
+        horas = await horasDe(d.ymd)
+      }
+    }
+    const hoy = ymdEnTz(ahora, tz)
+    const catalogo = servicio ? (await cargarProductos()).filter((p) => p.empresaSlug === cliente.company.slug) : []
+    return (
+      <ReservarNueva
+        volver={retornoParam ? retorno : '/cliente/citas'}
+        destino={compraCanje ? `/cliente/mis-promociones/${compraCanje.id}` : '/cliente/citas'}
+        r={{
+          empresaId: cliente.companyId,
+          negocio: cliente.company.name,
+          titulo: servicio || compraCanje?.promocion?.titulo || null,
+          servicio,
+          foto: fotoDelServicio(servicio || null, catalogo) ?? compraCanje?.promocion?.imagenUrl ?? cliente.company.bannerUrl ?? cliente.company.logoUrl,
+          cerrado: !cfg?.activa ? 'Aún no hay citas en línea' : diasAbiertos.length === 0 ? 'Sin días disponibles' : null,
+          dias: diasAbiertos.map((d) => ({ ymd: d.ymd, texto: diaDicho(d.ymd, hoy, etiquetaDia(d.ymd, tz, idioma)), href: `/cliente/citas?fecha=${d.ymd}${compraParam}${retornoParamQs}${empresaQs}${servicioQs}${cuponQs}` })),
+          dia,
+          horas: horas.map((s) => ({ hm: s.hm, texto: horaDicha(s.hm) })),
+          sucursales: delCupon.length > 0 ? delCupon : sucursales,
+          sucursal: delCupon[0]?.id ?? (sucursales.some((s) => s.id === sucursal) ? (sucursal ?? null) : null),
+          vehiculos: cliente.vehiculos.map((v) => ({ id: v.id, nombre: nombreDelVehiculo(v) })),
+          notas: cfg?.notas ?? null,
+          compraId: compraCanje?.id ?? null,
+          cupon: cupon && {
+            id: cupon.pedidoId,
+            code: cupon.code,
+            precio: precioCorto(cupon.precio, cupon.moneda),
+            precioNormal: precioCorto(cupon.precioAntes, cupon.moneda),
+            vence: vence(cupon.vence, tz),
+            fuera: horas.filter((s) => citaFueraDelCupon(new Date(s.inicioIso), cupon.vence)).map((s) => s.hm),
+          },
+          cuponVencido: pideCupon && !cupon,
+          yaTiene: citaDelCupon ? `${diaDicho(ymdEnTz(citaDelCupon.inicio, tz), hoy, etiquetaDia(ymdEnTz(citaDelCupon.inicio, tz), tz, idioma)).toLowerCase()} a las ${horaDicha(hmEnTz(citaDelCupon.inicio, tz))}` : null,
+        }}
+      />
+    )
+  }
+
   const disponibilidad =
     cfg?.activa && fechaSel
       ? await getDisponibilidadDia(cliente.companyId, cfg, fechaSel, tz)

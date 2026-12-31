@@ -1,5 +1,8 @@
 import Link from 'next/link'
 import { requireRole } from '@/lib/auth/guards'
+import { VisitasNuevas } from '@/components/cliente/actividad/VisitasNuevas'
+import { misVisitasConFoto } from '@/modules/cliente/actividad'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { PageHeader } from '@/components/ui/page-header'
 import { Card, CardContent } from '@/components/ui/card'
 import { formatDateTime } from '@/lib/format'
@@ -18,6 +21,7 @@ export const metadata = { title: 'Mis visitas · Membego' }
  */
 export default async function VisitasClientePage() {
   const user = await requireRole('CLIENTE')
+  if (await redisenoEncendido(user.email)) return <VisitasNuevas visitas={await misVisitasConFoto(user.metadata.dbUserId)} />
   const visitas = await misVisitas(user.metadata.dbUserId)
   return (
     <div className="space-y-6">

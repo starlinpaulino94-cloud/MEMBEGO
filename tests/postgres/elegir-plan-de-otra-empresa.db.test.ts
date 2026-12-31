@@ -224,6 +224,12 @@ test('continuar un pago pendiente pasa la sesión al negocio de esa membresía',
 
   assert.equal(r.redirigeA, `/membresia/${membresia.id}`)
   assert.deepEqual(global_.__cambiosDeContexto.map((c) => c.clienteId), [enOtra])
+
+  // El diseño nuevo pide volver al pago; cualquier otra cosa se ignora.
+  const alPago = await ejecutar('continuarPagoEnSuEmpresa', { membershipId: membresia.id, pagar: '1' })
+  assert.equal(alPago.redirigeA, `/membresia/${membresia.id}?pagar=1`)
+  const raro = await ejecutar('continuarPagoEnSuEmpresa', { membershipId: membresia.id, pagar: '1&x=//otro.com' })
+  assert.equal(raro.redirigeA, `/membresia/${membresia.id}`)
 })
 
 test('nadie entra a la ficha de otra persona', async () => {

@@ -1,13 +1,11 @@
 'use client'
 
-import { mensajeDeStorage } from '@/lib/storage-errores'
 import Image from 'next/image'
 import { useRef, useState } from 'react'
 import { Loader2, Camera, User } from 'lucide-react'
-import { toast } from 'sonner'
-import { createClient } from '@/lib/supabase/client'
 import { FORMATOS } from '@/lib/imagen/formatos'
 import { useEditorDeImagen } from '@/components/imagen/useEditorDeImagen'
+import { useSubirFoto } from './useSubirFoto'
 
 interface Props {
   clienteId: string
@@ -18,44 +16,16 @@ interface Props {
 
 export function AvatarUpload({ clienteId, currentUrl, nombre, onUploaded }: Props) {
   const [preview, setPreview] = useState<string | null>(currentUrl)
-  const [uploading, setUploading] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  const { subiendo: uploading, subir } = useSubirFoto(clienteId, ({ url, fresca }) => {
+    setPreview(fresca)
+    onUploaded(url)
+  })
   /** La foto ya encuadrada (cuadrada, 400×400): es la que se sube. */
-  async function subirArchivo(file: File) {
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      toast.error('Solo se aceptan imágenes JPG, PNG o WEBP.')
-      return
-    }
-    if (file.size > 3 * 1024 * 1024) {
-      toast.error('La imagen no puede superar 3 MB.')
-      return
-    }
-
-    setUploading(true)
-    try {
-      const supabase = createClient()
-      const ext = file.name.split('.').pop()
-      const path = `avatars/${clienteId}.${ext}`
-
-      const { error } = await supabase.storage
-        .from('avatars')
-        .upload(path, file, { upsert: true })
-      if (error) throw error
-
-      const { data } = supabase.storage.from('avatars').getPublicUrl(path)
-      // Add cache-bust so the browser refreshes the image
-      const url = `${data.publicUrl}?t=${Date.now()}`
-      setPreview(url)
-      onUploaded(data.publicUrl)
-      toast.success('Foto actualizada.')
-    } catch (err) {
-      console.error('[avatar-upload]', err)
-      toast.error(mensajeDeStorage(err, { maxMb: 3 }))
-    } finally {
-      setUploading(false)
-      if (inputRef.current) inputRef.current.value = ''
-    }
+  const subirArchivo = async (file: File) => {
+    await subir(file)
+    if (inputRef.current) inputRef.current.value = ''
   }
 
   const { elegir, dialogo } = useEditorDeImagen({ formato: FORMATOS.avatar, alAplicar: subirArchivo })

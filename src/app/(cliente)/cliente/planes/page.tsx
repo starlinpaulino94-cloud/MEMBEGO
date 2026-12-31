@@ -18,6 +18,9 @@ import { PlanesGrid, type PlanItem } from '@/components/cliente/PlanesGrid'
 import { EmptyState } from '@/components/system/EmptyState'
 import { getPlanesPublic, getCategoriesPublic } from '@/modules/marketplace/cached'
 import { CatalogoPlanesGlobal } from '@/components/cliente/CatalogoPlanesGlobal'
+import { PlanesNuevo } from '@/components/cliente/membresias/PlanesNuevo'
+import { cargarPlanes, categoriasConPlanes } from '@/modules/membresia/planes-nuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, precioDelPlan } from '@/modules/membresia/precio'
 
 export const dynamic = 'force-dynamic'
@@ -51,6 +54,15 @@ export default async function PlanesPage({
   // volver de la membresía lo devuelve al detalle de la empresa).
   const retorno = safeInternalPath(retornoParam, '/cliente/empresas')
   const conRetorno = retornoParam != null
+  if (await redisenoEncendido(user.email)) {
+    // Una sola lista, como en el diseño: el precio de cada plan ya es el de esta persona y los de sus negocios van primero.
+    const planes = await cargarPlanes(user).catch(() => null)
+    const categorias = await categoriasConPlanes(planes ?? [])
+    const pedida = (categoriaParam ?? '').trim()
+    return (
+      <PlanesNuevo planes={planes} categorias={categorias} actual={categorias.some((c) => c.slug === pedida) ? pedida : null} volver={conRetorno ? retorno : '/mis-membresias'} />
+    )
+  }
   const planesHref = conRetorno ? `/cliente/planes?retorno=${encodeURIComponent(retorno)}` : '/cliente/planes'
   const vehiculoNext = `/cliente/vehiculos/nuevo?next=${encodeURIComponent(planesHref)}`
 

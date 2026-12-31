@@ -247,17 +247,17 @@ export interface ItemDelInicio extends ItemPublicoDetalle {
 
 /**
  * Lo publicado por todas las empresas, para «Elegido para ti» y «Menos de …» del Inicio. Con filtro, lo mismo para Buscar (`q`),
- * una categoría de negocio (`categoriaNegocio`) o el historial de la persona (`ids`): siempre solo lo que hoy es público.
+ * una categoría de negocio (`categoriaNegocio`), las tiendas que sigue (`empresas`) o el historial de la persona (`ids`): siempre solo lo que hoy es público.
  */
 export async function itemsDelInicio(
   limite = MAX_ITEMS_PUBLICOS,
-  filtro: { q?: string; categoriaNegocio?: string; ids?: readonly string[] } = {},
+  filtro: { q?: string; categoriaNegocio?: string; empresas?: readonly string[]; ids?: readonly string[] } = {},
 ): Promise<ItemDelInicio[]> {
   const tope = Math.min(Math.max(limite, 1), MAX_ITEMS_PUBLICOS)
   const candidatas = await sinEmpresa('inicio: empresas con catálogo público', (tx) =>
     tx.catalogItem.findMany({ where: { company: EMPRESA_VISIBLE, ...itemVisible(new Date()) }, distinct: ['companyId'], select: { companyId: true } })
   )
-  const permitidas = [...(await conCatalogo(candidatas.map((c) => c.companyId)))]
+  const permitidas = [...(await conCatalogo(candidatas.map((c) => c.companyId)))].filter((id) => !filtro.empresas || filtro.empresas.includes(id))
   if (permitidas.length === 0) return []
   const q = normalizarBusqueda(filtro.q)
   const categoria = normalizarBusqueda(filtro.categoriaNegocio)

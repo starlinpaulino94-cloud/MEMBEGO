@@ -1,4 +1,7 @@
 import { requireRole } from '@/lib/auth/guards'
+import { NovedadesNuevas } from '@/components/cliente/actividad/NovedadesNuevas'
+import { misNovedades } from '@/modules/cliente/actividad'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { sinEmpresa } from '@/lib/tenant'
 import { NOTIFICACIONES_VISIBLES } from '@/modules/notificaciones/visibles'
 import { getNovedadesInicio } from '@/modules/social/queries'
@@ -40,6 +43,8 @@ export const metadata = {
 export default async function NovedadesPage() {
   const user = await requireRole('CLIENTE')
   const id = user.metadata.dbUserId
+  // En el diseño nuevo los avisos propios tienen su pantalla: `/cliente/avisos`.
+  if (await redisenoEncendido(user.email)) return <NovedadesNuevas novedades={id ? await misNovedades(id) : []} />
 
   // `sinEmpresa` porque un aviso es de la PERSONA, no de una empresa: un
   // cliente de Membego compra en varios comercios y sus avisos vienen de todos.

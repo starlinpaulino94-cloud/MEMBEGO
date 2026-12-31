@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Vacio } from './Vacio'
 import type { ReactNode } from 'react'
 import { ChevronRight, Search } from 'lucide-react'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
@@ -170,20 +171,6 @@ export function ExplorarCategoria({ categoria, orden, productos }: { categoria: 
           <Vacio texto="Aún no hay productos aquí" href="/cliente/inicio" accion="Ver inicio" />
         )}
       </div>
-    </div>
-  )
-}
-
-/** Una pantalla sin nada que mostrar: el título y una salida. */
-export function Vacio({ texto, href, accion }: { texto: string; href?: string; accion?: string }) {
-  return (
-    <div className="ini-vacio">
-      <h2 className="des-sec">{texto}</h2>
-      {href ? (
-        <Link href={href} className="ini-pill">
-          {accion}
-        </Link>
-      ) : null}
     </div>
   )
 }

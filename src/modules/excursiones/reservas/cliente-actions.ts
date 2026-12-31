@@ -33,6 +33,7 @@ import {
 import { verificarYBloquearCupoActividad } from './queries'
 import { getExcursionesConfig } from '../config'
 import { PAGO_EN_DESTINO, rechazoDeMetodoDePago } from './metodo-pago'
+import { problemaDeLoVisto } from './precio-real'
 import { sincronizarEstadoAgotada } from '../catalogo/agotadas'
 import { resolverEnlace, vendedorParaCliente, VENDEDOR_COOKIE } from '../atribucion/registrar'
 import { asegurarClienteEnEmpresa } from '@/modules/cliente/afiliacion'
@@ -518,6 +519,8 @@ export interface CartItemPayload {
   ninos: number
   notas?: string
   esResidente?: boolean
+  /** El total, con impuesto, que la persona vio al confirmar. Si ya no es ese, no se reserva nada (lo manda el diseño nuevo). */
+  totalVisto?: number
 }
 
 /** CLIENTE · Reservar todos los ítems del carrito en una sola operación */
@@ -548,6 +551,8 @@ export async function reservarCarritoAction(
     for (const e of empresasDelCarrito) {
       if (await empresaSuspendida(e.companyId)) return { error: MENSAJE_NEGOCIO_SUSPENDIDO }
     }
+    const problema = await problemaDeLoVisto(items)
+    if (problema) return { error: problema }
 
     const companyId = primerItem.companyId
 

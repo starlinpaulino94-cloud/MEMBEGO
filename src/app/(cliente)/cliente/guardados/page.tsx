@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { requireRole } from '@/lib/auth/guards'
 import { TarjetaProducto } from '@/components/cliente/inicio-nuevo/Tarjeta'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { Titulo } from '@/components/cliente/descubrir/Titulo'
 import { Vitrina } from '@/components/cliente/descubrir/Vitrina'
 import { parecidosALoGuardado } from '@/modules/descubrir/datos'

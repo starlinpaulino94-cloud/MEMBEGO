@@ -7,6 +7,10 @@ import { membresiaEstadoUi } from '@/lib/estados'
 import { getClienteAllMemberships } from '@/modules/cliente/queries'
 import { getGamificacion } from '@/modules/engagement/gamificacion'
 import { esMarcaUnica } from '@/modules/marketplace/marcaUnica'
+import { MembresiasNuevo } from '@/components/cliente/membresias/MembresiasNuevo'
+import { cargarMisMembresias, productosParaMiembros } from '@/modules/membresia/mis-membresias-nuevo'
+import { cargarPlanes } from '@/modules/membresia/planes-nuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { primerPaso } from '@/modules/cliente/primerPaso'
 import { WalletStack, type WalletStackItem } from '@/components/wallet/WalletStack'
 import { AnimatedCounter } from '@/components/system/AnimatedCounter'
@@ -21,6 +25,9 @@ export const metadata = {
   description: 'Tus tarjetas de membresía y sus códigos QR',
 }
 
+/** Diseño nuevo: los planes que se enseñan debajo de los suyos; el resto, en «Ver planes». */
+const DISPONIBLES_A_LA_VISTA = 6
+
 /** A partir de aquí, una membresía activa se considera "por vencer". */
 const DIAS_POR_VENCER = 7
 
@@ -33,6 +40,19 @@ export default async function MisMembresias() {
   const user = await getUser()
   if (!user || !user.supabaseId) {
     redirect('/login')
+  }
+
+  if (await redisenoEncendido(user.email)) {
+    const [mias, planes, paraMiembros] = await Promise.all([
+      cargarMisMembresias(user).catch((error) => {
+        console.error('[mis-membresias] Error loading memberships:', error)
+        return null
+      }),
+      cargarPlanes(user).catch(() => []),
+      productosParaMiembros(user).catch(() => []),
+    ])
+    const yaEstan = new Set((mias ?? []).filter((m) => m.grupo !== 'fuera').map((m) => m.planId))
+    return <MembresiasNuevo membresias={mias} disponibles={planes.filter((p) => !yaEstan.has(p.id)).slice(0, DISPONIBLES_A_LA_VISTA)} paraMiembros={paraMiembros} />
   }
 
   // Marca única: la wallet vacía invita a los planes del negocio, no a

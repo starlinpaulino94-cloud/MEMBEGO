@@ -157,9 +157,16 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
     await entrar.click()
     await expect(page).toHaveURL(new RegExp(`${app()}$`))
     await expect(page.getByRole('heading', { level: 1, name: EXCURSION })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Añadir un adulto' })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Agregar al carrito/ })).toBeVisible()
-    await expect(page.locator('[data-testid=carrito-icono]:visible')).toBeVisible()
+    if (await conDisenoNuevo(page)) {
+      // La ficha de la demo: el contador, sus dos botones y el corazón. El carrito no va sobre la foto.
+      await expect(page.getByRole('button', { name: 'Sumar a Adultos' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Al carrito' })).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Reservar RD\$/ })).toBeVisible()
+    } else {
+      await expect(page.getByRole('button', { name: 'Añadir un adulto' })).toBeVisible()
+      await expect(page.getByRole('button', { name: /Agregar al carrito/ })).toBeVisible()
+      await expect(page.locator('[data-testid=carrito-icono]:visible')).toBeVisible()
+    }
     await ctx.close()
   })
 
@@ -189,7 +196,7 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
     for (const slug of [slugPausada, `no-existe-${sufijo}`]) {
       await page.goto(`/cliente/empresas/${empresa.slug}/excursiones/${slug}`)
       await expect(page.getByText(/no encontr/i).first()).toBeVisible()
-      await expect(page.getByRole('button', { name: /Agregar al carrito/ })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /Agregar al carrito|Al carrito|^Reservar RD/ })).toHaveCount(0)
     }
     await ctx.close()
   })
@@ -198,18 +205,31 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
     const { ctx, page } = await conSesion(browser, 'separacionCliente2')
     await page.goto(app())
     await expect(page.getByTestId('carrito-contador')).toHaveCount(0)
-    // La primera fecha con salida ya viene elegida; solo se elige la hora (si hay varias).
-    await expect(page.getByRole('main').getByText(/Seleccionada:/)).toBeVisible()
-    const botonHora = page.getByRole('button', { name: /09:00/ })
-    if (await botonHora.count()) await botonHora.first().click()
-    await page.getByRole('button', { name: 'Añadir un adulto' }).click()
-    await page.getByRole('button', { name: /Agregar al carrito/ }).click()
-    await expect(page.getByText('Excursión agregada al carrito.').first()).toBeVisible()
-    // No hay cajón lateral: UN carrito. El contador del encabezado suma las excursiones.
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.locator('[data-testid=carrito-contador]:visible')).toHaveText('1')
-
-    await page.locator('[data-testid=carrito-icono]:visible').click()
+    if (await conDisenoNuevo(page)) {
+      // La primera salida viene marcada, y el botón dice el total de verdad, que sube al sumar a alguien.
+      await expect(page.getByRole('radiogroup', { name: '¿Cuándo vas?' }).getByRole('radio').first()).toBeChecked()
+      const reservar = page.getByRole('button', { name: /^Reservar RD\$/ })
+      const paraUno = await reservar.innerText()
+      await page.getByRole('button', { name: 'Sumar a Adultos' }).click()
+      await expect(reservar).not.toHaveText(paraUno)
+      await page.getByRole('button', { name: 'Al carrito' }).click()
+      await expect(page.getByText('Está en tu carrito').first()).toBeVisible()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await page.goto('/cliente/carrito')
+      await expect(page.locator('[data-testid=carrito-contador]:visible')).toHaveText('1')
+    } else {
+      // La primera fecha con salida ya viene elegida; solo se elige la hora (si hay varias).
+      await expect(page.getByRole('main').getByText(/Seleccionada:/)).toBeVisible()
+      const botonHora = page.getByRole('button', { name: /09:00/ })
+      if (await botonHora.count()) await botonHora.first().click()
+      await page.getByRole('button', { name: 'Añadir un adulto' }).click()
+      await page.getByRole('button', { name: /Agregar al carrito/ }).click()
+      await expect(page.getByText('Excursión agregada al carrito.').first()).toBeVisible()
+      // No hay cajón lateral: UN carrito. El contador del encabezado suma las excursiones.
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(page.locator('[data-testid=carrito-contador]:visible')).toHaveText('1')
+      await page.locator('[data-testid=carrito-icono]:visible').click()
+    }
     await expect(page).toHaveURL(/\/cliente\/carrito$/)
     await expect(page.getByTestId('carrito-excursiones').getByText(EXCURSION)).toBeVisible()
 
@@ -233,6 +253,8 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
     await page.route('**/cliente/carrito/excursiones', async (route) => {
       if (!route.request().headers()['next-action']) return route.continue()
       const [items] = JSON.parse(route.request().postData() ?? '[]')
+      // La que reserva lleva los pasajeros. Tras un rechazo el diseño nuevo vuelve a leer el precio: esa no se toca ni se cuenta.
+      if (items?.[0]?.adultos === undefined) return route.continue()
       manipuladas += 1
       await route.continue({ postData: JSON.stringify([items, 'ONLINE_SIMULADO']) })
     })

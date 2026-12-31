@@ -109,6 +109,8 @@ export async function iniciarSesion(
         return { error: 'El servicio de acceso está ocupado. Intenta de nuevo en un minuto.' }
       }
       if (!result.status || result.status >= 500) {
+        // Sin esto, un corte del servicio de acceso no deja rastro. Nunca lleva el correo.
+        console.error('[login] el servicio de acceso no respondió bien: %s %s', result.status ?? 'sin estado', result.providerMessage ?? '')
         return { error: 'No se pudo iniciar sesión ahora mismo. Intenta de nuevo en unos momentos.' }
       }
       if (result.providerMessage?.toLowerCase().includes('email not confirmed')) {

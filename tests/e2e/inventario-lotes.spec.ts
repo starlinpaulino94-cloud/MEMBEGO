@@ -535,7 +535,8 @@ test.describe('Inventario · lotes y vencimiento', () => {
     await expect(porContar.getByRole('listitem').filter({ hasText: PRODUCTO }).filter({ hasText: 'Lote CNT-B' })).toContainText('no vence')
     await expect(porContar.getByRole('listitem').filter({ hasText: OTRO })).toHaveCount(2)
     await expect(porContar.getByRole('listitem').filter({ hasText: SIN_LOTES })).toHaveCount(1)
-    await expect(porContar.getByText(/\b(6|4|10)\b(?!-)/)).toHaveCount(0)
+    // El guion descarta las fechas («vence 2027-01-10»): un día 10 no es una cantidad.
+    await expect(porContar.getByText(/(?<!-)\b(6|4|10)\b(?!-)/)).toHaveCount(0)
 
     // ── Captura: escanear un producto con lotes pide el lote; el sin lotes se suma como siempre ──
     const buscar = p.getByLabel('Escanear o buscar un producto para contar')

@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import { PrismaClient } from '@prisma/client'
+import { quitarVehiculo } from './ficha-arnes'
 
 /**
  * E2E — Alta de vehículo en UNA sola pantalla (todo 15).
@@ -248,12 +249,7 @@ test('alta de vehículo: crear con solo placa + categoría y borrar', async ({ p
   await expect(tarjeta).toBeVisible({ timeout: 15_000 })
 
   // ─── NET-ZERO: borrar el vehículo creado ───
-  const eliminar = tarjeta.locator('button[aria-label="Eliminar vehículo"]')
-  await eliminar.click()
-  const dialogo = page.locator('[role="alertdialog"]')
-  await expect(dialogo).toBeVisible({ timeout: 5_000 })
-  await dialogo.getByRole('button', { name: 'Eliminar' }).click()
-  await expect(page.getByText('Vehículo eliminado.')).toBeVisible({ timeout: 10_000 })
+  await quitarVehiculo(page, tarjeta, /¿(Eliminar|Quitar)/)
   await expect(page.locator('li').filter({ hasText: placa })).toHaveCount(0, { timeout: 15_000 })
 
   // Confirmar persistencia del borrado

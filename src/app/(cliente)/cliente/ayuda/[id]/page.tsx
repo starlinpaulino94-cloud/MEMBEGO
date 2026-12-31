@@ -9,6 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { estadoLabel, estadoBadgeClass, categoriaLabel } from '@/lib/soporte'
 import { ClienteTicketConversacion } from '@/components/cliente/ClienteTicketConversacion'
+import { SelloDeReporte } from '@/components/cliente/cuenta/AyudaNueva'
+import { ReporteNuevo } from '@/components/cliente/cuenta/ReporteNuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,6 +48,20 @@ export default async function ClienteTicketPage({
    */
   const misFichas = await misClienteIds(user.supabaseId)
   if (!ticket || !misFichas.includes(ticket.cliente.id)) notFound()
+
+  if (await redisenoEncendido(user.email)) {
+    return (
+      <ReporteNuevo
+        id={ticket.id}
+        asunto={ticket.asunto}
+        negocio={ticket.company?.name ?? null}
+        sello={<SelloDeReporte estado={ticket.estado} />}
+        adjunto={<AdjuntoTicketLink ticketId={ticket.id} valor={ticket.adjuntoUrl} etiqueta="Ver la captura" className="ini-lnk cue-izquierda" />}
+        cerrado={ticket.estado === 'CERRADO'}
+        mensajes={ticket.mensajes.filter((m) => m.autorTipo !== 'SISTEMA').map((m) => ({ id: m.id, cuerpo: m.cuerpo, mio: m.autorTipo === 'CLIENTE' }))}
+      />
+    )
+  }
 
   return (
     <div className="space-y-4 animate-fade-up">

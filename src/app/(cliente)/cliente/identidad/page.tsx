@@ -3,6 +3,9 @@ import { ArrowLeft } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
 import { logErrorBd } from '@/lib/prisma-errors'
 import { VerificacionIdentidad } from '@/components/cliente/identidad/VerificacionIdentidad'
+import { IdentidadNueva } from '@/components/cliente/cuenta/IdentidadNueva'
+import { Pantalla } from '@/components/cliente/cuenta/piezas'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { leerPanelDeIdentidad, type PanelDeIdentidad } from '@/modules/identidad/identidadPuerta'
 
 export const dynamic = 'force-dynamic'
@@ -28,6 +31,15 @@ export default async function IdentidadPage({ searchParams }: { searchParams: Pr
     } catch (e) {
       logErrorBd('cliente-identidad', e, { userId: user.metadata.dbUserId })
     }
+  }
+
+  if (await redisenoEncendido(user.email)) {
+    if (panel?.visible) return <IdentidadNueva panel={panel} retorno={identidad === 'retorno'} />
+    return (
+      <Pantalla clave="identidad" titulo="Verificar identidad" volver="/cliente/ajustes">
+        <p>{panel ? 'La verificación de identidad no está disponible por ahora.' : 'No pudimos cargar tu verificación. Intenta de nuevo más tarde.'}</p>
+      </Pantalla>
+    )
   }
 
   return (

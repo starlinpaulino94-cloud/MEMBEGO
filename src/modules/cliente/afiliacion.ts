@@ -261,7 +261,7 @@ export interface DatosPersonales {
  */
 export async function propagarDatosPersonales(
   supabaseId: string,
-  datos: DatosPersonales
+  datos: Partial<DatosPersonales>
 ): Promise<number> {
   const fichas = await sinEmpresa('perfil: mis fichas para propagar mis datos', (tx) =>
     tx.cliente.findMany({

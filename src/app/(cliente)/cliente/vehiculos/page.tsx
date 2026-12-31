@@ -6,6 +6,9 @@ import { VehicleCard } from '@/components/cliente/VehicleCard'
 import { EmptyState } from '@/components/system/EmptyState'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
+import { VehiculosNuevos } from '@/components/cliente/cuenta/VehiculosNuevos'
+import { negocioParaMiVehiculo } from '@/modules/cliente/cuenta-nueva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,6 +46,7 @@ export default async function VehiculosPage() {
   const vehiculos = user.metadata.clienteId
     ? await getVehiculosCliente(user.supabaseId)
     : []
+  if (await redisenoEncendido(user.email)) return <VehiculosNuevos vehiculos={vehiculos} negocio={await negocioParaMiVehiculo(user).catch(() => null)} />
 
   return (
     <div>

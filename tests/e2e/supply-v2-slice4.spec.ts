@@ -395,6 +395,8 @@ async function movil(browser: Browser) {
   await compras.getByTestId('pago-monto').fill('1000')
   await compras.getByTestId('pago-referencia').fill(`MOV-${d.sufijo}`)
   await compras.getByTestId('btn-registrar-pago').click()
+  // Sin esperar a que se guarde, finanzas podía abrir la lista antes y verla vacía.
+  await expect(compras.getByText(/Otra persona autorizada debe confirmarlo/)).toBeVisible()
   await confirmarPagoPendiente(finanzas, `MOV-${d.sufijo}`)
 
   // Resumen, facturas y perfil financiero: visibles y sin scroll horizontal de página.

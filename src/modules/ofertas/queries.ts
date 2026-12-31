@@ -176,6 +176,7 @@ export async function getRegalosCliente(clienteIds: string[]) {
     periodo: i.oferta.periodo,
     vigenciaHasta: i.oferta.vigenciaHasta,
     usosPeriodo: usosPorInvitado.get(i.id) ?? 0,
+    empresa: i.oferta.company.name,
     empresaColorPrimario: i.oferta.company.colorPrimario,
   }))
 }

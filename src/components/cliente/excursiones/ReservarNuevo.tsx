@@ -5,31 +5,28 @@ import { useRouter } from 'next/navigation'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { dinero } from '@/components/cliente/carrito/piezas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { useExcursionCart, type CartItem } from '@/components/excursiones/ExcursionCarritoContext'
 import { Button } from '@/components/ui/button'
 import { RUTA_CARRITO_EXCURSIONES, rutaDeLogin } from '@/modules/comercio/rutas'
+import { horaDeSalida } from '@/modules/excursiones/pantalla-nueva'
 import { reservarCarritoAction } from '@/modules/excursiones/reservas/cliente-actions'
+import { usePreciosReales } from './usePreciosReales'
 
 const MAX_EN_LISTA = 30
 
-const totalDe = (it: CartItem) => it.adultos * it.precioAdulto + it.ninos * it.precioNino
+const SIN_CONEXION = 'No se pudo reservar. Revisa tu conexión e intenta de nuevo.'
 
 const fechaCorta = (fecha: string) => {
   const d = new Date(`${fecha.slice(0, 10)}T12:00:00Z`)
   return Number.isNaN(d.getTime()) ? fecha : d.toLocaleDateString('es-DO', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 }
-/** «09:00» como lo escribe la demo: «9:00 a. m.». */
-const horaCorta = (hora: string) => {
-  const m = /^(\d{1,2}):(\d{2})/.exec(hora)
-  return m ? `${Number(m[1]) % 12 || 12}:${m[2]} ${Number(m[1]) < 12 ? 'a. m.' : 'p. m.'}` : hora
-}
 
 /** Cuántas personas van: la lista de números del carrito, dentro del renglón que dice cuánto suman. */
-function Personas({ it, campo, minimo, uno, varios, precio, alCambiar }: { it: CartItem; campo: 'adultos' | 'ninos'; minimo: number; uno: string; varios: string; precio: number; alCambiar: (n: number) => void }) {
+function Personas({ it, campo, minimo, uno, varios, precio, tope, alCambiar }: { it: CartItem; campo: 'adultos' | 'ninos'; minimo: number; uno: string; varios: string; precio: number | null; tope: number; alCambiar: (n: number) => void }) {
   const n = it[campo]
-  const hasta = Math.max(MAX_EN_LISTA, n)
+  const hasta = Math.max(minimo, n, Math.min(MAX_EN_LISTA, tope))
   return (
     <div>
       <dt>
@@ -43,36 +40,50 @@ function Personas({ it, campo, minimo, uno, varios, precio, alCambiar }: { it: C
         </span>
         {n === 1 ? uno : varios}
       </dt>
-      <dd>{dinero(n * precio, it.moneda)}</dd>
+      <dd>{precio === null ? '…' : dinero(n * precio, it.moneda)}</dd>
     </div>
   )
 }
 
-/** «Reservar» de la demo. Hay una sola forma de pago, en el punto de salida; si van varias excursiones, se reservan juntas. */
+/**
+ * «Reservar» de la demo. Hay una sola forma de pago, en el punto de salida; si van varias excursiones, se confirman juntas. El total lleva
+ * el impuesto y es el que se reserva: el servidor lo compara con el suyo. Se manda un pedido por negocio, porque cada reserva
+ * se guarda con la ficha de la persona en ESE negocio; lo que no se pudo reservar se queda aquí con su motivo.
+ */
 export function ReservarNuevo() {
-  const { items, removeItem, updateItem, clearCart } = useExcursionCart()
+  const { items, removeItem, updateItem } = useExcursionCart()
+  const { filas, volverALeer } = usePreciosReales(items)
   const router = useRouter()
   const [ocupado, empezar] = useTransition()
 
   if (items.length === 0) return <Vacio texto="No tienes excursiones por reservar" href="/cliente/excursiones" accion="Ver excursiones" />
 
   const varias = items.length > 1
-  const totales = [...items.reduce((m, it) => m.set(it.moneda, (m.get(it.moneda) ?? 0) + totalDe(it)), new Map<string, number>())]
+  const listo = filas.every((f) => f.cuenta && !f.problema)
+  const totales = [...filas.reduce((m, f) => m.set(f.it.moneda, (m.get(f.it.moneda) ?? 0) + (f.cuenta?.total ?? 0)), new Map<string, number>())]
 
   const reservar = () =>
     empezar(async () => {
-      const r = await reservarCarritoAction(
-        items.map((it) => ({ excursionId: it.excursionId, varianteId: it.varianteId, fecha: it.fecha, horaSalida: it.hora, adultos: it.adultos, ninos: it.ninos, notas: it.notas || '' }))
-      ).catch(() => ({ error: 'No se pudo reservar. Revisa tu conexión e intenta de nuevo.', success: undefined, redirectUrl: undefined }))
-      if (r.error) {
-        toast.error(r.error)
-        if (r.error === 'unauthenticated' || r.error.includes('iniciar sesión')) router.push(rutaDeLogin(RUTA_CARRITO_EXCURSIONES))
-        return
+      const negocios = [...new Set(items.map((it) => it.companyId))]
+      let hechas = 0
+      for (const negocio of negocios) {
+        const suyas = filas.filter((f) => f.it.companyId === negocio)
+        const r = await reservarCarritoAction(
+          suyas.map(({ it, cuenta }) => ({ excursionId: it.excursionId, varianteId: it.varianteId, fecha: it.fecha, horaSalida: it.hora, adultos: it.adultos, ninos: it.ninos, notas: it.notas || '', totalVisto: cuenta?.total ?? 0 }))
+        ).catch(() => ({ error: SIN_CONEXION, success: undefined }))
+        if (!r.success) {
+          const error = r.error ?? SIN_CONEXION
+          toast.error(hechas > 0 ? `Reservamos ${hechas === 1 ? 'una excursión' : `${hechas} excursiones`}. La otra no: ${error}` : error)
+          if (error.includes('iniciar sesión')) router.push(rutaDeLogin(RUTA_CARRITO_EXCURSIONES))
+          volverALeer()
+          return
+        }
+        hechas += suyas.length
+        suyas.forEach((f) => removeItem(f.it.id))
       }
-      if (!r.success) return
-      clearCart()
-      toast.success(r.success)
-      router.push(r.redirectUrl ?? '/cliente/mis-excursiones')
+      // Nace por confirmar: la confirma el negocio, y así sale en «Mis boletos».
+      toast.success(hechas === 1 ? 'Tu reserva está hecha' : 'Tus reservas están hechas')
+      router.push('/cliente/mis-excursiones')
     })
 
   return (
@@ -83,28 +94,45 @@ export function ReservarNuevo() {
         reservar()
       }}
     >
-      {items.map((it) => (
-        <Fragment key={it.id}>
-          <div className="des-c des-plan" data-testid="excursion-por-reservar">
-            <FotoProducto src={it.portadaUrl} nombre={it.nombreExcursion} sizes="3.0625rem" className="des-mini" />
-            <span className="des-x">
-              <b>{it.nombreExcursion}</b>
-              <span className="ini-mut">{[fechaCorta(it.fecha), horaCorta(it.hora), it.varianteNombre].filter(Boolean).join(', ')}</span>
-            </span>
-            <button type="button" className="ini-lnk" onClick={() => removeItem(it.id)} aria-label={`Quitar ${it.nombreExcursion}`}>
-              Quitar
-            </button>
-          </div>
-          <dl className="des-c des-caja exc-cuenta">
-            <Personas it={it} campo="adultos" minimo={1} uno="adulto" varios="adultos" precio={it.precioAdulto} alCambiar={(adultos) => updateItem(it.id, { adultos })} />
-            <Personas it={it} campo="ninos" minimo={0} uno="niño" varios="niños" precio={it.precioNino} alCambiar={(ninos) => updateItem(it.id, { ninos })} />
-            <div>
-              <dt>Total</dt>
-              <dd className="ini-pr">{dinero(totalDe(it), it.moneda)}</dd>
+      {filas.map(({ it, precio, cuenta, problema }) => {
+        const p = precio?.ok ? precio : null
+        const cupo = p?.cupo ?? MAX_EN_LISTA
+        return (
+          <Fragment key={it.id}>
+            <div className="des-c des-plan" data-testid="excursion-por-reservar">
+              <FotoProducto src={it.portadaUrl} nombre={it.nombreExcursion} sizes="3.0625rem" className="des-mini" />
+              <span className="des-x">
+                <b>{it.nombreExcursion}</b>
+                <span className="ini-mut">{[fechaCorta(it.fecha), horaDeSalida(it.hora), it.varianteNombre].filter(Boolean).join(', ')}</span>
+              </span>
+              <button type="button" className="ini-lnk" onClick={() => removeItem(it.id)} aria-label={`Quitar ${it.nombreExcursion}`}>
+                Quitar
+              </button>
             </div>
-          </dl>
-        </Fragment>
-      ))}
+            <dl className="des-c des-caja exc-cuenta" aria-busy={!precio}>
+              <Personas it={it} campo="adultos" minimo={1} uno="adulto" varios="adultos" precio={p?.precioAdulto ?? null} tope={cupo - it.ninos} alCambiar={(adultos) => updateItem(it.id, { adultos })} />
+              <Personas it={it} campo="ninos" minimo={0} uno="niño" varios="niños" precio={p?.precioNino ?? null} tope={cupo - it.adultos} alCambiar={(ninos) => updateItem(it.id, { ninos })} />
+              {cuenta && cuenta.impuestos > 0 ? (
+                <div>
+                  <dt>Impuestos</dt>
+                  <dd>{dinero(cuenta.impuestos, it.moneda)}</dd>
+                </div>
+              ) : null}
+              <div>
+                <dt>Total</dt>
+                <dd className="ini-pr" data-testid="total-de-la-excursion">
+                  {cuenta ? dinero(cuenta.total, it.moneda) : '…'}
+                </dd>
+              </div>
+            </dl>
+            {problema ? (
+              <p className="des-aviso cue-mal" role="alert">
+                {problema}. {p ? 'Cambia cuántas personas van.' : 'Quítala o elige otra salida.'}
+              </p>
+            ) : null}
+          </Fragment>
+        )
+      })}
 
       <h2 className="des-sec">¿Cómo quieres pagar?</h2>
       <p className="des-op exc-pago">
@@ -125,10 +153,10 @@ export function ReservarNuevo() {
       {varias ? (
         <p className="ped-total">
           <span className="ini-mut">Total de {items.length} excursiones</span>
-          <b className="ini-pr">{totales.map(([moneda, monto]) => dinero(monto, moneda)).join(' + ')}</b>
+          <b className="ini-pr">{!filas.every((f) => f.cuenta) ? '…' : totales.map(([moneda, monto]) => dinero(monto, moneda)).join(' + ')}</b>
         </p>
       ) : null}
-      <Button type="submit" className="des-cta" loading={ocupado} disabled={ocupado}>
+      <Button type="submit" className="des-cta" loading={ocupado} disabled={ocupado || !listo}>
         {varias ? 'Confirmar reservas' : 'Confirmar reserva'}
       </Button>
     </form>

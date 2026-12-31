@@ -1,3 +1,4 @@
+import { ATAJOS_DE_CUENTA, OPCIONES } from '../src/modules/cliente/cuenta-nucleo'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -97,7 +98,7 @@ test('los estilos y las letras nuevas solo entran por `AmbitoRediseno`', () => {
  * QUIÉN ENCIENDE EL ÁMBITO. En la fase 1, la página interna de piezas; en la 2, el portal del cliente entero (su marco: encabezado y
  * barra). Cada fase añade aquí las suyas, junto con su comparación de capturas con el interruptor apagado.
  */
-const PANTALLAS_CON_REDISENO = ['src/app/(admin)/admin/personalizacion/portada/layout.tsx', 'src/app/(cliente)/layout.tsx', 'src/app/(rediseno)/superadmin/rediseno/piezas/page.tsx']
+const PANTALLAS_CON_REDISENO = ['src/app/(admin)/admin/personalizacion/portada/layout.tsx', 'src/app/(cliente)/layout.tsx', 'src/app/(rediseno)/superadmin/rediseno/piezas/page.tsx', 'src/app/comprobante/[token]/page.tsx']
 const PUERTA = 'src/components/rediseno/PuertaRediseno.tsx'
 
 test('solo las pantallas ya rediseñadas usan el ámbito, y todas preguntan antes por el interruptor', () => {
@@ -136,21 +137,25 @@ test('cada pantalla del cliente enciende como mucho un destino, y ninguna que ho
   }
 })
 
+/** Todo a lo que se llega desde «Cuenta»: sus tarjetas y atajos, y «Todas mis opciones». */
+const ENTRADAS_DE_CUENTA = new Set([
+  ...[...readFileSync('src/components/cliente/cuenta/CuentaNueva.tsx', 'utf8').matchAll(/href(?:: '|=")(\/[^'"]+)/g)].map((m) => m[1]!),
+  ...ATAJOS_DE_CUENTA.map((a) => a.href),
+  ...OPCIONES.flatMap((g) => g.filas.map((f) => f.href)),
+])
+
 test('la lista de «Mis negocios» es de Cuenta; la página de un negocio es de Explorar', () => {
   assert.deepEqual(encendidos('/cliente/empresas'), ['Cuenta'])
   assert.deepEqual(encendidos('/cliente/empresas/mi-negocio'), ['Explorar'])
   const menu = readFileSync('src/app/(cliente)/cliente/menu/page.tsx', 'utf8')
-  assert.match(menu, /MIS_NEGOCIOS: Fila = \{ href: '\/cliente\/empresas'/)
-  assert.match(menu, /disenoNuevo \? filasDeCuenta\(\) : FILAS/, 'apagado, el Menú queda como hoy')
-  assert.match(menu, /\[MIS_NEGOCIOS, \.\.\.FILAS, \.\.\.FILAS_NUEVAS\]/, 'ya no está en la barra: tiene que ir de primera en Cuenta')
+  assert.match(menu, /if \(await redisenoEncendido\(user\.email\)\) return <Cuenta /, 'apagado, el Menú queda como hoy')
+  assert.ok(ENTRADAS_DE_CUENTA.has('/cliente/empresas'), 'ya no está en la barra: tiene que estar en Cuenta')
 })
 
 test('lo que salió del Inicio nuevo tiene su entrada en Cuenta', () => {
-  const menu = readFileSync('src/app/(cliente)/cliente/menu/page.tsx', 'utf8')
-  for (const ruta of ['empresas', 'planes', 'novedades', 'invita-y-gana', 'excursiones', 'cerca', 'cupones', 'bonos', 'mis-promociones', 'pedidos']) {
-    assert.ok(menu.includes(`href: '/cliente/${ruta}'`), `/cliente/${ruta} se queda sin entrada`)
+  for (const ruta of ['empresas', 'planes', 'novedades', 'invita-y-gana', 'excursiones', 'cerca', 'cupones', 'bonos', 'mis-promociones', 'pedidos', 'guardados']) {
+    assert.ok(ENTRADAS_DE_CUENTA.has(`/cliente/${ruta}`), `/cliente/${ruta} se queda sin entrada`)
   }
-  assert.match(menu, /SIEMPRE_EN_CUENTA = new Set\(\[\.\.\.FILAS_NUEVAS\.map\(\(f\) => f\.href\), '\/cliente\/invita-y-gana'\]\)/)
 })
 
 test('el Inicio nuevo pinta solo las secciones de la demo', () => {
@@ -169,7 +174,6 @@ test('el marco nuevo conserva todo lo que hace el de hoy', () => {
     'action="/cliente/buscar"',
     'role="search"',
     'id="buscador-membego"',
-    'href="/cliente/novedades"',
     'data-testid="campana-avisos"',
     'data-testid="campana-sin-leer"',
     'href="/cliente/cerca"',
@@ -181,6 +185,9 @@ test('el marco nuevo conserva todo lo que hace el de hoy', () => {
     assert.ok(hoy.includes(cosa), `el marco de hoy ya no tiene ${cosa}: actualiza los dos`)
     assert.ok(marco.includes(cosa), `falta ${cosa}`)
   }
+  // La campana: hoy los avisos salen arriba de «Novedades»; en el diseño nuevo tienen su pantalla y «Novedades» está en Cuenta.
+  assert.ok(hoy.includes('href="/cliente/novedades"'))
+  assert.ok(marco.includes('href="/cliente/avisos"'))
   // Lo único que no lleva: la demo no dibuja el micrófono (decisión de Starlin, 30-12-2026). Apagado, sigue.
   assert.ok(hoy.includes('<BotonVoz inputId="buscador-membego"'))
   assert.ok(!marco.includes('BotonVoz'))
@@ -198,6 +205,7 @@ const YA_REDISENADOS = [
   'src/components/layout/BarraCliente.tsx',
   ...archivos('src/components/cliente/inicio-nuevo'),
   ...archivos('src/components/cliente/descubrir'),
+  ...archivos('src/components/cliente/cuenta'),
 ]
 
 test('lo ya rediseñado no lleva tamaños de letra puestos a mano', () => {

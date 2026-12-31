@@ -12,6 +12,13 @@ import { FormMiCodigo } from '@/components/supply-v2/form-mi-codigo'
 import { misInvitaciones, misMembresias, misPuntos, recompensasParaElCliente } from '@/modules/supply-v2/loyalty/queries'
 import { POINTS_MOVEMENT_LABELS, RUTA_MEMBRESIAS_CLIENTE } from '@/modules/supply-v2/core/catalogo'
 import type { SupplyV2PointsMovementType } from '@prisma/client'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { PuntosNuevos, type Cuenta } from '@/components/cliente/ganado/PuntosNuevos'
+import { conDescuentoHoy, negociosConPuntos, puntosDelNegocio } from '@/modules/cliente/ganado'
+import { cuentaElegida } from '@/modules/cliente/ganado-nucleo'
+import { cuantos } from '@/modules/cliente/cuenta-nucleo'
+import { fechaCorta } from '@/modules/membresia/pantalla-nueva'
+import { MEMBERSHIP_STATUS_LABELS } from '@/modules/supply-v2/core/catalogo'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Mi fidelización' }
@@ -26,7 +33,7 @@ export const metadata = { title: 'Mi fidelización' }
  * Cuando una recompensa no se puede pedir, se dice por qué en una frase, y a
  * quien no cumple un requisito no se le informa de cuántos puntos le faltan.
  */
-export default async function MiFidelizacionPage() {
+export default async function MiFidelizacionPage({ searchParams }: { searchParams: Promise<{ de?: string }> }) {
   const user = await requireRole('CLIENTE')
   const id = user.metadata.dbUserId
   if (!id) {
@@ -39,6 +46,61 @@ export default async function MiFidelizacionPage() {
   }
 
   const [membresias, puntos, invitaciones] = await Promise.all([misMembresias(id), misPuntos(id), misInvitaciones(id)])
+
+  if (await redisenoEncendido(user.email)) {
+    const activo = user.metadata.companyId
+    const negocios = await negociosConPuntos(user.supabaseId, activo).catch(() => [])
+    const cuentas = [...puntos.map((p) => ({ id: p.programaId, nombre: p.negocio ?? p.programa, puntos: p.disponibles })), ...negocios.map((x) => ({ id: x.id, nombre: x.nombre }))]
+    const abierta = cuentaElegida(cuentas, (await searchParams).de)
+    const programa = puntos.find((p) => p.programaId === abierta?.id)
+    const negocio = negocios.find((x) => x.id === abierta?.id)
+    const elegida: Cuenta | null = programa
+      ? {
+          tipo: 'programa',
+          id: programa.programaId,
+          nombre: programa.negocio ?? programa.programa,
+          programa: programa.programa,
+          negocio: programa.negocio,
+          puntos: programa.disponibles,
+          notas: [
+            programa.proximoVencimiento ? `${cuantos(programa.proximoVencimiento.puntos, 'punto vence', 'puntos vencen')} el ${fechaCorta(new Date(programa.proximoVencimiento.fecha))}` : null,
+            programa.pendientes > 0 ? `${cuantos(programa.pendientes, 'punto', 'puntos')} en camino` : null,
+            programa.reservados > 0 ? `${cuantos(programa.reservados, 'punto apartado', 'puntos apartados')} para un premio` : null,
+          ].filter((x) => x !== null),
+          premios: (await recompensasParaElCliente(id, programa.programaId)).map((r) => ({ id: r.id, nombre: r.nombre, descripcion: r.descripcion, puntos: r.puntosNecesarios, alcanza: r.alcanza, motivo: r.porQueNo?.startsWith('Te faltan') ? null : r.porQueNo })),
+          movimientos: programa.historial.map((h) => ({ texto: h.concepto || (POINTS_MOVEMENT_LABELS[h.tipo as SupplyV2PointsMovementType] ?? 'Movimiento'), cuando: `${POINTS_MOVEMENT_LABELS[h.tipo as SupplyV2PointsMovementType] ?? 'Movimiento'}, ${fechaCorta(new Date(h.fecha))}`, puntos: h.puntos })),
+        }
+      : negocio
+        ? await puntosDelNegocio(negocio, { supabaseId: user.supabaseId, activo })
+        : null
+    return (
+      <PuntosNuevos
+        cuentas={cuentas}
+        abierta={abierta?.id ?? null}
+        elegida={elegida}
+        rebajados={await conDescuentoHoy()}
+        verMembresias={RUTA_MEMBRESIAS_CLIENTE}
+        membresias={membresias.map((m) => ({
+          id: m.id,
+          plan: m.plan,
+          negocio: m.negocio,
+          estado: MEMBERSHIP_STATUS_LABELS[m.estado],
+          activa: m.vigente,
+          hasta: m.hasta ? fechaCorta(new Date(m.hasta)) : null,
+          quedan: m.vigente && m.diasRestantes !== null ? (m.diasRestantes === 1 ? 'Te queda 1 día' : `Te quedan ${m.diasRestantes} días`) : null,
+          beneficios: m.beneficios.map((b) => (b.usosDisponibles > 0 ? `${b.nombre}, ${cuantos(b.usosDisponibles, 'uso', 'usos')}` : b.nombre)),
+        }))}
+        invitaciones={invitaciones.map((i) => ({
+          programaId: i.programaId,
+          titulo: `Invita a ${i.negocio ?? i.programa}`,
+          texto: `En ${i.programa} ganas ${i.premio.charAt(0).toLowerCase()}${i.premio.slice(1)} por cada amigo que use tu código. ${i.condicion}${i.espera > 0 ? ` Te llega ${cuantos(i.espera, 'día', 'días')} después, si no cancela.` : ''}`,
+          codigo: i.codigo,
+          van: i.estadisticas && i.estadisticas.registros > 0 ? `${cuantos(i.estadisticas.registros, 'amigo registrado', 'amigos registrados')}, ${cuantos(i.estadisticas.recompensados, 'premio ganado', 'premios ganados')}` : null,
+        }))}
+      />
+    )
+  }
+
   // Las recompensas se piden por programa: solo las de los programas donde
   // esta persona tiene cuenta de puntos.
   const recompensasPorPrograma = await Promise.all(

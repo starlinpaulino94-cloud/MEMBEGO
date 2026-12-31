@@ -64,8 +64,8 @@ export function MarcoCliente({ email, dbUserId, role, companyId, zonaLabel, demo
             <CarritoDelEncabezado className="order-2" />
 
             <Link
-              href="/cliente/novedades"
-              aria-label={avisosSinLeer > 0 ? `Tus avisos y novedades (${avisosSinLeer} sin leer)` : 'Tus avisos y novedades'}
+              href="/cliente/avisos"
+              aria-label={avisosSinLeer > 0 ? `Tus avisos (${avisosSinLeer} sin leer)` : 'Tus avisos'}
               className="relative order-2 flex size-11 shrink-0 items-center justify-center rounded-full lg:order-5"
               data-testid="campana-avisos"
             >

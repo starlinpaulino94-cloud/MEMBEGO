@@ -1,6 +1,9 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireRole } from '@/lib/auth/guards'
+import { VisitaNueva } from '@/components/cliente/actividad/VisitasNuevas'
+import { portadaDeMiVisita } from '@/modules/cliente/actividad'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { PageHeader } from '@/components/ui/page-header'
 import { Card, CardContent } from '@/components/ui/card'
 import { DetalleVisita, dineroVisita } from '@/components/visitas-membego/detalle-visita'
@@ -22,6 +25,7 @@ export default async function VisitaClientePage({ params }: { params: Promise<{ 
   const { id } = await params
   const visita = await miVisita(user.metadata.dbUserId, id)
   if (!visita) notFound()
+  if (await redisenoEncendido(user.email)) return <VisitaNueva v={visita} foto={await portadaDeMiVisita(user.metadata.dbUserId, visita.id)} />
   const conExtras = Number(visita.ancillaryTotal) > 0
   const disputaAbierta = visita.disputas.some((d) => d.status === 'OPEN' || d.status === 'UNDER_REVIEW')
   const puedeConfirmar = visita.status === 'CLOSED' && conExtras
