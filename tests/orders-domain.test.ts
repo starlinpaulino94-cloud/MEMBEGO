@@ -43,6 +43,8 @@ import {
  * Contra PostgreSQL de verdad: `tests/postgres/orders.db.test.ts`.
  */
 
+import { cuandoCorto, ESTADO_PARA_EL_CLIENTE } from '../src/modules/orders/formato'
+
 test('los siete estados del Plan Maestro existen y la tabla de transiciones los cubre todos', () => {
   assert.deepEqual([...ESTADOS], ['CREATED', 'AWAITING_MERCHANT', 'IN_PROGRESS', 'READY', 'COMPLETED', 'CANCELLED', 'REFUNDED'])
   assert.deepEqual(Object.keys(TRANSICIONES).sort(), [...ESTADOS].sort())
@@ -310,4 +312,13 @@ test('el QR del pedido vive siete días y vence exactamente en ese instante', ()
   assert.equal(qrDePedidoVencido(vence, vence), true)
   assert.equal(qrDePedidoVencido(null, t0), true, 'sin vencimiento no hay QR vigente')
   assert.equal(t0.toISOString(), '2030-01-01T10:00:00.000Z', 'no muta la fecha de entrada')
+})
+
+test('en el diseño nuevo cada estado del pedido tiene su nombre, y la fecha dice «Hoy» en hora dominicana', () => {
+  assert.equal(ESTADO_PARA_EL_CLIENTE.AWAITING_MERCHANT.texto, 'Por aceptar')
+  assert.equal(ESTADO_PARA_EL_CLIENTE.READY.texto, 'Listo para recoger')
+  // Las 2:00 UTC del 30 son las 10:00 p. m. del 29 en Santo Domingo.
+  const pedido = new Date('2026-12-30T02:00:00Z')
+  assert.match(cuandoCorto(pedido, new Date('2026-12-30T03:30:00Z')), /^Hoy, 10:00\sp\.\s?m\.$/)
+  assert.match(cuandoCorto(pedido, new Date('2026-12-30T14:00:00Z')), /^29 dic, 10:00\sp\.\s?m\.$/)
 })

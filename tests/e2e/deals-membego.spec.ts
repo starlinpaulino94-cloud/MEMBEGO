@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, itemSembrado, sucursalSembrada, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
-import { conDisenoNuevo, esperarPrecioDeCompra } from './ficha-arnes'
+import { codigoDelPedido, conDisenoNuevo, esperarPrecioDeCompra, montoEnPantalla } from './ficha-arnes'
 
 /**
  * OFERTAS CON PRESUPUESTO · de punta a punta (F5.2).
@@ -197,10 +197,10 @@ test.describe('Ofertas con presupuesto · recorrido', () => {
     await obtener(p, OFERTAS_EN_LA_APP)
     await expect(p).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
     pedidoId = p.url().split('/').pop() as string
-    codigo = (await p.getByRole('heading', { name: /^MBG-/ }).innerText()).trim()
-    await expect(p.getByText(`Oferta «${TITULO}»`).first()).toBeVisible()
+    codigo = await codigoDelPedido(p)
+    await expect(p.getByText((await conDisenoNuevo(p)) ? TITULO : `Oferta «${TITULO}»`).first()).toBeVisible()
     await expect(p.getByText('Listo para recoger').first()).toBeVisible()
-    await expect(p.getByText('RD$400.00').first()).toBeVisible()
+    await expect(p.getByText(await montoEnPantalla(p, 'RD$400.00')).first()).toBeVisible()
     await expect(p.getByRole('img', { name: `QR del pedido ${codigo}` })).toBeVisible()
 
     const o = await oferta()

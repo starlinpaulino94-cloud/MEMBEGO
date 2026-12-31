@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
-import { comprarDesdeLaFicha } from './ficha-arnes'
+import { abrirElPedidoEnviado, codigoDelPedido, conDisenoNuevo, montoEnPantalla, comprarDesdeLaFicha, enviarElPedido } from './ficha-arnes'
 
 /**
  * PEDIDOS MEMBEGO · de punta a punta (F3.2).
@@ -80,8 +80,8 @@ test.describe('Pedidos Membego · recorrido', () => {
     if (!p.url().includes('/carrito/pagar/')) await p.goto(`/cliente/carrito/pagar/${con.slug}`)
     // El servicio llega solo a la pantalla de pago.
     await expect(p).toHaveURL(new RegExp(`/cliente/carrito/pagar/${con.slug}$`))
-    if (nota) await p.getByLabel(/Nota para el negocio/).fill(nota)
-    await p.getByRole('button', { name: 'Enviar pedido' }).click()
+    await enviarElPedido(p, { nota })
+    return abrirElPedidoEnviado(p)
   }
 
   test('prepara: una empresa que recibe pedidos (producto con stock y un servicio), otra con catálogo pero sin pedidos', async () => {
@@ -151,13 +151,10 @@ test.describe('Pedidos Membego · recorrido', () => {
     const ctx = await browser.newContext()
     const p = await ctx.newPage()
     await entrarComo(ctx, 'pedidosCliente', BASE)
-    await pedir(p, urlProducto, '2', 'sin prisa')
-    await expect(p).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
-    pedidoId = p.url().split('/').pop() as string
-    await expect(p.getByRole('heading', { name: /^MBG-PED-\d{4}-\d{6}$/ })).toBeVisible()
-    codigo = (await p.getByRole('heading', { name: /^MBG-PED-/ }).innerText()).trim()
-    await expect(p.getByText('Esperando a la empresa').first()).toBeVisible()
-    await expect(p.getByText('RD$500.00').first()).toBeVisible()
+    pedidoId = await pedir(p, urlProducto, '2', 'sin prisa')
+    codigo = await codigoDelPedido(p)
+    await expect(p.getByText(/Esperando a la (empresa|tienda)/).first()).toBeVisible()
+    await expect(p.getByText(await montoEnPantalla(p, 'RD$500.00')).first()).toBeVisible()
     await expect(p.getByText('sin prisa').first()).toBeVisible()
     // Aparta, no vende: la existencia es la misma y 2 quedan apartadas.
     const despues = await existencias()
@@ -166,7 +163,8 @@ test.describe('Pedidos Membego · recorrido', () => {
     // Un cliente ve «Mis pedidos» con el pedido.
     await p.goto('/cliente/pedidos')
     // `.first()`: el código también sale en los avisos de la campanita (el cliente ya recibe «Pedido recibido»).
-    await expect(p.getByRole('link', { name: new RegExp(codigo) }).first()).toBeVisible()
+    if (await conDisenoNuevo(p)) await expect(p.locator(`a[data-testid=mi-pedido][href$="${pedidoId}"]`)).toBeVisible()
+    else await expect(p.getByRole('link', { name: new RegExp(codigo) }).first()).toBeVisible()
     // El aviso sale después de responder: se espera a que llegue. La clave de
     // duplicado es única POR PERSONA, así que el cliente («Pedido recibido») y la
     // empresa («Nuevo pedido Membego») comparten clave: se comprueban los dos y
@@ -192,6 +190,7 @@ test.describe('Pedidos Membego · recorrido', () => {
     expect(ajeno).toEqual(inexistente)
     await p.goto('/cliente/pedidos')
     await expect(p.getByText(new RegExp(codigo))).toHaveCount(0)
+    await expect(p.locator(`a[href$="${pedidoId}"]`)).toHaveCount(0)
     await ctx.close()
   })
 
@@ -229,12 +228,18 @@ test.describe('Pedidos Membego · recorrido', () => {
     const pc = await cliente.newPage()
     await entrarComo(cliente, 'pedidosCliente', BASE)
     await pc.goto(`/cliente/pedidos/${pedidoId}`)
-    await expect(pc.getByText(/La empresa ajustó el monto/).first()).toBeVisible()
-    await expect(pc.getByText('Ajuste de la empresa (Cliente frecuente)').first()).toBeVisible()
+    const nuevo = await conDisenoNuevo(pc)
+    if (nuevo) {
+      await expect(pc.getByText('La tienda cambió el total a RD$450. Motivo: cliente frecuente.')).toBeVisible()
+    } else {
+      await expect(pc.getByText(/La empresa ajustó el monto/).first()).toBeVisible()
+      await expect(pc.getByText('Ajuste de la empresa (Cliente frecuente)').first()).toBeVisible()
+    }
     // Ya la empresa lo atiende: no se puede cancelar.
     await expect(pc.getByRole('form', { name: 'Cancelar mi pedido' })).toHaveCount(0)
-    await pc.getByRole('button', { name: /^Confirmar RD\$450\.00/ }).click()
-    await expect(pc.getByText('Confirmaste este monto.').first()).toBeVisible({ timeout: 20_000 })
+    await expect(pc.getByRole('button', { name: 'Cancelar pedido' })).toHaveCount(0)
+    await pc.getByRole('button', { name: nuevo ? 'Confirmar monto' : /^Confirmar RD\$450\.00/ }).click()
+    await expect(pc.getByText(/Confirmaste (este monto|el monto nuevo)\./).first()).toBeVisible({ timeout: 20_000 })
 
     const admin = await browser.newContext()
     const pa = await admin.newPage()
@@ -336,6 +341,33 @@ test.describe('Pedidos Membego · recorrido', () => {
     await ctx.close()
   })
 
+  test('diseño nuevo: quien recogió el pedido califica la tienda, y es la misma opinión de su página, sin duplicarla', async ({ browser }) => {
+    test.setTimeout(120_000)
+    const ctx = await browser.newContext()
+    const p = await ctx.newPage()
+    await entrarComo(ctx, 'pedidosCliente', BASE)
+    await p.goto(`/cliente/pedidos/${pedidoId}`)
+    const calificar = p.getByRole('button', { name: 'Calificar' })
+    if (!(await conDisenoNuevo(p))) {
+      await expect(calificar).toHaveCount(0)
+      await ctx.close()
+      return
+    }
+    const opiniones = () => prismaDeArnes().companyRating.findMany({ where: { companyId: con.id }, select: { rating: true, comment: true } })
+    await expect(p.getByRole('heading', { name: 'Entregado' })).toBeVisible()
+    await calificar.click()
+    const hoja = p.getByRole('dialog', { name: '¿Qué te pareció?' })
+    const publicar = hoja.getByRole('button', { name: 'Publicar opinión' })
+    await expect(publicar).toBeDisabled()
+    await hoja.getByRole('button', { name: '4 estrellas' }).click()
+    await hoja.getByLabel('Cuéntale a otros').fill('Todo en orden')
+    await publicar.click()
+    await expect(p.getByText('Gracias por tu opinión.')).toBeVisible({ timeout: 20_000 })
+    await expect(calificar).toHaveCount(0)
+    expect(await opiniones()).toEqual([{ rating: 4, comment: 'Todo en orden' }])
+    await ctx.close()
+  })
+
   test('el cliente cancela un pedido a tiempo y se libera lo apartado; la empresa cancela otro con su motivo', async ({ browser }) => {
     test.setTimeout(180_000)
     const antes = await existencias()
@@ -343,20 +375,25 @@ test.describe('Pedidos Membego · recorrido', () => {
     const pc = await cliente.newPage()
     await entrarComo(cliente, 'pedidosCliente', BASE)
     await pedir(pc, urlProducto, '3')
-    await expect(pc).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
     expect((await existencias()).reserved).toBe(antes.reserved + 3)
-    const cancelar = pc.getByRole('form', { name: 'Cancelar mi pedido' })
-    await cancelar.getByLabel('¿Por qué lo cancelas?').fill('Ya no lo necesito')
-    await cancelar.getByRole('button', { name: 'Cancelar pedido' }).click()
-    await expect(pc.getByText('Este pedido fue cancelado').first()).toBeVisible({ timeout: 20_000 })
-    await expect(pc.getByText('Motivo: Ya no lo necesito').first()).toBeVisible()
+    if (await conDisenoNuevo(pc)) {
+      await pc.getByRole('button', { name: 'Cancelar pedido' }).click()
+      const hoja = pc.getByRole('dialog', { name: '¿Por qué lo cancelas?' })
+      await expect(hoja.getByRole('button', { name: 'Ya no lo necesito' })).toHaveAttribute('aria-pressed', 'true')
+      await hoja.getByRole('button', { name: 'Cancelar pedido' }).click()
+      await expect(pc.getByText('Este pedido se canceló. No se te cobró nada. Motivo: ya no lo necesito.')).toBeVisible({ timeout: 20_000 })
+    } else {
+      const cancelar = pc.getByRole('form', { name: 'Cancelar mi pedido' })
+      await cancelar.getByLabel('¿Por qué lo cancelas?').fill('Ya no lo necesito')
+      await cancelar.getByRole('button', { name: 'Cancelar pedido' }).click()
+      await expect(pc.getByText('Este pedido fue cancelado').first()).toBeVisible({ timeout: 20_000 })
+      await expect(pc.getByText('Motivo: Ya no lo necesito').first()).toBeVisible()
+    }
     expect((await existencias()).reserved).toBe(antes.reserved)
 
     // La empresa cancela uno que ya aceptó. Es un servicio en un car wash: pide el vehículo registrado.
     await vehiculoRegistrado(con.id, await asegurarUsuario('pedidosCliente'))
-    await pedir(pc, urlServicio, '1')
-    await expect(pc).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
-    const otro = pc.url().split('/').pop() as string
+    const otro = await pedir(pc, urlServicio, '1')
     const admin = await browser.newContext()
     const pa = await admin.newPage()
     await entrarComo(admin, 'pedidosAdmin', BASE, con.id)
@@ -368,7 +405,7 @@ test.describe('Pedidos Membego · recorrido', () => {
     await cancelarEmpresa.getByRole('button', { name: 'Cancelar pedido' }).click()
     await expect(pa.getByText(/Pedido cancelado/).first()).toBeVisible({ timeout: 20_000 })
     await pc.goto(`/cliente/pedidos/${otro}`)
-    await expect(pc.getByText('Motivo: Hoy no podemos atenderlo').first()).toBeVisible()
+    await expect(pc.getByText(/Motivo: hoy no podemos atenderlo/i).first()).toBeVisible()
     await cliente.close()
     await admin.close()
   })

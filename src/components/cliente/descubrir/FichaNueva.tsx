@@ -33,8 +33,8 @@ const POCOS = 6
 
 /**
  * LA FICHA DE UN PRODUCTO O SERVICIO COMO LA DEMO: fotos arriba y la hoja blanca con negocio, nombre, precio, condiciones, opciones
- * y dónde recoger, con los botones fijos abajo. No muestra lo que la app no tiene (estrellas y opiniones del producto, guardarlo,
- * envío a domicilio).
+ * y dónde recoger, con los botones fijos abajo. No muestra lo que la app no tiene (estrellas y opiniones del producto, envío
+ * a domicilio).
  */
 export function FichaNueva({
   ficha,
@@ -43,6 +43,7 @@ export function FichaNueva({
   compra,
   porCarrito,
   cupon = null,
+  corazon,
 }: {
   ficha: FichaDeItemDatos
   negocio: NegocioDeFicha | null
@@ -53,6 +54,8 @@ export function FichaNueva({
   porCarrito: boolean
   /** La oferta de este servicio que la persona ya obtuvo y no ha usado: ese es su precio. */
   cupon?: CuponVivo | null
+  /** El corazón, ya con lo que la persona tiene guardado. */
+  corazon: ReactNode
 }) {
   const { item, ofertaSlug, mejorOferta, pct, agotado } = ficha
   const { comercial } = item
@@ -76,7 +79,7 @@ export function FichaNueva({
 
   return (
     <div className="ini des des-ficha" data-sin-encabezado="ficha" data-oculta-barra={compra || ofertaSlug ? '' : undefined} data-modo-comercial={comercial.modo}>
-      <Galeria fotos={item.images} nombre={item.name} respaldo={respaldo} />
+      <Galeria fotos={item.images} nombre={item.name} respaldo={respaldo} corazon={corazon} />
 
       <div className="des-hoja">
         {!ofertaSlug && negocio ? <FilaDeNegocio negocio={negocio} /> : null}

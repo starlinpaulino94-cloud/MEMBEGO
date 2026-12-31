@@ -10,9 +10,20 @@ const acciones = limpio('src/modules/checkout/actions.ts')
 const servicio = limpio('src/modules/checkout/service.ts')
 const cuerpo = (nombre: string) => acciones.slice(acciones.indexOf(`export async function ${nombre}(`))
 
-test('el archivo de acciones exporta solo dos funciones: leer el carrito (pública) y pagarlo (cliente)', () => {
+test('el archivo de acciones exporta solo tres funciones: leer el carrito (pública), preparar el pago y pagar (cliente)', () => {
   const exportadas = [...acciones.matchAll(/export async function (\w+)\(/g)].map((m) => m[1])
-  assert.deepEqual(exportadas.sort(), ['hacerCheckout', 'resumirCarrito'])
+  assert.deepEqual(exportadas.sort(), ['hacerCheckout', 'prepararPago', 'resumirCarrito'])
+})
+
+test('preparar el pago exige sesión de CLIENTE y su límite antes de tocar la base, y no escribe nada', () => {
+  const resto = cuerpo('prepararPago')
+  const c = resto.slice(0, resto.indexOf('export async function hacerCheckout'))
+  assert.ok(c.indexOf('getUser()') > 0 && c.indexOf('getUser()') < c.indexOf("role !== 'CLIENTE'"))
+  assert.ok(c.indexOf("role !== 'CLIENTE'") < c.indexOf('limitePago(') && c.indexOf('limitePago(') < c.indexOf('opcionesDeCheckout('))
+  assert.match(c, /slice\(0, MAX_NEGOCIOS_EN_CARRITO\)/)
+  // Solo mira negocios publicados que reciben pedidos, y nunca devuelve las cuentas de banco ni la cantidad exacta por su cuenta.
+  assert.doesNotMatch(c, /metodoPago|numeroCuenta|existencias:/)
+  assert.doesNotMatch(c, /\.(create|update|updateMany|delete|deleteMany|upsert)\(/)
 })
 
 test('pagar exige sesión de CLIENTE y un límite de envíos ANTES de tocar la base', () => {
@@ -51,7 +62,7 @@ test('el canal del pedido sale de una lista cerrada y no se puede declarar QR ni
 
 test('resumir el carrito es solo lectura, pública con límite por IP, y solo de negocios publicados que reciben pedidos', () => {
   const resto = cuerpo('resumirCarrito')
-  const solo = resto.slice(0, resto.indexOf('export async function hacerCheckout'))
+  const solo = resto.slice(0, resto.indexOf('export async function prepararPago'))
   assert.match(solo, /getClientIdentifier/)
   assert.match(solo, /isPublished: true, isActive: true, esDemo: false/)
   assert.match(solo, /empresaRecibePedidos\(/)
@@ -82,7 +93,7 @@ test('pagar reutiliza el único camino para crear pedidos y no cobra: la transfe
 
 test('la lectura pública del carrito no devuelve el número exacto de existencias', () => {
   const resto = cuerpo('resumirCarrito')
-  const solo = resto.slice(0, resto.indexOf('export async function hacerCheckout'))
+  const solo = resto.slice(0, resto.indexOf('export async function prepararPago'))
   assert.match(solo, /aResumenPublico\(resumen, \{ conSesionDeCliente \}\)/)
 })
 

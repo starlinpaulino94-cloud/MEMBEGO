@@ -30,9 +30,10 @@ import { PedidoError } from '@/modules/orders/errores'
 import { avisarPasoDelPedido } from '@/modules/orders/avisos'
 import { empresaRecibePedidos } from '@/modules/orders/publico'
 import type { ContextoPedido } from '@/modules/orders/service'
-import { MAX_LINEAS_CARRITO, leerCarrito, type LineaDeCarrito } from './domain'
-import { aResumenPublico, crearPedidoDelCarritoEnTx, problemaDelPedidoEnTx, resumenDelCarritoEnTx, type ResumenPublico } from './service'
-import { fichaDeQuienPregunta, haySesionDeCliente, transferenciaDisponible } from './publico'
+import { MAX_LINEAS_CARRITO, MAX_NEGOCIOS_EN_CARRITO, leerCarrito, type LineaDeCarrito } from './domain'
+import { aResumenPublico, crearPedidoDelCarritoEnTx, problemaDelPedidoEnTx, resumenDelCarritoEnTx, type RenglonResumido, type ResumenPublico } from './service'
+import { fichaDeQuienPregunta, haySesionDeCliente, opcionesDeCheckout, transferenciaDisponible } from './publico'
+import type { TiendaParaPagar } from './carrito-nuevo'
 import { empresaOfreceOfertas } from '@/modules/deals/publico'
 import { OfertaError } from '@/modules/deals/errores'
 import { refrescarVitrinasDeOfertas } from '@/modules/deals/vitrinas'
@@ -43,6 +44,8 @@ export type Resultado<T> = ({ ok: true } & T) | { ok: false; error: string; sinS
 
 // El carrito se refresca al cambiar cantidades: un límite más holgado que el de los formularios.
 const limiteLecturas = createRateLimiter({ interval: 60 * 1000, maxRequests: 90, name: 'carrito' })
+
+const limitePago = createRateLimiter({ interval: 60 * 1000, maxRequests: 90, name: 'carrito-pago' })
 
 /** La clave del navegador va dentro de `cli:<cliente>:<clave>` y el pedido admite 120 en total: con el prefijo (≈31) cabe hasta 89. */
 const MAX_CLAVE_DEL_ENVIO = 80
@@ -92,6 +95,50 @@ export async function resumirCarrito(entrada: { companySlug: string; sucursalId?
     const ofertas = (await empresaOfreceOfertas(empresa.id)) ? { customerId: conSesionDeCliente ? await fichaDeQuienPregunta(empresa.id) : null } : undefined
     const resumen = await conEmpresa(empresa.id, (tx) => resumenDelCarritoEnTx(tx, empresa.id, lineas, empresa.sucursales.some((s) => s.id === sucursalId) ? sucursalId : null, ofertas))
     return { ok: true, empresa: { slug: empresa.slug, nombre: empresa.name, sucursales: empresa.sucursales }, resumen: aResumenPublico(resumen, { conSesionDeCliente }) }
+  } catch (e) {
+    return aError(e)
+  }
+}
+
+/**
+ * Lo que la pantalla de pago del diseño nuevo necesita de cada negocio: dónde se recoge, si recibe transferencia y si lo pedido se puede
+ * recoger en esa sucursal. Si la persona no ha elegido sucursal, se propone la que más puede entregar de lo pedido. No crea ni aparta nada.
+ */
+export async function prepararPago(tiendas: unknown): Promise<Resultado<{ tiendas: TiendaParaPagar[] }>> {
+  try {
+    const user = await getUser()
+    if (!user) return { ok: false, error: 'Inicia sesión para hacer tu pedido.', sinSesion: true }
+    if (user.metadata.role !== 'CLIENTE') return { ok: false, error: 'Los pedidos se hacen con una cuenta de cliente.' }
+    if (!(await limitePago(user.supabaseId))) return { ok: false, error: 'Demasiadas consultas. Espera un momento.' }
+    const pedidas = (Array.isArray(tiendas) ? tiendas : []).filter(esObjeto).slice(0, MAX_NEGOCIOS_EN_CARRITO)
+    const listas = await Promise.all(
+      pedidas.map(async (t): Promise<TiendaParaPagar | null> => {
+        const opciones = await opcionesDeCheckout(texto(t.slug))
+        const lineas = lineasLimpias(t.lineas)
+        if (!opciones || lineas.length === 0) return null
+        const { companyId, sucursales } = opciones
+        const elegida = sucursales.find((s) => s.id === t.sucursalId)
+        const enSucursal = async (sucursalId: string) => ({ sucursalId, renglones: (await conEmpresa(companyId, (tx) => resumenDelCarritoEnTx(tx, companyId, lineas, sucursalId))).renglones })
+        // Cuántas de las unidades pedidas se pueden recoger ahí.
+        const alcanza = (renglones: readonly RenglonResumido[]) => renglones.reduce((n, r) => n + Math.min(r.cantidad, r.problema === null ? r.cantidad : (r.existencias ?? 0)), 0)
+        let mejor = await enSucursal((elegida ?? sucursales[0]!).id)
+        for (const s of elegida ? [] : sucursales.slice(1)) {
+          if (mejor.renglones.every((r) => r.problema === null)) break
+          const otra = await enSucursal(s.id)
+          if (alcanza(otra.renglones) > alcanza(mejor.renglones)) mejor = otra
+        }
+        return {
+          slug: opciones.slug,
+          nombre: opciones.nombre,
+          horario: opciones.horario,
+          sucursales,
+          sucursalId: mejor.sucursalId,
+          transferencia: opciones.transferencia,
+          problemas: Object.fromEntries(mejor.renglones.flatMap((r) => (r.problema ? [[r.varianteId, r.problema]] : []))),
+        }
+      })
+    )
+    return { ok: true, tiendas: listas.filter((t) => t !== null) }
   } catch (e) {
     return aError(e)
   }

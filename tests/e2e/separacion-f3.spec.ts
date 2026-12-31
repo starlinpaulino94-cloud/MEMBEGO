@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, type RolE2E } from './supply-v2-sesion'
 import { empresaCatalogo, type EmpresaCatalogo } from './catalogo-arnes'
+import { conDisenoNuevo } from './ficha-arnes'
 
 /**
  * SEPARACIÓN LANDING · APP — F3: las excursiones se reservan en la app.
@@ -198,7 +199,7 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
     await page.goto(app())
     await expect(page.getByTestId('carrito-contador')).toHaveCount(0)
     // La primera fecha con salida ya viene elegida; solo se elige la hora (si hay varias).
-    await expect(page.getByText(/Seleccionada:/)).toBeVisible()
+    await expect(page.getByRole('main').getByText(/Seleccionada:/)).toBeVisible()
     const botonHora = page.getByRole('button', { name: /09:00/ })
     if (await botonHora.count()) await botonHora.first().click()
     await page.getByRole('button', { name: 'Añadir un adulto' }).click()
@@ -216,14 +217,35 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
     await page.reload()
     await expect(page.locator('[data-testid=carrito-contador]:visible')).toHaveText('1')
 
-    await page.getByRole('link', { name: 'Revisar y reservar' }).click()
+    await page.getByRole('link', { name: (await conDisenoNuevo(page)) ? `Reservar ${EXCURSION}` : 'Revisar y reservar' }).click()
     await expect(page).toHaveURL(/\/cliente\/carrito\/excursiones$/)
-    await page.getByRole('button', { name: /Continuar al Pago/ }).click()
-    await page.getByRole('button', { name: /Pagar en Destino/ }).click()
-    await page.getByRole('button', { name: /Revisar y Confirmar/ }).click()
-    await page.getByRole('button', { name: 'Confirmar Reservas' }).click()
+    // Una sola forma de pago: se paga en el punto de salida y no hay nada que elegir. El diseño nuevo lo enseña todo en una pantalla.
+    const nuevo = await conDisenoNuevo(page)
+    if (!nuevo) await page.getByRole('button', { name: /Continuar al Pago/ }).click()
+    await expect(page.getByText(nuevo ? 'En el punto de salida' : 'Pagar en Destino')).toBeVisible()
+    await expect(page.getByText(/en línea|simulad|tarjeta/i)).toHaveCount(0)
+    if (!nuevo) await page.getByRole('button', { name: /Revisar y Confirmar/ }).click()
+    const confirmar = page.getByRole('button', { name: nuevo ? 'Confirmar reserva' : 'Confirmar Reservas' })
+
+    // La misma petición de la pantalla, pero pidiendo el pago simulado que existió: el servidor la rechaza y no crea nada.
+    const reservas = () => prismaDeArnes().reservaExc.findMany({ where: { companyId: empresa.id }, select: { estado: true, pagos: true } })
+    let manipuladas = 0
+    await page.route('**/cliente/carrito/excursiones', async (route) => {
+      if (!route.request().headers()['next-action']) return route.continue()
+      const [items] = JSON.parse(route.request().postData() ?? '[]')
+      manipuladas += 1
+      await route.continue({ postData: JSON.stringify([items, 'ONLINE_SIMULADO']) })
+    })
+    await confirmar.click()
+    await expect(page.getByText(/pago en línea no está disponible/i).first()).toBeVisible({ timeout: 20_000 })
+    expect(manipuladas).toBe(1)
+    expect(await reservas()).toEqual([])
+    await page.unroute('**/cliente/carrito/excursiones')
+
+    await confirmar.click()
     await expect(page).toHaveURL(/\/cliente\/mis-excursiones/, { timeout: 20_000 })
     await expect(page.getByText(EXCURSION).first()).toBeVisible()
+    expect(await reservas()).toEqual([{ estado: 'PENDIENTE', pagos: [] }])
     // Y el carrito quedó vacío.
     await expect(page.getByTestId('carrito-contador')).toHaveCount(0)
     await ctx.close()
@@ -233,8 +255,13 @@ test.describe('Separación F3 · las excursiones se reservan en la app', () => {
     const { ctx, page } = await conSesion(browser, 'separacionCliente')
     await page.goto('/cliente/carrito')
     await expect(page.getByText('Tu carrito está vacío')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Ver negocios' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Ver excursiones' })).toBeVisible()
+    if (await conDisenoNuevo(page)) {
+      // La demo ofrece un solo camino: las ofertas.
+      await expect(page.getByRole('link', { name: 'Ver ofertas' })).toBeVisible()
+    } else {
+      await expect(page.getByRole('link', { name: 'Ver negocios' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Ver excursiones' })).toBeVisible()
+    }
     await ctx.close()
   })
 

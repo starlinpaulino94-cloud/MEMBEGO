@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, publicarSinDestacar, sucursalSembrada, type EmpresaCatalogo } from './catalogo-arnes'
-import { comprarDesdeLaFicha, conDisenoNuevo, esperarPrecioDeCompra } from './ficha-arnes'
+import { abrirElPedidoEnviado, codigoDelPedido, comprarDesdeLaFicha, conDisenoNuevo, enviarElPedido, esperarPrecioDeCompra, esperarTotalDelPago, montoEnPantalla } from './ficha-arnes'
 
 /**
  * EXPERIENCIA COMERCIAL · de punta a punta, por la INTERFAZ (2026-10-08).
@@ -256,14 +256,13 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await comprarDesdeLaFicha(p, '2')
     // Un solo precio: el carrito y el pago dicen lo mismo que la ficha (oferta en una de las dos unidades).
     await p.goto('/cliente/carrito')
-    await expect(p.getByTestId(`carrito-${empresa.slug}`).getByText('RD$21,600.00').first()).toBeVisible()
+    await expect(p.getByTestId(`carrito-${empresa.slug}`).getByText(/^RD\$21,600(\.00)?$/).first()).toBeVisible()
     await p.goto(`/cliente/carrito/pagar/${empresa.slug}`)
-    await expect(p.getByTestId('pago-total')).toHaveText('RD$21,600.00')
-    await p.getByRole('button', { name: 'Enviar pedido' }).click()
-    await expect(p).toHaveURL(/\/cliente\/pedidos\/[a-z0-9]+$/, { timeout: 30_000 })
-    pedidoId = p.url().split('/').pop() as string
-    codigo = (await p.getByRole('heading', { name: /^MBG-PED-/ }).innerText()).trim()
-    await expect(p.getByText('RD$21,600.00').first()).toBeVisible()
+    await esperarTotalDelPago(p, 'RD$21,600.00')
+    await enviarElPedido(p)
+    pedidoId = await abrirElPedidoEnviado(p)
+    codigo = await codigoDelPedido(p)
+    await expect(p.getByText(await montoEnPantalla(p, 'RD$21,600.00')).first()).toBeVisible()
     const n = await existencias()
     expect(n.onHand).toBe(100)
     expect(n.reserved).toBe(2)

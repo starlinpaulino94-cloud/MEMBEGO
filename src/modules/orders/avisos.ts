@@ -178,6 +178,23 @@ export async function avisarPasoDelPedido(companyId: string, pedidoId: string, p
   }
 }
 
+/** El cliente envió la foto de su transferencia: la tienda la revisa en la ficha del pedido. Nunca lanza. */
+export async function avisarComprobante(companyId: string, pedidoId: string): Promise<void> {
+  try {
+    const p = await leerPedido(companyId, pedidoId)
+    if (!p) return
+    await notificarAdmins(companyId, {
+      tipo: 'SISTEMA',
+      titulo: 'Llegó un comprobante de transferencia',
+      mensaje: `El cliente del pedido ${p.code} (${formatearMonto(p.total, p.currency)}) envió su comprobante. Revísalo con tu banco y registra el pago.`,
+      href: `/admin/pedidos-membego/${p.id}`,
+      dedupeKey: `pedido:${p.id}:COMPROBANTE`,
+    })
+  } catch (e) {
+    console.error('[pedidos:avisos]', 'COMPROBANTE', pedidoId, e instanceof Error ? e.message : e)
+  }
+}
+
 /** Las variantes de un pedido (para revisar stock bajo tras apartar o vender). Nunca lanza. */
 export async function variantesDelPedido(companyId: string, pedidoId: string): Promise<string[]> {
   try {

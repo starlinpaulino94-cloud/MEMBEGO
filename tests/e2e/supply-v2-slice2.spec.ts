@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, fichaDeLaApp } from './supply-v2-sesion'
+import { compraEnEstado, conDisenoNuevo } from './ficha-arnes'
 
 /**
  * MEMBEGO SUPPLY · SLICE 2 de punta a punta en navegador (§57–§59).
@@ -162,7 +163,7 @@ test.describe('Supply · Slice 2', () => {
     await cliente.getByTestId('btn-comprar').filter({ visible: true }).click()
     await cliente.waitForURL(/\/cliente\/compras\/[a-z0-9]+$/)
     const urlCompra = cliente.url()
-    await expect(cliente.getByTestId('estado-compra').filter({ visible: true })).toHaveText('Pendiente de pago')
+    await compraEnEstado(cliente, 'Pendiente de pago')
     await expect(cliente.getByTestId('checkout-producto').filter({ visible: true })).toHaveText(OFERTA)
     await expect(cliente.getByTestId('checkout-total').filter({ visible: true })).toContainText('399.00')
     await expect(cliente.getByTestId('checkout-cuenta').filter({ visible: true })).toContainText('000-111-222')
@@ -177,7 +178,7 @@ test.describe('Supply · Slice 2', () => {
     await cliente.locator('#referenciaPago').filter({ visible: true }).fill('TRX-E2E-001')
     await cliente.getByTestId('btn-avisar-pago').filter({ visible: true }).click()
     await expect(cliente.getByTestId('checkout-en-revision').filter({ visible: true })).toBeVisible()
-    await expect(cliente.getByTestId('estado-compra').filter({ visible: true })).toHaveText('Pago en revisión')
+    await compraEnEstado(cliente, 'Pago en revisión')
 
     // ── ADMIN · confirmar el pago ─────────────────────────────────────────
     await finanzas.goto('/superadmin/supply/ofertas/ventas')
@@ -189,12 +190,19 @@ test.describe('Supply · Slice 2', () => {
 
     // ── CLIENTE · compra PAID y beneficio disponible ──────────────────────
     await cliente.goto(urlCompra)
-    await expect(cliente.getByTestId('estado-compra').filter({ visible: true })).toHaveText('Pagada')
-    await expect(cliente.getByTestId('checkout-pagada').filter({ visible: true })).toContainText('Tu beneficio está disponible')
-    await expect(cliente.getByTestId('derecho').filter({ visible: true })).toHaveCount(1)
-    await expect(cliente.getByTestId('derecho-estado').filter({ visible: true })).toHaveText('Disponible')
-    await cliente.goto('/cliente/compras')
-    await expect(cliente.getByTestId('mis-derechos').filter({ visible: true })).toContainText(PRODUCTO)
+    if (await conDisenoNuevo(cliente)) {
+      await expect(cliente.getByTestId('checkout-pagada').filter({ visible: true })).toContainText('Compra confirmada')
+      await expect(cliente.getByTestId('btn-usar-beneficio').filter({ visible: true })).toHaveCount(1)
+      await cliente.goto('/cliente/compras')
+      await expect(cliente.getByTestId('beneficio').filter({ visible: true, hasText: PRODUCTO }).getByTestId('derecho-estado')).toHaveText('Activa')
+    } else {
+      await compraEnEstado(cliente, 'Pagada')
+      await expect(cliente.getByTestId('checkout-pagada').filter({ visible: true })).toContainText('Tu beneficio está disponible')
+      await expect(cliente.getByTestId('derecho').filter({ visible: true })).toHaveCount(1)
+      await expect(cliente.getByTestId('derecho-estado').filter({ visible: true })).toHaveText('Disponible')
+      await cliente.goto('/cliente/compras')
+      await expect(cliente.getByTestId('mis-derechos').filter({ visible: true })).toContainText(PRODUCTO)
+    }
     await cliente.screenshot({ path: 'test-results/shots/supply-v2-cliente-beneficio.png', fullPage: true })
 
     // ── ADMIN · la oferta y el pool reflejan la venta ─────────────────────
@@ -234,7 +242,7 @@ test.describe('Supply · Slice 2', () => {
     expect(cron.ok()).toBe(true)
     expect((await cron.json()).ordenesExpiradas).toBeGreaterThanOrEqual(1)
     await cliente.goto(urlSegunda)
-    await expect(cliente.getByTestId('estado-compra').filter({ visible: true })).toHaveText('Expirada')
+    await compraEnEstado(cliente, 'Expirada')
     await expect(cliente.getByTestId('checkout-cerrada').filter({ visible: true })).toContainText('La reserva venció')
     await compras.goto(urlOferta)
     await expect(compras.getByTestId('oferta-reservadas')).toHaveText('0')

@@ -14,6 +14,8 @@ import { formatearMonto } from '@/modules/orders/formato'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { elegirSolo } from '@/modules/checkout/carrito-nuevo'
+import { cambiarEleccion } from './eleccion'
 import { useCarrito } from './useCarrito'
 
 const campoSelector = 'h-9 w-full rounded-lg border border-input bg-background px-3 text-sm'
@@ -84,6 +86,8 @@ export function AgregarAlCarrito({ companySlug, moneda, conVariantes, variantes,
   const titulo = servicio ? 'Reservar este servicio' : 'Agregar al carrito'
 
   const aPagar = () => {
+    // Diseño nuevo: «Comprar» pide solo esto; lo que ya había en el carrito se queda guardado allí.
+    if (nuevo) cambiarEleccion((e) => elegirSolo(e, carrito, variante.id))
     const q = new URLSearchParams({ ...(sucursalId ? { sucursal: sucursalId } : {}), ...(nota.trim() ? { nota: nota.trim() } : {}) }).toString()
     router.push(`${rutaDePago(companySlug)}${q ? `?${q}` : ''}`)
   }

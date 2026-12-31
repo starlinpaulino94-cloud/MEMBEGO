@@ -23,6 +23,8 @@ export interface OfertaAplicable extends OfertaCandidata {
   titulo: string
   /** Días para recoger el pedido a este precio. */
   dias: number
+  /** Cuándo termina la oferta; `null` si no tiene fecha. */
+  termina: Date | null
 }
 
 export interface OfertasDelCarrito {
@@ -60,11 +62,10 @@ async function motivoParaLaPersona(tx: Tx, companyId: string, o: OfertaLeida, p:
   return null
 }
 
-/** La oferta que hoy le toca a cada producto. Solo lee. */
-export async function ofertasParaCarritoEnTx(tx: Tx, companyId: string, variantes: readonly { id: string; price: Prisma.Decimal }[], persona: DatosDePersona, ahora = new Date()): Promise<OfertasDelCarrito> {
+/** Todas las ofertas que esta persona podría usar hoy en estos productos, sin elegir todavía. Solo lee. */
+export async function candidatasParaCarritoEnTx(tx: Tx, companyId: string, variantes: readonly { id: string; price: Prisma.Decimal }[], persona: DatosDePersona, ahora = new Date()): Promise<{ candidatas: OfertaAplicable[]; notas: Map<string, string> }> {
   const notas = new Map<string, string>()
-  const vacio = { aplicadas: new Map<string, OfertaAplicable>(), notas }
-  if (variantes.length === 0 || !(await cuentaAdmiteCampanasEnTx(tx, companyId))) return vacio
+  if (variantes.length === 0 || !(await cuentaAdmiteCampanasEnTx(tx, companyId))) return { candidatas: [], notas }
   const precios = new Map(variantes.map((v) => [v.id, v.price]))
   const quien = persona.customerId ? { id: persona.customerId } : null
   const ofertas = await tx.deal.findMany({
@@ -78,8 +79,14 @@ export async function ofertasParaCarritoEnTx(tx: Tx, companyId: string, variante
     if (!ahorro.greaterThan(0)) continue
     const motivo = await motivoParaLaPersona(tx, companyId, o, persona, ahora)
     if (motivo) notas.set(o.catalogVariantId, motivo)
-    else candidatas.push({ dealId: o.id, varianteId: o.catalogVariantId, ahorro, soloNuevos: o.newCustomersOnly, titulo: o.title, dias: o.voucherDays })
+    else candidatas.push({ dealId: o.id, varianteId: o.catalogVariantId, ahorro, soloNuevos: o.newCustomersOnly, titulo: o.title, dias: o.voucherDays, termina: o.endsAt })
   }
+  return { candidatas, notas }
+}
+
+/** La oferta que hoy le toca a cada producto. Solo lee. */
+export async function ofertasParaCarritoEnTx(tx: Tx, companyId: string, variantes: readonly { id: string; price: Prisma.Decimal }[], persona: DatosDePersona, ahora = new Date()): Promise<OfertasDelCarrito> {
+  const { candidatas, notas } = await candidatasParaCarritoEnTx(tx, companyId, variantes, persona, ahora)
   const aplicadas = elegirOfertas(candidatas)
   // Si el producto tiene otra oferta que sí aplica, la nota de la que no sobra.
   for (const v of aplicadas.keys()) notas.delete(v)

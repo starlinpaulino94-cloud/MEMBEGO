@@ -31,6 +31,7 @@ import {
   formatearDistancia,
   formatearMagnitudDistancia,
 } from '@/modules/geo/cercanos/distancia'
+import { iniciales } from '@/modules/home/portada'
 import { aceptarConsentimientoGeo } from '@/modules/geo/consentimiento/actions'
 import { OPCIONES_TESELAS, temaOscuroActivo, urlTeselas } from '@/modules/geo/mapa/teselas'
 import type {
@@ -392,7 +393,7 @@ export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userI
       // `background-image` que falla no pinta nada y no avisa. Con la inicial
       // debajo, ese fallo degrada a la letra del negocio en vez de a un hueco.
       const url = urlImagenSegura(s.logoUrl)
-      const inicial = `<span class="mg-pin__inicial">${escaparHtml((s.empresaNombre[0] ?? '?').toUpperCase())}</span>`
+      const inicial = `<span class="mg-pin__inicial">${escaparHtml(nuevo ? iniciales(s.empresaNombre) : (s.empresaNombre[0] ?? '?').toUpperCase())}</span>`
       const interior = url
         ? `${inicial}<span class="mg-pin__logo" style="background-image:url('${escaparCss(url)}')"></span>`
         : inicial
@@ -420,7 +421,7 @@ export function MapaCercaDeMi({ userId, nuevo = false, miembroDe = [] }: { userI
       markerRef.current.set(s.id, m)
       cluster.add(m)
     }
-  }, [seleccionar, seleccionado])
+  }, [nuevo, seleccionar, seleccionado])
 
   // ── Inicialización del mapa (una vez) ──────────────────────────────────────
   useEffect(() => {

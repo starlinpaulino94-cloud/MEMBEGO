@@ -9,8 +9,10 @@ import { FichaDeItem } from '@/components/catalogo/FichaDeItem'
 import { CompraDeLaFicha } from '@/components/catalogo/AccionesDeCompra'
 import { RegistrarVisto } from '@/components/cliente/descubrir/RegistrarVisto'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { BotonGuardar } from '@/components/cliente/descubrir/BotonGuardar'
 import { FichaNueva } from '@/components/cliente/descubrir/FichaNueva'
 import { negocioDeFicha, parecidosA } from '@/modules/descubrir/datos'
+import { estaGuardado } from '@/modules/descubrir/guardados'
 import { AccionObtenerOferta } from '@/components/deals/AccionObtenerOferta'
 import { getAgendaConfig } from '@/modules/citas/queries'
 import { rutaDeItem } from '@/modules/comercio/rutas'
@@ -51,9 +53,10 @@ export default async function FichaDeItemEnLaAppPage({ params, searchParams }: P
     const { oferta: ofertaId, campaign } = await searchParams
     const campaignId = typeof campaign === 'string' && campaign && campaign.length <= 60 ? campaign : undefined
     const negocio = await negocioDeFicha(ficha.item.company.slug)
-    const [parecidos, agenda] = await Promise.all([
+    const [parecidos, agenda, guardado] = await Promise.all([
       negocio ? parecidosA(ficha.item.id, negocio) : null,
       ficha.servicio && negocio ? getAgendaConfig(negocio.id).catch(() => null) : null,
+      user.metadata.dbUserId ? estaGuardado(user.metadata.dbUserId, 'producto', ficha.item.id) : false,
     ])
     const { oferta, comoCupon } = ofertaEnLaFicha({
       pedida: publica.ofertas.find((o) => o.id === ofertaId) ?? null,
@@ -80,6 +83,7 @@ export default async function FichaDeItemEnLaAppPage({ params, searchParams }: P
           parecidos={parecidos}
           porCarrito={!comoCupon}
           cupon={reserva.cupon}
+          corazon={<BotonGuardar key={ficha.item.id} tipo="producto" id={ficha.item.id} guardado={guardado} />}
           compra={CompraDeLaFicha({
             ficha,
             precios,

@@ -25,6 +25,7 @@ import {
   pasoActual,
 } from '@/modules/orders/formato'
 import { PedidoAcciones } from '@/components/pedidos/PedidoAcciones'
+import { ComprobanteLink } from '@/components/pagos/ComprobanteLink'
 
 export const dynamic = 'force-dynamic'
 
@@ -209,8 +210,10 @@ export default async function PedidoMembegoPage({ params }: { params: Promise<{ 
                   {p.pago ? `${ETIQUETA_METODO[p.pago.method as keyof typeof ETIQUETA_METODO] ?? p.pago.method} · ${formatearMonto(p.pago.amount, moneda)}` : 'Sin registrar'}
                 </Fila>
                 {p.pago?.reference && <Fila etiqueta="Referencia">{p.pago.reference}</Fila>}
+                {p.comprobante && <Fila etiqueta="Comprobante enviado">{formatearFechaHora(p.comprobante.enviadoEl)}</Fila>}
                 {p.completedAt && <Fila etiqueta="Canjeado">{formatearFechaHora(p.completedAt)}</Fila>}
               </dl>
+              {p.comprobante && <ComprobanteLink tipo="pedido-tienda" id={p.id} valor={p.comprobante.ruta} />}
               <p className="text-xs text-muted-foreground">Base comisionable: {formatearMonto(p.commissionableBase, moneda)}</p>
             </CardContent>
           </Card>

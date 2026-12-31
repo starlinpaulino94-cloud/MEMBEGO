@@ -54,6 +54,7 @@ model Excursion {
   comboItems       ExcursionComboItem[] @relation("ComboPadre")
   incluidoEnCombos ExcursionComboItem[] @relation("ActividadHija")
   reservaItems     ReservaItem[]        @relation("ActividadReservaItem")
+  guardadoPor      ProductoGuardado[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

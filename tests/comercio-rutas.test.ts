@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { RUTA_CARRITO, rutaDeEmpresa, rutaDeItem, rutaDeLogin, rutaDePago, rutaDeRegistro } from '../src/modules/comercio/rutas'
+import { RUTA_CARRITO, rutaDeEmpresa, rutaDeItem, rutaDeLogin, RUTA_PAGO, rutaDePago, rutaDePedidoEnviado, rutaDeRegistro } from '../src/modules/comercio/rutas'
 import { destinoInterno } from '../src/lib/auth/destino-seguro'
 
 /**
@@ -69,6 +69,7 @@ test('la ficha, el carrito y el pago tienen su ruta en la app; la landing solo c
   assert.equal(rutaDeItem('app', 'tech', 'airpods'), '/cliente/empresas/tech/catalogo/airpods')
   assert.equal(RUTA_CARRITO, '/cliente/carrito')
   assert.equal(rutaDePago('tech'), '/cliente/carrito/pagar/tech')
+  assert.equal(rutaDePedidoEnviado(['a1', 'b2']), '/cliente/carrito/enviado?p=a1,b2')
 })
 
 test('los enlaces de traspaso construyen destinos que el validador acepta (el ciclo cierra sin bucles)', () => {
@@ -79,5 +80,5 @@ test('los enlaces de traspaso construyen destinos que el validador acepta (el ci
   assert.equal(registro.pathname, '/registro/cuenta')
   assert.equal(destinoInterno(login.searchParams.get('redirect')), destino)
   assert.equal(destinoInterno(registro.searchParams.get('next')), destino)
-  for (const ruta of [RUTA_CARRITO, rutaDePago('tech')]) assert.equal(destinoInterno(ruta), ruta)
+  for (const ruta of [RUTA_CARRITO, RUTA_PAGO, rutaDePago('tech'), rutaDePedidoEnviado(['a1', 'b2'])]) assert.equal(destinoInterno(ruta), ruta)
 })

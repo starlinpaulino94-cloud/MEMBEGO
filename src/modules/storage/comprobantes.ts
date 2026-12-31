@@ -192,6 +192,9 @@ async function esDeSuEmpresa(
         0
       )
     }
+    if (tipo === 'pedido-tienda') {
+      return (await conEmpresa(companyId, (tx) => tx.membegoOrder.count({ where: { id, companyId } }))) > 0
+    }
     return false
   } catch {
     return false

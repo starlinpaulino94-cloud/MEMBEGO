@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { asegurarEmpresaProveedora, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, pasarALaFichaDeLaApp } from './supply-v2-sesion'
+import { beneficioEnEstado, compraEnEstado } from './ficha-arnes'
 
 /**
  * MEMBEGO SUPPLY · SLICE 4 de punta a punta en navegador (§72–§75, §79).
@@ -104,7 +105,7 @@ async function compraPagada(cliente: Page, finanzas: Page, d: Datos, ref: string
   const urlCompra = cliente.url()
   await cliente.locator('#referenciaPago').fill(ref)
   await cliente.getByTestId('btn-avisar-pago').click()
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pago en revisión')
+  await compraEnEstado(cliente, 'Pago en revisión')
   await finanzas.goto('/superadmin/supply/ofertas/ventas')
   const venta = finanzas.getByTestId('pagos-por-revisar').getByTestId('venta').filter({ hasText: d.oferta }).filter({ hasText: ref })
   await venta.getByTestId('btn-confirmar-pago').click()
@@ -119,8 +120,7 @@ function beneficio(cliente: Page, d: Datos) {
 
 async function redimir(cliente: Page, empleado: Page, d: Datos): Promise<void> {
   await cliente.goto('/cliente/compras')
-  const b = beneficio(cliente, d)
-  await expect(b.getByTestId('derecho-estado')).toHaveText('Disponible')
+  const b = await beneficioEnEstado(cliente, beneficio(cliente, d), 'Disponible')
   await b.getByTestId('btn-usar-beneficio').click()
   const qr = b.getByTestId('qr-beneficio')
   await expect(qr).toBeVisible()
@@ -133,7 +133,7 @@ async function redimir(cliente: Page, empleado: Page, d: Datos): Promise<void> {
   await empleado.getByTestId('btn-confirmar-entrega').click()
   await expect(empleado.getByTestId('entrega-confirmada')).toContainText('Entrega confirmada')
   await cliente.goto('/cliente/compras')
-  await expect(beneficio(cliente, d).getByTestId('derecho-estado')).toHaveText('Utilizado')
+  await beneficioEnEstado(cliente, beneficio(cliente, d), 'Utilizado')
 }
 
 async function pool(page: Page, d: Datos) {
@@ -276,8 +276,8 @@ async function prepaidYVencimiento(browser: Browser) {
   await db.supplyV2Entitlement.update({ where: { id: derecho.id }, data: { expiresAt: new Date(Date.now() - 60_000) } })
   await disparaCron()
   await cliente2.goto('/cliente/compras')
-  await expect(beneficio(cliente2, d).getByTestId('derecho-estado')).toHaveText('Vencido')
-  await expect(beneficio(cliente2, d).getByTestId('btn-usar-beneficio')).toHaveCount(0)
+  const vencido = await beneficioEnEstado(cliente2, beneficio(cliente2, d), 'Vencido')
+  await expect(vencido.getByTestId('btn-usar-beneficio')).toHaveCount(0)
   expect(await pool(compras, d)).toMatchObject({ emitidas: 0, redimidas: 1 })
   const loteDespues = await db.supplyV2Lot.findUniqueOrThrow({ where: { id: derecho.lotId! }, select: { quantityIssued: true, quantityClosed: true } })
   expect(loteDespues.quantityIssued).toBe(loteAntes.quantityIssued - 1)

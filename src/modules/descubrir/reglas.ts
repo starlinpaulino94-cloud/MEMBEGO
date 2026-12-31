@@ -292,6 +292,10 @@ export function ofertasAlReservar<
   return { porVariante, cupon }
 }
 
+/** Lo que lleva corazón y se guarda en `productos_guardados`. Las promociones tienen el suyo desde antes. */
+export type TipoGuardado = 'producto' | 'excursion'
+export const esTipoGuardado = (v: unknown): v is TipoGuardado => v === 'producto' || v === 'excursion'
+
 /** Una promoción guardada con la tarjeta de producto de la demo. Al tocarla se abre la promoción. */
 export function promocionComoProducto(
   p: { id: string; titulo: string; imagenUrl: string | null; company: { name: string; slug: string } },

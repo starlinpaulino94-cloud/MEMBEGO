@@ -50,6 +50,12 @@ export async function puedeSubirComprobante(tipo: TipoComprobante, id: string, s
       )
       return pedido?.cliente?.supabaseId === supabaseId
     }
+    if (tipo === 'pedido-tienda') {
+      const pedido = await sinEmpresa('comprobantes: pedido de una tienda por id para comprobar permiso (cross-tenant)', (tx) =>
+        tx.membegoOrder.findUnique({ where: { id }, select: { customer: { select: { supabaseId: true } } } })
+      )
+      return pedido?.customer.supabaseId === supabaseId
+    }
     if (tipo === 'pago' || tipo === 'supply-v2') {
       const user = await sinEmpresa(
         'comprobantes: rol de quien adjunta un comprobante de pago a proveedor',

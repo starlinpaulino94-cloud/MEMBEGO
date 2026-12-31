@@ -6,6 +6,9 @@ import { conEmpresa, sinEmpresa } from '@/lib/tenant'
 import { cargarFichaDeExcursion } from '@/modules/comercio/ficha-excursion'
 import type { SalidaDisponible } from '@/modules/excursiones/catalogo/public-queries'
 import { FichaDeExcursion } from '@/components/excursiones/FichaDeExcursion'
+import { BotonGuardar } from '@/components/cliente/descubrir/BotonGuardar'
+import { estaGuardado } from '@/modules/descubrir/guardados'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { ReservaExcursionForm } from '@/components/excursiones/ReservaExcursionForm'
 
 export const dynamic = 'force-dynamic'
@@ -47,10 +50,14 @@ export default async function FichaDeExcursionEnLaAppPage({ params }: { params: 
     }
   }
 
+  const dbUserId = user && (await redisenoEncendido(user.email)) ? user.metadata.dbUserId : null
+  const corazon = dbUserId ? <BotonGuardar key={exc.id} tipo="excursion" id={exc.id} guardado={await estaGuardado(dbUserId, 'excursion', exc.id)} /> : null
+
   return (
     <FichaDeExcursion
       ficha={ficha}
       espacio="app"
+      corazon={corazon ? <div className="des-sobre">{corazon}</div> : null}
       ranuraReserva={
         <ReservaExcursionForm
           companyId={companyId}

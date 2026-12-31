@@ -19,6 +19,7 @@ import {
   crearPedidoEnTx,
   marcarListoEnTx,
   obtenerPedidoEnTx,
+  recibirComprobanteEnTx,
   reembolsarPedidoEnTx,
   registrarPagoEnTx,
   verificarPagoExternamenteEnTx,
@@ -30,6 +31,8 @@ import { CANALES, DATO_DEL_CANAL, ESTADOS, puedeTransicionar } from '../../src/m
 import { ofertaSupplyDePrueba } from './oferta-supply'
 import { barridoPedidos, DIAS_SIN_RESPUESTA } from '../../src/modules/orders/barrido'
 import { buscarPedidoPorQr } from '../../src/modules/orders/escaner'
+import { miPedido, misPedidos } from '../../src/modules/orders/cliente-queries'
+import { puedeSubirComprobante } from '../../src/modules/storage/subidas'
 
 /**
  * COMMERCE CORE · pedidos Membego contra PostgreSQL de verdad (Fase 3).
@@ -754,6 +757,48 @@ test('30 · aislamiento: ninguna empresa lee ni toca el pedido de otra', async (
     assert.equal(await codigoDe(intento()), 'PEDIDO_NO_ENCONTRADO')
   }
   assert.equal((await pedidoDe(r.pedidoId)).status, 'AWAITING_MERCHANT')
+})
+
+test('30a · el comprobante de una transferencia: lo envía solo quien pidió, una vez, mientras el pedido la espera; no es un pago', async () => {
+  const deTransferencia = async () => {
+    const r = await crear({ lineas: [lineaServicio()] })
+    await prisma.membegoOrder.update({ where: { id: r.pedidoId }, data: { paymentMethod: 'TRANSFER' } })
+    return r.pedidoId
+  }
+  const enviar = (pedidoId: string, customerId: string, ruta = `pedido-tienda/${pedidoId}/a.jpg`) => enA((tx) => recibirComprobanteEnTx(tx, ctx.a, pedidoId, { customerId, ruta }, cliente, T0))
+  const id = await deTransferencia()
+
+  // Dos cuentas de la misma tienda: la otra no puede enviarlo, ni subir el archivo, ni ver el pedido.
+  assert.equal(await codigoDe(enviar(id, ctx.cli2)), 'PEDIDO_NO_ENCONTRADO')
+  assert.equal(await puedeSubirComprobante('pedido-tienda', id, `sb-cli-1-${sufijo}`), true)
+  assert.equal(await puedeSubirComprobante('pedido-tienda', id, `sb-cli-2-${sufijo}`), false)
+  assert.equal(await puedeSubirComprobante('pedido-tienda', 'no-existe', `sb-cli-1-${sufijo}`), false)
+  assert.equal(await miPedido([ctx.cli2], id), null)
+  assert.ok(!(await misPedidos([ctx.cli2])).some((p) => p.id === id))
+  // Y otra tienda, tampoco.
+  assert.equal(await codigoDe(enB((tx) => recibirComprobanteEnTx(tx, ctx.b, id, { customerId: ctx.cliB, ruta: 'x' }, cliente))), 'PEDIDO_NO_ENCONTRADO')
+  assert.equal((await pedidoDe(id)).receiptPath, null)
+
+  await enviar(id, ctx.cli1)
+  const p = await pedidoDe(id)
+  assert.equal(p.receiptPath, `pedido-tienda/${id}/a.jpg`)
+  assert.equal(p.receiptSentAt?.toISOString(), T0.toISOString())
+  assert.equal(p.payment, null, 'el pago lo registra la tienda')
+  assert.equal(p.status, 'AWAITING_MERCHANT')
+  const visto = await miPedido([ctx.cli1], id)
+  assert.equal(visto?.comprobanteEnviado, true)
+  assert.ok(!JSON.stringify(visto).includes('a.jpg'), 'la ruta del archivo no viaja a la pantalla')
+  assert.equal(await codigoDe(enviar(id, ctx.cli1, `pedido-tienda/${id}/b.jpg`)), 'ESTADO_INVALIDO', 'el comprobante ya enviado no se cambia')
+
+  const enEfectivo = await crear({ lineas: [lineaServicio()] })
+  assert.equal(await codigoDe(enviar(enEfectivo.pedidoId, ctx.cli1)), 'ESTADO_INVALIDO')
+  const pagado = await deTransferencia()
+  await listo(pagado)
+  await enA((tx) => registrarPagoEnTx(tx, ctx.a, pagado, { method: 'TRANSFER', amount: '250.00', reference: 'TRF-30A' }, empresa(ctx.usuario)))
+  assert.equal(await codigoDe(enviar(pagado, ctx.cli1)), 'ESTADO_INVALIDO')
+  const cancelado = await deTransferencia()
+  await enA((tx) => cancelarPedidoEnTx(tx, ctx.a, cancelado, { motivo: 'Ya no', customerId: ctx.cli1 }, cliente))
+  assert.equal(await codigoDe(enviar(cancelado, ctx.cli1)), 'ESTADO_INVALIDO')
 })
 
 test('30b · el barrido cancela los pedidos que la empresa no atendió en 7 días y libera lo apartado; no toca lo aceptado ni lo reciente', async () => {

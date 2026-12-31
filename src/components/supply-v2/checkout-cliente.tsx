@@ -40,7 +40,7 @@ function CuentaAtras({ hasta }: { hasta: Date }) {
  * queda por pagar. Si el beneficio cubre el total no hay cuenta bancaria ni
  * aviso de pago: el propio cliente confirma y recibe su código.
  */
-export function CheckoutCliente({ compra }: { compra: CompraCliente }) {
+export function CheckoutCliente({ compra, sinDerechos }: { compra: CompraCliente; /** Quien ya enseña cada beneficio aparte no los repite aquí. */ sinDerechos?: boolean }) {
   const [aviso, avisar, avisando] = useActionState<EstadoAccion, FormData>(avisarPagoAction, {})
   const [cancel, cancelar, cancelando] = useActionState<EstadoAccion, FormData>(cancelarCompraAction, {})
   const [cobertura, confirmarCobertura, confirmandoCobertura] = useActionState<EstadoAccion, FormData>(confirmarCoberturaTotalAction, {})
@@ -184,10 +184,12 @@ export function CheckoutCliente({ compra }: { compra: CompraCliente }) {
           <p className="text-muted-foreground">
             {compra.paymentStatus === 'COVERED_BY_BENEFIT'
               ? 'Tu beneficio cubrió el total: no hubo pago. Tu código ya está activo.'
-              : 'Tu beneficio está disponible.'}
+              : sinDerechos
+                ? 'Recibimos tu pago.'
+                : 'Tu beneficio está disponible.'}
           </p>
           <ul className="mt-2 space-y-1">
-            {compra.derechos.map((d) => (
+            {(sinDerechos ? [] : compra.derechos).map((d) => (
               <li key={d.id} className="flex items-baseline justify-between gap-3" data-testid="derecho">
                 <span>
                   <span className="font-medium">{d.producto}</span> · {d.proveedor}

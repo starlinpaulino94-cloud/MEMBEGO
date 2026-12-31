@@ -1,7 +1,8 @@
 import type { MembegoOrderStatus, MembegoPaymentMethod } from '@prisma/client'
 import { sinEmpresa } from '@/lib/tenant'
 import { toQrDataUrl } from '@/lib/qr'
-import { ESTADOS_CANCELABLES_POR_CLIENTE, ESTADOS_CONFIRMABLES, qrDePedidoVencido } from './domain'
+import { urlImagenCatalogo } from '@/modules/catalog/formato'
+import { ESTADOS_CANCELABLES_POR_CLIENTE, ESTADOS_CONFIRMABLES, ESTADOS_CON_TRANSFERENCIA_PENDIENTE, qrDePedidoVencido } from './domain'
 
 /**
  * COMMERCE CORE · pedidos — lecturas del CLIENTE (Fase 3).
@@ -24,9 +25,20 @@ export interface FilaMiPedido {
   resumen: string
   /** El monto cambió o aún no lo confirmó: lo primero que la persona debería ver. */
   requiereConfirmacion: boolean
+  /** La tienda cambió el total y la persona todavía no lo aceptó. */
+  montoCambiado: boolean
+  /** La foto de lo primero que lleva. */
+  imagen: string | null
+  itemIds: string[]
 }
 
 const MAX_LISTA = 100
+
+/** De una línea, su producto y la primera foto. */
+const PRODUCTO_CON_FOTO = { select: { id: true, images: { take: 1, orderBy: { position: 'asc' }, select: { path: true, variantesBase: true } } } } as const
+type FotoDeProducto = Parameters<typeof urlImagenCatalogo>[0]
+const fotoDe = (item: { images: FotoDeProducto[] } | undefined): string | null => (item?.images[0] ? urlImagenCatalogo(item.images[0], 'tarjeta') : null)
+const primeraFoto = (lineas: readonly { variant: { item: { images: FotoDeProducto[] } } }[]): string | null => fotoDe(lineas.find((l) => l.variant.item.images[0])?.variant.item)
 
 const dos = (d: { toFixed(n: number): string }) => d.toFixed(2)
 
@@ -47,26 +59,75 @@ export async function misPedidos(clienteIds: readonly string[]): Promise<FilaMiP
         code: true,
         status: true,
         total: true,
+        adjustment: true,
         currency: true,
         createdAt: true,
         company: { select: { name: true } },
-        lines: { select: { description: true, quantity: true }, orderBy: { createdAt: 'asc' } },
+        lines: { select: { description: true, quantity: true, variant: { select: { item: PRODUCTO_CON_FOTO } } }, orderBy: { createdAt: 'asc' } },
         confirmation: { select: { confirmedTotal: true } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: MAX_LISTA,
     })
   )
+  return filas.map((p) => {
+    const requiereConfirmacion = ESTADOS_CONFIRMABLES.includes(p.status) && p.status !== 'COMPLETED' && !(p.confirmation && p.confirmation.confirmedTotal.equals(p.total))
+    return {
+      id: p.id,
+      code: p.code,
+      status: p.status,
+      total: dos(p.total),
+      currency: p.currency,
+      createdAt: p.createdAt,
+      empresaNombre: p.company.name,
+      resumen: resumir(p.lines),
+      requiereConfirmacion,
+      montoCambiado: requiereConfirmacion && !p.adjustment.isZero(),
+      imagen: primeraFoto(p.lines),
+      itemIds: [...new Set(p.lines.map((l) => l.variant.item.id))],
+    }
+  })
+}
+
+export interface PedidoRecienHecho {
+  id: string
+  status: MembegoOrderStatus
+  total: string
+  currency: string
+  createdAt: Date
+  empresaNombre: string
+  /** La foto de lo primero que lleva. */
+  imagen: string | null
+  itemIds: string[]
+}
+
+/** Los pedidos que se acaban de hacer, para «Pedido enviado». Un id ajeno o inventado simplemente no sale. */
+export async function pedidosRecienHechos(clienteIds: readonly string[], ids: readonly string[]): Promise<PedidoRecienHecho[]> {
+  if (clienteIds.length === 0 || ids.length === 0) return []
+  const filas = await sinEmpresa('pedidos: los que acabo de hacer (todas mis fichas)', (tx) =>
+    tx.membegoOrder.findMany({
+      where: { id: { in: [...ids] }, customerId: { in: [...clienteIds] } },
+      select: {
+        id: true,
+        status: true,
+        total: true,
+        currency: true,
+        createdAt: true,
+        company: { select: { name: true } },
+        lines: { select: { variant: { select: { item: PRODUCTO_CON_FOTO } } }, orderBy: { createdAt: 'asc' } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    })
+  )
   return filas.map((p) => ({
     id: p.id,
-    code: p.code,
     status: p.status,
     total: dos(p.total),
     currency: p.currency,
     createdAt: p.createdAt,
     empresaNombre: p.company.name,
-    resumen: resumir(p.lines),
-    requiereConfirmacion: ESTADOS_CONFIRMABLES.includes(p.status) && p.status !== 'COMPLETED' && !(p.confirmation && p.confirmation.confirmedTotal.equals(p.total)),
+    imagen: primeraFoto(p.lines),
+    itemIds: [...new Set(p.lines.map((l) => l.variant.item.id))],
   }))
 }
 
@@ -93,9 +154,9 @@ export interface DetalleMiPedido {
   readyAt: Date | null
   completedAt: Date | null
   qrExpiresAt: Date | null
-  empresa: { name: string; slug: string }
+  empresa: { name: string; slug: string; bannerUrl: string | null }
   sucursal: { nombre: string; direccion: string | null; telefono: string | null }
-  lineas: { id: string; description: string; quantity: number; unitPrice: string; discount: string; lineTotal: string }[]
+  lineas: { id: string; description: string; quantity: number; unitPrice: string; discount: string; lineTotal: string; itemId: string; nombre: string; opcion: string | null; imagen: string | null }[]
   /** Lo que ya confirmó y si sigue siendo el monto vigente. */
   confirmacion: { confirmedTotal: string; vigente: boolean } | null
   /** QR como imagen (data URL) — solo si el pedido está LISTO y el QR no venció. */
@@ -103,8 +164,19 @@ export interface DetalleMiPedido {
   qrVencido: boolean
   /** Si el pedido lleva ofertas (el cupón de una, o un carrito con varias): cuáles y hasta cuándo valen (la que antes vence). */
   oferta: { titulo: string; venceEl: Date; estado: string; cupon: boolean } | null
+  /** Dijo que pagaría por transferencia y todavía no hay pago registrado. */
+  porTransferir: boolean
+  comprobanteEnviado: boolean
   /** Lo que la persona puede hacer ahora (decidido en el servidor). */
   puede: { confirmar: boolean; cancelar: boolean; renovarQr: boolean }
+}
+
+/** El nombre y la opción como se pidieron: salen de la línea congelada («Blusa — Talla M»), no del catálogo de hoy, que pudo cambiar. */
+export function nombreYOpcion(descripcion: string, variante: { name: string; isDefault: boolean }): { nombre: string; opcion: string | null } {
+  const fin = ` — ${variante.name}`
+  if (!variante.name || !descripcion.endsWith(fin)) return { nombre: descripcion, opcion: null }
+  // La opción única («Único») no le dice nada a la persona.
+  return { nombre: descripcion.slice(0, -fin.length), opcion: variante.isDefault ? null : variante.name }
 }
 
 export async function miPedido(clienteIds: readonly string[], pedidoId: string, ahora = new Date()): Promise<DetalleMiPedido | null> {
@@ -113,9 +185,9 @@ export async function miPedido(clienteIds: readonly string[], pedidoId: string, 
     tx.membegoOrder.findFirst({
       where: { id: pedidoId, customerId: { in: [...clienteIds] } },
       include: {
-        company: { select: { name: true, slug: true } },
+        company: { select: { name: true, slug: true, bannerUrl: true } },
         location: { select: { nombre: true, direccion: true, telefono: true } },
-        lines: { orderBy: { createdAt: 'asc' } },
+        lines: { orderBy: { createdAt: 'asc' }, include: { variant: { select: { name: true, isDefault: true, item: { select: { ...PRODUCTO_CON_FOTO.select, name: true } } } } } },
         confirmation: true,
         payment: { select: { id: true } },
       },
@@ -151,11 +223,13 @@ export async function miPedido(clienteIds: readonly string[], pedidoId: string, 
     qrExpiresAt: p.qrExpiresAt,
     empresa: p.company,
     sucursal: p.location,
-    lineas: p.lines.map((l) => ({ id: l.id, description: l.description, quantity: l.quantity, unitPrice: dos(l.unitPrice), discount: dos(l.discount), lineTotal: dos(l.lineTotal) })),
+    lineas: p.lines.map((l) => ({ id: l.id, description: l.description, quantity: l.quantity, unitPrice: dos(l.unitPrice), discount: dos(l.discount), lineTotal: dos(l.lineTotal), itemId: l.variant.item.id, ...nombreYOpcion(l.description, l.variant), imagen: fotoDe(l.variant.item) })),
     confirmacion: p.confirmation ? { confirmedTotal: dos(p.confirmation.confirmedTotal), vigente } : null,
     qrImagen: qrVigente && p.qrToken ? await toQrDataUrl(p.qrToken, 220) : null,
     qrVencido: p.status === 'READY' && !qrVigente,
     oferta: reclamos.length > 0 ? { titulo: reclamos.map((r) => r.deal.title).join('» y «'), venceEl: reclamos[0].expiresAt, estado: reclamos[0].status, cupon: p.sourceType === 'DEAL_CLAIM' } : null,
+    porTransferir: p.paymentMethod === 'TRANSFER' && !p.payment && ESTADOS_CON_TRANSFERENCIA_PENDIENTE.includes(p.status),
+    comprobanteEnviado: !!p.receiptPath,
     puede: {
       confirmar: ESTADOS_CONFIRMABLES.includes(p.status) && !vigente,
       cancelar: ESTADOS_CANCELABLES_POR_CLIENTE.includes(p.status),

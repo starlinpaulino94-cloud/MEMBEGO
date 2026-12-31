@@ -153,6 +153,11 @@ model MembegoOrder {
   /// Cuándo el cliente confirmó el monto VIGENTE (se borra si la empresa lo ajusta).
   customerConfirmedAt DateTime?
 
+  /// La foto o PDF de la transferencia que envió el cliente: ruta en el bucket privado `comprobantes`, y cuándo la envió. NO prueba el pago:
+  /// quien lo confirma es la empresa al registrarlo.
+  receiptPath   String?
+  receiptSentAt DateTime?
+
   /// Quién cerró el pedido (null = sistema). Sin FK: un usuario que se borra no
   /// reescribe la historia.
   completedByUserId String?

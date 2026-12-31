@@ -6,8 +6,10 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { PedidosNuevo } from '@/components/cliente/pedidos/PedidosNuevo'
 import { misClienteIds } from '@/modules/cliente/afiliacion'
 import { misPedidos } from '@/modules/orders/cliente-queries'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { BADGE_ESTADO, ETIQUETA_ESTADO, formatearFechaHora, formatearMonto } from '@/modules/orders/formato'
 
 export const dynamic = 'force-dynamic'
@@ -21,6 +23,7 @@ export default async function MisPedidosPage() {
   const user = await requireRole('CLIENTE')
   const ids = await misClienteIds(user.supabaseId)
   const pedidos = await misPedidos(ids)
+  if (await redisenoEncendido(user.email)) return <PedidosNuevo pedidos={pedidos} />
 
   return (
     <div className="space-y-6">

@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { CARRITO_VACIO, CLAVE_CARRITO, agregar as agregarAlCarrito, fijarCantidad, leerCarrito, quitar as quitarDelCarrito, totalDeUnidades, vaciarNegocio, type Carrito, type ResultadoCarrito } from '@/modules/checkout/domain'
+import { marcarAgregado } from './eleccion'
 
 /**
  * El carrito vive en el NAVEGADOR (localStorage), sin cuenta. Guarda solo qué variante y cuántas: los
@@ -47,12 +48,18 @@ export function useCarrito() {
 
   const agregar = useCallback((slug: string, varianteId: string, cantidad: number): ResultadoCarrito => {
     const r = agregarAlCarrito(leerCarrito(leerCrudo()), slug, varianteId, cantidad)
-    if (r.ok) escribir(r.carrito)
+    if (r.ok) {
+      escribir(r.carrito)
+      marcarAgregado(varianteId)
+    }
     return r
   }, [])
   const fijar = useCallback((slug: string, varianteId: string, cantidad: number) => escribir(fijarCantidad(leerCarrito(leerCrudo()), slug, varianteId, cantidad)), [])
   const quitar = useCallback((slug: string, varianteId: string) => escribir(quitarDelCarrito(leerCarrito(leerCrudo()), slug, varianteId)), [])
   const vaciar = useCallback((slug: string) => escribir(vaciarNegocio(leerCarrito(leerCrudo()), slug)), [])
 
-  return { carrito, unidades: totalDeUnidades(carrito), agregar, fijar, quitar, vaciar }
+  /** Cualquier otro cambio, siempre sobre lo último guardado (otra pestaña pudo tocarlo). */
+  const cambiar = useCallback((cambio: (c: Carrito) => Carrito) => escribir(cambio(leerCarrito(leerCrudo()))), [])
+
+  return { carrito, unidades: totalDeUnidades(carrito), agregar, fijar, quitar, vaciar, cambiar }
 }

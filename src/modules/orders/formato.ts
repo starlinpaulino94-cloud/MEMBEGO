@@ -5,6 +5,7 @@ import type {
   MembegoPaymentMethod,
   MembegoVerificationLevel,
 } from '@prisma/client'
+import { formatDateTime } from '@/lib/format'
 
 /**
  * COMMERCE CORE · pedidos — textos y formato para la interfaz.
@@ -22,6 +23,17 @@ export const ETIQUETA_ESTADO: Record<MembegoOrderStatus, string> = {
   COMPLETED: 'Completado',
   CANCELLED: 'Cancelado',
   REFUNDED: 'Reembolsado',
+}
+
+/** Cómo se llama cada estado en el diseño nuevo del cliente, y su color: `espera` amarillo, `va` violeta, `bien` verde, `mal` rojo. */
+export const ESTADO_PARA_EL_CLIENTE: Record<MembegoOrderStatus, { texto: string; tono: 'espera' | 'va' | 'bien' | 'mal' }> = {
+  CREATED: { texto: 'Por aceptar', tono: 'espera' },
+  AWAITING_MERCHANT: { texto: 'Por aceptar', tono: 'espera' },
+  IN_PROGRESS: { texto: 'Preparando', tono: 'va' },
+  READY: { texto: 'Listo para recoger', tono: 'va' },
+  COMPLETED: { texto: 'Entregado', tono: 'bien' },
+  CANCELLED: { texto: 'Cancelado', tono: 'mal' },
+  REFUNDED: { texto: 'Reembolsado', tono: 'mal' },
 }
 
 export type VarianteBadge = 'default' | 'secondary' | 'destructive' | 'warning' | 'success' | 'outline'
@@ -93,10 +105,20 @@ export function formatearMonto(monto: number | string, moneda = 'DOP'): string {
   }
 }
 
-/** Fecha y hora cortas en español de RD (zona del servidor; solo para mostrar). */
+/**
+ * Fecha y hora cortas en español, SIEMPRE en hora dominicana (`TZ_PLATAFORMA`). Nunca la zona del proceso: en
+ * el despliegue es UTC y adelantaba cuatro horas —de noche, también el día— cada fecha de un pedido.
+ */
 export function formatearFechaHora(d: Date | string): string {
-  const fecha = typeof d === 'string' ? new Date(d) : d
-  return fecha.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' })
+  return formatDateTime(d)
+}
+
+/** «Hoy, 9:12 a. m.» o «29 dic, 9:12 a. m.», en hora dominicana. */
+export function cuandoCorto(d: Date, ahora: Date): string {
+  const zona = { timeZone: 'America/Santo_Domingo' } as const
+  const dia = (x: Date) => x.toLocaleDateString('en-CA', zona)
+  const hora = d.toLocaleTimeString('es-DO', { hour: 'numeric', minute: '2-digit', ...zona })
+  return `${dia(d) === dia(ahora) ? 'Hoy' : d.toLocaleDateString('es-DO', { day: 'numeric', month: 'short', ...zona })}, ${hora}`
 }
 
 /** Los pasos del camino feliz, para el indicador de progreso (un pedido cancelado o reembolsado se pinta aparte). */
@@ -106,6 +128,24 @@ export const PASOS: ReadonlyArray<{ estado: MembegoOrderStatus; etiqueta: string
   { estado: 'READY', etiqueta: 'Listo' },
   { estado: 'COMPLETED', etiqueta: 'Completado' },
 ]
+
+/** El camino de un pedido como lo cuenta el diseño nuevo, y el título de su pantalla en cada estado. */
+export const PASOS_PARA_EL_CLIENTE = ['Pedido enviado', 'Preparando', 'Listo para recoger', 'Entregado'] as const
+export const TITULO_PARA_EL_CLIENTE: Record<MembegoOrderStatus, string> = {
+  CREATED: 'Esperando a la tienda',
+  AWAITING_MERCHANT: 'Esperando a la tienda',
+  IN_PROGRESS: 'Lo están preparando',
+  READY: 'Ya puedes recogerlo',
+  COMPLETED: 'Entregado',
+  CANCELLED: 'Cancelado',
+  REFUNDED: 'Reembolsado',
+}
+
+/** Un motivo escrito por una persona, para seguir una frase: «Motivo: ya no lo necesito.» Lo que empieza en siglas se deja igual. */
+export function motivoEnFrase(motivo: string): string {
+  const m = motivo.trim().replace(/[.\s]+$/, '')
+  return /^\p{Lu}\p{Lu}/u.test(m) ? m : m.charAt(0).toLowerCase() + m.slice(1)
+}
 
 /** Cuántos pasos del camino feliz lleva un pedido (0 si no entra en él). */
 export function pasoActual(estado: MembegoOrderStatus): number {

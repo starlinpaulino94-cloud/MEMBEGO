@@ -28,7 +28,9 @@ export function SavePromoButton({ promocionId, guardada, nuevo = false }: SavePr
       }
       setSaved(res.guardada ?? false)
       toast.success(
-        res.guardada ? 'Promoción guardada.' : 'Quitada de guardadas.'
+        nuevo
+          ? res.guardada ? 'Guardado' : 'Quitado de guardados'
+          : res.guardada ? 'Promoción guardada.' : 'Quitada de guardadas.'
       )
       router.refresh()
     })

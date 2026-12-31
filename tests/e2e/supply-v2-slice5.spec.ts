@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { asegurarEmpresaProveedora, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE, pasarALaFichaDeLaApp } from './supply-v2-sesion'
+import { beneficioEnEstado, compraEnEstado } from './ficha-arnes'
 
 /**
  * MEMBEGO SUPPLY · SLICE 5 de punta a punta en navegador (§84–§88).
@@ -123,7 +124,7 @@ async function compraPagada(cliente: Page, finanzas: Page, titulo: string, ref: 
   const urlCompra = cliente.url()
   await cliente.locator('#referenciaPago').fill(ref)
   await cliente.getByTestId('btn-avisar-pago').click()
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pago en revisión')
+  await compraEnEstado(cliente, 'Pago en revisión')
   await finanzas.goto('/superadmin/supply/ofertas/ventas')
   const venta = finanzas.getByTestId('pagos-por-revisar').getByTestId('venta').filter({ hasText: titulo }).filter({ hasText: ref })
   await expect(venta.getByTestId('chip-modelo')).toHaveText('Comisión')
@@ -140,8 +141,7 @@ function beneficio(cliente: Page, producto: string) {
 
 async function redimir(cliente: Page, empleado: Page, producto: string): Promise<void> {
   await cliente.goto('/cliente/compras')
-  const b = beneficio(cliente, producto)
-  await expect(b.getByTestId('derecho-estado')).toHaveText('Disponible')
+  const b = await beneficioEnEstado(cliente, beneficio(cliente, producto), 'Disponible')
   await b.getByTestId('btn-usar-beneficio').click()
   const qr = b.getByTestId('qr-beneficio')
   await expect(qr).toBeVisible()
@@ -154,7 +154,7 @@ async function redimir(cliente: Page, empleado: Page, producto: string): Promise
   await empleado.getByTestId('btn-confirmar-entrega').click()
   await expect(empleado.getByTestId('entrega-confirmada')).toContainText('Entrega confirmada')
   await cliente.goto('/cliente/compras')
-  await expect(beneficio(cliente, producto).getByTestId('derecho-estado')).toHaveText('Utilizado')
+  await beneficioEnEstado(cliente, beneficio(cliente, producto), 'Utilizado')
 }
 
 async function confirmarPagoPendiente(quien: Page, texto: string): Promise<void> {
@@ -392,7 +392,7 @@ async function movil(browser: Browser) {
   await cliente.screenshot({ path: 'test-results/shots/supply-v2-s5-movil-checkout.png', fullPage: true })
   await cliente.locator('#referenciaPago').fill(`MOV-${d.sufijo}`)
   await cliente.getByTestId('btn-avisar-pago').click()
-  await expect(cliente.getByTestId('estado-compra')).toHaveText('Pago en revisión')
+  await compraEnEstado(cliente, 'Pago en revisión')
   await finanzas.goto('/superadmin/supply/ofertas/ventas')
   const venta = finanzas.getByTestId('pagos-por-revisar').getByTestId('venta').filter({ hasText: `MOV-${d.sufijo}` })
   await venta.getByTestId('btn-confirmar-pago').click()

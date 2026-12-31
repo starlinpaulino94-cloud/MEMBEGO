@@ -1,3 +1,4 @@
+import { elegirPorAhorro, type Candidata } from './elegir'
 import { Prisma, type DealClaimStatus, type DealDiscountType, type DealStatus } from '@prisma/client'
 import { decimal, redondear2, type Decimal, type Monto } from '@/lib/commerce-primitives/dinero'
 import { ofertaVisiblePara } from './exclusiva'
@@ -440,24 +441,9 @@ export function condicionDeOfertaVisible(ahora: Date, quien?: Prisma.ClienteWher
   }
 }
 
-export interface OfertaCandidata {
-  dealId: string
-  varianteId: string
+export interface OfertaCandidata extends Candidata {
   ahorro: Decimal
-  soloNuevos: boolean
 }
 
-/**
- * De las ofertas que la persona PUEDE usar, la que se aplica a cada producto: la que más le ahorra (a igual ahorro, siempre la
- * misma). De las ofertas «solo clientes nuevos» entra UNA por carrito: es la misma regla que impide apilarlas como cupones.
- */
-export function elegirOfertas<T extends OfertaCandidata>(candidatas: readonly T[]): Map<string, T> {
-  const elegidas = new Map<string, T>()
-  let yaHayDeNuevos = false
-  for (const c of [...candidatas].sort((a, b) => b.ahorro.comparedTo(a.ahorro) || a.dealId.localeCompare(b.dealId))) {
-    if (elegidas.has(c.varianteId) || (c.soloNuevos && yaHayDeNuevos)) continue
-    elegidas.set(c.varianteId, c)
-    if (c.soloNuevos) yaHayDeNuevos = true
-  }
-  return elegidas
-}
+/** La regla está en `elegir.ts`; aquí el ahorro se compara con decimales exactos. */
+export const elegirOfertas = <T extends OfertaCandidata>(candidatas: readonly T[]): Map<string, T> => elegirPorAhorro(candidatas, (a, b) => a.ahorro.comparedTo(b.ahorro))

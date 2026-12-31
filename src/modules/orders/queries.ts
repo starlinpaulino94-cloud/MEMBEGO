@@ -171,6 +171,8 @@ export interface DetallePedido {
   refundedAt: Date | null
   customerConfirmedAt: Date | null
   qrExpiresAt: Date | null
+  /** La foto o PDF de la transferencia que envió el cliente (ruta del bucket privado: se firma al enseñarla). */
+  comprobante: { ruta: string; enviadoEl: Date } | null
   cliente: { id: string; nombre: string; telefono: string | null; email: string }
   sucursal: { id: string; nombre: string }
   lineas: LineaDetalle[]
@@ -228,6 +230,7 @@ export async function detallePedidoEnTx(tx: Tx, companyId: string, pedidoId: str
     refundedAt: p.refundedAt,
     customerConfirmedAt: p.customerConfirmedAt,
     qrExpiresAt: p.qrExpiresAt,
+    comprobante: p.receiptPath && p.receiptSentAt ? { ruta: p.receiptPath, enviadoEl: p.receiptSentAt } : null,
     cliente: p.customer,
     sucursal: p.location,
     lineas: p.lines.map((l) => ({

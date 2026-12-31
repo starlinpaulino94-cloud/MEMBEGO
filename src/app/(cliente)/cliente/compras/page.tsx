@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ChipCompra, ChipDerecho } from '@/components/supply-v2/chips'
 import { UsarBeneficio } from '@/components/supply-v2/usar-beneficio'
+import { ComprasNuevo } from '@/components/cliente/compras/ComprasNuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { misCompras, misDerechos } from '@/modules/supply-v2/commerce/queries'
 import { sesionesQrVivasDelCliente } from '@/modules/supply-v2/redemption/queries'
 
@@ -26,6 +28,7 @@ const fechaHora = (d: Date) => new Intl.DateTimeFormat('es-DO', { dateStyle: 'sh
 export default async function ComprasClientePage() {
   const user = await requireRole('CLIENTE')
   const customerId = user.metadata.dbUserId
+  if (await redisenoEncendido(user.email)) return <ComprasNuevo compras={await misCompras(customerId)} />
   const [compras, derechos, sesiones] = await Promise.all([misCompras(customerId), misDerechos(customerId), sesionesQrVivasDelCliente(customerId)])
 
   return (

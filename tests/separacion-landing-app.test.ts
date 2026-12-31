@@ -187,7 +187,6 @@ const COMPONENTES_OPERATIVOS = [
   'src/components/excursiones/ExcursionCarritoContext.tsx',
   'src/components/excursiones/ExcursionCarritoWrapper.tsx',
   'src/components/excursiones/ExcursionCarritoDrawer.tsx',
-  'src/components/excursiones/PasarelaSimuladaModal.tsx',
 ]
 
 /** Servicios que ESCRIBEN pedidos, reservas, existencias u ofertas. La landing no los alcanza ni de lejos. */

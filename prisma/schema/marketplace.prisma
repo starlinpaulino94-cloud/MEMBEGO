@@ -91,3 +91,40 @@ model PromocionGuardada {
   @@index([promocionId])
   @@map("promociones_guardadas")
 }
+
+/// Productos, servicios y excursiones que la persona guardó con el corazón (diseño nuevo, fase 4). Cada fila guarda UNA cosa:
+/// un ítem del catálogo O una excursión (la base lo exige con `productos_guardados_una_cosa`).
+model ProductoGuardado {
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  catalogItemId String?
+  catalogItem   CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
+  excursionId   String?
+  excursion     Excursion?   @relation(fields: [excursionId], references: [id], onDelete: Cascade)
+  createdAt     DateTime     @default(now())
+
+  @@unique([userId, catalogItemId])
+  @@unique([userId, excursionId])
+  @@index([userId, createdAt])
+  @@index([catalogItemId])
+  @@index([excursionId])
+  @@map("productos_guardados")
+}
+
+/// Un carrito compartido por enlace (`/c/<codigo>`): qué opciones y cuántas, nada más. Ni precios, ni teléfono, ni dirección, ni forma de
+/// pago. Los precios y las existencias se leen al abrirlo, para quien lo abre. Vence a los 30 días.
+model CarritoCompartido {
+  id        String   @id @default(cuid())
+  codigo    String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// [{ varianteId, cantidad }], en el orden en que se eligió.
+  lineas    Json
+  createdAt DateTime @default(now())
+  venceEn   DateTime
+
+  @@index([userId, createdAt])
+  @@index([venceEn])
+  @@map("carritos_compartidos")
+}

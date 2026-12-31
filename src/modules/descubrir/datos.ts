@@ -34,7 +34,8 @@ export interface Vocabulario {
 const MAX_POPULARES = 10
 
 async function leerVocabulario(): Promise<Vocabulario> {
-  const pedidos = await leerPedidosPorProducto()
+  // Sin este conteo el buscador sigue sugiriendo productos y negocios: solo falta «Popular ahora».
+  const pedidos: Record<string, number> = await leerPedidosPorProducto().catch(() => ({}))
   const populares = hayMasPedidos(pedidos) ? Object.keys(pedidos).slice(0, MAX_POPULARES * 2) : []
   const porId = new Map((populares.length > 0 ? await itemsDelInicio(undefined, { ids: populares }) : []).map((i) => [i.id, i]))
   const [productos, negocios, categorias] = await Promise.all([
@@ -53,17 +54,17 @@ async function leerVocabulario(): Promise<Vocabulario> {
 const DIAS_DE_PEDIDOS = 90
 
 /** Cuántos pedidos distintos lleva cada producto en los últimos 90 días, de más a menos. Los cancelados y devueltos no cuentan. */
-async function leerPedidosPorProducto(): Promise<Record<string, number>> {
+export async function leerPedidosPorProducto(): Promise<Record<string, number>> {
   const desde = new Date(Date.now() - DIAS_DE_PEDIDOS * 24 * 3_600_000)
   const filas = await sinEmpresa('explorar: lo más pedido entre todos los negocios (solo conteos)', (tx) =>
     tx.$queryRaw<{ id: string; pedidos: number }[]>`
-      SELECT v."itemId" AS id, COUNT(DISTINCT l."orderId")::int AS pedidos
+      SELECT v."catalogItemId" AS id, COUNT(DISTINCT l."orderId")::int AS pedidos
       FROM "membego_order_lines" l
       JOIN "membego_orders" o ON o."id" = l."orderId"
       JOIN "catalog_variants" v ON v."id" = l."catalogVariantId"
       WHERE o."createdAt" >= ${desde} AND o."status" NOT IN ('CANCELLED', 'REFUNDED')
-      GROUP BY v."itemId"
-      ORDER BY pedidos DESC, v."itemId" ASC
+      GROUP BY v."catalogItemId"
+      ORDER BY pedidos DESC, v."catalogItemId" ASC
       LIMIT 200`
   )
   return Object.fromEntries(filas.map((f) => [f.id, f.pedidos]))
@@ -183,11 +184,55 @@ export async function parecidosA(itemId: string | null, negocio: Pick<NegocioDeF
   }
 }
 
-/** «Parecidos a lo que guardaste»: productos de los mismos tipos de negocio que las promociones guardadas. */
-export async function parecidosALoGuardado(slugs: readonly string[]): Promise<ProductoDelInicio[]> {
-  if (slugs.length === 0) return []
-  const todos = (await cargarProductos().catch(() => [])).filter((p) => !p.agotado)
-  const categorias = new Set(todos.filter((p) => slugs.includes(p.empresaSlug)).flatMap((p) => p.categorias))
+/** «Parecidos a lo que guardaste»: productos de los mismos tipos de negocio que lo guardado, sin repetirlo. */
+export async function parecidosALoGuardado(guardados: readonly ProductoDelInicio[]): Promise<ProductoDelInicio[]> {
+  if (guardados.length === 0) return []
+  const ya = new Set(guardados.map((g) => g.id))
+  const [todos, empresas] = await Promise.all([
+    cargarProductos().catch(() => []),
+    sinEmpresa('guardados: categorías de los negocios de lo guardado', (tx) =>
+      tx.company.findMany({
+        where: { slug: { in: [...new Set(guardados.map((g) => g.empresaSlug))] } },
+        select: { categories: { select: { category: { select: { slug: true, active: true } } } } },
+      })
+    ).catch(() => []),
+  ])
+  const candidatos = todos.filter((p) => !p.agotado && !ya.has(p.id))
+  const categorias = new Set(empresas.flatMap((e) => e.categories.filter((c) => c.category.active).map((c) => c.category.slug)))
   const suyas = (p: ProductoDelInicio) => p.categorias.some((c) => categorias.has(c))
-  return [...todos.filter(suyas), ...todos.filter((p) => !suyas(p))].slice(0, MAX_PARECIDOS)
+  return [...candidatos.filter(suyas), ...candidatos.filter((p) => !suyas(p))].slice(0, MAX_PARECIDOS)
+}
+
+/** «Pide otra vez»: lo que ya compró (y sigue a la venta) delante, y después lo más nuevo. */
+export async function pideOtraVez(comprados: readonly string[]): Promise<ProductoDelInicio[]> {
+  const [suyos, todos] = await Promise.all([comprados.length > 0 ? cargarProductos({ ids: comprados }).catch(() => []) : [], cargarProductos().catch(() => [])])
+  const porId = new Map(suyos.map((p) => [p.id, p]))
+  const unicos = new Map([...comprados.flatMap((id) => porId.get(id) ?? []), ...todos].map((p) => [p.id, p]))
+  return [...unicos.values()].filter((p) => !p.agotado).slice(0, MAX_PARECIDOS)
+}
+
+/** «Más de X» en un pedido: lo demás que vende esa tienda, sin lo que ya va en él. */
+export async function masDelNegocio(slug: string, sin: readonly string[]): Promise<ProductoDelInicio[]> {
+  const todos = await cargarProductos().catch(() => [])
+  return todos.filter((p) => p.empresaSlug === slug && !p.agotado && !sin.includes(p.id)).slice(0, MAX_PARECIDOS)
+}
+
+export const MAX_COMBINAN = 12
+
+/**
+ * Lo que acompaña al carrito: primero lo de las mismas tiendas, luego lo de los mismos tipos de negocio y después lo demás. Con el carrito
+ * vacío, lo más pedido; si todavía no hay pedidos para decirlo, se llama «Destacado», igual que en Explorar.
+ */
+export async function combinanCon(enCarrito: readonly string[]): Promise<{ titulo: string; productos: ProductoDelInicio[] }> {
+  const [todos, pedidos] = await Promise.all([cargarProductos().catch(() => []), pedidosPorProducto()])
+  const vivos = [...todos].filter((p) => !p.agotado).sort((a, b) => (pedidos[b.id] ?? 0) - (pedidos[a.id] ?? 0))
+  if (enCarrito.length === 0) return { titulo: hayMasPedidos(pedidos) ? 'Lo más pedido' : 'Destacado', productos: vivos.slice(0, MAX_COMBINAN) }
+  const ya = new Set(enCarrito)
+  // Lo del carrito puede no estar entre lo último publicado: se lee por su id para saber de qué tienda y tipo es.
+  const mios = await cargarProductos({ ids: [...ya] }).catch(() => [])
+  const tiendas = new Set(mios.map((p) => p.empresaSlug))
+  const tipos = new Set(mios.flatMap((p) => p.categorias))
+  const lugar = (p: ProductoDelInicio) => (tiendas.has(p.empresaSlug) ? 0 : p.categorias.some((c) => tipos.has(c)) ? 1 : 2)
+  const candidatos = vivos.filter((p) => !ya.has(p.id))
+  return { titulo: 'Combina con tu carrito', productos: candidatos.sort((a, b) => lugar(a) - lugar(b)).slice(0, MAX_COMBINAN) }
 }

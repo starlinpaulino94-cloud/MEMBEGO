@@ -112,6 +112,28 @@ export function quitar(carrito: Carrito, slug: string, varianteId: string): Carr
   return { v: 1, negocios: resto.length > 0 ? { ...otros, [slug]: resto } : otros }
 }
 
+/** Quita varios renglones a la vez, de cualquier negocio. */
+export function quitarVarios(carrito: Carrito, varianteIds: ReadonlySet<string>): Carrito {
+  const negocios: Record<string, LineaDeCarrito[]> = {}
+  for (const [slug, lineas] of Object.entries(carrito.negocios)) {
+    const resto = lineas.filter((l) => !varianteIds.has(l.varianteId))
+    if (resto.length > 0) negocios[slug] = resto
+  }
+  return { v: 1, negocios }
+}
+
+/** Cambia la opción de un renglón sin moverlo de sitio. Si la nueva ya estaba, se juntan las cantidades en ese renglón. */
+export function cambiarOpcion(carrito: Carrito, slug: string, de: string, a: string): Carrito {
+  const lineas = lineasDe(carrito, slug)
+  const actual = lineas.find((l) => l.varianteId === de)
+  if (!actual || de === a || !ID.test(a)) return carrito
+  const repetida = lineas.some((l) => l.varianteId === a)
+  const nuevas = repetida
+    ? lineas.filter((l) => l.varianteId !== de).map((l) => (l.varianteId === a ? { ...l, cantidad: Math.min(MAX_CANTIDAD_POR_LINEA, l.cantidad + actual.cantidad) } : l))
+    : lineas.map((l) => (l.varianteId === de ? { ...l, varianteId: a } : l))
+  return { v: 1, negocios: { ...carrito.negocios, [slug]: nuevas } }
+}
+
 /** Vacía el carrito de un negocio (lo que se hace al pagarlo). */
 export function vaciarNegocio(carrito: Carrito, slug: string): Carrito {
   const { [slug]: _quitado, ...otros } = carrito.negocios
@@ -149,10 +171,19 @@ export function metodoDePedidoDelCheckout(m: MetodoCheckout): MembegoPaymentMeth
 
 export const NOTAS_MAXIMAS = 300
 
+const COMO_PAGA = { transferencia: 'Pagará por transferencia', recoger: 'Pagará al recoger' } as const
+
+/** Lo contrario de `notaDelPedido`: qué dijo que pagaría y, aparte, el recado que escribió la persona. */
+export function leerNotaDelPedido(nota: string | null): { pago: keyof typeof COMO_PAGA | null; recado: string | null } {
+  const pago = (Object.keys(COMO_PAGA) as (keyof typeof COMO_PAGA)[]).find((k) => nota === COMO_PAGA[k] || nota?.startsWith(`${COMO_PAGA[k]}. `)) ?? null
+  const recado = pago ? (nota as string).slice(COMO_PAGA[pago].length + 2) : nota
+  return { pago, recado: recado || null }
+}
+
 /** La nota que ve el negocio: cómo piensa pagar el cliente y, si lo dejó, su recado. */
 export function notaDelPedido(metodo: MetodoCheckout, notasDelCliente: unknown): string | null {
   const recado = typeof notasDelCliente === 'string' ? notasDelCliente.trim().replace(/\s+/g, ' ') : ''
-  const pago = metodo === 'TRANSFERENCIA' ? 'Pagará por transferencia' : 'Pagará al recoger'
+  const pago = metodo === 'TRANSFERENCIA' ? COMO_PAGA.transferencia : COMO_PAGA.recoger
   const completa = recado ? `${pago}. ${recado}` : pago
   return completa.slice(0, NOTAS_MAXIMAS)
 }
