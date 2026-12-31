@@ -6,7 +6,7 @@ import { rutaDeCampana, rutaDeOfertaMembego } from '@/modules/comercio/rutas'
 import { precioCorto, type ProductoDelInicio } from '@/modules/home/inicio-nuevo'
 import { RUTA_CUPONES_CLIENTE } from '@/modules/supply-v2/core/catalogo'
 import type { campanaPublicaPorCodigo, campanasPublicas } from '@/modules/supply-v2/campaigns/queries'
-import { Vacio } from './ExplorarNuevo'
+import { Vacio } from './Vacio'
 import { Titulo } from './Titulo'
 
 type Campana = Awaited<ReturnType<typeof campanasPublicas>>[number]

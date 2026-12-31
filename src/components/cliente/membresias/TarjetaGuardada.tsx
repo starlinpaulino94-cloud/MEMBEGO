@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { CreditCard } from 'lucide-react'
-import { Hoja } from '@/components/cliente/carrito/Hojas'
+import { Hoja } from '@/components/cliente/carrito/Hoja'
 import { Button } from '@/components/ui/button'
 import { etiquetaTarjeta } from '@/modules/pagos/avisosRenovacionCore'
 import type { TarjetaMia } from '@/modules/pagos/mis-tarjetas'

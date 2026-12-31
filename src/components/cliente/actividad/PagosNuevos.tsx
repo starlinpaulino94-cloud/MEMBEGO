@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Lista, Pantalla } from '@/components/cliente/cuenta/piezas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { cuandoFue, destinoDelPago, SELLO_DE_PAGO, type PagoMio } from '@/modules/cliente/actividad-nucleo'
 import { Datos, NegocioConLogo, Sello } from './piezas'
 

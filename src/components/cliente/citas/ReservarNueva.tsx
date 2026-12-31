@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useId, useState } from 'react'
 import { Campo, Pantalla } from '@/components/cliente/cuenta/piezas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { formulario, useAccion } from '@/components/cliente/membresias/usarAccion'
 import { Button } from '@/components/ui/button'

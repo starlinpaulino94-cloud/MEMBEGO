@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { Hoja } from '@/components/cliente/carrito/Hojas'
+import { Hoja } from '@/components/cliente/carrito/Hoja'
 import { dibujarQrParaCompartir, vigenciaLabel } from '@/components/qr/imagen-del-qr'
 import { Button } from '@/components/ui/button'
 import { NativeShareButton } from '@/components/wallet/NativeShareButton'

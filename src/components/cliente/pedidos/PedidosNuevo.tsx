@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { Titulo } from '@/components/cliente/descubrir/Titulo'
 import { Vitrina } from '@/components/cliente/descubrir/Vitrina'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { Search } from 'lucide-react'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { Titulo } from '@/components/cliente/descubrir/Titulo'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { ESTA_SEMANA, filtrarExcursiones, TODAS, type ExcursionDeLista } from '@/modules/excursiones/pantalla-nueva'

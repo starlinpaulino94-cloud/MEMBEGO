@@ -17,7 +17,7 @@ import { cargarProductos } from '@/modules/home/inicio-nuevo-datos'
 import { COLOR_SEGURO, iniciales } from '@/modules/home/portada'
 import type { SucursalPublic } from '@/modules/marketplace/queries'
 import { opcionesDePedidoPublico } from '@/modules/orders/publico'
-import { Vacio } from './ExplorarNuevo'
+import { Vacio } from './Vacio'
 import { FotoFila } from './FotoFila'
 import { PestanasDeTienda } from './PestanasDeTienda'
 

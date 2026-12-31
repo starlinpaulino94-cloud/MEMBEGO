@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Pantalla } from '@/components/cliente/cuenta/piezas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import type { PlanDelCatalogo } from '@/modules/membresia/planes-nuevo'
 import { TarjetaDePlan } from './piezas'
 

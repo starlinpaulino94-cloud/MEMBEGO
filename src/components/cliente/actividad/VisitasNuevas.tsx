@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Pantalla } from '@/components/cliente/cuenta/piezas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { Foto } from '@/components/cliente/inicio/Modulo'
 import type { VisitaMia } from '@/modules/cliente/actividad'
 import { cuandoFue, estadoDeVisita, visitaPorConfirmar } from '@/modules/cliente/actividad-nucleo'

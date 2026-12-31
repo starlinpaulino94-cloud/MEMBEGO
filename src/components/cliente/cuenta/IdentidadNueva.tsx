@@ -4,7 +4,7 @@ import { useActionState, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
-import { Hoja } from '@/components/cliente/carrito/Hojas'
+import { Hoja } from '@/components/cliente/carrito/Hoja'
 import { BotonConfirmado } from '@/components/ui/boton-confirmado'
 import { Button } from '@/components/ui/button'
 import {

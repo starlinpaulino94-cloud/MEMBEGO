@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Hoja } from '@/components/cliente/carrito/Hojas'
+import { Hoja } from '@/components/cliente/carrito/Hoja'
 import { dinero } from '@/components/cliente/carrito/piezas'
 import { useAccion } from '@/components/cliente/membresias/usarAccion'
 import { Button } from '@/components/ui/button'

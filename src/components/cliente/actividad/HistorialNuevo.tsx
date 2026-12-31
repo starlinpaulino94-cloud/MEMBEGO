@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { Pantalla } from '@/components/cliente/cuenta/piezas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { Vitrina } from '@/components/cliente/descubrir/Vitrina'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { lineaDelSuceso, SUCESOS_POR_PAGINA, type Suceso } from '@/modules/cliente/actividad-nucleo'

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { QrCode } from 'lucide-react'
-import { Hoja } from '@/components/cliente/carrito/Hojas'
+import { Hoja } from '@/components/cliente/carrito/Hoja'
 import { QrDePedido } from '@/components/pedidos/QrDePedido'
 import { Caja } from './piezas'
 

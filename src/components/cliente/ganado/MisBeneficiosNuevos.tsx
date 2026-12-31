@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Pantalla } from '@/components/cliente/cuenta/piezas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { RegalosPorAceptar, type RegaloPorAceptar } from './RegalosPorAceptar'
 

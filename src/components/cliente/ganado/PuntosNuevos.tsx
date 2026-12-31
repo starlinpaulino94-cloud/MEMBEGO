@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Lista, Pantalla } from '@/components/cliente/cuenta/piezas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { Vitrina } from '@/components/cliente/descubrir/Vitrina'
 import { Foto } from '@/components/cliente/inicio/Modulo'
 import type { ProductoDelInicio } from '@/modules/home/inicio-nuevo'

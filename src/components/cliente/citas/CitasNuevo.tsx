@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { Hoja } from '@/components/cliente/carrito/Hojas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Hoja } from '@/components/cliente/carrito/Hoja'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { formulario, useAccion } from '@/components/cliente/membresias/usarAccion'
 import { Button } from '@/components/ui/button'

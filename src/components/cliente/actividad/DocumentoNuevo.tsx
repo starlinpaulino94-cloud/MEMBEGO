@@ -5,7 +5,8 @@ import { cuentaDeFactura } from '@/modules/cliente/actividad-nucleo'
 import { precioDePlan } from '@/modules/membresia/pantalla-nueva'
 import { formatDateTime } from '@/lib/format'
 import type { TicketPayload } from '@/modules/transacciones/ticket'
-import { CopiarEnlace, ImprimirFactura } from './AccionesDeDocumento'
+import { CopiarEnlace } from './CopiarEnlace'
+import { ImprimirFactura } from './ImprimirFactura'
 import { Datos, NegocioConLogo } from './piezas'
 
 /** Dentro de la app lleva «volver»; quien abre el enlace no tiene a dónde. `enlace` = `null`: no se pudo preparar o ya se está viendo desde él. */

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { CarritoQueTeCompartieron } from '@/components/cliente/carrito/CarritoQueTeCompartieron'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { Titulo } from '@/components/cliente/descubrir/Titulo'
 import { requireRole } from '@/lib/auth/guards'
 import { createRateLimiter } from '@/lib/rate-limit'

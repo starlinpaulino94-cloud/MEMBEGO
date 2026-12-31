@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Pantalla } from '@/components/cliente/cuenta/piezas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { Caja } from '@/components/cliente/membresias/piezas'
 import type { Estado } from '@/modules/cliente/ganado-nucleo'
 import { CancelarRegalo } from './CancelarRegalo'

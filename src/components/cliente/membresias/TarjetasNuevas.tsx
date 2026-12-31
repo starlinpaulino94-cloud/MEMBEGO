@@ -1,5 +1,5 @@
 import { Pantalla } from '@/components/cliente/cuenta/piezas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import type { TarjetaMia } from '@/modules/pagos/mis-tarjetas'
 import { TarjetaGuardada } from './TarjetaGuardada'
 

@@ -32,7 +32,7 @@ import { SavePromoButton } from '@/components/cliente/SavePromoButton'
 import { Button } from '@/components/ui/button'
 import type { PromotionPublic } from '@/modules/marketplace/types'
 import { CabeceraDeOfertas, MasDeOfertas, PlanesDeNegocios, PromocionGrande } from '@/components/cliente/descubrir/OfertasNuevo'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'

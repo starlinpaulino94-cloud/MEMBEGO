@@ -77,7 +77,7 @@ test('el enlace que se comparte dura lo que dice la pantalla, y el de la app sig
   assert.equal(verificarEnlaceComprobante(token.replace('pedido_cabc123', 'cabc123'), t0), null, 'el sello de un pedido no abre otra cosa')
   assert.equal(pedidoDeRef('pedido_cabc123'), 'cabc123')
   assert.equal(pedidoDeRef('cabc123'), null)
-  assert.match(leer(`${PIEZAS}/AccionesDeDocumento.tsx`), /Quien tenga el enlace puede verlo durante \{DIAS_DEL_ENLACE_COMPARTIDO\} días/)
+  assert.match(leer(`${PIEZAS}/CopiarEnlace.tsx`), /Quien tenga el enlace puede verlo durante \{DIAS_DEL_ENLACE_COMPARTIDO\} días/)
 })
 
 test('cada pantalla pregunta por el interruptor antes de pintar, y las que solo existen en el diseño nuevo vuelven a la de hoy', () => {
@@ -104,7 +104,7 @@ test('los avisos se eliminan uno a uno o todos, y eliminarlos todos se pregunta 
 })
 
 test('la factura se sigue imprimiendo por el canal de siempre y los avisos del banco se conservan', () => {
-  assert.match(leer(`${PIEZAS}/AccionesDeDocumento.tsx`), /<AreaDeImpresion papel="carta" solicitud=\{solicitud\}[\s\S]*<FacturaSheet ticket=\{ticket\}/)
+  assert.match(leer(`${PIEZAS}/ImprimirFactura.tsx`), /<AreaDeImpresion papel="carta" solicitud=\{solicitud\}[\s\S]*<FacturaSheet ticket=\{ticket\}/)
   assert.match(leer(`${PAGINAS}/pagos/page.tsx`), /aviso=\{aviso \? \{ titulo: aviso\.titulo/)
   assert.ok(existsSync(`${PIEZAS}/ResponderVisita.tsx`))
 })

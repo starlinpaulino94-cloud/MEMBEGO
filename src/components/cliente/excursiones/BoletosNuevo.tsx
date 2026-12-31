@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Pantalla } from '@/components/cliente/cuenta/piezas'
-import { Vacio } from '@/components/cliente/descubrir/ExplorarNuevo'
+import { Vacio } from '@/components/cliente/descubrir/Vacio'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { diaDeSalida, estadoDelBoleto, horaDeSalida, personasDichas } from '@/modules/excursiones/pantalla-nueva'
 import type { BoletoDeLista } from '@/modules/excursiones/reservas/boletos'
