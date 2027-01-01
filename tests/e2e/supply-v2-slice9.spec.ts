@@ -553,7 +553,7 @@ test.describe('Slice 9 · bloque 4 · Centro de Operaciones', () => {
     // que hace que alguien pulse.
     await expect(cliente.getByTestId('campana-sin-leer')).toBeVisible({ timeout: 20_000 })
     await cliente.getByTestId('campana-avisos').click()
-    await expect(cliente.getByTestId('mis-avisos')).toBeVisible({ timeout: 20_000 })
+    await expect(cliente.getByTestId('mis-avisos').filter({ visible: true })).toBeVisible({ timeout: 20_000 })
 
     // El aviso DE ESTA COMPRA, localizado por el hilo que lo une al efecto, y
     // no `getByText(...).first()`: con varios recorridos dejando compras
@@ -700,7 +700,7 @@ test.describe('Slice 9 · bloque 4 · Centro de Operaciones', () => {
     const cliente = await suyo.newPage()
     // Apagado, `/cliente/avisos` lleva a «Novedades», donde salen los avisos de siempre.
     await cliente.goto(`${BASE}/cliente/avisos`)
-    await expect(cliente.getByTestId('mis-avisos')).toBeVisible({ timeout: 20_000 })
+    await expect(cliente.getByTestId('mis-avisos').filter({ visible: true })).toBeVisible({ timeout: 20_000 })
     await expect(cliente.getByTestId(`aviso-${aviso.id}`)).toHaveCount(1)
     await expect(cliente.getByTestId(`aviso-${aviso.id}`)).toContainText('Un beneficio tuyo está por vencer')
     await suyo.close()
