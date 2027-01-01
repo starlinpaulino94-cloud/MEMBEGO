@@ -436,7 +436,7 @@ test('QUIEN VERIFICA DESDE EL PORTAL DEL PROVEEDOR: el sitio de vuelta sale del 
   assert.match(pagina, /leerPanelDeIdentidad\(proveedor\.id,/, 'el panel es el de la persona de la sesión')
   assert.doesNotMatch(pagina, /\bprisma\.|from '@\/lib\/prisma'|conEmpresa|sinEmpresa|await params|\.userId\b/, 'sin base ni identificadores de otra persona')
   // La misma ruta en el catálogo del portal y en el aviso.
-  const catalogo = quitarComentarios(leer('src/modules/supply-v2/core/catalogo.ts'))
+  const catalogo = quitarComentarios(leer('src/modules/supply-v2/core/rutas.ts'))
   assert.match(catalogo, /RUTA_PORTAL_IDENTIDAD = `\$\{RUTA_PORTAL_PROVEEDOR\}\/identidad`/)
   assert.match(quitarComentarios(leer('src/modules/identidad/avisosCore.ts')), /RUTA_DEL_AVISO_PARA_PROVEEDOR = '\/admin\/supply\/identidad'/)
   // Y solo hay rutas de retorno de una lista cerrada.

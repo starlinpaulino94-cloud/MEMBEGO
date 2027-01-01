@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { crearFacturaAction } from '@/modules/supply-v2/actions-finanzas'
 import type { EstadoAccion } from '@/modules/supply-v2/actions-util'
 import type { FacturaCreada } from '@/modules/supply-v2/finance/invoices'
-import { dineroSupplyV2 } from '@/modules/supply-v2/core/catalogo'
+import { dineroSupplyV2 } from '@/modules/supply-v2/core/rutas'
 
 export interface OrdenFacturable {
   id: string

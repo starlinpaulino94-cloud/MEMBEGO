@@ -17,7 +17,10 @@ import type { AppRole } from '@/types'
 import {
   ADMIN_SECTIONS,
   FUNCIONES_NEGADAS_POR_ROL,
+  FUNCIONES_QUE_SE_CONCEDEN,
   canAccessAdminSection,
+  hayQueConcederla,
+  type AdminSection,
   type PermisosUsuario,
 } from '@/lib/auth/permissions'
 import { FUNCIONES_POR_SECCION, SECCION_LABELS } from '@/lib/auth/funciones'
@@ -30,14 +33,27 @@ const init: PermisosActionState = {}
 /** El resumen nunca se puede quitar: es el aterrizaje del panel. */
 const SECCIONES_EDITABLES = ADMIN_SECTIONS.filter((s) => s !== 'dashboard')
 
+/** Lo que hay que conceder una por una, apagado mientras nadie se lo haya dado a esta persona. */
+function sinConceder(rol: AppRole, permisos: PermisosUsuario | null): Record<string, Set<string>> {
+  const r: Record<string, Set<string>> = {}
+  for (const [sec, fns] of Object.entries(FUNCIONES_QUE_SE_CONCEDEN)) {
+    const faltan = Object.keys(fns ?? {}).filter((f) => hayQueConcederla(rol, sec as AdminSection, f) && permisos?.funciones?.[sec]?.[f] !== true)
+    if (faltan.length) r[sec] = new Set(faltan)
+  }
+  return r
+}
+
 export function PermisosEmpleadoForm({
   userId,
   rol,
   permisosActuales,
+  disenoNuevo = false,
 }: {
   userId: string
   rol: AppRole
   permisosActuales: PermisosUsuario | null
+  /** Con el diseño nuevo apagado no se enseñan las funciones que solo existen en él. */
+  disenoNuevo?: boolean
 }) {
   const router = useRouter()
   const [state, formAction, pending] = useActionState(guardarPermisosEmpleado, init)
@@ -52,9 +68,10 @@ export function PermisosEmpleadoForm({
     )
   )
   const [negadas, setNegadas] = useState<Record<string, Set<string>>>(() => {
-    const inicial: Record<string, Set<string>> = {}
+    const inicial = sinConceder(rol, permisosActuales)
     for (const [sec, fns] of Object.entries(permisosActuales?.funciones ?? {})) {
-      inicial[sec] = new Set(Object.keys(fns))
+      const apagadas = Object.keys(fns).filter((f) => fns[f] === false)
+      inicial[sec] = new Set([...(inicial[sec] ?? []), ...apagadas])
     }
     return inicial
   })
@@ -76,8 +93,14 @@ export function PermisosEmpleadoForm({
             .map(([sec, set]) => [sec, [...set]])
             .filter(([, lista]) => (lista as string[]).length > 0)
         ),
+        funcionesConcedidas: Object.fromEntries(
+          Object.entries(FUNCIONES_QUE_SE_CONCEDEN).map(([sec, fns]) => [
+            sec,
+            Object.keys(fns ?? {}).filter((f) => hayQueConcederla(rol, sec as AdminSection, f) && !negadas[sec]?.has(f)),
+          ])
+        ),
       }),
-    [secciones, negadas]
+    [secciones, negadas, rol]
   )
 
   const ajustes = SECCIONES_EDITABLES.filter(
@@ -93,7 +116,7 @@ export function PermisosEmpleadoForm({
         {SECCIONES_EDITABLES.map((sec) => {
           const delRol = canAccessAdminSection(rol, sec)
           const efectivo = secciones[sec]
-          const funciones = FUNCIONES_POR_SECCION[sec] ?? []
+          const funciones = (FUNCIONES_POR_SECCION[sec] ?? []).filter((f) => disenoNuevo || !f.disenoNuevo)
           return (
             <div key={sec} className="border-b border-border last:border-0">
               <div className="flex items-center justify-between gap-3 px-4 py-3">
@@ -162,7 +185,7 @@ export function PermisosEmpleadoForm({
             setSecciones(
               Object.fromEntries(SECCIONES_EDITABLES.map((s) => [s, canAccessAdminSection(rol, s)]))
             )
-            setNegadas({})
+            setNegadas(sinConceder(rol, null))
           }}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         >

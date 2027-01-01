@@ -3,7 +3,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { ArrowLeft, Clock, MapPin, Users, Check, X as XIcon, CalendarDays } from 'lucide-react'
 import { formatPrice } from '@/lib/format'
-import { formatoMinutosAHora, minutosDesdeMedianoche } from '@/modules/excursiones/reservas/nucleo'
+import { formatoMinutosAHora, minutosDesdeMedianoche } from '@/modules/excursiones/reservas/combos'
 import { rutaDeExcursiones, type Espacio } from '@/modules/comercio/rutas'
 import type { FichaDeExcursionDatos } from '@/modules/comercio/ficha-excursion'
 

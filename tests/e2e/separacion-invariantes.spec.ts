@@ -1,7 +1,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, SESION_LOCAL_DISPONIBLE, type RolE2E } from './supply-v2-sesion'
 import { empresaCatalogo, itemSembrado, type EmpresaCatalogo, type ItemSembrado } from './catalogo-arnes'
-import { botonDeSalir } from './ficha-arnes'
+import { botonDeSalir, conDisenoNuevo } from './ficha-arnes'
 
 /**
  * SEPARACIÓN LANDING · APP · PANELES — LOS INVARIANTES (fase F0).
@@ -145,7 +145,9 @@ test.describe('Separación · invariantes de acceso y consulta pública', () => 
     const { ctx, page } = await conSesion(browser, 'pedidosAdmin', a.id)
     const propio = await page.goto(`/admin/catalogo/${it.a.id}`)
     expect(propio?.status()).toBe(200)
-    await expect(page.getByText(`Servicio de A ${sufijo}`).first()).toBeVisible()
+    // En el diseño nuevo el nombre va en su campo, no en el título de la página.
+    if (await conDisenoNuevo(page)) await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(`Servicio de A ${sufijo}`)
+    else await expect(page.getByText(`Servicio de A ${sufijo}`).first()).toBeVisible()
 
     // El estado HTTP no sirve de señal: el panel transmite por streaming y Next
     // deja 200 aunque la página sea «no encontrada». Lo que importa es el

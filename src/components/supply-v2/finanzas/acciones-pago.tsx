@@ -12,7 +12,7 @@ import type { EstadoAccion } from '@/modules/supply-v2/actions-util'
 import type { PagoConfirmadoProveedor } from '@/modules/supply-v2/finance/payments'
 import type { DepositoCreado } from '@/modules/supply-v2/finance/deposits'
 import type { ReversaAplicacion } from '@/modules/supply-v2/finance/applications'
-import { dineroSupplyV2 } from '@/modules/supply-v2/core/catalogo'
+import { dineroSupplyV2 } from '@/modules/supply-v2/core/rutas'
 
 function useRefrescoAlExito(estado: EstadoAccion<unknown>) {
   const router = useRouter()

@@ -112,7 +112,7 @@ export function IndicadorCola({ cola }: { cola: ColaOffline }) {
  * que saber si el lavado quedó registrado o no. Cada texto termina en lo que
  * hay que hacer.
  */
-function textoMotivo(motivo: string | undefined): string {
+export function textoMotivo(motivo: string | undefined): string {
   if (!motivo) return 'no se pudo enviar'
   if (motivo.includes('qr_ya_usado')) return 'el QR ya estaba usado: probablemente sí quedó registrado'
   if (motivo.includes('sin_usos')) return 'sin usos disponibles'

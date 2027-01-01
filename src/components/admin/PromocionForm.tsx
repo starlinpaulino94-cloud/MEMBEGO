@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { DestacarEnInicio } from '@/components/admin/DestacarEnInicio'
+import { DestacarEnInicio } from '@/components/admin/destacar-a-demanda'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { crearPromocion, actualizarPromocion, type PromocionState } from '@/modules/admin/promocionActions'

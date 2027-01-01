@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, publicarSinDestacar, sucursalSembrada, type EmpresaCatalogo } from './catalogo-arnes'
 import { abrirElPedidoEnviado, codigoDelPedido, comprarDesdeLaFicha, conDisenoNuevo, enviarElPedido, esperarPrecioDeCompra, esperarTotalDelPago, montoEnPantalla } from './ficha-arnes'
+import { botonDeEstado, pasoDelPedido, seccionDelProducto } from './panel-arnes'
 
 /**
  * EXPERIENCIA COMERCIAL · de punta a punta, por la INTERFAZ (2026-10-08).
@@ -85,7 +86,8 @@ test.describe('Experiencia comercial · recorrido completo', () => {
       await expect(p.getByRole('heading', { name: 'Comercio Membego' })).toBeVisible()
       await expect(p.getByRole('link', { name: 'Agregar producto' })).toBeVisible()
       await p.goto('/admin/catalogo')
-      await expect(p.getByRole('link', { name: 'Nuevo producto o servicio' })).toBeVisible()
+      await expect(p.getByRole('heading', { name: 'Productos', level: 1 })).toBeVisible()
+      await expect(p.getByRole('link', { name: 'Agregar', exact: true })).toHaveAttribute('href', '/admin/catalogo/nuevo')
       await ctx.close()
       return
     }
@@ -114,17 +116,22 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     const p = await ctx.newPage()
     await entrarComo(ctx, 'pedidosAdmin', BASE, empresa.id)
     await p.goto('/admin/catalogo')
-    await expect(p.getByText('Todavía no tienes productos o servicios.')).toBeVisible()
-    await p.getByRole('link', { name: 'Crear primer producto' }).click()
+    const nuevo = await conDisenoNuevo(p)
+    await expect(p.getByText(nuevo ? 'Todavía no tienes nada a la venta. Agrega tu primer producto o servicio.' : 'Todavía no tienes productos o servicios.')).toBeVisible()
+    await p.getByRole('link', { name: nuevo ? 'Agregar' : 'Crear primer producto', exact: true }).click()
     await p.waitForURL('**/admin/catalogo/nuevo')
     // Etiquetas del formulario nuevo (Campo): sin asterisco; lo opcional lleva «(opcional)».
     await p.getByLabel('Nombre', { exact: true }).fill(PRODUCTO)
     // Tipo: producto físico (controla inventario de serie).
-    await p.locator('#tipo').click()
-    await p.getByRole('option', { name: 'Producto físico' }).click()
+    if (nuevo) {
+      await expect(p.getByRole('radio', { name: /^Producto/ })).toBeChecked()
+    } else {
+      await p.locator('#tipo').click()
+      await p.getByRole('option', { name: 'Producto físico' }).click()
+    }
     await p.getByLabel('Descripción').fill('Cancelación activa de ruido.')
-    await p.getByLabel('Precio', { exact: true }).fill('12000')
-    await p.getByRole('button', { name: 'Crear' }).click()
+    await p.getByLabel(nuevo ? 'Precio en RD$' : 'Precio', { exact: true }).fill('12000')
+    await p.getByRole('button', { name: nuevo ? 'Guardar como borrador' : 'Crear' }).click()
     await p.waitForURL(/\/admin\/catalogo\/(?!nuevo)[^/]+$/, { timeout: 15_000 })
     itemId = p.url().split('/').pop() as string
     variante = (await prismaDeArnes().catalogVariant.findFirstOrThrow({ where: { catalogItemId: itemId }, select: { id: true } })).id
@@ -132,13 +139,15 @@ test.describe('Experiencia comercial · recorrido completo', () => {
 
     // Las secciones de la ficha: un solo lugar para entender el producto.
     const secciones = p.getByRole('navigation', { name: 'Secciones del producto' })
-    for (const s of ['Información', 'Variantes y precio', 'Inventario', 'Promociones', 'Pedidos', 'Marketplace', 'Historial']) {
+    for (const s of nuevo
+      ? ['Más datos', 'Fotos', 'Variantes', 'Inventario', 'Ofertas', 'Ventas', 'Historial']
+      : ['Información', 'Variantes y precio', 'Inventario', 'Promociones', 'Pedidos', 'Marketplace', 'Historial']) {
       await expect(secciones.getByRole('link', { name: s })).toBeVisible()
     }
-    await expect(p.locator('#inventario').getByRole('link', { name: 'Administrar inventario' })).toBeVisible()
-    await expect(p.locator('#promociones').getByText(/Publícalo primero/)).toBeVisible()
-    await expect(p.locator('#historial').getByText('Creado')).toBeVisible()
-    await expect(p.locator('#marketplace').getByText(/Está en borrador/)).toBeVisible()
+    await expect((await seccionDelProducto(p, itemId, 'inventario')).getByRole('link', { name: 'Administrar inventario' })).toBeVisible()
+    await expect((await seccionDelProducto(p, itemId, 'promociones')).getByText(/Publícalo primero/)).toBeVisible()
+    await expect((await seccionDelProducto(p, itemId, 'historial')).getByText('Creado')).toBeVisible()
+    await expect((await seccionDelProducto(p, itemId, 'marketplace')).getByText(nuevo ? 'Borrador: solo lo ve tu equipo.' : /Está en borrador/)).toBeVisible()
     await ctx.close()
   })
 
@@ -148,7 +157,7 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     const p = await ctx.newPage()
     await entrarComo(ctx, 'pedidosAdmin', BASE, empresa.id)
     await p.goto(`/admin/catalogo/${itemId}`)
-    await p.locator('#inventario').getByRole('link', { name: 'Administrar inventario' }).click()
+    await (await seccionDelProducto(p, itemId, 'inventario')).getByRole('link', { name: 'Administrar inventario' }).click()
     await p.waitForURL(`**/admin/inventario/${variante}`)
     const f = p.getByRole('form', { name: 'Registrar movimiento en Bávaro' })
     await f.getByLabel('Movimiento').selectOption({ label: 'Entrada de mercancía' })
@@ -165,12 +174,14 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     // De vuelta en la ficha: el stock por sucursal se ve sin salir del catálogo.
     await p.getByRole('link', { name: 'Ver en el catálogo' }).click()
     await p.waitForURL(`**/admin/catalogo/${itemId}`)
-    await expect(p.locator('#inventario').getByText('Bávaro')).toBeVisible()
-    await expect(p.locator('#inventario').getByText('100').first()).toBeVisible()
-    await publicarSinDestacar(p, p.getByRole('button', { name: 'Pausar' }))
+    const inventario = await seccionDelProducto(p, itemId, 'inventario')
+    await expect(inventario.getByText('Bávaro')).toBeVisible()
+    await expect(inventario.getByText('100').first()).toBeVisible()
+    const tienda = await seccionDelProducto(p, itemId, 'marketplace')
+    await publicarSinDestacar(p, botonDeEstado(p, 'Pausar'))
     await p.reload()
-    await expect(p.locator('#marketplace').getByText('Marketplace ✓')).toBeVisible()
-    await expect(p.locator('#marketplace').getByRole('link', { name: 'Ver como cliente' })).toBeVisible()
+    await expect(tienda.getByText((await conDisenoNuevo(p)) ? 'Publicado: lo ven todos en tu tienda y en el Marketplace.' : 'Marketplace ✓')).toBeVisible()
+    await expect(tienda.getByRole('link', { name: 'Ver como cliente' })).toBeVisible()
     await ctx.close()
   })
 
@@ -180,7 +191,7 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     const p = await ctx.newPage()
     await entrarComo(ctx, 'pedidosAdmin', BASE, empresa.id)
     await p.goto(`/admin/catalogo/${itemId}`)
-    await p.locator('#promociones').getByRole('link', { name: 'Crear promoción' }).click()
+    await (await seccionDelProducto(p, itemId, 'promociones')).getByRole('link', { name: 'Crear promoción' }).click()
     await p.waitForURL(/\/admin\/deals\/nueva\?variante=/)
     // Preseleccionado: el producto ya está elegido y el título propuesto lo nombra.
     await expect(p.getByLabel('Producto o servicio', { exact: true })).toHaveValue(variante)
@@ -204,8 +215,11 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     expect(n.reserved).toBe(0)
     // En la ficha del producto, la promoción aparece con antes/ahora.
     await p.goto(`/admin/catalogo/${itemId}`)
-    await expect(p.locator('#promociones').getByRole('link', { name: PROMO })).toBeVisible()
-    await expect(p.locator('#promociones').getByText(/RD\$9,600\.00/)).toBeVisible()
+    const promociones = await seccionDelProducto(p, itemId, 'promociones')
+    await expect(promociones.getByRole('link', { name: new RegExp(PROMO) })).toBeVisible()
+    // El antes/ahora solo lo enseña la ficha de siempre; la nueva cuenta cuántas se han obtenido y usado.
+    if (await conDisenoNuevo(p)) await expect(promociones.getByRole('row', { name: new RegExp(PROMO) })).toContainText('Activa')
+    else await expect(promociones.getByText(/RD\$9,600\.00/)).toBeVisible()
     await ctx.close()
   })
 
@@ -293,11 +307,9 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     await pa.goto('/admin/dashboard')
     await expect(pa.getByText('Pedidos nuevos')).toBeVisible()
     await pa.goto('/admin/pedidos-membego')
-    await pa.getByRole('link', { name: new RegExp(codigo) }).click()
-    await pa.getByRole('button', { name: 'Aceptar pedido' }).click()
-    await expect(pa.getByText('En preparación').first()).toBeVisible({ timeout: 20_000 })
-    await pa.getByRole('button', { name: 'Marcar listo' }).click()
-    await expect(pa.getByText('Listo para recoger').first()).toBeVisible({ timeout: 20_000 })
+    await pa.getByRole('link', { name: new RegExp(codigo) }).first().click()
+    await pasoDelPedido(pa, 'aceptar')
+    await pasoDelPedido(pa, 'listo')
     await expect
       .poll(async () => (await prismaDeArnes().notificacion.findMany({ where: { href: `/cliente/pedidos/${pedidoId}` }, orderBy: { createdAt: 'asc' }, select: { titulo: true } })).map((x) => x.titulo), { timeout: 20_000 })
       .toEqual(['Pedido recibido', 'Pedido confirmado', 'Tu pedido está listo'])
@@ -337,8 +349,8 @@ test.describe('Experiencia comercial · recorrido completo', () => {
 
     // La ficha del producto y los resultados reflejan la venta.
     await p.goto(`/admin/catalogo/${itemId}`)
-    await expect(p.locator('#inventario').getByText('98').first()).toBeVisible()
-    await expect(p.locator('#pedidos').getByText('Unidades vendidas')).toBeVisible()
+    await expect((await seccionDelProducto(p, itemId, 'inventario')).getByText('98').first()).toBeVisible()
+    await expect((await seccionDelProducto(p, itemId, 'pedidos')).getByText('Unidades vendidas')).toBeVisible()
     await p.goto('/admin/resultados-membego')
     await expect(p.getByRole('link', { name: PRODUCTO })).toBeVisible()
     await ctx.close()

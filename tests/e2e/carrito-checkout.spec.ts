@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
 import { abrirElPedidoEnviado, codigoDelPedido, comprarDesdeLaFicha, conDisenoNuevo, enviarElPedido, esperarTotalDelPago, montoEnPantalla } from './ficha-arnes'
+import { pasoDelPedido, registrarPagoDelPedido } from './panel-arnes'
 
 /**
  * CHECKOUT DEL MARKETPLACE · de punta a punta (F8).
@@ -374,11 +375,15 @@ test.describe('Checkout del marketplace · recorrido', () => {
     await pa.goto(`/admin/pedidos-membego/${pedidoId}`)
     await expect(pa.getByRole('heading', { name: codigo })).toBeVisible()
     await expect(pa.getByText(PRODUCTO).first()).toBeVisible()
-    await expect(pa.getByText('Pagará por transferencia. paso a las 5').first()).toBeVisible()
-    await pa.getByRole('button', { name: 'Aceptar pedido' }).click()
-    await expect(pa.getByText('En preparación').first()).toBeVisible({ timeout: 20_000 })
-    await pa.getByRole('button', { name: 'Marcar listo' }).click()
-    await expect(pa.getByText('Listo para recoger').first()).toBeVisible({ timeout: 20_000 })
+    if (await conDisenoNuevo(pa)) {
+      // El nuevo separa cómo va a pagar de lo que la persona escribió.
+      await expect(pa.getByText('Pagará por transferencia', { exact: true })).toBeVisible()
+      await expect(pa.getByText('paso a las 5', { exact: true })).toBeVisible()
+    } else {
+      await expect(pa.getByText('Pagará por transferencia. paso a las 5').first()).toBeVisible()
+    }
+    await pasoDelPedido(pa, 'aceptar')
+    await pasoDelPedido(pa, 'listo')
 
     const cliente = await browser.newContext()
     const pc = await cliente.newPage()
@@ -388,12 +393,7 @@ test.describe('Checkout del marketplace · recorrido', () => {
     await expect(pc.getByRole('main').getByTestId('instrucciones-transferencia')).toBeVisible() // aún sin pago registrado
 
     // El negocio ve la transferencia en su banco y la registra con su referencia.
-    const pago = pa.getByRole('form', { name: 'Registrar el pago del pedido' })
-    await pago.getByLabel('Método').selectOption({ label: 'Transferencia' })
-    await pago.getByLabel(/^Monto cobrado/).fill('800')
-    await pago.getByLabel('Referencia').fill('TRF-CARRITO-1')
-    await pago.getByRole('button', { name: 'Registrar pago' }).click()
-    await expect(pa.getByText('TRF-CARRITO-1')).toBeVisible({ timeout: 20_000 })
+    await registrarPagoDelPedido(pa, { monto: '800', referencia: 'TRF-CARRITO-1' })
     await pc.reload()
     await expect(pc.getByTestId('instrucciones-transferencia')).toHaveCount(0)
     await admin.close()

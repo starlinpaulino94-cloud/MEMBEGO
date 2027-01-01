@@ -46,7 +46,7 @@ export interface CapacidadesItem {
   availablePOS: boolean
 }
 
-const CLAVES_CAPACIDAD: readonly (keyof CapacidadesItem)[] = [
+export const CLAVES_CAPACIDAD: readonly (keyof CapacidadesItem)[] = [
   'trackInventory',
   'requiresBooking',
   'requiresRedemption',

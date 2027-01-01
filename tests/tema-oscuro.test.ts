@@ -36,7 +36,6 @@ const DECLARADOS = new Map<string, string>([
   // Impresión: el papel es blanco pase lo que pase.
   ['src/components/caja/CierreCajaDialog.tsx', 'ticket impreso'],
   ['src/components/caja/ReporteDiaDialog.tsx', 'ticket impreso'],
-  ['src/components/facturas/FacturaPrintDialog.tsx', 'comprobante impreso'],
   ['src/components/scanner/ComprobanteReceipt.tsx', 'comprobante impreso'],
   ['src/components/admin/ReceiptTemplateEditor.tsx', 'vista previa del ticket impreso'],
   ['src/components/cliente/inicio/TarjetaBanner.tsx', 'botón blanco sobre el panel de color de la pieza; el panel usa texto claro u oscuro según su fondo (textoSobre)'],

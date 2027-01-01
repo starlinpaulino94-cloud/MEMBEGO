@@ -15,7 +15,7 @@ import {
 } from '@/modules/supply-v2/actions'
 import type { CompanyRef } from '@/modules/supply-v2/contracts/gateways'
 import type { ProveedorCreado } from '@/modules/supply-v2/suppliers/service'
-import { MONEDAS_SUPPLY_V2 } from '@/modules/supply-v2/core/catalogo'
+import { MONEDAS_SUPPLY_V2 } from '@/modules/supply-v2/core/rutas'
 
 /**
  * MEMBEGO SUPPLY · CREAR PROVEEDOR (§27).

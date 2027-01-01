@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cambiarEstadoItemCatalogo } from '@/modules/catalog/actions'
 import { Button } from '@/components/ui/button'
-import { DestacarEnInicio } from '@/components/admin/DestacarEnInicio'
+import { DestacarEnInicio } from '@/components/admin/destacar-a-demanda'
 
 type Estado = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED'
 

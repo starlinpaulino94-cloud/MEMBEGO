@@ -94,6 +94,7 @@ export async function guardarPermisosEmpleado(
     const r = (cruda ?? {}) as {
       secciones?: Record<string, unknown>
       funcionesNegadas?: Record<string, unknown>
+      funcionesConcedidas?: Record<string, unknown>
     }
     const secciones: Partial<Record<AdminSection, boolean>> = {}
     for (const [sec, v] of Object.entries(r.secciones ?? {})) {
@@ -101,17 +102,22 @@ export async function guardarPermisosEmpleado(
         secciones[sec as AdminSection] = v
       }
     }
-    const funcionesNegadas: Partial<Record<AdminSection, string[]>> = {}
-    for (const [sec, lista] of Object.entries(r.funcionesNegadas ?? {})) {
-      if (!(ADMIN_SECTIONS as readonly string[]).includes(sec) || !Array.isArray(lista)) continue
-      const validas = new Set(
-        (FUNCIONES_POR_SECCION[sec as AdminSection] ?? []).map((f) => f.codigo)
-      )
-      const limpias = lista.filter((f): f is string => typeof f === 'string' && validas.has(f))
-      if (limpias.length) funcionesNegadas[sec as AdminSection] = limpias
+    const delCatalogo = (crudas: Record<string, unknown> | undefined) => {
+      const limpias: Partial<Record<AdminSection, string[]>> = {}
+      for (const [sec, lista] of Object.entries(crudas ?? {})) {
+        if (!(ADMIN_SECTIONS as readonly string[]).includes(sec) || !Array.isArray(lista)) continue
+        const validas = new Set(
+          (FUNCIONES_POR_SECCION[sec as AdminSection] ?? []).map((f) => f.codigo)
+        )
+        const reales = lista.filter((f): f is string => typeof f === 'string' && validas.has(f))
+        if (reales.length) limpias[sec as AdminSection] = reales
+      }
+      return limpias
     }
+    const funcionesNegadas = delCatalogo(r.funcionesNegadas)
+    const funcionesConcedidas = delCatalogo(r.funcionesConcedidas)
 
-    const permisos = permisosDesdeSeleccion(objetivo.role, { secciones, funcionesNegadas })
+    const permisos = permisosDesdeSeleccion(objetivo.role, { secciones, funcionesNegadas, funcionesConcedidas })
 
     await conEmpresaOTodas(
       objetivo.companyId,

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { conDisenoNuevo } from './ficha-arnes'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo } from './catalogo-arnes'
 
@@ -294,8 +295,15 @@ test.describe('POS conectado · recorrido', () => {
     const p = await ctx.newPage()
     await entrarComo(ctx, 'posAdmin', BASE, con.id)
     await p.goto('/admin/pedidos-membego?estado=COMPLETED')
-    await expect(p.getByRole('list', { name: 'Pedidos' }).getByRole('link')).toHaveCount(3)
-    await expect(p.getByText('Caja').first()).toBeVisible()
+    if (await conDisenoNuevo(p)) {
+      await expect(p.getByRole('table', { name: 'Pedidos' }).getByRole('link', { name: /^MBG-/ })).toHaveCount(3)
+      // De dónde vino cada uno va en el reparto por origen y en su filtro.
+      await p.getByText('Ver los datos').click()
+      await expect(p.getByRole('term').filter({ hasText: 'Caja' })).toBeVisible()
+    } else {
+      await expect(p.getByRole('list', { name: 'Pedidos' }).getByRole('link')).toHaveCount(3)
+      await expect(p.getByText('Caja').first()).toBeVisible()
+    }
     await ctx.close()
   })
 })

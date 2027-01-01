@@ -5,13 +5,8 @@ import { requireRole } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
 import { reservaDetalle } from '@/modules/excursiones/reservas/queries'
 import { ventaDeReserva } from '@/modules/excursiones/comisiones/queries'
-import {
-  ESTADO_RESERVA_LABEL,
-  TONO_RESERVA,
-  type EstadoReserva,
-  formatoMinutosAHora,
-  minutosDesdeMedianoche,
-} from '@/modules/excursiones/reservas/nucleo'
+import { ESTADO_RESERVA_LABEL, TONO_RESERVA, type EstadoReserva } from '@/modules/excursiones/reservas/nucleo'
+import { formatoMinutosAHora, minutosDesdeMedianoche } from '@/modules/excursiones/reservas/combos'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { ReservaPagos } from '@/components/excursiones/ReservaPagos'
 import { ReservaEstadoBotones } from '@/components/excursiones/ReservaEstadoBotones'

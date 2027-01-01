@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { asegurarUsuario, cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo, vehiculoRegistrado } from './catalogo-arnes'
 import { abrirElPedidoEnviado, codigoDelPedido, conDisenoNuevo, montoEnPantalla, comprarDesdeLaFicha, enviarElPedido } from './ficha-arnes'
+import { ajustarElMonto, cancelarComoEmpresa, pasoDelPedido, reembolsarElPedido, registrarPagoDelPedido } from './panel-arnes'
 
 /**
  * PEDIDOS MEMBEGO · de punta a punta (F3.2).
@@ -201,24 +202,20 @@ test.describe('Pedidos Membego · recorrido', () => {
     await entrarComo(ctx, 'pedidosAdmin', BASE, con.id)
 
     await p.goto('/admin/pedidos-membego')
-    await expect(p.getByText(/espera tu respuesta/)).toBeVisible()
+    // El de siempre avisa arriba cuántos esperan; el nuevo lo dice en cada fila, con el botón para aceptarlo.
+    if (await conDisenoNuevo(p)) await expect(p.getByRole('button', { name: `Aceptar, pedido ${codigo}` })).toBeVisible()
+    else await expect(p.getByText(/espera tu respuesta/)).toBeVisible()
     await p.getByRole('link', { name: new RegExp(codigo) }).first().click()
     await expect(p.getByRole('heading', { name: codigo })).toBeVisible()
     await expect(p.getByText('sin prisa').first()).toBeVisible()
 
-    await p.getByRole('button', { name: 'Aceptar pedido' }).click()
-    await expect(p.getByText('En preparación').first()).toBeVisible({ timeout: 20_000 })
+    await pasoDelPedido(p, 'aceptar')
 
     // Ajustar sin motivo no envía; con motivo, sí.
-    const ajuste = p.getByRole('form', { name: 'Ajustar el monto del pedido' })
-    await ajuste.getByLabel(/^Ajuste/).fill('-50')
-    await ajuste.getByRole('button', { name: 'Guardar ajuste' }).click()
-    await expect(p.getByText('RD$450.00')).toHaveCount(0)
-    await ajuste.getByLabel('Motivo').fill('Cliente frecuente')
-    await ajuste.getByRole('button', { name: 'Guardar ajuste' }).click()
-    await expect(p.getByText('RD$450.00').first()).toBeVisible({ timeout: 20_000 })
-    await expect(p.getByText(/Ajuste \(Cliente frecuente\)/).first()).toBeVisible()
-    await expect(p.getByText('Pendiente').first()).toBeVisible() // la confirmación del cliente
+    await ajustarElMonto(p, { ajuste: '-50', motivo: 'Cliente frecuente', queda: 'RD$450.00' })
+    // La confirmación del cliente: el de siempre la da por pendiente; el nuevo la cuenta en la historia, cuando llega.
+    if (await conDisenoNuevo(p)) await expect(p.getByText('El cliente confirmó el monto')).toHaveCount(0)
+    else await expect(p.getByText('Pendiente').first()).toBeVisible()
     await ctx.close()
   })
 
@@ -245,9 +242,8 @@ test.describe('Pedidos Membego · recorrido', () => {
     const pa = await admin.newPage()
     await entrarComo(admin, 'pedidosAdmin', BASE, con.id)
     await pa.goto(`/admin/pedidos-membego/${pedidoId}`)
-    await expect(pa.getByText(/Confirmó RD\$450\.00/)).toBeVisible()
-    await pa.getByRole('button', { name: 'Marcar listo' }).click()
-    await expect(pa.getByText('Listo para recoger').first()).toBeVisible({ timeout: 20_000 })
+    await expect(pa.getByText((await conDisenoNuevo(pa)) ? 'El cliente confirmó el monto' : /Confirmó RD\$450\.00/)).toBeVisible()
+    await pasoDelPedido(pa, 'listo')
 
     await pc.reload()
     await expect(pc.getByRole('img', { name: `QR del pedido ${codigo}` })).toBeVisible()
@@ -330,13 +326,8 @@ test.describe('Pedidos Membego · recorrido', () => {
     await entrarComo(ctx, 'pedidosAdmin', BASE, con.id)
     await p.goto(`/admin/pedidos-membego/${pedidoId}`)
     await expect(p.getByText('Confirmado por el cliente').first()).toBeVisible()
-    const pago = p.getByRole('form', { name: 'Registrar el pago del pedido' })
-    await pago.getByLabel('Método').selectOption({ label: 'Transferencia' })
-    await pago.getByLabel(/^Monto cobrado/).fill('450')
-    await pago.getByLabel('Referencia').fill('TRF-E2E-1')
-    await pago.getByRole('button', { name: 'Registrar pago' }).click()
+    await registrarPagoDelPedido(p, { monto: '450', referencia: 'TRF-E2E-1' })
     await expect(p.getByText('Pago reportado por el negocio').first()).toBeVisible({ timeout: 20_000 })
-    await expect(p.getByText('TRF-E2E-1')).toBeVisible()
     await expect(p.getByText('Pago registrado').first()).toBeVisible() // en la historia
     await ctx.close()
   })
@@ -398,12 +389,8 @@ test.describe('Pedidos Membego · recorrido', () => {
     const pa = await admin.newPage()
     await entrarComo(admin, 'pedidosAdmin', BASE, con.id)
     await pa.goto(`/admin/pedidos-membego/${otro}`)
-    await pa.getByRole('button', { name: 'Aceptar pedido' }).click()
-    await expect(pa.getByText('En preparación').first()).toBeVisible({ timeout: 20_000 })
-    const cancelarEmpresa = pa.getByRole('form', { name: 'Cancelar el pedido' })
-    await cancelarEmpresa.getByLabel(/^Motivo/).fill('Hoy no podemos atenderlo')
-    await cancelarEmpresa.getByRole('button', { name: 'Cancelar pedido' }).click()
-    await expect(pa.getByText(/Pedido cancelado/).first()).toBeVisible({ timeout: 20_000 })
+    await pasoDelPedido(pa, 'aceptar')
+    await cancelarComoEmpresa(pa, 'Hoy no podemos atenderlo')
     await pc.goto(`/cliente/pedidos/${otro}`)
     await expect(pc.getByText(/Motivo: hoy no podemos atenderlo/i).first()).toBeVisible()
     await cliente.close()
@@ -417,11 +404,7 @@ test.describe('Pedidos Membego · recorrido', () => {
     const p = await ctx.newPage()
     await entrarComo(ctx, 'pedidosAdmin', BASE, con.id)
     await p.goto(`/admin/pedidos-membego/${pedidoId}`)
-    const reembolso = p.getByRole('form', { name: 'Reembolsar el pedido' })
-    await reembolso.getByLabel('Motivo').fill('Salió defectuoso')
-    await reembolso.getByLabel('Devolver lo vendido al inventario').check()
-    await reembolso.getByRole('button', { name: 'Reembolsar' }).click()
-    await expect(p.getByText(/Pedido reembolsado/).first()).toBeVisible({ timeout: 20_000 })
+    await reembolsarElPedido(p, 'Salió defectuoso')
     expect((await existencias()).onHand).toBe(antes.onHand + 2)
     await ctx.close()
   })

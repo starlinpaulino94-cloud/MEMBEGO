@@ -40,6 +40,7 @@ const SUPERFICIES_DE_TICKET = [
   'src/components/scanner/ReceiptTicket.tsx',
   'src/components/scanner/ComprobanteReceipt.tsx',
   'src/components/facturas/FacturaPrintDialog.tsx',
+  'src/components/admin/diario/comprobantes/ImprimirComprobante.tsx',
   'src/components/caja/CierreCajaDialog.tsx',
   'src/components/caja/ReporteDiaDialog.tsx',
 ]
@@ -100,7 +101,9 @@ test('las vistas previas de caja enseñan el ancho útil de 80 mm: en el papel s
     assert.match(src, /\(80 - ANCHO_IMPRIMIBLE_MM\[80\]\) \/ 2/, `${ruta}: la vista previa debe dejar los márgenes del rollo`)
     assert.match(src, /papel=\{false\}/, `${ruta}: al papel va solo el contenido, con el ancho del área`)
   }
+  // La vista previa vive en su propio archivo: la usan el diálogo de siempre y la pantalla del diseño nuevo.
+  assert.match(leer('src/components/facturas/TicketPreview.tsx'), /const margen = \(widthMm - ANCHO_IMPRIMIBLE_MM\[widthMm\]\) \/ 2/)
   const factura = leer('src/components/facturas/FacturaPrintDialog.tsx')
-  assert.match(factura, /const margen = \(widthMm - ANCHO_IMPRIMIBLE_MM\[widthMm\]\) \/ 2/)
+  assert.match(factura, /<TicketPreview/)
   assert.match(factura, /onImpreso=\{\(\) => setImprimiendo\(false\)\}/, 'el botón se libera cuando el diálogo del sistema se cierra, no antes')
 })

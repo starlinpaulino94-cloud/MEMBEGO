@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { aplicarDepositoAction, aplicarPagoAction, aprobarFacturaAction, cancelarFacturaAction } from '@/modules/supply-v2/actions-finanzas'
 import type { EstadoAccion } from '@/modules/supply-v2/actions-util'
 import type { AplicacionHecha } from '@/modules/supply-v2/finance/applications'
-import { dineroSupplyV2 } from '@/modules/supply-v2/core/catalogo'
+import { dineroSupplyV2 } from '@/modules/supply-v2/core/rutas'
 import { FormPago, type ProveedorParaPago } from './form-pago'
 
 function useRefrescoAlExito(estado: EstadoAccion<unknown>) {

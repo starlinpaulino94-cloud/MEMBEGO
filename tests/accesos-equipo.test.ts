@@ -210,7 +210,7 @@ test('la pantalla pasa por la capa de capacidades y no se la inventa', () => {
   assert.match(src, /filtroDeCapacidades\(companyId\)/)
   assert.match(
     src,
-    /accesosDeEmpleado\([^)]*seccionEncendida\)/,
+    /accesosDeEmpleado\([^)]*seccionEncendida[,)]/,
     'el mapa tiene que recibir el filtro real de la empresa, no un «todo encendido»'
   )
 })

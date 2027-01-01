@@ -74,6 +74,11 @@ estilos, así que ninguna vuelve a envolverse en `PuertaRediseno`; las que aún 
 - **El contador de Pedidos** se cuenta solo con el diseño encendido (`badgesDeNavegacion(…, { conPedidos })`).
 - **El Inicio** pinta cada bloque según el permiso. Quien no puede ver dinero tiene los pedidos abiertos en el sitio de «Vendido hoy».
 - **El mostrador** (`/empleado/…`) sigue como hoy.
+- **El trabajo diario** (Pedidos, Escanear QR, Visitas de hoy, Por validar, Movimientos, Comprobantes y Productos) vive en
+  `src/components/admin/diario/`. Usa las mismas acciones del servidor que las pantallas de siempre.
+- **Revertir una visita** pide el permiso `scanner.revertir` (de entrada, dueño y gerente) y un motivo; devuelve el uso una sola vez y deja
+  dicho quién y cuándo. No sirve para cupones ni pedidos.
+- **Exportar** baja un CSV que Excel abre. El texto que escribió una persona pasa por `textoCsv`, para que Excel no lo lea como fórmula.
 
 ## Medidas
 

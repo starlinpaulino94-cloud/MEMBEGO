@@ -1,5 +1,6 @@
 import type { MembegoOrderStatus, Prisma } from '@prisma/client'
 import type { Tx } from '@/lib/tenant'
+import { FOTO, fotoDe } from './fila-empresa'
 
 /**
  * COMMERCE CORE · pedidos — lecturas (Fase 3).
@@ -60,19 +61,19 @@ function resumirLineas(lineas: { description: string; quantity: number }[]): str
   return lineas.length > 1 ? `${nombre} y ${lineas.length - 1} más` : nombre
 }
 
+/** Lo que encuentra el buscador: el código, el cliente o algo de lo que pidió. */
+export const pedidosQueDicen = (q: string): Prisma.MembegoOrderWhereInput => ({
+  OR: [
+    { code: { contains: q, mode: 'insensitive' } },
+    { customer: { nombre: { contains: q, mode: 'insensitive' } } },
+    { customer: { email: { contains: q, mode: 'insensitive' } } },
+    { lines: { some: { description: { contains: q, mode: 'insensitive' } } } },
+  ],
+})
+
 export async function listarPedidosEnTx(tx: Tx, companyId: string, f: FiltrosPedidos = {}): Promise<ListaPedidos> {
   const q = f.q?.trim()
-  const filtroTexto: Prisma.MembegoOrderWhereInput | null = q
-    ? {
-        OR: [
-          { code: { contains: q, mode: 'insensitive' } },
-          { customer: { nombre: { contains: q, mode: 'insensitive' } } },
-          { customer: { email: { contains: q, mode: 'insensitive' } } },
-          { lines: { some: { description: { contains: q, mode: 'insensitive' } } } },
-        ],
-      }
-    : null
-  const base: Prisma.MembegoOrderWhereInput = { companyId, ...(filtroTexto ?? {}) }
+  const base: Prisma.MembegoOrderWhereInput = { companyId, ...(q ? pedidosQueDicen(q) : {}) }
 
   const [porEstado, total] = await Promise.all([
     tx.membegoOrder.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
@@ -135,6 +136,7 @@ export interface LineaDetalle {
   lineTotal: string
   /** `true` si esta línea aparta inventario. */
   controlaInventario: boolean
+  imagen: string | null
 }
 
 export interface EventoPedido {
@@ -189,7 +191,7 @@ export async function detallePedidoEnTx(tx: Tx, companyId: string, pedidoId: str
     include: {
       customer: { select: { id: true, nombre: true, telefono: true, email: true } },
       location: { select: { id: true, nombre: true } },
-      lines: { orderBy: { createdAt: 'asc' } },
+      lines: { orderBy: { createdAt: 'asc' }, include: { variant: { select: { item: { select: FOTO } } } } },
       attribution: true,
       confirmation: true,
       payment: true,
@@ -242,6 +244,7 @@ export async function detallePedidoEnTx(tx: Tx, companyId: string, pedidoId: str
       discount: dosDecimales(l.discount),
       lineTotal: dosDecimales(l.lineTotal),
       controlaInventario: l.inventoryReservationId !== null,
+      imagen: fotoDe(l.variant.item),
     })),
     atribucion: p.attribution
       ? {

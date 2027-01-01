@@ -3,7 +3,7 @@
 import { Clock, Sparkles } from 'lucide-react'
 import { Campo } from '@/components/ui/campo'
 import { Input } from '@/components/ui/input'
-import type { CombinacionItinerarioCombo } from '@/modules/excursiones/reservas/nucleo'
+import type { CombinacionItinerarioCombo } from '@/modules/excursiones/reservas/combos'
 import { hoyISO, type ExcursionOpcion, type ModoComboFechas } from '@/modules/excursiones/reservas/formulario'
 import type { PasoProps } from './tipos'
 

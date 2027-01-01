@@ -9,8 +9,8 @@ import {
   validarReserva,
   validarPago,
   validarDisponibilidad,
-  validarItinerarioCombo,
 } from '../src/modules/excursiones/reservas/nucleo'
+import { validarItinerarioCombo } from '../src/modules/excursiones/reservas/combos'
 
 /**
  * Excursiones · Fase 5 — el total de una reserva y su saldo son las cifras que

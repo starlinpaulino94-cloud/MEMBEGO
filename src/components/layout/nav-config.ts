@@ -1388,6 +1388,7 @@ const ESPACIO_EMPRESA_NUEVO: Workspace = {
             { href: '/admin/pedidos-membego', label: 'Pedidos' },
             { href: '/admin/pagos', label: 'Por validar' },
             { href: '/admin/scanner', label: 'Escanear QR', badge: 'canjesHoy' },
+            { href: '/admin/scanner/visitas', label: 'Visitas de hoy' },
             { href: '/admin/registros', label: 'Movimientos' },
             { href: '/admin/facturas', label: 'Comprobantes' },
           ],

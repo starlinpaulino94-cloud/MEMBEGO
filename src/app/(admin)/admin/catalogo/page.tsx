@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ImageIcon, Package, Plus, Search } from 'lucide-react'
 import { conEmpresa } from '@/lib/tenant'
 import { ADMIN_ROLES } from '@/types'
-import { requireRole } from '@/lib/auth/guards'
+import { puedeFuncion, requireRole } from '@/lib/auth/guards'
 import { requireCompanyContext } from '@/lib/auth/company-context'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,11 @@ import { paginarItemsEnTx, type PaginaItems } from '@/modules/catalog/queries'
 import { ETIQUETA_ESTADO, ETIQUETA_TIPO, formatearPrecio, urlImagenCatalogo } from '@/modules/catalog/formato'
 import { BADGE_ESTADO_STOCK, ETIQUETA_ESTADO_STOCK } from '@/modules/inventory/formato'
 import { resumenDeStock } from '@/modules/comercio/stock'
+import { leerFiltrosDeProductos, productosDeLaEmpresaEnTx } from '@/modules/comercio/productos-nuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { leerPaginacion } from '@/lib/paginacion'
+import { POR_PAGINA } from '@/components/admin/diario/piezas'
+import { ProductosNuevos } from '@/components/admin/diario/productos/ProductosNuevos'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,6 +46,7 @@ export default async function CatalogoPage({
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await requireCompanyContext(user)
   const sp = await searchParams
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={sp} />
 
   // Lo que llega por la URL es texto libre: solo se aceptan los valores conocidos.
   const estado = ESTADOS.find((e) => e === sp.estado)
@@ -204,4 +210,22 @@ export default async function CatalogoPage({
       )}
     </div>
   )
+}
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const filtros = leerFiltrosDeProductos(sp)
+  const paginacion = leerPaginacion(sp, POR_PAGINA)
+  const [leido, crear, publicar, editar] = await Promise.all([
+    conEmpresa(companyId, async (tx) => ({
+      idioma: (await tx.company.findUnique({ where: { id: companyId }, select: { idioma: true } }))?.idioma,
+      datos: await productosDeLaEmpresaEnTx(tx, companyId, filtros, paginacion),
+    })).catch((e: unknown) => {
+      console.error('[admin-catalogo] diseño nuevo', e)
+      return null
+    }),
+    puedeFuncion('catalogo', 'crear'),
+    puedeFuncion('catalogo', 'publicar'),
+    puedeFuncion('catalogo', 'editar'),
+  ])
+  return <ProductosNuevos datos={leido?.datos ?? null} filtros={filtros} paginacion={paginacion} idioma={leido?.idioma ?? 'es-DO'} puede={{ crear, publicar, editar }} />
 }

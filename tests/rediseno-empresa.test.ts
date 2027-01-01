@@ -46,10 +46,11 @@ const unicas = (c: ContextoNav) => [...new Set(rutasOfrecidas(c))].sort()
 
 /**
  * Pantallas a las que hoy se llega desde DENTRO de otra (botones de Reportes, del portal de proveedor, o la portada, que solo
- * existe con el diseño nuevo). El menú nuevo las pone como pestañas, pero solo a quien ya tiene la pantalla de la que cuelgan.
+ * existe con el diseño nuevo), o que nacen del diseño aprobado («Visitas de hoy», con su Revertir: decisión del 30 de diciembre
+ * de 2026; antes era un recuadro al pie del escáner). El menú nuevo las pone como pestañas, pero solo a quien ya tiene la pantalla de la que cuelgan.
  */
 const CUELGA_DE = (ruta: string) =>
-  ruta === '/admin/personalizacion/portada' ? '/admin/personalizacion' : (ruta.match(/^\/admin\/(?:reportes|supply)(?=\/)/)?.[0] ?? null)
+  ruta === '/admin/personalizacion/portada' ? '/admin/personalizacion' : ruta === '/admin/scanner/visitas' ? '/admin/scanner' : (ruta.match(/^\/admin\/(?:reportes|supply)(?=\/)/)?.[0] ?? null)
 
 test('el menú nuevo ofrece las mismas pantallas que el de hoy, para cada rol y cada empresa: ni una menos, ni una de más', () => {
   for (const role of ROLES) {

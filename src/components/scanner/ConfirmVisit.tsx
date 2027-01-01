@@ -16,11 +16,7 @@ import {
   Megaphone,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import {
-  confirmarVisita,
-  type ClienteLookup,
-  type ConfirmState,
-} from '@/modules/visitas/actions'
+import type { ClienteLookup } from '@/modules/visitas/actions'
 import { ComprobanteReceipt } from '@/components/scanner/ComprobanteReceipt'
 import { PonerPlaca } from '@/components/membresia/PonerPlaca'
 import { Button } from '@/components/ui/button'
@@ -36,41 +32,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
-import { desdeFormData } from '@/modules/scanner/colaOffline'
-import type { ColaOffline } from '@/components/scanner/useColaOffline'
-
-type EncolarVisita = ColaOffline['encolar']
-
-/** El estado del formulario más el caso "quedó pendiente de enviar". */
-type EstadoConCola = ConfirmState & { encolada?: boolean }
+import { confirmarOEncolar, serviciosSugeridos, type EncolarVisita, type EstadoConCola } from '@/components/scanner/visita'
 
 interface Sucursal {
   id: string
   nombre: string
 }
-
-const SERVICIOS_CARWASH = [
-  'Lavado básico',
-  'Lavado premium',
-  'Aspirado completo',
-  'Detallado',
-  'Aromatizante',
-]
-const SERVICIOS_RESTAURANTE = [
-  'Menú ejecutivo',
-  'Comida premium',
-  'Bebida premium',
-  'Postre',
-  'Consumo general',
-]
-// Cualquier otro tipo de negocio: opciones neutras, sin asumir la industria.
-const SERVICIOS_GENERICOS = [
-  'Uso de membresía',
-  'Servicio estándar',
-  'Servicio premium',
-  'Producto incluido',
-  'Otro beneficio',
-]
 
 const initial: EstadoConCola = {}
 
@@ -141,23 +108,7 @@ export function ConfirmVisit({
    * devuelve el servidor —QR usado, sin permisos— siguen su camino intacto:
    * esos no mejoran reintentando.
    */
-  const accion = useCallback(
-    async (previo: EstadoConCola, formData: FormData): Promise<EstadoConCola> => {
-      try {
-        return await confirmarVisita(previo, formData)
-      } catch (e) {
-        if (!encolar) throw e
-        const guardada = encolar({
-          tipo: 'visita',
-          datos: desdeFormData(formData),
-          etiqueta: cliente.nombre ?? undefined,
-        })
-        if (!guardada) throw e
-        return { encolada: true }
-      }
-    },
-    [encolar, cliente.nombre]
-  )
+  const accion = useCallback((previo: EstadoConCola, datos: FormData) => confirmarOEncolar(previo, datos, encolar, cliente.nombre), [encolar, cliente.nombre])
 
   const [state, formAction, pending] = useActionState<EstadoConCola, FormData>(accion, initial)
 
@@ -173,15 +124,7 @@ export function ConfirmVisit({
   const alertas = cliente.alertas ?? []
   const visitasRecientes = cliente.visitasRecientes ?? []
 
-  // Los servicios sugeridos dependen del tipo de negocio; nunca se asume
-  // Car Wash por defecto: cualquier industria no contemplada usa la lista
-  // genérica.
-  const isCarwash = cliente.empresaType === 'carwash' || vehiculos.length > 0
-  const servicios = isCarwash
-    ? SERVICIOS_CARWASH
-    : cliente.empresaType === 'restaurante'
-      ? SERVICIOS_RESTAURANTE
-      : SERVICIOS_GENERICOS
+  const servicios = serviciosSugeridos(cliente)
   const isValid = cliente.puedeUsar
 
   useEffect(() => {

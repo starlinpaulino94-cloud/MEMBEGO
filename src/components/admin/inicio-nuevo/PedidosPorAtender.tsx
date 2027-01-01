@@ -3,28 +3,24 @@ import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { Badge } from '@/components/ui/badge'
 import { Tabla, type Columna } from '@/components/ui/tabla'
 import { formatMoney } from '@/lib/format'
-import type { PedidoPorAtender } from '@/modules/admin/resumen/inicio-nuevo'
 import { siguientePaso } from '@/modules/admin/resumen/inicio-nuevo-nucleo'
+import type { FilaDePedido } from '@/modules/orders/fila-empresa'
 import { cuandoCorto, ESTADO_PARA_EL_CLIENTE } from '@/modules/orders/formato'
 import { AccionPedido } from './AccionPedido'
 import { Ir, Tarjeta } from './piezas'
 
 const TONO = { espera: 'warning', va: 'info', bien: 'success', mal: 'destructive' } as const
 
-export function PedidosPorAtender({
-  filas,
-  idioma,
-  ahora,
-  puedeGestionar,
-  puedeEscanear,
-}: {
-  filas: PedidoPorAtender[]
+interface Mirada {
   idioma: string
   ahora: Date
   puedeGestionar: boolean
   puedeEscanear: boolean
-}) {
-  const columnas: Columna<PedidoPorAtender>[] = [
+}
+
+/** Las columnas de la demo, para el Inicio y para «Pedidos». */
+export function columnasDePedidos({ idioma, ahora, puedeGestionar, puedeEscanear }: Mirada): Columna<FilaDePedido>[] {
+  return [
     {
       clave: 'pedido',
       encabezado: 'Pedido',
@@ -78,6 +74,11 @@ export function PedidosPorAtender({
       },
     },
   ]
+}
+
+export const tonoDelPedido = (estado: FilaDePedido['estado']) => TONO[ESTADO_PARA_EL_CLIENTE[estado].tono]
+
+export function PedidosPorAtender({ filas, ...mirada }: Mirada & { filas: FilaDePedido[] }) {
   return (
     <Tarjeta
       id="inicio-pedidos"
@@ -91,7 +92,7 @@ export function PedidosPorAtender({
       {filas.length === 0 ? (
         <p className="emp-mut">No hay pedidos aquí.</p>
       ) : (
-        <Tabla caption="Pedidos por atender" filas={filas} columnas={columnas} claveDe={(p) => p.id} />
+        <Tabla caption="Pedidos por atender" filas={filas} columnas={columnasDePedidos(mirada)} claveDe={(p) => p.id} />
       )}
     </Tarjeta>
   )

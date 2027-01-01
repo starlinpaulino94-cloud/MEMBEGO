@@ -170,6 +170,26 @@ test.describe('Pago con tarjeta · comprobante visible e imprimible', () => {
     await entrarComo(ctx, 'tarjetaAdmin', BASE, e.id)
 
     await p.goto('/admin/facturas?ver=tarjeta')
+    if (await conDisenoNuevo(p)) {
+      // La misma dirección de siempre abre el grupo «Con tarjeta» del diseño nuevo.
+      await expect(p.getByRole('navigation', { name: 'Qué comprobantes ver' }).getByRole('link', { name: 'Con tarjeta' })).toHaveAttribute('aria-current', 'page')
+      const comprobante = p.getByRole('listitem').filter({ hasText: TICKET })
+      await expect(comprobante).toContainText('RD$500')
+      await expect(p.getByRole('table', { name: 'Pagos con tarjeta' })).toContainText('RD$500')
+      // Con qué tarjeta se pagó, en el comprobante.
+      await comprobante.getByRole('link', { name: `Imprimir el comprobante ${TICKET}` }).click()
+      await expect(p.getByText('Tarjeta VISA ••••4242 (en la app)').first()).toBeVisible()
+
+      await p.goto('/admin/facturas?ver=entregas')
+      await expect(p.getByRole('heading', { name: 'Comprobantes', level: 1 })).toBeVisible()
+      await expect(p.getByRole('listitem').filter({ hasText: TICKET })).toHaveCount(0)
+
+      await p.goto('/admin/registros?metodo=TARJETA')
+      await expect(p.getByRole('main').getByRole('listitem').first()).toContainText('RD$500')
+      await expect(p.locator('dl > div').filter({ has: p.locator('dt', { hasText: /^Tarjeta$/ }) })).toContainText('RD$500')
+      await ctx.close()
+      return
+    }
     await expect(p.getByRole('link', { name: 'Pagos con tarjeta' })).toBeVisible()
     const fila = p.getByRole('row').filter({ hasText: TICKET })
     await expect(fila).toBeVisible()

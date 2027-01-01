@@ -1,6 +1,5 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from 'react'
 import dynamic from 'next/dynamic'
 import {
   Loader2,
@@ -21,23 +20,15 @@ import {
   Usb,
   Bluetooth,
 } from 'lucide-react'
-import { toast } from 'sonner'
-import { buscarPorToken, type ClienteLookup, type LookupResult, type PromoCompraLookup, type RegaloLookup } from '@/modules/visitas/actions'
-import type { TransaccionScanInfo } from '@/modules/transacciones/actions'
-import { guardarEscanerModoEmpresa } from '@/modules/scanner/actions'
 import { ConfirmVisit } from '@/components/scanner/ConfirmVisit'
 import { ConfirmPromo } from '@/components/scanner/ConfirmPromo'
 import { ConfirmRegalo } from '@/components/scanner/ConfirmRegalo'
 import { ConfirmPedido } from '@/components/scanner/ConfirmPedido'
-import type { PedidoQrLookup } from '@/modules/orders/escaner'
 import { TransaccionRecord } from '@/components/scanner/TransaccionRecord'
 import { ScannerErrorBoundary } from '@/components/scanner/ScannerErrorBoundary'
-import { useHidScanner } from '@/components/scanner/useHidScanner'
-import { useColaOffline } from '@/components/scanner/useColaOffline'
 import { IndicadorCola } from '@/components/scanner/IndicadorCola'
-import { aFormData, type Pendiente } from '@/modules/scanner/colaOffline'
-import { confirmarVisita } from '@/modules/visitas/actions'
-import { confirmarCanjePromocion } from '@/modules/promociones/canjeActions'
+import { useEscaner, type Modo } from '@/components/scanner/useEscaner'
+import { TEXTO_DE_ERROR, type CodigoDeError } from '@/modules/scanner/errores'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -57,22 +48,6 @@ const QRScanner = dynamic(
 interface Sucursal {
   id: string
   nombre: string
-}
-
-type Modo = 'camara' | 'lector'
-type ErrorCode = NonNullable<LookupResult['errorCode']>
-
-const STORAGE_KEY = 'membego.scanner.modo'
-
-const emptySubscribe = () => () => {}
-
-function leerModoGuardado(): Modo | null {
-  try {
-    const v = localStorage.getItem(STORAGE_KEY)
-    return v === 'camara' || v === 'lector' ? v : null
-  } catch {
-    return null
-  }
 }
 
 // Tono del error sobre tokens semánticos (dark-safe): el contenido de cada
@@ -95,67 +70,17 @@ const TONE = {
   },
 } as const
 
-const ERROR_CONFIG: Record<ErrorCode, { icon: typeof XCircle; title: string; tone: keyof typeof TONE; action: string }> = {
-  QR_NOT_FOUND: {
-    icon: QrCode,
-    title: 'Código QR no encontrado',
-    tone: 'destructive',
-    action: 'Verifica que el código sea correcto o pide al cliente un QR actualizado.',
-  },
-  QR_INACTIVE: {
-    icon: Ban,
-    title: 'Código QR ya utilizado',
-    tone: 'warning',
-    action: 'Este QR es de un solo uso y ya fue canjeado. Pide al cliente que muestre el código vigente en su app; si no le aparece, ya no tiene usos disponibles.',
-  },
-  WRONG_COMPANY: {
-    icon: Building2,
-    title: 'Cliente de otra empresa',
-    tone: 'warning',
-    action: 'Este cliente pertenece a otra empresa. Verifica que esté en el lugar correcto.',
-  },
-  NO_MEMBERSHIP: {
-    icon: ShieldX,
-    title: 'Sin membresía registrada',
-    tone: 'muted',
-    action: 'El cliente no tiene ninguna membresía. Puede registrarse desde la app.',
-  },
-  MEMBERSHIP_INACTIVE: {
-    icon: AlertTriangle,
-    title: 'Membresía no activa',
-    tone: 'warning',
-    action: 'La membresía está pendiente, cancelada o rechazada. El cliente debe contactar soporte.',
-  },
-  MEMBERSHIP_EXPIRED: {
-    icon: Clock,
-    title: 'Membresía vencida',
-    tone: 'destructive',
-    action: 'La membresía ha expirado. El cliente debe renovar desde la app.',
-  },
-  NO_USES_LEFT: {
-    icon: Ban,
-    title: 'Sin usos disponibles',
-    tone: 'warning',
-    action: 'Se agotaron los usos del período actual. El cliente puede actualizar su plan.',
-  },
-  RATE_LIMITED: {
-    icon: Clock,
-    title: 'Demasiadas búsquedas',
-    tone: 'warning',
-    action: 'Espera unos segundos antes de intentar de nuevo.',
-  },
-  UNAUTHORIZED: {
-    icon: ShieldX,
-    title: 'Acceso no autorizado',
-    tone: 'destructive',
-    action: 'No tienes permisos para escanear. Contacta al administrador.',
-  },
-  INTERNAL: {
-    icon: ServerCrash,
-    title: 'Error del servidor',
-    tone: 'destructive',
-    action: 'Ocurrió un error interno. Intenta de nuevo en unos segundos.',
-  },
+const ERROR_CONFIG: Record<CodigoDeError, { icon: typeof XCircle; tone: keyof typeof TONE }> = {
+  QR_NOT_FOUND: { icon: QrCode, tone: 'destructive' },
+  QR_INACTIVE: { icon: Ban, tone: 'warning' },
+  WRONG_COMPANY: { icon: Building2, tone: 'warning' },
+  NO_MEMBERSHIP: { icon: ShieldX, tone: 'muted' },
+  MEMBERSHIP_INACTIVE: { icon: AlertTriangle, tone: 'warning' },
+  MEMBERSHIP_EXPIRED: { icon: Clock, tone: 'destructive' },
+  NO_USES_LEFT: { icon: Ban, tone: 'warning' },
+  RATE_LIMITED: { icon: Clock, tone: 'warning' },
+  UNAUTHORIZED: { icon: ShieldX, tone: 'destructive' },
+  INTERNAL: { icon: ServerCrash, tone: 'destructive' },
 }
 
 function ErrorScreen({
@@ -164,12 +89,13 @@ function ErrorScreen({
   onScanNext,
   onClose,
 }: {
-  errorCode: ErrorCode | null
+  errorCode: CodigoDeError | null
   errorMessage: string
   onScanNext: () => void
   onClose: () => void
 }) {
-  const config = errorCode ? ERROR_CONFIG[errorCode] : ERROR_CONFIG.INTERNAL
+  const config = ERROR_CONFIG[errorCode ?? 'INTERNAL']
+  const texto = TEXTO_DE_ERROR[errorCode ?? 'INTERNAL']
   const tone = TONE[config.tone]
   const Icon = config.icon
 
@@ -179,10 +105,10 @@ function ErrorScreen({
         <Icon className={`h-7 w-7 ${tone.icon}`} />
       </div>
       <div>
-        <h3 className={`text-h2 ${tone.title}`}>{config.title}</h3>
+        <h3 className={`text-h2 ${tone.title}`}>{texto.titulo}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{errorMessage}</p>
       </div>
-      <p className="text-sm text-foreground/80">{config.action}</p>
+      <p className="text-sm text-foreground/80">{texto.queHacer}</p>
       <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
         <Button onClick={onScanNext} size="lg" className="gap-2">
           <ScanLine className="h-4 w-4" />
@@ -208,161 +134,8 @@ export function ScannerClient({
   /** El usuario (admin) puede fijar el predeterminado de la empresa. */
   puedeConfigurar?: boolean
 }) {
-  // Preferencia por usuario (persistida) sobre el predeterminado de la empresa.
-  // Patrón "mounted" para no romper la hidratación ni llamar setState en efecto:
-  // el servidor y el 1er render usan modoDefault; tras montar, aplica localStorage.
-  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
-  const [override, setOverride] = useState<Modo | null>(null)
-  const guardado = mounted ? leerModoGuardado() : null
-  const modo: Modo = override ?? guardado ?? modoDefault
-
-  const [scanning, setScanning] = useState(false)
-  const [cliente, setCliente] = useState<ClienteLookup | null>(null)
-  const [promoCompra, setPromoCompra] = useState<PromoCompraLookup | null>(null)
-  const [regalo, setRegalo] = useState<RegaloLookup | null>(null)
-  const [pedido, setPedido] = useState<PedidoQrLookup | null>(null)
-  const [txRecord, setTxRecord] = useState<{ info: TransaccionScanInfo; esQrUsado: boolean } | null>(null)
-  const [errorState, setErrorState] = useState<{ message: string; code: ErrorCode | null } | null>(null)
-  const [lectorDetectado, setLectorDetectado] = useState(false)
-  const [pending, startTransition] = useTransition()
-  const guardadoRef = useRef(false)
-
-  const cambiarModo = useCallback((m: Modo) => {
-    setOverride(m)
-    setScanning(false)
-    try { localStorage.setItem(STORAGE_KEY, m) } catch { /* ignore */ }
-  }, [])
-
-  const hayResultado = !!(cliente || promoCompra || regalo || pedido || txRecord)
-
-  const lookup = useCallback((token: string) => {
-    const clean = token.trim()
-    if (!clean) return
-    setErrorState(null)
-    setScanning(false)
-    startTransition(async () => {
-      try {
-        const res = await buscarPorToken(clean)
-        if (res.transaccion) {
-          setTxRecord({ info: res.transaccion, esQrUsado: res.errorCode === 'QR_INACTIVE' })
-        } else if (res.promoCompra) {
-          setPromoCompra(res.promoCompra)
-        } else if (res.regalo) {
-          setRegalo(res.regalo)
-        } else if (res.pedido) {
-          setPedido(res.pedido)
-        } else if (res.error) {
-          setErrorState({ message: res.error, code: res.errorCode ?? null })
-        } else if (res.cliente) {
-          setCliente(res.cliente)
-        } else {
-          setErrorState({ message: 'Respuesta vacía del servidor.', code: 'INTERNAL' })
-        }
-      } catch (err) {
-        // Aquí caen DOS cosas distintas: que el mostrador se quedó sin internet
-        // y que el servidor falló al responder. Culpar a la conexión manda al
-        // cajero a revisar el wifi cuando el problema está del otro lado —
-        // pasó el 17-08-2026 con el escáner del car wash. El mensaje dice lo
-        // único que se sabe de verdad, y el resto lo cuenta el log.
-        console.error('[scanner] lookup error:', err)
-        setErrorState({
-          message:
-            'No se pudo completar la búsqueda. Revisa tu conexión; si hay internet y sigue fallando, avisa al administrador.',
-          code: 'INTERNAL',
-        })
-      }
-    })
-  }, [startTransition])
-
-  // Lector físico HID: mismo flujo que la cámara (buscarPorToken → …).
-  // La captura global procesa la ráfaga en CUALQUIER estado, así una sola
-  // lectura basta: en modo cámara cambia solo a lector; con un resultado en
-  // pantalla pasa directo al siguiente cliente (escaneo continuo).
-  const onReaderScan = useCallback(
-    (token: string, fromReader: boolean) => {
-      // En cámara o sobre un resultado solo actúa una ráfaga inequívoca de
-      // lector físico (cadencia), nunca tecleo humano suelto.
-      if ((modo === 'camara' || hayResultado) && !fromReader) return
-      if (modo === 'camara') cambiarModo('lector')
-      if (hayResultado) {
-        setCliente(null)
-        setPromoCompra(null)
-        setRegalo(null)
-        setPedido(null)
-        setTxRecord(null)
-      }
-      if (fromReader && !lectorDetectado) {
-        setLectorDetectado(true)
-        toast.success('Lector físico detectado')
-      }
-      lookup(token)
-    },
-    [modo, hayResultado, cambiarModo, lookup, lectorDetectado]
-  )
-
-  const reader = useHidScanner({
-    focusActive: modo === 'lector' && !hayResultado,
-    disabled: pending,
-    onScan: onReaderScan,
-  })
-
-  function reset() {
-    setCliente(null)
-    setPromoCompra(null)
-    setRegalo(null)
-    setPedido(null)
-    setTxRecord(null)
-    setErrorState(null)
-    setScanning(false)
-  }
-
-  const scanNext = useCallback(() => {
-    setCliente(null)
-    setPromoCompra(null)
-    setPedido(null)
-    setTxRecord(null)
-    setErrorState(null)
-    // En cámara volvemos directo a la cámara; en lector, el foco se recupera solo.
-    setScanning((prev) => (modo === 'camara' ? true : prev))
-  }, [modo])
-
-  // Atajos de accesibilidad: Alt+C → cámara, Alt+L → lector.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (!e.altKey || e.ctrlKey || e.metaKey) return
-      const k = e.key.toLowerCase()
-      if (k === 'c') { e.preventDefault(); cambiarModo('camara') }
-      else if (k === 'l') { e.preventDefault(); cambiarModo('lector') }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [cambiarModo])
-
-  async function fijarPredeterminado() {
-    if (guardadoRef.current) return
-    guardadoRef.current = true
-    const res = await guardarEscanerModoEmpresa(modo)
-    if (res.error) { toast.error(res.error); guardadoRef.current = false }
-    else toast.success('Predeterminado de la empresa actualizado.')
-  }
-
-  /**
-   * COLA SIN CONEXIÓN (Fase 7 · punto 28).
-   *
-   * Vive aquí, en el componente que está montado durante toda la sesión del
-   * escáner, y no dentro de ConfirmVisit/ConfirmPromo: esos se desmontan en
-   * cuanto el empleado pasa al siguiente coche, y con ellos se iría el bucle
-   * de reenvío. Además, dos instancias del hook escribirían sobre el mismo
-   * `localStorage` y se pisarían.
-   */
-  const cola = useColaOffline(
-    useCallback(async (p: Pendiente) => {
-      const fd = aFormData(p)
-      return p.tipo === 'canje'
-        ? confirmarCanjePromocion({}, fd)
-        : confirmarVisita({}, fd)
-    }, [])
-  )
+  const { modo, cambiarModo, scanning, setScanning, cliente, promoCompra, regalo, pedido, txRecord, errorState, lectorDetectado, pending, lookup, reader, reset, scanNext, fijarPredeterminado, cola } =
+    useEscaner(modoDefault)
 
   // ── Pantallas de resultado (mismas que antes) ───────────────────────────────
   if (txRecord) {

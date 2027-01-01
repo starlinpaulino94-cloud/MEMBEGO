@@ -13,6 +13,8 @@ import type { AdminSection } from '@/lib/auth/permissions'
 export interface FuncionPermiso {
   codigo: string
   label: string
+  /** La pantalla que la usa solo existe en el diseño nuevo: con él apagado no se enseña la casilla. */
+  disenoNuevo?: true
 }
 
 /** Nombre de cada sección TAL COMO SE LEE en el panel (para el editor). */
@@ -102,6 +104,7 @@ export const FUNCIONES_POR_SECCION: Partial<Record<AdminSection, FuncionPermiso[
     { codigo: 'cancelar_membresia', label: 'Cancelar membresías' },
     { codigo: 'solicitar_evidencia', label: 'Pedir nueva evidencia de pago' },
   ],
+  scanner: [{ codigo: 'revertir', label: 'Revertir una visita (devuelve el uso al cliente)', disenoNuevo: true }],
   membresias: [
     { codigo: 'cambiar_plan', label: 'Cambiar el plan de una membresía' },
     { codigo: 'renovar', label: 'Renovar membresías' },

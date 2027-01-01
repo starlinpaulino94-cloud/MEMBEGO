@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { ChevronLeft } from 'lucide-react'
 import { conEmpresa } from '@/lib/tenant'
 import { ADMIN_ROLES } from '@/types'
-import { puedeFuncion, requireRole } from '@/lib/auth/guards'
+import { puedeFuncion, puedeSeccion, requireRole } from '@/lib/auth/guards'
 import { requireCompanyContext } from '@/lib/auth/company-context'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -27,6 +27,10 @@ import {
 import { PedidoAcciones } from '@/components/pedidos/PedidoAcciones'
 import { ComprobanteLink } from '@/components/pagos/ComprobanteLink'
 
+import { PedidoNuevo } from '@/components/admin/diario/pedidos/PedidoNuevo'
+import { VISTAS_DEL_PEDIDO } from '@/components/admin/diario/pedidos/FormulariosDelPedido'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+
 export const dynamic = 'force-dynamic'
 
 function Fila({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
@@ -38,7 +42,7 @@ function Fila({ etiqueta, children }: { etiqueta: string; children: React.ReactN
   )
 }
 
-export default async function PedidoMembegoPage({ params }: { params: Promise<{ pedidoId: string }> }) {
+export default async function PedidoMembegoPage({ params, searchParams }: { params: Promise<{ pedidoId: string }>; searchParams: Promise<{ ver?: string }> }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await requireCompanyContext(user)
   const { pedidoId } = await params
@@ -52,6 +56,30 @@ export default async function PedidoMembegoPage({ params }: { params: Promise<{ 
     puedeFuncion('pedidos-membego', 'cancelar'),
     puedeFuncion('pedidos-membego', 'reembolsar'),
   ])
+
+  if (await redisenoEncendido(user.email)) {
+    const { ver } = await searchParams
+    const [escanear, extra] = await Promise.all([
+      puedeSeccion('scanner'),
+      conEmpresa(companyId, async (tx) => ({
+        empresa: await tx.company.findUnique({ where: { id: companyId }, select: { name: true, idioma: true } }),
+        oferta: p.atribucion?.promotionId ? await tx.deal.findFirst({ where: { id: p.atribucion.promotionId, companyId }, select: { title: true } }) : null,
+        comision: await tx.commission.findUnique({ where: { orderId: p.id }, select: { amount: true } }),
+      })),
+    ])
+    return (
+      <PedidoNuevo
+        p={p}
+        vista={ver === 'imprimir' ? ver : (VISTAS_DEL_PEDIDO.find((v) => v === ver) ?? null)}
+        permisos={{ gestionar, cancelar, reembolsar, escanear }}
+        negocio={extra.empresa?.name ?? ''}
+        idioma={extra.empresa?.idioma ?? 'es-DO'}
+        ahora={new Date()}
+        oferta={extra.oferta?.title ?? null}
+        comision={extra.comision?.amount.toFixed(2) ?? null}
+      />
+    )
+  }
 
   const paso = pasoActual(p.status)
   const cerrado = p.status === 'CANCELLED' || p.status === 'REFUNDED'

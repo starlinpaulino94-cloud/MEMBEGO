@@ -11,19 +11,30 @@ import { FacturaPrintDialog } from '@/components/facturas/FacturaPrintDialog'
 import { ReporteImprimible } from '@/components/ui/reporte-imprimible'
 import { BotonImprimir } from '@/components/ui/boton-imprimir'
 import { AnularTransaccionButton } from '@/components/registros/AnularTransaccionButton'
+import { notFound } from 'next/navigation'
+import { AnularMovimiento, FichaDeMovimiento, MovimientosNuevos, RUTA_MOVIMIENTOS } from '@/components/admin/diario/movimientos/MovimientosNuevos'
+import { VistaPrevia } from '@/components/admin/diario/comprobantes/VistaPrevia'
+import { Exportar, POR_PAGINA } from '@/components/admin/diario/piezas'
+import { direccion, texto } from '@/modules/admin/diario/nucleo'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
+import { cuandoCorto } from '@/modules/orders/formato'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { leerFiltrosDeMovimientos } from '@/modules/registros/panel-nuevo'
 import {
+  getRegistro,
   getRegistros,
   TIPO_LABEL,
   ESTADO_LABEL,
   METODO_LABEL,
   type RegistroFiltro,
+  type RegistrosResultado,
 } from '@/modules/registros/queries'
 import { FileText, Search } from 'lucide-react'
 import { leerPaginacion } from '@/lib/paginacion'
 import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
 import { Tabla } from '@/components/ui/tabla'
 import { EstadoChip, type TonoEstado } from '@/components/ui/estado-chip'
-import { formatRD } from '@/lib/format'
+import { formatMoney, formatRD } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,6 +73,7 @@ export default async function RegistrosPage({
     )
     : null
   const timeZone = empresa?.zonaHoraria || 'America/Santo_Domingo'
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} empresa={empresa?.name ?? 'MembeGo'} zona={timeZone} sp={sp} />
 
   const filtro: RegistroFiltro = {
     q: sp.q,
@@ -278,49 +290,83 @@ export default async function RegistrosPage({
           A4 sale cortada. El `@media print` ya no vive aquí — lo pone
           `ReporteImprimible`, que es el único sitio del panel donde está
           escrito. Eran cinco copias del mismo truco de CSS. */}
-      {items.length > 0 && (
-        <ReporteImprimible
-          soloPapel
-          titulo={`${empresa?.name ?? 'MembeGo'} · Reporte de registros`}
-          subtitulo={`${items.length} de ${total} registros${hayFiltro ? ' (con filtros aplicados)' : ''}`}
-          generadoEn={fmtFecha(new Date().toISOString())}
-        >
-          <div className="my-2 flex flex-wrap gap-x-6 gap-y-1 text-xs">
-            <span><strong>Ingresos:</strong> {formatRD(resumen.total)}</span>
-            <span><strong>Operaciones:</strong> {resumen.cantidad}</span>
-            <span><strong>Efectivo:</strong> {formatRD(resumen.porMetodo.efectivo)}</span>
-            <span><strong>Transferencia:</strong> {formatRD(resumen.porMetodo.transferencia)}</span>
-            <span><strong>Otro:</strong> {formatRD(resumen.porMetodo.otro)}</span>
-          </div>
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-black text-left">
-                <th className="py-1 pr-2">Fecha</th>
-                <th className="py-1 pr-2">Comprobante</th>
-                <th className="py-1 pr-2">Tipo</th>
-                <th className="py-1 pr-2">Cliente</th>
-                <th className="py-1 pr-2">Empleado</th>
-                <th className="py-1 pr-2 text-right">Monto</th>
-                <th className="py-1 pr-2">Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((r) => (
-                <tr key={r.id} className="border-b border-black/20">
-                  <td className="py-0.5 pr-2 whitespace-nowrap">{fmtFecha(r.fecha)}</td>
-                  <td className="py-0.5 pr-2 font-mono">{r.ticketNumero}</td>
-                  <td className="py-0.5 pr-2">{r.tipoLabel}</td>
-                  <td className="py-0.5 pr-2">{r.cliente ?? '—'}</td>
-                  <td className="py-0.5 pr-2">{r.empleado ?? '—'}</td>
-                  <td className="py-0.5 pr-2 text-right tabular-nums">{r.monto == null ? '—' : formatRD(r.monto)}</td>
-                  <td className="py-0.5 pr-2">{r.estadoLabel}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ReporteImprimible>
-      )}
+      {items.length > 0 && <HojaDelReporte empresa={empresa?.name ?? 'MembeGo'} items={items} total={total} resumen={resumen} hayFiltro={hayFiltro} fmtFecha={fmtFecha} />}
     </div>
   )
 }
 
+/** El reporte en papel, el mismo en los dos diseños. */
+function HojaDelReporte({ empresa, items, total, resumen, hayFiltro, fmtFecha }: Pick<RegistrosResultado, 'items' | 'total' | 'resumen'> & { empresa: string; hayFiltro: boolean; fmtFecha: (iso: string) => string }) {
+  return (
+    <ReporteImprimible
+      soloPapel
+      titulo={`${empresa} · Reporte de registros`}
+      subtitulo={`${items.length} de ${total} registros${hayFiltro ? ' (con filtros aplicados)' : ''}`}
+      generadoEn={fmtFecha(new Date().toISOString())}
+    >
+      <div className="my-2 flex flex-wrap gap-x-6 gap-y-1 text-xs">
+        <span><strong>Ingresos:</strong> {formatRD(resumen.total)}</span>
+        <span><strong>Operaciones:</strong> {resumen.cantidad}</span>
+        <span><strong>Efectivo:</strong> {formatRD(resumen.porMetodo.efectivo)}</span>
+        <span><strong>Transferencia:</strong> {formatRD(resumen.porMetodo.transferencia)}</span>
+        <span><strong>Otro:</strong> {formatRD(resumen.porMetodo.otro)}</span>
+      </div>
+      <table className="w-full border-collapse text-xs">
+        <thead>
+          <tr className="border-b border-black text-left">
+            <th className="py-1 pr-2">Fecha</th>
+            <th className="py-1 pr-2">Comprobante</th>
+            <th className="py-1 pr-2">Tipo</th>
+            <th className="py-1 pr-2">Cliente</th>
+            <th className="py-1 pr-2">Empleado</th>
+            <th className="py-1 pr-2 text-right">Monto</th>
+            <th className="py-1 pr-2">Estado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((r) => (
+            <tr key={r.id} className="border-b border-black/20">
+              <td className="py-0.5 pr-2 whitespace-nowrap">{fmtFecha(r.fecha)}</td>
+              <td className="py-0.5 pr-2 font-mono">{r.ticketNumero}</td>
+              <td className="py-0.5 pr-2">{r.tipoLabel}</td>
+              <td className="py-0.5 pr-2">{r.cliente ?? '—'}</td>
+              <td className="py-0.5 pr-2">{r.empleado ?? '—'}</td>
+              <td className="py-0.5 pr-2 text-right tabular-nums">{r.monto == null ? '—' : formatRD(r.monto)}</td>
+              <td className="py-0.5 pr-2">{r.estadoLabel}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ReporteImprimible>
+  )
+}
+
+async function DisenoNuevo({ companyId, empresa, zona, sp }: { companyId: string | undefined; empresa: string; zona: string; sp: Record<string, string | undefined> }) {
+  const f = leerFiltrosDeMovimientos(sp)
+  const { ademas: _, ...filtros } = f
+  if (sp.ver === 'exportar') return <div className="emp-pantalla"><Exportar volver={direccion(RUTA_MOVIMIENTOS, filtros)} destino={`${RUTA_MOVIMIENTOS}/export`} filtros={filtros} /></div>
+  const prefs = companyId ? await getRegionalPrefs(companyId) : undefined
+  const ahora = new Date()
+  const dinero = (n: number) => (prefs ? formatMoney(n, prefs) : formatRD(n))
+  const cuando = (d: Date) => cuandoCorto(d, ahora)
+
+  const id = texto(sp.movimiento)
+  if (id) {
+    const m = await getRegistro(companyId, id)
+    if (!m) notFound()
+    if (sp.ver === 'imprimir') return <VistaPrevia id={id} impresiones={m.impresiones} volver={direccion(RUTA_MOVIMIENTOS, { movimiento: id })} dinero={dinero} />
+    return sp.ver === 'anular' && m.estado === 'APPLIED' ? <AnularMovimiento m={m} dinero={dinero} /> : <FichaDeMovimiento m={m} dinero={dinero} cuando={cuando} />
+  }
+
+  const paginacion = leerPaginacion(sp, POR_PAGINA)
+  const datos = await getRegistros(companyId, f, zona, paginacion).catch((e: unknown) => {
+    console.error('[admin-registros] diseño nuevo', e)
+    return null
+  })
+  const fmtFecha = (iso: string) => new Intl.DateTimeFormat('es-DO', { timeZone: zona, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  return (
+    <MovimientosNuevos datos={datos} filtros={filtros} paginacion={paginacion} dinero={dinero} cuando={cuando}>
+      {datos && datos.items.length > 0 ? <HojaDelReporte empresa={empresa} items={datos.items} total={datos.total} resumen={datos.resumen} hayFiltro={Object.values(filtros).some(Boolean)} fmtFecha={fmtFecha} /> : null}
+    </MovimientosNuevos>
+  )
+}

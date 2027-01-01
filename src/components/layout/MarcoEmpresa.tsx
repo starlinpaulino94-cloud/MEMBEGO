@@ -1,12 +1,13 @@
 'use client'
 
-import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { Suspense, useMemo } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { AppHeader } from '@/components/layout/AppHeader'
 import type { BadgesNav } from '@/components/layout/NavPanel'
 import { NavProgress } from '@/components/layout/NavProgress'
+import { useActivaALaVista } from '@/components/layout/useActivaALaVista'
 import {
   ATERRIZAJE_EMPRESA,
   ATERRIZAJE_PLATAFORMA,
@@ -33,18 +34,6 @@ import { NotificacionesPush } from '@/components/system/NotificacionesPush'
 function Contador({ n }: { n: number | undefined }) {
   if (!n) return null
   return <span data-slot="contador">{n > 99 ? '99+' : n}</span>
-}
-
-/** Deja a la vista la entrada en la que estás cuando la tira no cabe entera. No mueve la página, solo la tira. */
-function useActivaALaVista(clave: string | null) {
-  const tira = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const caja = tira.current
-    const activa = caja?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (!caja || !activa || caja.scrollWidth <= caja.clientWidth) return
-    caja.scrollLeft = activa.offsetLeft - (caja.clientWidth - activa.offsetWidth) / 2
-  }, [clave])
-  return tira
 }
 
 function MenuEmpresa({ ctx, badges, empresa }: { ctx: ContextoNav; badges?: BadgesNav; empresa: React.ReactNode }) {

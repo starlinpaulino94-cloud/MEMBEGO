@@ -1,11 +1,5 @@
-import {
-  calcularPrecioEfectivo,
-  calcularTotales,
-  generarCombinacionesCombo,
-  type CombinacionItinerarioCombo,
-  type ReglaPrecioDinamico,
-  type TotalesReserva,
-} from './nucleo'
+import { calcularPrecioEfectivo, calcularTotales, type ReglaPrecioDinamico, type TotalesReserva } from './nucleo'
+import { generarCombinacionesCombo, type CombinacionItinerarioCombo } from './combos'
 
 /**
  * LA PARTE PURA DEL FORMULARIO «NUEVA RESERVA» (auditoría admin · fase 7, tareas 7.2 y 7.4).

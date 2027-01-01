@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Search, ShoppingBag } from 'lucide-react'
 import { conEmpresa } from '@/lib/tenant'
 import { ADMIN_ROLES } from '@/types'
-import { requireRole } from '@/lib/auth/guards'
+import { puedeFuncion, puedeSeccion, requireRole } from '@/lib/auth/guards'
 import { requireCompanyContext } from '@/lib/auth/company-context'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,12 @@ import { Input } from '@/components/ui/input'
 import { PageHeader } from '@/components/ui/page-header'
 import { ESTADOS } from '@/modules/orders/domain'
 import { listarPedidosEnTx } from '@/modules/orders/queries'
+import { leerFiltrosDePedidos } from '@/modules/orders/filtros-empresa'
+import { pedidosDeLaEmpresaEnTx } from '@/modules/orders/lista-empresa'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { leerPaginacion } from '@/lib/paginacion'
+import { Exportar, POR_PAGINA } from '@/components/admin/diario/piezas'
+import { PedidosNuevos } from '@/components/admin/diario/pedidos/PedidosNuevos'
 import { BADGE_ESTADO, ETIQUETA_ESTADO, ETIQUETA_ORIGEN, formatearFechaHora, formatearMonto } from '@/modules/orders/formato'
 
 export const dynamic = 'force-dynamic'
@@ -26,6 +32,7 @@ export default async function PedidosMembegoPage({ searchParams }: { searchParam
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await requireCompanyContext(user)
   const sp = await searchParams
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={sp} />
 
   const q = sp.q?.slice(0, 80)
   // Lo que llega por la URL es texto libre: el estado solo vale si existe.
@@ -153,4 +160,23 @@ export default async function PedidosMembegoPage({ searchParams }: { searchParam
       )}
     </div>
   )
+}
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const f = leerFiltrosDePedidos(sp)
+  const filtros = { q: f.q, estado: f.estado, origen: f.origen, desde: f.desde, hasta: f.hasta }
+  if (sp.ver === 'exportar') return <div className="emp-pantalla"><Exportar volver={enlace({ ...filtros, grupo: f.grupo }, {})} destino="/admin/pedidos-membego/export" filtros={{ ...filtros, grupo: f.grupo }} /></div>
+  const paginacion = leerPaginacion(sp, POR_PAGINA)
+  const [leido, puedeGestionar, puedeEscanear] = await Promise.all([
+    conEmpresa(companyId, async (tx) => {
+      const empresa = await tx.company.findUnique({ where: { id: companyId }, select: { idioma: true, zonaHoraria: true } })
+      return { idioma: empresa?.idioma, datos: await pedidosDeLaEmpresaEnTx(tx, companyId, f, empresa?.zonaHoraria || 'America/Santo_Domingo', paginacion) }
+    }).catch((e: unknown) => {
+      console.error('[admin-pedidos-membego] diseño nuevo', e)
+      return null
+    }),
+    puedeFuncion('pedidos-membego', 'gestionar'),
+    puedeSeccion('scanner'),
+  ])
+  return <PedidosNuevos datos={leido?.datos ?? null} filtros={filtros} grupo={f.grupo} paginacion={paginacion} idioma={leido?.idioma ?? 'es-DO'} ahora={new Date()} puedeGestionar={puedeGestionar} puedeEscanear={puedeEscanear} />
 }

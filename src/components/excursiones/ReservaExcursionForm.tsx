@@ -30,14 +30,14 @@ import { reservarExcursion } from '@/modules/excursiones/reservas/cliente-action
 import { toggleSeguirEmpresa } from '@/modules/social/actions'
 import { formatMoney, formatPrice } from '@/lib/format'
 import { useExcursionCart } from '@/components/excursiones/ExcursionCarritoContext'
+import { calcularPrecioEfectivo } from '@/modules/excursiones/reservas/nucleo'
 import {
   autoResolverItinerarioCombo,
   optimizarItinerarioCombo,
   validarItinerarioCombo,
   generarCombinacionesCombo,
   minutosDesdeMedianoche,
-  calcularPrecioEfectivo,
-} from '@/modules/excursiones/reservas/nucleo'
+} from '@/modules/excursiones/reservas/combos'
 import type { ReglaPrecioDinamico } from '@/modules/excursiones/reservas/nucleo'
 import type { ReservaClienteState } from '@/modules/excursiones/reservas/cliente-actions'
 import type { SalidaDisponible } from '@/modules/excursiones/catalogo/public-queries'

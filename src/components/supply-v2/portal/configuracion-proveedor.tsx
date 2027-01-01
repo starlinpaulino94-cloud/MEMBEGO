@@ -10,7 +10,7 @@ import { StatusChip } from '@/components/ui/status-chip'
 import type { EstadoAccion } from '@/modules/supply-v2/actions-util'
 import { aceptarContratoProveedorAction, generarCodigoDePruebaAction } from '@/modules/supply-v2/actions-acceso'
 import { ACCESS_STATUS_LABELS, type Preparacion } from '@/modules/supply-v2/suppliers/acceso-dominio'
-import { RUTA_PORTAL_ESCANER, RUTA_PORTAL_PERSONAL } from '@/modules/supply-v2/core/catalogo'
+import { RUTA_PORTAL_ESCANER, RUTA_PORTAL_PERSONAL } from '@/modules/supply-v2/core/rutas'
 
 /**
  * SUPPLIER & FULFILLMENT COMMERCE · Configuración del portal (Supplier Lite, §8).

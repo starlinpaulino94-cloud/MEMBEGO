@@ -1,4 +1,4 @@
-import { minutosDesdeMedianoche } from '../reservas/nucleo'
+import { minutosDesdeMedianoche } from '../reservas/combos'
 
 /**
  * LA PARTE PURA DEL FORMULARIO DE EXCURSIÓN (auditoría admin · fase 7, tarea 7.2).

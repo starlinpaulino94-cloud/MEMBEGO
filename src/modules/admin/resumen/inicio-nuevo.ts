@@ -1,8 +1,8 @@
 import 'server-only'
 import type { MembegoOrderStatus } from '@prisma/client'
 import { conEmpresa, type Tx } from '@/lib/tenant'
-import { urlImagenCatalogo } from '@/modules/catalog/formato'
 import { ESTADOS_VIVOS } from '@/modules/deals/domain'
+import { aFilaDePedido, FOTO, fotoDe, SELECCION_DE_FILA, type FilaDePedido } from '@/modules/orders/fila-empresa'
 import { disponible, estadoDeStock } from '@/modules/inventory/domain'
 import { cobrosEntre, totalCobrado } from '@/modules/reportes/finanzas'
 import { calendarioDelResumen } from './calendario'
@@ -23,22 +23,9 @@ export interface PermisosDelInicio {
   citas: boolean
 }
 
-export interface PedidoPorAtender {
-  id: string
-  codigo: string
-  estado: MembegoOrderStatus
-  cuando: Date
-  cliente: string
-  producto: string
-  imagen: string | null
-  sucursal: string
-  total: string
-  moneda: string
-}
-
 export interface ExtrasDelInicio {
   dinero?: { hoy: number; mes: number; horas: number[] }
-  pedidos?: { abiertos: number; filas: PedidoPorAtender[] }
+  pedidos?: { abiertos: number; filas: FilaDePedido[] }
   existencias?: { total: number; primeros: { nombre: string; quedan: number }[] }
   paraOfertar?: { itemId: string; nombre: string; imagen: string | null } | null
   proximaCita?: Date | null
@@ -46,8 +33,6 @@ export interface ExtrasDelInicio {
 
 const ABIERTOS: MembegoOrderStatus[] = ['AWAITING_MERCHANT', 'IN_PROGRESS', 'READY']
 const FILAS_DE_PEDIDOS = 4
-const FOTO = { images: { take: 1, orderBy: { position: 'asc' as const }, select: { path: true, variantesBase: true } } }
-const fotoDe = (item: { images: { path: string; variantesBase: string | null }[] } | undefined) => (item?.images[0] ? urlImagenCatalogo(item.images[0], 'tarjeta') : null)
 
 async function pedidosPorAtender(tx: Tx, companyId: string): Promise<NonNullable<ExtrasDelInicio['pedidos']>> {
   const where = { companyId, status: { in: ABIERTOS } }
@@ -55,35 +40,14 @@ async function pedidosPorAtender(tx: Tx, companyId: string): Promise<NonNullable
   if (abiertos === 0) return { abiertos, filas: [] }
   const filas = await tx.membegoOrder.findMany({
     where,
-    select: {
-      id: true,
-      code: true,
-      status: true,
-      createdAt: true,
-      total: true,
-      currency: true,
-      customer: { select: { nombre: true } },
-      location: { select: { nombre: true } },
-      lines: { select: { description: true, variant: { select: { item: { select: FOTO } } } }, orderBy: { createdAt: 'asc' } },
-    },
+    select: SELECCION_DE_FILA,
     // Primero los que esperan respuesta y, dentro de cada estado, el más viejo: así nadie se queda olvidado debajo.
     orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
     take: FILAS_DE_PEDIDOS,
   })
   return {
     abiertos,
-    filas: filas.map((p) => ({
-      id: p.id,
-      codigo: p.code,
-      estado: p.status,
-      cuando: p.createdAt,
-      cliente: p.customer.nombre,
-      producto: p.lines.length > 1 ? `${p.lines[0]!.description} y ${p.lines.length - 1} más` : (p.lines[0]?.description ?? ''),
-      imagen: fotoDe(p.lines.find((l) => l.variant.item.images[0])?.variant.item),
-      sucursal: p.location.nombre,
-      total: p.total.toFixed(2),
-      moneda: p.currency,
-    })),
+    filas: filas.map(aFilaDePedido),
   }
 }
 
