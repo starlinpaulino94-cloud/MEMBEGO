@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { startTransition, useActionState, useEffect, useRef } from 'react'
+import { startTransition, useActionState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -43,16 +43,16 @@ export function FormAccion({
   children?: React.ReactNode
 }) {
   const router = useRouter()
-  const [respuesta, enviar, enviando] = useActionState(accion, {})
-  const vista = useRef(respuesta)
-  useEffect(() => {
-    if (vista.current === respuesta) return
-    vista.current = respuesta
-    if (respuesta.error) return
-    toast.success(exito)
-    if (volver) router.push(volver)
-    router.refresh()
-  }, [respuesta, exito, volver, router])
+  const [respuesta, enviar, enviando] = useActionState(async (previo: Respuesta, datos: FormData) => {
+    const r = await accion(previo, datos)
+    // Aquí y no en un efecto: si lo que se borró o se vendió era esta misma pantalla, el formulario ya no está para avisar.
+    if (!r.error) {
+      toast.success(exito)
+      if (volver) router.push(volver)
+      router.refresh()
+    }
+    return r
+  }, {})
 
   return (
     <form

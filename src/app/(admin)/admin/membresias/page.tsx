@@ -29,9 +29,10 @@ import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
 import { BotonExportar } from '@/components/ui/boton-exportar'
 import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, precioDelPlan } from '@/modules/membresia/precio'
 
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { Activar, Ajustar, CambiarDePlan, Cancelar, Renovar } from '@/components/admin/clientela/FormulariosDeMembresia'
-import { FichaDeMiembro, MiembrosNuevos, PASOS_DE_MIEMBRO, VenderMembresia } from '@/components/admin/clientela/Miembros'
+import { FichaDeMiembro, MiembrosNuevos, PASOS_DE_MIEMBRO } from '@/components/admin/clientela/Miembros'
+import { VenderMembresia } from '@/components/admin/clientela/VenderMembresia'
 import { RUTA_MIEMBROS } from '@/components/admin/clientela/rutas'
 import { VistaPrevia } from '@/components/admin/diario/comprobantes/VistaPrevia'
 import { Exportar, POR_PAGINA as FILAS_NUEVAS } from '@/components/admin/diario/piezas'
@@ -268,10 +269,12 @@ async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<st
     const id = texto(sp.cliente)
     const [encontrados, cliente, planes] = await Promise.all([
       id ? [] : clientesSinMembresia(companyId, f.q),
-      id ? conEmpresa(companyId, (tx) => tx.cliente.findFirst({ where: { id, companyId, memberships: { none: {} } }, select: { id: true, nombre: true } })) : null,
+      id ? conEmpresa(companyId, (tx) => tx.cliente.findFirst({ where: { id, companyId }, select: { id: true, nombre: true, memberships: { select: { id: true }, take: 1 } } })) : null,
       getPlanesParaElegir(companyId),
     ])
     if (id && !cliente) notFound()
+    // Ya tiene una: la que se le acaba de vender, o la que tenía. Se enseña esa.
+    if (cliente?.memberships[0]) redirect(direccion(RUTA_MIEMBROS, { miembro: cliente.memberships[0].id }))
     return <VenderMembresia companyId={companyId} cliente={cliente} encontrados={encontrados} q={f.q} planes={planes} puedeConfirmar={puede.confirmar} volver={RUTA_MIEMBROS} dinero={formato.dinero} />
   }
 

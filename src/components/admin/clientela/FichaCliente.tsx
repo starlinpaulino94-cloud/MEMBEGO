@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation'
+import { redirect } from 'next/navigation'
 import { QRDisplay } from '@/components/qr/QRDisplay'
 import { ComprobanteLink } from '@/components/pagos/ComprobanteLink'
 import { Badge } from '@/components/ui/badge'
@@ -25,7 +25,7 @@ import { FormAccion, type Accion } from '../diario/FormAccion'
 import { Motivo } from '../diario/pedidos/FormulariosDelPedido'
 import { Peligro } from '../diario/pedidos/PedidoNuevo'
 import { Cabecera, Cifras, Opciones, SinNada } from '../diario/piezas'
-import { Escribirle, LineasEnPapel, type Formato } from './piezas'
+import { Escribirle, type Formato } from './piezas'
 import { fichaDeCliente, RUTA_CLIENTES } from './rutas'
 
 export const PESTANAS = [
@@ -242,7 +242,7 @@ function NuevaNota({ clienteId }: { clienteId: string }) {
     return agregarNotaCliente({}, datos)
   }
   return (
-    <FormAccion accion={guardar} exito="Nota guardada." boton="Guardar" suave className="emp-escribir">
+    <FormAccion accion={guardar} exito="Nota guardada." boton="Guardar" suave className="emp-anotar">
       <label className="emp-fl">
         <span className="sr-only">Nota del equipo</span>
         <Input name="texto" required maxLength={500} placeholder="Solo la ve tu equipo" autoComplete="off" />
@@ -428,7 +428,8 @@ export function CodigoQr({ c, volver, puedeEmitir }: { c: FichaDelCliente; volve
 
 export function EliminarNota({ c, nota, volver }: { c: FichaDelCliente; nota: string; volver: string }) {
   const n = c.notas.find((x) => x.id === nota)
-  if (!n) notFound()
+  // Ya no está: se acaba de eliminar.
+  if (!n) redirect(volver)
   const { id } = n
   const eliminar: Accion = async () => {
     'use server'
@@ -502,41 +503,6 @@ export function EliminarCuenta({ id, nombre, volver }: { id: string; nombre: str
           <Input name="confirmacion" required autoComplete="off" />
         </label>
       </FormAccion>
-    </div>
-  )
-}
-
-/** El comprobante de una renovación, leído del asiento que dejó. */
-export function ComprobanteDeRenovacion({ r, volver, dinero, fecha }: Formato & { r: NonNullable<Awaited<ReturnType<typeof import('@/modules/membresias/comprobanteRenovacion').comprobanteRenovacion>>>; volver: string }) {
-  const lineas: [string, React.ReactNode][] = [
-    ['Cliente', r.cliente],
-    ['Plan', r.plan],
-    ['Período', r.desde && r.hasta ? `${fecha(r.desde)} al ${fecha(r.hasta)}` : 'No quedó registrado'],
-    ['Usos', r.lavadosPlan == null ? 'Ilimitados' : r.lavadosPlan],
-    ...(r.lavadosRegaloConservados > 0 ? ([['Regalos que conserva', r.lavadosRegaloConservados]] as [string, React.ReactNode][]) : []),
-    ['Forma de pago', r.metodo],
-    ...(r.referencia ? ([['Referencia', r.referencia]] as [string, React.ReactNode][]) : []),
-    ...(r.atendidoPor ? ([['Atendió', r.atendidoPor]] as [string, React.ReactNode][]) : []),
-    ['Total cobrado', dinero(r.monto)],
-  ]
-  return (
-    <div className="emp-pantalla">
-      <Cabecera titulo="Comprobante de renovación" texto={`${fecha(r.fecha)}, N.º ${r.id.slice(-10).toUpperCase()}`} volver={volver} />
-      <Tarjeta id="renovacion" titulo={r.cliente}>
-        <dl className="emp-lineas">
-          {lineas.slice(1).map(([etiqueta, valor]) => (
-            <Dato key={etiqueta} etiqueta={etiqueta}>
-              {valor}
-            </Dato>
-          ))}
-        </dl>
-        <div className="emp-acciones">
-          <BotonImprimir label="Imprimir comprobante" />
-        </div>
-      </Tarjeta>
-      <ReporteImprimible soloPapel titulo="Comprobante de renovación" subtitulo={`N.º ${r.id.slice(-10).toUpperCase()}`} generadoEn={fecha(r.fecha)} pie="Conserva este comprobante. Ampara la renovación arriba descrita.">
-        <LineasEnPapel lineas={lineas} />
-      </ReporteImprimible>
     </div>
   )
 }

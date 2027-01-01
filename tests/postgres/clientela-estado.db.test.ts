@@ -9,8 +9,10 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { prisma } from '../../src/lib/prisma'
 import { conEmpresa } from '../../src/lib/tenant'
+import { crearTransaccionAplicada } from '../../src/lib/transactions/application/transaction-service'
 import { SELECT_CLASIFICABLE, semaforoDeFila } from '../../src/modules/riesgo/clasificar'
 import { whereEstadoCliente } from '../../src/modules/riesgo/estado-where'
+import { cobradoDeMembresias } from '../../src/modules/reportes/finanzas'
 import { ESTADOS_CLIENTE, resolverUmbrales } from '../../src/modules/riesgo/semaforo'
 
 const sufijo = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -50,6 +52,7 @@ before(async () => {
 })
 
 after(async () => {
+  await prisma.transaction.deleteMany({ where: { companyId: f.empresa } })
   await prisma.visit.deleteMany({ where: { cliente: { companyId: f.empresa } } })
   await prisma.membership.deleteMany({ where: { companyId: f.empresa } })
   await prisma.cliente.deleteMany({ where: { companyId: f.empresa } })
@@ -74,4 +77,13 @@ test('contar en la base y clasificar persona a persona dan lo mismo en todas las
     }
     assert.equal(vistos.size, todos.length, 'cada persona cae en un estado')
   })
+})
+
+test('«Cobrado este mes» cuenta cada cobro una vez: la venta registrada y el pago guardado en la membresía son el mismo dinero', async () => {
+  const desde = new Date(ahora.getTime() - DIA)
+  const hasta = new Date(ahora.getTime() + DIA)
+  const [conVenta, sinVenta] = await prisma.membership.findMany({ where: { companyId: f.empresa }, take: 2, select: { id: true, clienteId: true } })
+  for (const m of [conVenta!, sinVenta!]) await prisma.membership.update({ where: { id: m.id }, data: { pagoConfirmado: true, montoPagado: 900, fechaPago: ahora } })
+  await conEmpresa(f.empresa, (tx) => crearTransaccionAplicada(tx, { tipo: 'SALE', companyId: f.empresa, sucursalId: null, clienteId: conVenta!.clienteId, empleadoId: null, caja: null, cajaSesionId: null, monto: 900, metodoCobro: 'EFECTIVO', membershipId: conVenta!.id, snapshot: {}, auditoria: { ipAddress: null, userAgent: null }, resultado: null, userId: null }))
+  assert.equal(await conEmpresa(f.empresa, (tx) => cobradoDeMembresias(tx, f.empresa, desde, hasta)), 1800)
 })

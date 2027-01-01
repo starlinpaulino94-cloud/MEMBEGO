@@ -42,7 +42,7 @@ import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@
 
 import { AnularTodo, CambiarVencimiento, CodigoQr, EliminarCuenta, EliminarNota, FichaCliente, PESTANAS } from '@/components/admin/clientela/FichaCliente'
 import { Activar, Ajustar, CambiarDePlan, Cancelar, Renovar } from '@/components/admin/clientela/FormulariosDeMembresia'
-import { VenderMembresia } from '@/components/admin/clientela/Miembros'
+import { VenderMembresia } from '@/components/admin/clientela/VenderMembresia'
 import { fichaDeCliente } from '@/components/admin/clientela/rutas'
 import { VistaPrevia } from '@/components/admin/diario/comprobantes/VistaPrevia'
 import { puedeFuncion, puedeSeccion } from '@/lib/auth/guards'

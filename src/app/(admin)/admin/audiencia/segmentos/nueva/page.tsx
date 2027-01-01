@@ -5,7 +5,7 @@ import SegmentoBuilder from '@/components/audiencia/SegmentoBuilder'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import Link from 'next/link'
-import { CrearSegmento } from '@/components/admin/clientela/Segmentos'
+import { CrearSegmento } from '@/components/admin/clientela/FichaDeSegmento'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'

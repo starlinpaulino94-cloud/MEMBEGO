@@ -4,7 +4,7 @@ import { comprobanteRenovacion } from '@/modules/membresias/comprobanteRenovacio
 import { formatDate, formatMoney } from '@/lib/format'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { BotonImprimir } from '@/components/admin/BotonImprimir'
-import { ComprobanteDeRenovacion } from '@/components/admin/clientela/FichaCliente'
+import { ComprobanteDeRenovacion } from '@/components/admin/clientela/ComprobanteDeRenovacion'
 import { fichaDeCliente } from '@/components/admin/clientela/rutas'
 import { formatMoneyExacto } from '@/lib/format'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'

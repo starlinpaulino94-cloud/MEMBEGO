@@ -46,7 +46,7 @@ export function RecompensasNuevas({ datos, promos, filtros, config, paginacion, 
   const k = datos?.kpis
   return (
     <div className="emp-pantalla">
-      <Cabecera titulo="Seguimiento de recompensas">
+      <Cabecera titulo="Seguimiento de recompensas" texto="La tasa de uso compara las usadas con las que vencieron.">
         <Ir href={direccion(`${RUTA_RECOMPENSAS}/imprimir`, filtros)}>Reporte imprimible</Ir>
         {puedeConfigurar ? <Ir href={direccion(RUTA_RECOMPENSAS, { ver: 'avisos' })}>Configurar avisos</Ir> : null}
       </Cabecera>

@@ -1631,6 +1631,7 @@
   & .emp-lnk:hover { text-decoration: underline; }
   & .emp-lnk[data-size] { height: auto; padding: 0; }
   & .emp-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 0.8125rem; }
+  & .emp-cols[data-dos] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
   & .emp-cols:empty { display: none; }
   & .emp-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.1875rem, 1fr)); gap: 0.9375rem; }
   & .emp-nums dt { color: var(--muted-foreground); font-size: 0.8125rem; }
@@ -1684,8 +1685,8 @@
   & .emp-k > p { font-size: 0.875rem; }
   & .emp-volver { justify-self: start; display: inline-flex; align-items: center; min-height: 2.5rem; margin-block: -0.5rem; }
   & .emp-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.625rem; }
-  & .emp-filtros > .emp-fl { flex: 1 1 8rem; }
-  & .emp-filtros > .emp-fl[data-ancho] { flex: 2 1 11.875rem; }
+  & .emp-filtros > .emp-fl { flex: 1 1 8rem; max-width: 20rem; }
+  & .emp-filtros > .emp-fl[data-ancho] { flex: 2 1 11.875rem; max-width: none; }
   & .emp-filtros > .emp-lnk { min-height: 2.75rem; }
   & .emp-fl { display: grid; align-content: start; gap: 0.375rem; min-width: 0; font-size: 0.8125rem; font-weight: 600; }
   & .emp-chips { display: flex; flex-wrap: wrap; gap: 0.4375rem; }
@@ -1745,6 +1746,10 @@
   & .emp-globo[data-mio] { justify-self: end; border-radius: 1rem 1rem 0.25rem; background: var(--accent); }
   & .emp-escribir { display: flex; align-items: flex-end; gap: 0.5rem; }
   & .emp-escribir > .emp-fl { flex: 1; }
+  & .emp-escribir > .emp-cta.emp-cta { width: auto; }
+  & .emp-anotar { display: grid; justify-items: start; gap: 0.625rem; }
+  & .emp-anotar > .emp-fl { width: 100%; }
+  & .emp-anotar > .emp-cta.emp-cta { width: auto; }
   & .emp-grupo { display: grid; gap: 0.625rem; padding: 0.8125rem; border-radius: 1.0625rem; background: var(--background); }
   & .emp-grupo .emp-grupo { background: var(--card); }
   & .emp-quitar [data-variant="ghost"] { padding-inline: 0; color: var(--danger-ink); font-weight: 700; }

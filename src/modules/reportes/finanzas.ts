@@ -189,10 +189,17 @@ export async function cobrosEntre(tx: Tx, companyId: string, desde: Date, hasta:
   ]
 }
 
-/** La parte del «Total cobrado» que viene de membresías: sus ventas registradas y las que solo dejaron el pago en la membresía. */
+/**
+ * Lo cobrado por membresías: sus ventas registradas, más los pagos que solo quedaron en la membresía (la renovación del panel).
+ * Cada cobro UNA vez: si la membresía tiene una venta en el periodo, su pago guardado es ese mismo dinero. «Total cobrado» todavía
+ * suma los dos en las ventas del mostrador y del panel (`docs/PAGO_TARJETA_COMPROBANTE.md`, hallazgo previo): por eso esta cifra
+ * puede ser menor que la de Finanzas hasta que eso se decida.
+ */
 export async function cobradoDeMembresias(tx: Tx, companyId: string, desde: Date, hasta: Date): Promise<number> {
-  const ventas = await tx.transaction.aggregate({ where: { ...whereCobros(companyId, desde, hasta, null), membershipId: { not: null } }, _sum: { monto: true } })
-  return Number(ventas._sum.monto ?? 0) + (await sumarMembresias(tx, companyId, desde, hasta, null))
+  const venta = { ...whereCobros(companyId, desde, hasta, null), tipo: 'SALE' as const }
+  const ventas = await tx.transaction.aggregate({ where: { ...venta, membershipId: { not: null } }, _sum: { monto: true } })
+  const sueltos = await tx.membership.aggregate({ where: whereCobrado(desde, hasta, { companyId, transacciones: { none: venta } }), _sum: { montoPagado: true } })
+  return Number(ventas._sum.monto ?? 0) + Number(sueltos._sum.montoPagado ?? 0)
 }
 
 /** El «Total cobrado» de este reporte, sin el resto del informe. */

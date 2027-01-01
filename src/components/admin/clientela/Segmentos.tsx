@@ -1,23 +1,21 @@
-import { Badge } from '@/components/ui/badge'
-import { Dato, Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
+import { Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
 import { personas, type Sello } from '@/modules/admin/clientela/nucleo'
 import { direccion } from '@/modules/admin/diario/nucleo'
 import { activarSegmentoAction, archivarSegmentoAction, eliminarSegmentoAction } from '@/modules/geo/segmentacion/actions'
 import type { SegmentoServicio } from '@/modules/geo/segmentacion/segmentos'
 import { FormAccion, type Accion } from '../diario/FormAccion'
 import { Cabecera, CampoOpciones, CampoTexto, FilaDeLista, Filtros, SinNada } from '../diario/piezas'
-import { EditorDeSegmento, type OpcionesDeSegmento } from './EditorDeSegmento'
 
 export const RUTA_SEGMENTOS = '/admin/audiencia/segmentos'
 export type FilaDeSegmento = Awaited<ReturnType<typeof SegmentoServicio.listar>>[number]
-type Segmento = NonNullable<Awaited<ReturnType<typeof SegmentoServicio.obtener>>>
+export type Segmento = NonNullable<Awaited<ReturnType<typeof SegmentoServicio.obtener>>>
 
-const SELLO: Record<Segmento['estado'], Sello> = { ACTIVO: { texto: 'Activa', tono: 'success' }, BORRADOR: { texto: 'Borrador', tono: 'warning' }, ARCHIVADO: { texto: 'Archivada', tono: 'secondary' } }
+export const SELLO: Record<Segmento['estado'], Sello> = { ACTIVO: { texto: 'Activa', tono: 'success' }, BORRADOR: { texto: 'Borrador', tono: 'warning' }, ARCHIVADO: { texto: 'Archivada', tono: 'secondary' } }
 const ESTADOS = Object.entries(SELLO).map(([v, s]) => [v, s.texto] as const)
-const ficha = (id: string, ver?: string) => direccion(`${RUTA_SEGMENTOS}/${id}/editar`, { ver })
+export const ficha = (id: string, ver?: string) => direccion(`${RUTA_SEGMENTOS}/${id}/editar`, { ver })
 
 /** Lo que se puede hacer con cada uno, según cómo está. */
-const PASO = {
+export const PASO = {
   archivar: { boton: 'Archivar', pregunta: '¿Archivar este segmento?', dice: 'Deja de aparecer al preparar campañas. Lo puedes recuperar cuando quieras.', exito: 'Segmento archivado.', accion: archivarSegmentoAction },
   recuperar: { boton: 'Recuperar', pregunta: '¿Recuperar este segmento?', dice: 'Vuelve a quedar activo.', exito: 'Segmento recuperado.', accion: activarSegmentoAction },
   activar: { boton: 'Activar', pregunta: '¿Activar este segmento?', dice: 'Deja de ser un borrador.', exito: 'Segmento activado.', accion: activarSegmentoAction },
@@ -25,7 +23,7 @@ const PASO = {
 } as const
 export type PasoDelSegmento = keyof typeof PASO
 export const esPasoDelSegmento = (v: unknown): v is PasoDelSegmento => typeof v === 'string' && Object.hasOwn(PASO, v)
-const pasoDe = (estado: Segmento['estado']): PasoDelSegmento => (estado === 'ARCHIVADO' ? 'recuperar' : 'archivar')
+export const pasoDe = (estado: Segmento['estado']): PasoDelSegmento => (estado === 'ARCHIVADO' ? 'recuperar' : 'archivar')
 
 export function SegmentosNuevos({ segmentos, filtros }: { segmentos: FilaDeSegmento[] | null; filtros: { q?: string; estado?: string } }) {
   const hay = Boolean(filtros.q || filtros.estado)
@@ -68,40 +66,6 @@ export function SegmentosNuevos({ segmentos, filtros }: { segmentos: FilaDeSegme
           </ul>
         )}
       </Tarjeta>
-    </div>
-  )
-}
-
-export function CrearSegmento({ opciones }: { opciones: OpcionesDeSegmento }) {
-  return (
-    <div className="emp-pantalla">
-      <Cabecera titulo="Crear segmento" volver={RUTA_SEGMENTOS} />
-      <EditorDeSegmento opciones={opciones} volver={RUTA_SEGMENTOS} />
-    </div>
-  )
-}
-
-export function FichaDeSegmento({ s, opciones, cuando }: { s: Segmento; opciones: OpcionesDeSegmento; cuando: (d: Date) => string }) {
-  const sello = SELLO[s.estado]
-  const paso = pasoDe(s.estado)
-  return (
-    <div className="emp-pantalla">
-      <Cabecera titulo={s.nombre} volver={RUTA_SEGMENTOS}>
-        <Badge variant={sello.tono}>{sello.texto}</Badge>
-      </Cabecera>
-      <Tarjeta id="seg-datos" titulo="Datos">
-        <dl className="emp-lineas">
-          <Dato etiqueta="Elegibles">{s.ultimaAudienciaEstimada == null ? 'Sin calcular' : personas(s.ultimaAudienciaEstimada)}</Dato>
-          <Dato etiqueta="Calculado">{s.ultimaEvaluacionAt ? cuando(s.ultimaEvaluacionAt) : 'Todavía no'}</Dato>
-        </dl>
-        <div className="emp-acciones">
-          <Ir href="/admin/audiencia/campanas/nueva">Usar en una campaña</Ir>
-          {s.estado === 'BORRADOR' ? <Ir href={ficha(s.id, 'activar')}>Activar</Ir> : null}
-          <Ir href={ficha(s.id, paso)}>{PASO[paso].boton}</Ir>
-          <Ir href={ficha(s.id, 'eliminar')}>Eliminar</Ir>
-        </div>
-      </Tarjeta>
-      <EditorDeSegmento key={s.id} id={s.id} nombre={s.nombre} descripcion={s.descripcion ?? ''} raiz={s.raiz} opciones={opciones} volver={RUTA_SEGMENTOS} />
     </div>
   )
 }

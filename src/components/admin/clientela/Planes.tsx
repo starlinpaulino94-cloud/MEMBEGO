@@ -2,29 +2,21 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SelectNativo } from '@/components/ui/select-nativo'
-import { SelectorColor } from '@/components/ui/selector-color'
 import { Switch } from '@/components/ui/switch'
 import { Tabla } from '@/components/ui/tabla'
-import { Textarea } from '@/components/ui/textarea'
-import { paletaDelPlan } from '@/components/admin/PlanCampos'
-import { PlanImagenUpload } from '@/components/admin/PlanImagenUpload'
-import { Dato, Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
+import { Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
 import { toQrDataUrl } from '@/lib/qr'
 import { guardarBienvenida } from '@/modules/admin/actions'
 import { cadaCuanto, mensajeDeVencimiento, miembros, usos } from '@/modules/admin/clientela/nucleo'
 import type { getPlanesDelPanel, PlanDelPanel } from '@/modules/admin/clientela/planes'
 import { direccion } from '@/modules/admin/diario/nucleo'
-import { actualizarPlan, alternarPlanActivo, crearPlan, eliminarPlan } from '@/modules/admin/planActions'
-import type { PlanPlantillaCard } from '@/modules/admin/plantillas'
-import { NOMBRE_PLAN_MAX, type ValoresPlan } from '@/modules/planes/formulario'
-import { COLOR_MARCA_POR_DEFECTO, normalizeCompanyBrandColor } from '@/lib/company-branding'
+import { alternarPlanActivo, eliminarPlan } from '@/modules/admin/planActions'
 import { FormAccion, type Accion } from '../diario/FormAccion'
-import { Cabecera, CampoOpciones, CampoTexto, Filtros, Opciones, SinNada } from '../diario/piezas'
+import { Cabecera, Opciones, SinNada } from '../diario/piezas'
 import { Copiar } from './Copiar'
 import { Escribirle, VISTAS, type Formato } from './piezas'
+import { RUTA_PLANES, RUTA_PLANTILLAS } from './rutas'
 
-export const RUTA_PLANES = '/admin/planes'
-export const RUTA_PLANTILLAS = '/admin/planes/plantillas'
 const editar = (id: string) => `${RUTA_PLANES}/${id}/editar`
 
 const incluye = (p: { esIlimitado: boolean; incluye: number }) => (p.esIlimitado ? 'Ilimitados' : usos(p.incluye))
@@ -221,196 +213,6 @@ export async function CompartirPlanes({ empresa, url }: { empresa: string; url: 
               Descargar QR
             </a>
           </Button>
-        ) : null}
-      </div>
-    </div>
-  )
-}
-
-/** Crear y editar: los mismos campos que lee la acción de siempre, repartidos como en la demo. */
-export function FormularioDePlan({ planId, valores, companyId, simbolo, plantilla }: { planId?: string; valores: ValoresPlan; companyId: string | null; simbolo: string; plantilla?: string }) {
-  const crear = !planId
-  const guardar: Accion = async (_, datos) => {
-    'use server'
-    if (planId) datos.set('planId', planId)
-    const r = await (planId ? actualizarPlan : crearPlan)({}, datos)
-    // Con varios campos mal, se dice cuáles: «Hay 3 campos por corregir» no ayuda a encontrarlos.
-    const fallos = Object.values(r.campos ?? {})
-    return { success: r.success, error: fallos.length > 1 ? fallos.join(' ') : r.error }
-  }
-  const color = normalizeCompanyBrandColor(valores.color) ?? (crear ? COLOR_MARCA_POR_DEFECTO : null)
-  const boton = crear ? 'Publicar plan' : 'Guardar cambios'
-  return (
-    <div className="emp-pantalla">
-      <Cabecera titulo={crear ? 'Crear plan' : valores.nombre} volver={RUTA_PLANES} />
-      {plantilla ? (
-        <p className="emp-aviso">
-          Parte de la plantilla «{plantilla}». Es una copia tuya: cámbiala como quieras antes de publicarla.
-        </p>
-      ) : null}
-      <FormAccion accion={guardar} exito={crear ? 'Plan publicado.' : 'Plan guardado.'} volver={RUTA_PLANES} boton={crear ? boton : 'Guardar opciones'} suave className="emp-pantalla">
-        <div className="emp-k emp-form">
-          <label className="emp-fl">
-            Nombre del plan
-            <Input name="nombre" required maxLength={NOMBRE_PLAN_MAX} defaultValue={valores.nombre} placeholder="Plan familiar" autoComplete="off" />
-          </label>
-          <div className="emp-dos">
-            <label className="emp-fl">
-              Precio, en {simbolo}
-              <Input name="precio" type="number" inputMode="decimal" min="0" step="0.01" required defaultValue={valores.precio} autoComplete="off" />
-            </label>
-            <label className="emp-fl">
-              Usos que incluye
-              <Input name="lavados" type="number" inputMode="numeric" min="0" defaultValue={valores.lavados} autoComplete="off" />
-            </label>
-          </div>
-          <Button type="submit" className="emp-cta">
-            {boton}
-          </Button>
-        </div>
-        <div className="emp-cols">
-          <Tarjeta id="plan-opciones" titulo="Más opciones del plan">
-            <label className="emp-fl">
-              Vigencia (días)
-              <Input name="vigenciaDias" type="number" inputMode="numeric" min="1" defaultValue={valores.vigenciaDias} autoComplete="off" />
-            </label>
-            <label className="emp-fl">
-              Usos incluidos
-              <SelectNativo name="esIlimitado" defaultValue={valores.esIlimitado ? 'on' : ''}>
-                <option value="">Con límite</option>
-                <option value="on">Ilimitados</option>
-              </SelectNativo>
-            </label>
-            <label className="emp-fl">
-              Descripción breve
-              <Input name="descripcion" defaultValue={valores.descripcion} autoComplete="off" />
-            </label>
-            <label className="emp-fl">
-              Beneficios, uno por línea
-              <Textarea name="beneficios" rows={4} defaultValue={valores.beneficios} />
-            </label>
-          </Tarjeta>
-          <Tarjeta id="plan-aspecto" titulo="Cómo se ve">
-            <div className="emp-fl" role="group" aria-label="Imagen del plan">
-              Imagen del plan
-              <PlanImagenUpload companyId={companyId} planId={planId ?? null} currentUrl={valores.imagenUrl || null} />
-            </div>
-            <div className="emp-fl">
-              Color del plan
-              <SelectorColor nombre="color" valor={color} paleta={paletaDelPlan(valores.color)} />
-            </div>
-          </Tarjeta>
-          <Tarjeta id="plan-disponible" titulo="Disponibilidad">
-            {crear ? null : (
-              <label className="emp-li emp-interruptor">
-                <span>
-                  Plan activo
-                  <small>Si lo apagas, no se vende. Los miembros actuales siguen igual.</small>
-                </span>
-                <Switch name="activo" defaultChecked={valores.activo} />
-              </label>
-            )}
-            <label className="emp-fl">
-              Condiciones
-              <Textarea name="condiciones" rows={3} defaultValue={valores.condiciones} placeholder="Ej: no aplica con otras promociones" />
-            </label>
-            <label className="emp-fl">
-              Orden
-              <Input name="orden" type="number" inputMode="numeric" defaultValue={valores.orden} autoComplete="off" />
-              <small>El número menor sale primero.</small>
-            </label>
-          </Tarjeta>
-        </div>
-      </FormAccion>
-      <div className="emp-acciones">
-        <Ir href={RUTA_PLANTILLAS}>{plantilla ? 'Elegir otra plantilla' : 'Empezar desde una plantilla'}</Ir>
-      </div>
-    </div>
-  )
-}
-
-// ── Plantillas ──────────────────────────────────────────────────────────────
-
-export const DIFICULTADES = [
-  ['baja', 'Fácil'],
-  ['media', 'Media'],
-  ['alta', 'Avanzada'],
-] as const
-const nombreDeDificultad = (d: string) => DIFICULTADES.find(([v]) => v === d)?.[1] ?? d
-
-export function precioDePlantilla(p: Pick<PlanPlantillaCard, 'precioSugerido' | 'moneda' | 'periodicidad'>): string {
-  if (p.precioSugerido === 0) return 'Gratis'
-  if (p.precioSugerido < 0) return 'Sin cuota'
-  return `${p.moneda === 'DOP' ? 'RD$' : `${p.moneda} `}${p.precioSugerido.toLocaleString('en-US')}, ${p.periodicidad.toLowerCase()}`
-}
-
-export function PlantillasNuevas({ plantillas, modelos, filtros }: { plantillas: readonly PlanPlantillaCard[]; modelos: readonly string[]; filtros: { q?: string; dificultad?: string; modelo?: string } }) {
-  const hay = Object.values(filtros).some(Boolean)
-  return (
-    <div className="emp-pantalla">
-      <Cabecera titulo="Plantillas de plan" texto="Elige una, cámbiala a tu gusto y publícala. La plantilla original no cambia." volver={RUTA_PLANES} />
-      <Filtros ruta={RUTA_PLANTILLAS} etiqueta="Buscar plantillas" hay={hay}>
-        <CampoTexto nombre="q" etiqueta="Buscar" valor={filtros.q} pista="Nombre o para quién es" />
-        <CampoOpciones nombre="dificultad" etiqueta="Dificultad" valor={filtros.dificultad} todas="Todas" opciones={DIFICULTADES} />
-        <CampoOpciones nombre="modelo" etiqueta="Tipo de plan" valor={filtros.modelo} todas="Todos" opciones={modelos.map((m) => [m, m] as const)} />
-      </Filtros>
-      {plantillas.length === 0 ? (
-        <SinNada>No hay nada con ese filtro.</SinNada>
-      ) : (
-        <div className="emp-cols">
-          {plantillas.map((p) => (
-            <Tarjeta key={p.key} id={`plantilla-${p.key}`} titulo={p.nombre} accion={<Badge variant="secondary">{nombreDeDificultad(p.dificultad)}</Badge>}>
-              <p className="emp-mut">{p.descripcion}</p>
-              <p>
-                <b>{precioDePlantilla(p)}</b>
-              </p>
-              <div className="emp-acciones">
-                <Ir href={direccion(RUTA_PLANTILLAS, { ...filtros, plantilla: p.key })} etiqueta={`Ver ${p.nombre}`}>
-                  Ver
-                </Ir>
-                <Ir href={direccion(`${RUTA_PLANES}/nuevo`, { plantilla: p.key })} variante="default" etiqueta={`Usar plantilla ${p.nombre}`}>
-                  Usar plantilla
-                </Ir>
-              </div>
-            </Tarjeta>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-export function FichaDePlantilla({ p, usosYVigencia, volver }: { p: PlanPlantillaCard; usosYVigencia: { usos: string; vigencia: string } | null; volver: string }) {
-  return (
-    <div className="emp-pantalla">
-      <Cabecera titulo={p.nombre} texto={p.descripcion} volver={volver}>
-        <Ir href={direccion(`${RUTA_PLANES}/nuevo`, { plantilla: p.key })} variante="default">
-          Usar plantilla
-        </Ir>
-      </Cabecera>
-      <div className="emp-cols">
-        <Tarjeta id="plantilla" titulo="La plantilla">
-          <dl className="emp-lineas">
-            {p.recomendadoPara ? <Dato etiqueta="Recomendado para">{p.recomendadoPara}</Dato> : null}
-            {p.problemaQueResuelve ? <Dato etiqueta="Resuelve">{p.problemaQueResuelve}</Dato> : null}
-            <Dato etiqueta="Dificultad">{nombreDeDificultad(p.dificultad)}</Dato>
-            <Dato etiqueta="Precio sugerido">{precioDePlantilla(p)}</Dato>
-            {usosYVigencia ? (
-              <>
-                <Dato etiqueta="Usos">{usosYVigencia.usos}</Dato>
-                <Dato etiqueta="Vigencia">{usosYVigencia.vigencia}</Dato>
-              </>
-            ) : null}
-          </dl>
-        </Tarjeta>
-        {p.beneficios.length > 0 ? (
-          <Tarjeta id="plantilla-beneficios" titulo="Qué incluye">
-            <ul className="emp-puntos">
-              {p.beneficios.map((b) => (
-                <li key={b}>{b}</li>
-              ))}
-            </ul>
-          </Tarjeta>
         ) : null}
       </div>
     </div>

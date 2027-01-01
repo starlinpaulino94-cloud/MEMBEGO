@@ -198,26 +198,28 @@ function Condicion({ c, numero, opciones, alCambiar }: { c: CondicionDto; numero
   }
   return (
     <div className="emp-grupo" role="group" aria-label={`Condición ${numero}`}>
-      <label className="emp-fl">
-        Campo
-        <SelectNativo value={c.campo} onChange={(e) => alCambiar(deFabrica(campoDef(e.target.value)!))}>
-          {CAMPOS_SEGMENTACION.map((f) => (
-            <option key={f.campo} value={f.campo}>
-              {f.etiqueta}
-            </option>
-          ))}
-        </SelectNativo>
-      </label>
-      <label className="emp-fl">
-        Operador
-        <SelectNativo value={c.operador} onChange={(e) => operar(e.target.value)}>
-          {def.operadores.map((op) => (
-            <option key={op} value={op}>
-              {etiquetaOperador(op)}
-            </option>
-          ))}
-        </SelectNativo>
-      </label>
+      <div className="emp-dos">
+        <label className="emp-fl">
+          Campo
+          <SelectNativo value={c.campo} onChange={(e) => alCambiar(deFabrica(campoDef(e.target.value)!))}>
+            {CAMPOS_SEGMENTACION.map((f) => (
+              <option key={f.campo} value={f.campo}>
+                {f.etiqueta}
+              </option>
+            ))}
+          </SelectNativo>
+        </label>
+        <label className="emp-fl">
+          Operador
+          <SelectNativo value={c.operador} onChange={(e) => operar(e.target.value)}>
+            {def.operadores.map((op) => (
+              <option key={op} value={op}>
+                {etiquetaOperador(op)}
+              </option>
+            ))}
+          </SelectNativo>
+        </label>
+      </div>
       <Valor def={def} c={c} opciones={opciones} alCambiar={(valor) => alCambiar({ ...c, valor } as CondicionDto)} />
       <div className="emp-acciones">
         <Button type="button" variant="secondary" aria-label={`Quitar la condición ${numero}`} onClick={() => alCambiar(null)}>

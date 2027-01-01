@@ -101,7 +101,7 @@ export function DirectorioNuevo({
                 encabezado: 'Cliente',
                 celda: (c) => (
                   <>
-                    {c.nombre}
+                    <b>{c.nombre}</b>
                     <small className="emp-debajo">{c.email}</small>
                   </>
                 ),
@@ -126,7 +126,7 @@ export function DirectorioNuevo({
             claveDe={(c) => c.id}
             filas={datos.filas}
             columnas={[
-              { clave: 'cliente', encabezado: 'Cliente', celda: (c) => c.nombre },
+              { clave: 'cliente', encabezado: 'Cliente', celda: (c) => <b>{c.nombre}</b> },
               { clave: 'pedidos', encabezado: 'Pedidos', alineacion: 'derecha', celda: (c) => c.pedidos },
               ...(datos.filas[0]!.comprado != null ? [{ clave: 'comprado', encabezado: 'Ha comprado', alineacion: 'derecha' as const, celda: (c: Fila) => dinero(c.comprado ?? 0) }] : []),
               { clave: 'membresia', encabezado: 'Membresía', celda: (c) => (c.conMembresia ? <Badge variant="success">Activa</Badge> : 'No') },

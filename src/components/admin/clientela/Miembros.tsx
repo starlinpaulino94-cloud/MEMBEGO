@@ -1,16 +1,11 @@
 import { Badge } from '@/components/ui/badge'
-import { SelectNativo } from '@/components/ui/select-nativo'
-import { Switch } from '@/components/ui/switch'
 import { Dato, Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
 import type { Paginacion } from '@/lib/paginacion'
-import { conEmpresa } from '@/lib/tenant'
-import { confirmarPago, crearMembresia } from '@/modules/admin/actions'
 import type { getCifrasDeMiembros, getMiembro, getMiembros, Miembro, PermisosDeMembresia } from '@/modules/admin/clientela/miembros'
 import { accionDeMiembro, GRUPOS_DE_MIEMBROS, loQueLeQueda, selloDeMembresia, usos, vehiculoEnTexto } from '@/modules/admin/clientela/nucleo'
 import { direccion } from '@/modules/admin/diario/nucleo'
 import { DIAS_PARA_VENCER, DIAS_SIN_VISITAS } from '@/modules/admin/filtrosComunes'
 import { ESTADOS_MEMBRESIA, USOS_OPCIONES } from '@/modules/admin/membresiasFiltro'
-import { FormAccion, type Accion } from '../diario/FormAccion'
 import { Peligro } from '../diario/pedidos/PedidoNuevo'
 import { Avatar, Cabecera, CampoOpciones, CampoTexto, Cifras, FilaDeLista, Filtros, Opciones, Paginas, SinNada, verExportar } from '../diario/piezas'
 import type { Formato } from './piezas'
@@ -21,13 +16,14 @@ const ficha = (id: string, ver?: string) => direccion(RUTA_MIEMBROS, { miembro: 
 const quedaEn = (m: Miembro) => (m.estado === 'PENDIENTE' || m.estado === 'PENDIENTE_PAGO' ? 'espera su pago' : loQueLeQueda({ esIlimitado: m.plan.esIlimitado, restantes: m.lavadosRestantes, regalo: m.lavadosBonoRestantes }))
 
 /** El botón que toca, si la persona puede hacerlo. */
-function Boton({ m, puede, ahora }: { m: Miembro; puede: PermisosDeMembresia; ahora: Date }) {
+function Boton({ m, puede, ahora, principal }: { m: Miembro; puede: PermisosDeMembresia; ahora: Date; principal?: boolean }) {
+  const variante = principal ? 'default' : 'secondary'
   const que = accionDeMiembro(m, ahora)
   const quien = m.cliente.nombre
-  if (que === 'activar') return puede.confirmar ? <Ir href={ficha(m.id, 'activar')} etiqueta={`Activar a ${quien}`}>Activar</Ir> : null
-  if (que === 'validar') return puede.confirmar ? <Ir href={`/admin/pagos?pago=m_${m.id}`} etiqueta={`Validar el pago de ${quien}`}>Validar pago</Ir> : null
-  if (que === 'renovar') return puede.renovar && m.estado !== 'RECHAZADA' ? <Ir href={ficha(m.id, 'renovar')} etiqueta={`Renovar a ${quien}`}>Renovar</Ir> : null
-  return puede.plan ? <Ir href={ficha(m.id, 'plan')} etiqueta={`Cambiar el plan de ${quien}`}>Cambiar plan</Ir> : null
+  if (que === 'activar') return puede.confirmar ? <Ir href={ficha(m.id, 'activar')} variante={variante} etiqueta={`Activar a ${quien}`}>Activar</Ir> : null
+  if (que === 'validar') return puede.confirmar ? <Ir href={`/admin/pagos?pago=m_${m.id}`} variante={variante} etiqueta={`Validar el pago de ${quien}`}>Validar pago</Ir> : null
+  if (que === 'renovar') return puede.renovar && m.estado !== 'RECHAZADA' ? <Ir href={ficha(m.id, 'renovar')} variante={variante} etiqueta={`Renovar a ${quien}`}>Renovar</Ir> : null
+  return puede.plan ? <Ir href={ficha(m.id, 'plan')} variante={variante} etiqueta={`Cambiar el plan de ${quien}`}>Cambiar plan</Ir> : null
 }
 
 export function MiembrosNuevos({
@@ -146,7 +142,7 @@ export function FichaDeMiembro({ datos, puede, verCliente, ahora, dinero, fecha 
         </Tarjeta>
         <Tarjeta id="miembro-acciones" titulo="Acciones">
           <div className="emp-acciones">
-            <Boton m={m} puede={puede} ahora={ahora} />
+            <Boton m={m} puede={puede} ahora={ahora} principal />
             {viva && puede.cancelar ? <Ir href={ficha(m.id, 'cancelar')}>Cancelar</Ir> : null}
           </div>
         </Tarjeta>
@@ -169,107 +165,6 @@ export function FichaDeMiembro({ datos, puede, verCliente, ahora, dinero, fecha 
           {viva && puede.cancelar ? <Peligro href={ficha(m.id, 'cancelar')}>Cancelar membresía</Peligro> : null}
         </div>
       </Tarjeta>
-    </div>
-  )
-}
-
-/** «Vender membresía»: primero a quién, después qué plan. Solo salen clientes sin membresía: los demás se renuevan o cambian de plan. */
-export function VenderMembresia({
-  companyId,
-  cliente,
-  encontrados,
-  q,
-  planes,
-  puedeConfirmar,
-  volver,
-  dinero,
-}: {
-  companyId: string
-  cliente: { id: string; nombre: string } | null
-  encontrados: { id: string; nombre: string; telefono: string | null; email: string }[]
-  q: string
-  planes: { id: string; nombre: string; precio: number }[]
-  puedeConfirmar: boolean
-  volver: string
-  dinero: Formato['dinero']
-}) {
-  if (!cliente) {
-    return (
-      <div className="emp-pantalla">
-        <Cabecera titulo="Vender membresía" texto="Primero, elige el cliente." volver={volver} />
-        <Filtros ruta={RUTA_MIEMBROS} etiqueta="Buscar cliente" hay={Boolean(q)} guardar={{ ver: 'vender' }}>
-          <CampoTexto nombre="q" etiqueta="Cliente" valor={q} pista="Nombre, correo o teléfono" />
-        </Filtros>
-        <Tarjeta>
-          {encontrados.length === 0 ? (
-            <SinNada>{q ? 'Nadie sin membresía coincide. Si ya tuvo una, búscalo en Miembros y renuévala.' : 'Todos tus clientes ya tienen membresía.'}</SinNada>
-          ) : (
-            <ul>
-              {encontrados.map((c) => (
-                <FilaDeLista
-                  key={c.id}
-                  delante={<Avatar nombre={c.nombre} />}
-                  titulo={c.nombre}
-                  detalle={c.telefono ?? c.email}
-                  acciones={
-                    <Ir href={direccion(RUTA_MIEMBROS, { ver: 'vender', cliente: c.id })} etiqueta={`Elegir a ${c.nombre}`}>
-                      Elegir
-                    </Ir>
-                  }
-                />
-              ))}
-            </ul>
-          )}
-        </Tarjeta>
-      </div>
-    )
-  }
-  const { id } = cliente
-  const vender: Accion = async (_, datos) => {
-    'use server'
-    const r = await crearMembresia(id, String(datos.get('planId') ?? ''), companyId)
-    if (r.error || datos.get('pagado') !== 'on') return r
-    // Las dos acciones comprueban su permiso. Si la segunda falla, la membresía queda «Pendiente» y se dice.
-    const m = await conEmpresa(companyId, (tx) => tx.membership.findUnique({ where: { clienteId_companyId: { clienteId: id, companyId } }, select: { id: true } }))
-    if (!m) return { error: 'La membresía se creó, pero no se pudo activar. Actívala desde Miembros.' }
-    const f = new FormData()
-    f.set('membershipId', m.id)
-    const pago = await confirmarPago({}, f)
-    return pago.error ? { error: `La membresía se creó y quedó pendiente, pero no se activó: ${pago.error}` } : pago
-  }
-  return (
-    <div className="emp-pantalla">
-      <Cabecera titulo="Vender membresía" volver={volver} />
-      {planes.length === 0 ? (
-        <SinNada>Crea un plan en Planes para poder venderlo.</SinNada>
-      ) : (
-        <FormAccion accion={vender} exito="Membresía vendida." volver={volver} boton="Vender membresía" cancelar="Cancelar">
-          <dl className="emp-lineas">
-            <Dato etiqueta="Cliente">{cliente.nombre}</Dato>
-          </dl>
-          <label className="emp-fl">
-            Plan
-            <SelectNativo name="planId" defaultValue={planes[0]!.id}>
-              {planes.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nombre}, {dinero(p.precio)}
-                </option>
-              ))}
-            </SelectNativo>
-          </label>
-          {puedeConfirmar ? (
-            <label className="emp-li emp-interruptor">
-              <span>
-                Ya recibí el pago
-                <small>Si lo dejas apagado, queda «Pendiente» hasta que pague.</small>
-              </span>
-              <Switch name="pagado" />
-            </label>
-          ) : (
-            <p className="emp-mut">Queda «Pendiente» hasta que alguien con permiso confirme el pago.</p>
-          )}
-        </FormAccion>
-      )}
     </div>
   )
 }

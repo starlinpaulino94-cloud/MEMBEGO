@@ -4,3 +4,5 @@ export const RUTA_AJUSTES = '/admin/membresias/ajuste'
 export const RUTA_CLIENTES = '/admin/clientes'
 export const RUTA_MENSAJES = '/admin/whatsapp'
 export const fichaDeCliente = (id: string) => `${RUTA_CLIENTES}/${id}`
+export const RUTA_PLANES = '/admin/planes'
+export const RUTA_PLANTILLAS = '/admin/planes/plantillas'
