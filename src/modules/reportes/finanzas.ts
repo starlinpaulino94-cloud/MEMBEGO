@@ -189,6 +189,12 @@ export async function cobrosEntre(tx: Tx, companyId: string, desde: Date, hasta:
   ]
 }
 
+/** La parte del «Total cobrado» que viene de membresías: sus ventas registradas y las que solo dejaron el pago en la membresía. */
+export async function cobradoDeMembresias(tx: Tx, companyId: string, desde: Date, hasta: Date): Promise<number> {
+  const ventas = await tx.transaction.aggregate({ where: { ...whereCobros(companyId, desde, hasta, null), membershipId: { not: null } }, _sum: { monto: true } })
+  return Number(ventas._sum.monto ?? 0) + (await sumarMembresias(tx, companyId, desde, hasta, null))
+}
+
 /** El «Total cobrado» de este reporte, sin el resto del informe. */
 export async function totalCobrado(tx: Tx, companyId: string, desde: Date, hasta: Date): Promise<number> {
   const caja = await sumarCaja(tx, companyId, desde, hasta, null)

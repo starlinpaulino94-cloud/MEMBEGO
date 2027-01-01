@@ -29,6 +29,19 @@ import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
 import { BotonExportar } from '@/components/ui/boton-exportar'
 import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, precioDelPlan } from '@/modules/membresia/precio'
 
+import { notFound } from 'next/navigation'
+import { Activar, Ajustar, CambiarDePlan, Cancelar, Renovar } from '@/components/admin/clientela/FormulariosDeMembresia'
+import { FichaDeMiembro, MiembrosNuevos, PASOS_DE_MIEMBRO, VenderMembresia } from '@/components/admin/clientela/Miembros'
+import { RUTA_MIEMBROS } from '@/components/admin/clientela/rutas'
+import { VistaPrevia } from '@/components/admin/diario/comprobantes/VistaPrevia'
+import { Exportar, POR_PAGINA as FILAS_NUEVAS } from '@/components/admin/diario/piezas'
+import { puedeFuncion, puedeSeccion } from '@/lib/auth/guards'
+import { formatDate, formatMoneyExacto } from '@/lib/format'
+import { clientesSinMembresia, getCifrasDeMiembros, getMiembro, getMiembros, getPlanesParaElegir, permisosDeMembresia } from '@/modules/admin/clientela/miembros'
+import { direccion, texto } from '@/modules/admin/diario/nucleo'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+
 export const dynamic = 'force-dynamic'
 
 const POR_PAGINA = 50
@@ -63,6 +76,7 @@ export default async function MembresiasPage({
   const user = await requireRole(ADMIN_ROLES)
   const sp = await searchParams
   const companyId = await requireCompanyContext(user)
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={sp} />
   const pag = leerPaginacion(sp, POR_PAGINA)
   const busqueda = (sp.q ?? '').trim()
 
@@ -240,3 +254,55 @@ export default async function MembresiasPage({
   )
 }
 
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const ahora = new Date()
+  const [prefs, puede] = await Promise.all([getRegionalPrefs(companyId), permisosDeMembresia()])
+  const formato = { dinero: (n: number) => formatMoneyExacto(n, prefs), fecha: (d: Date) => formatDate(d, prefs) }
+  const f = leerFiltrosMembresias(sp)
+  const filtros = { q: f.q || undefined, estado: f.estado, plan: f.plan, vence: f.vence ? String(f.vence) : undefined, sinVisitas: f.sinVisitas ? String(f.sinVisitas) : undefined, usos: f.usos, vehiculo: f.vehiculo }
+
+  if (sp.ver === 'exportar') return <div className="emp-pantalla"><Exportar volver={direccion(RUTA_MIEMBROS, filtros)} destino={`${RUTA_MIEMBROS}/export`} filtros={filtros} /></div>
+
+  if (sp.ver === 'vender' && puede.crear) {
+    const id = texto(sp.cliente)
+    const [encontrados, cliente, planes] = await Promise.all([
+      id ? [] : clientesSinMembresia(companyId, f.q),
+      id ? conEmpresa(companyId, (tx) => tx.cliente.findFirst({ where: { id, companyId, memberships: { none: {} } }, select: { id: true, nombre: true } })) : null,
+      getPlanesParaElegir(companyId),
+    ])
+    if (id && !cliente) notFound()
+    return <VenderMembresia companyId={companyId} cliente={cliente} encontrados={encontrados} q={f.q} planes={planes} puedeConfirmar={puede.confirmar} volver={RUTA_MIEMBROS} dinero={formato.dinero} />
+  }
+
+  const id = texto(sp.miembro)
+  if (id) {
+    const datos = await getMiembro(companyId, id)
+    if (!datos) notFound()
+    const volver = direccion(RUTA_MIEMBROS, { miembro: id })
+    const paso = PASOS_DE_MIEMBRO.find((x) => x === sp.ver)
+    const { m } = datos
+    // Cada acción vuelve a comprobar su permiso: aquí solo se evita enseñar un formulario que iba a fallar.
+    if (paso === 'ajuste' && puede.ajustar && !m.plan.esIlimitado) return <Ajustar m={m} volver={volver} />
+    if (paso === 'plan' && puede.plan) return <CambiarDePlan m={m} volver={volver} planes={await getPlanesParaElegir(companyId, m.vehiculos)} dinero={formato.dinero} />
+    if (paso === 'renovar' && puede.renovar) return <Renovar m={m} volver={volver} ahora={ahora} {...formato} />
+    if (paso === 'cancelar' && puede.cancelar && m.estado === 'ACTIVA') return <Cancelar m={m} volver={volver} />
+    if (paso === 'activar' && puede.confirmar && m.estado === 'PENDIENTE') return <Activar m={m} volver={volver} dinero={formato.dinero} />
+    if (paso === 'comprobante' && datos.comprobante) return <div className="emp-pantalla"><VistaPrevia id={datos.comprobante.id} impresiones={datos.comprobante.impresiones} volver={volver} dinero={formato.dinero} /></div>
+    return <FichaDeMiembro datos={datos} puede={puede} verCliente={await puedeSeccion('clientes')} ahora={ahora} {...formato} />
+  }
+
+  const paginacion = leerPaginacion(sp, FILAS_NUEVAS)
+  const fallo = (que: string) => (e: unknown) => {
+    console.error(`[admin-membresias] diseño nuevo: ${que}`, e)
+    return null
+  }
+  const [datos, cifras, planes, categorias, verPlanes] = await Promise.all([
+    getMiembros(companyId, filtros, paginacion, ahora).catch(fallo('lista')),
+    getCifrasDeMiembros(companyId, await puedeFuncion('reportes', 'ver_financieros'), prefs?.zonaHoraria || 'America/Santo_Domingo', ahora).catch(fallo('cifras')),
+    conEmpresa(companyId, (tx) => tx.plan.findMany({ where: { companyId }, orderBy: [{ orden: 'asc' }, { nombre: 'asc' }], select: { id: true, nombre: true } })).catch(() => []),
+    conEmpresa(companyId, (tx) => tx.tipoVehiculo.findMany({ where: { companyId, activo: true }, orderBy: { nivelTarifario: 'asc' }, select: { id: true, nombre: true } })).catch(() => []),
+    puedeSeccion('planes'),
+  ])
+  return <MiembrosNuevos datos={datos} cifras={cifras} filtros={filtros} planes={planes} categorias={categorias} paginacion={paginacion} puede={puede} verPlanes={verPlanes} ahora={ahora} {...formato} />
+}

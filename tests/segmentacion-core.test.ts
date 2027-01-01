@@ -197,8 +197,8 @@ test('ciudad in genera EXISTS con ANY', () => {
     grupos: [],
   })
   const { sql } = predicadoDeNodo(nodo)
-  assert.ok(sql.includes('cl.isPrimary'))
-  assert.ok(sql.includes('cl.cityId = ANY($1)'))
+  assert.ok(sql.includes('cl."isPrimary"'))
+  assert.ok(sql.includes('cl."cityId" = ANY($1)'))
 })
 
 test('ciudad not_in se construye como negación de la positiva', () => {
@@ -222,7 +222,7 @@ test('membresía SIN_ACTIVA se traduce a no-existe activa', () => {
   assert.ok(!sql.includes('ANY'), 'sin estados, no hay ANY')
 })
 
-test('grupos AND/OR/NOT producen paréntesis y negación del AND', () => {
+test('grupos AND/OR/NOT producen paréntesis y negación', () => {
   const nodo = normalizarRaiz({
     operador: 'AND',
     condiciones: [],
@@ -240,8 +240,37 @@ test('grupos AND/OR/NOT producen paréntesis y negación del AND', () => {
     ],
   })
   const { sql } = predicadoDeNodo(nodo)
-  assert.ok(sql.includes('NOT (c.esLocal = $1)'))
-  assert.ok(sql.includes('EXTRACT(MONTH FROM c.fechaNacimiento) = $2'))
+  assert.ok(sql.includes('NOT (c."esLocal" = $1)'))
+  assert.ok(sql.includes('EXTRACT(MONTH FROM c."fechaNacimiento") = $2'))
+})
+
+test('«NO (ninguna)» deja fuera a quien cumpla una sola condición', () => {
+  const { sql } = predicadoDeNodo(
+    normalizarRaiz({
+      operador: 'NOT',
+      condiciones: [
+        { campo: 'cliente.cumpleMes', operador: 'eq', valor: 6 },
+        { campo: 'cliente.cumpleMes', operador: 'eq', valor: 7 },
+      ],
+      grupos: [],
+    })
+  )
+  assert.match(sql, /^NOT \(.+ OR .+\)$/)
+})
+
+test('ninguna columna con mayúsculas va sin comillas: Postgres la buscaría en minúsculas', () => {
+  const todas = [
+    { campo: 'cliente.cityId', operador: 'eq', valor: 'a' },
+    { campo: 'cliente.sectorId', operador: 'not_in', valor: ['a'] },
+    { campo: 'cliente.esLocal', operador: 'es_true', valor: true },
+    { campo: 'cliente.createdAt', operador: 'gte', valor: '2026-01-01' },
+    { campo: 'cliente.ultimaVisitaDias', operador: 'gte', valor: 30 },
+    { campo: 'cliente.membresia.estado', operador: 'in', valor: ['ACTIVA', 'SIN_ACTIVA'] },
+    { campo: 'cliente.vehiculo.tipoVehiculoId', operador: 'eq', valor: 'a' },
+    { campo: 'cliente.cumpleMes', operador: 'eq', valor: 6 },
+  ]
+  const { sql } = predicadoDeNodo(normalizarRaiz({ operador: 'AND', condiciones: todas, grupos: [] }))
+  assert.doesNotMatch(sql + predicadoConsentimiento().sql, /\b\w+\.[a-z]+[A-Z]/)
 })
 
 test('el predicado de consentimiento exige MARKETING_GEO activo', () => {

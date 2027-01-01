@@ -18,11 +18,21 @@ import { PlanPausarBoton } from '@/components/admin/PlanPausarBoton'
 import { BienvenidaConfigForm } from '@/components/admin/BienvenidaConfigForm'
 import { CompartirOfertaButton } from '@/components/admin/CompartirOfertaButton'
 
+import { notFound } from 'next/navigation'
+import { CambiarPlan, CompartirPlanes, PlanesNuevos, esPasoDelPlan } from '@/components/admin/clientela/Planes'
+import { puedeSeccion } from '@/lib/auth/guards'
+import { formatDate, formatMoneyExacto } from '@/lib/format'
+import { landingUrlFor } from '@/lib/site'
+import { getPlanesDelPanel } from '@/modules/admin/clientela/planes'
+import { texto } from '@/modules/admin/diario/nucleo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+
 export const dynamic = 'force-dynamic'
 
-export default async function PlanesPage() {
+export default async function PlanesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await requireCompanyContext(user)
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={await searchParams} />
   const prefs = await getRegionalPrefs(companyId)
 
   // Para compartir la sección de planes del perfil público de la empresa.
@@ -239,3 +249,37 @@ export default async function PlanesPage() {
   )
 }
 
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const [prefs, conNombres, empresa] = await Promise.all([
+    getRegionalPrefs(companyId),
+    puedeSeccion('membresias'),
+    conEmpresa(companyId, (tx) => tx.company.findUnique({ where: { id: companyId }, select: { name: true, slug: true, bienvenidaActiva: true, bienvenidaTipo: true, bienvenidaValor: true } })).catch((e: unknown) => {
+      console.error('[admin-planes] empresa', e)
+      return null
+    }),
+  ])
+  if (sp.ver === 'compartir' && empresa) return <CompartirPlanes empresa={empresa.name} url={landingUrlFor(`/empresas/${empresa.slug}#membresias`)} />
+
+  const datos = await getPlanesDelPanel(companyId, conNombres).catch((e: unknown) => {
+    console.error('[admin-planes] diseño nuevo', e)
+    return null
+  })
+  const id = texto(sp.plan)
+  if (id && datos) {
+    const p = datos.planes.find((x) => x.id === id)
+    const paso = texto(sp.ver)
+    if (!p || !esPasoDelPlan(paso)) notFound()
+    return <CambiarPlan p={p} paso={paso} />
+  }
+  return (
+    <PlanesNuevos
+      datos={datos}
+      vista={sp.vista === 'tabla' ? 'tabla' : ''}
+      empresa={empresa?.name ?? 'MembeGo'}
+      bienvenida={empresa ? { activa: empresa.bienvenidaActiva, tipo: empresa.bienvenidaTipo, valor: empresa.bienvenidaValor == null ? null : Number(empresa.bienvenidaValor) } : null}
+      dinero={(n) => formatMoneyExacto(n, prefs)}
+      fecha={(d) => formatDate(d, prefs)}
+    />
+  )
+}

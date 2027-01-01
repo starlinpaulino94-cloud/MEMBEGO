@@ -129,6 +129,19 @@ export async function archivarSegmentoAction(
   }
 }
 
+/** Poner en uso un borrador, o recuperar uno archivado. */
+export async function activarSegmentoAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const auth = await autorizar()
+    if ('error' in auth) return { error: auth.error }
+    await SegmentoServicio.activar(auth.companyId, String(formData.get('segmentoId') ?? ''))
+    revalidatePath('/admin/audiencia/segmentos')
+    return { success: true }
+  } catch (e) {
+    return { error: mensaje(e) }
+  }
+}
+
 export async function eliminarSegmentoAction(
   _prev: ActionState,
   formData: FormData

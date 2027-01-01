@@ -11,9 +11,20 @@ import { predicadoDeNodo, predicadoConsentimiento } from './sql'
  * marketing geo y excluyen clientes de mostrador.
  */
 
-/** Fragmento SQL con su lista de parámetros (primer argumento = SQL crudo). */
+/**
+ * El SQL con `$1, $2…` de `predicadoDeNodo`, como fragmento de Prisma. Prisma numera los parámetros por su cuenta: hay
+ * que darle los trozos de texto por un lado y los valores por el otro, en el orden en que aparecen.
+ */
 export function fragmentoSql(sql: string, params: unknown[]): Prisma.Sql {
-  return Prisma.sql([sql], params as [])
+  const trozos: string[] = []
+  const valores: unknown[] = []
+  let desde = 0
+  for (const m of sql.matchAll(/\$(\d+)/g)) {
+    trozos.push(sql.slice(desde, m.index))
+    valores.push(params[Number(m[1]) - 1])
+    desde = m.index + m[0].length
+  }
+  return Prisma.sql([...trozos, sql.slice(desde)], ...valores)
 }
 
 async function resolverConSucursales(tx: Tx, companyId: string, nodo: Nodo): Promise<Nodo> {
@@ -34,7 +45,7 @@ export async function dondeAudiencia(
   nodo: Nodo
 ): Promise<Prisma.Sql> {
   const consent = predicadoConsentimiento()
-  const base = Prisma.sql`c.companyId = ${companyId} AND c.esLocal = false`
+  const base = Prisma.sql`c."companyId" = ${companyId} AND c."esLocal" = false`
   const resuelto = await resolverConSucursales(tx, companyId, nodo)
   const pred = predicadoDeNodo(resuelto)
   const conPred =
@@ -51,7 +62,7 @@ export async function dondeAudienciaSinConsent(
   nodo: Nodo
 ): Promise<Prisma.Sql> {
   const consent = predicadoConsentimiento()
-  const base = Prisma.sql`c.companyId = ${companyId} AND c.esLocal = false`
+  const base = Prisma.sql`c."companyId" = ${companyId} AND c."esLocal" = false`
   const resuelto = await resolverConSucursales(tx, companyId, nodo)
   const pred = predicadoDeNodo(resuelto)
   const conPred =

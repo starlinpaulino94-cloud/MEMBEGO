@@ -348,12 +348,17 @@ export async function activarCampanasProgramadas(): Promise<{
   return { activadas, bloqueadas }
 }
 
+const REPARTO_LISTO: boolean = false
+
 async function cambiarEstado(
   companyId: string,
   campanaId: string,
   estado: 'PROGRAMADA' | 'ACTIVA',
   programadaEn: Date | null | undefined
 ): Promise<Estimacion> {
+  // El reparto (`entrega.ts`) todavía no funciona: su consulta pide una columna que no existe. Hasta que se arregle, mejor
+  // decirlo aquí que dejar la campaña «activa» sin que le llegue a nadie.
+  if (!REPARTO_LISTO) throw new Error('El envío de campañas dirigidas todavía no está listo. No se envió nada.')
   const campana = await conEmpresa(companyId, async (tx) => {
     return tx.campanaDirigida.findFirst({ where: { id: campanaId, companyId } })
   })

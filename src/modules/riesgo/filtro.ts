@@ -1,3 +1,4 @@
+import { normalizarBusqueda } from '@/modules/busqueda/normalizar'
 import { DIAS_PARA_VENCER, DIAS_SIN_VISITAS, leerVentana } from '@/modules/admin/filtrosComunes'
 
 /**
@@ -13,6 +14,10 @@ export interface FiltroRiesgo {
   vence: number
   /** Solo quien tiene usos pagados sin consumir. */
   soloConUsos: boolean
+  /** Parte del nombre, sin acentos (diseño nuevo). */
+  nombre?: string
+  /** Una sola persona: su detalle (diseño nuevo). */
+  clienteId?: string
 }
 
 export const RIESGO_POR_DEFECTO: FiltroRiesgo = {
@@ -32,5 +37,6 @@ export function leerFiltroRiesgo(sp: Record<string, string | undefined>): Filtro
         (sp.sinVisitas === undefined ? RIESGO_POR_DEFECTO.sinVisitas : 0))
   const vence =
     sp.vence === '0' ? 0 : (leerVentana(sp.vence, DIAS_PARA_VENCER) ?? RIESGO_POR_DEFECTO.vence)
-  return { sinVisitas, vence, soloConUsos: sp.usos === 'con' }
+  const nombre = normalizarBusqueda((sp.q ?? '').trim().slice(0, 80))
+  return { sinVisitas, vence, soloConUsos: sp.usos === 'con', ...(nombre ? { nombre } : {}) }
 }

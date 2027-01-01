@@ -24,6 +24,13 @@ import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { enlaceWhatsApp } from '@/lib/whatsapp'
 import { Tabla } from '@/components/ui/tabla'
+import { FichaDeRiesgo, RiesgoNuevo, RUTA_RIESGO } from '@/components/admin/clientela/Riesgo'
+import { Exportar, POR_PAGINA as FILAS_NUEVAS } from '@/components/admin/diario/piezas'
+import { notFound } from 'next/navigation'
+import { puedeSeccion } from '@/lib/auth/guards'
+import { formatDate, formatMoneyExacto } from '@/lib/format'
+import { direccion, texto } from '@/modules/admin/diario/nucleo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -63,6 +70,7 @@ export default async function RiesgoPage({
   if (!companyId) return <SinEmpresaActiva seccion="los clientes en riesgo" />
 
   const sp = await searchParams
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={sp} />
   const filtro = leerFiltroRiesgo(sp)
   const pag = leerPaginacion(sp, POR_PAGINA)
   const prefs = await getRegionalPrefs(companyId)
@@ -254,3 +262,28 @@ export default async function RiesgoPage({
   )
 }
 
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const ahora = new Date()
+  const filtro = leerFiltroRiesgo(sp)
+  const [prefs, escribir, verFicha] = await Promise.all([getRegionalPrefs(companyId), puedeSeccion('notificaciones'), puedeSeccion('clientes')])
+  const dinero = (n: number) => formatMoneyExacto(n, prefs)
+  const fecha = (d: Date) => formatDate(d, prefs)
+
+  const clienteId = texto(sp.cliente)
+  if (clienteId) {
+    // Su detalle no depende del filtro con que se llegó.
+    const uno = await clientesEnRiesgo(companyId, { sinVisitas: 0, vence: 0, soloConUsos: false, clienteId }, { saltar: 0, tomar: 1 }, ahora)
+    if (!uno.items[0]) notFound()
+    return <FichaDeRiesgo c={uno.items[0]} verFicha={verFicha} ahora={ahora} dinero={dinero} fecha={fecha} />
+  }
+
+  const filtros = { q: texto(sp.q) || undefined, sinVisitas: String(filtro.sinVisitas), vence: filtro.vence ? String(filtro.vence) : undefined, usos: filtro.soloConUsos ? 'con' : undefined }
+  if (sp.ver === 'exportar' && verFicha) return <div className="emp-pantalla"><Exportar volver={direccion(RUTA_RIESGO, filtros)} destino={`${RUTA_RIESGO}/export`} filtros={filtros} /></div>
+  const paginacion = leerPaginacion(sp, FILAS_NUEVAS)
+  const datos = await clientesEnRiesgo(companyId, filtro, paginacion, ahora).catch((e) => {
+    console.error('[admin-riesgo] diseño nuevo', e)
+    return null
+  })
+  return <RiesgoNuevo datos={datos} filtros={filtros} paginacion={paginacion} puede={{ escribir, verFicha }} ahora={ahora} dinero={dinero} />
+}

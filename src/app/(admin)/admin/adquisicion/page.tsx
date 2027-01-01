@@ -12,6 +12,17 @@ import { landingUrl } from '@/lib/site'
 import { Compass, Share2 } from 'lucide-react'
 import { Tabla } from '@/components/ui/tabla'
 import { EstadoChip } from '@/components/ui/estado-chip'
+import { CrearEnlace, EnlaceConQr, OrigenNuevo } from '@/components/admin/clientela/Audiencia'
+import { POR_PAGINA } from '@/components/admin/diario/piezas'
+import { formatDate } from '@/lib/format'
+import { leerPaginacion } from '@/lib/paginacion'
+import { toQrDataUrl } from '@/lib/qr'
+import { appUrlFor } from '@/lib/site'
+import { PERIODOS, tramoDelPeriodo } from '@/modules/admin/clientela/nucleo'
+import { dia, texto } from '@/modules/admin/diario/nucleo'
+import { sanitizarCanal } from '@/modules/adquisicion/shared'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,6 +45,8 @@ export default async function AdquisicionPage({
   if (!companyId) {
     return <p className="text-muted-foreground">Tu cuenta no está vinculada a una empresa.</p>
   }
+
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={sp} />
 
   const empresa = await conEmpresa(companyId,
     (tx) => tx.company.findUnique({
@@ -182,3 +195,25 @@ export default async function AdquisicionPage({
   )
 }
 
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const canal = texto(sp.canal) || undefined
+  if (sp.ver === 'crear') return <CrearEnlace elegido={canal ?? ''} />
+  if (sp.ver === 'qr') {
+    // Con canal, el enlace que lo cuenta; sin él, el registro de este negocio.
+    const elegido = sanitizarCanal(canal === 'personalizado' ? texto(sp.nombre) : canal)
+    if (canal && !elegido) return <CrearEnlace elegido="personalizado" />
+    const slug = elegido ? null : await conEmpresa(companyId, (tx) => tx.company.findUnique({ where: { id: companyId }, select: { slug: true } }))
+    const url = elegido ? `${landingUrl()}/?src=${elegido}` : appUrlFor(`/registro/${slug?.slug ?? ''}`)
+    return <EnlaceConQr canal={elegido} url={url} qr={await toQrDataUrl(url, 480).catch(() => null)} />
+  }
+  const prefs = await getRegionalPrefs(companyId)
+  const periodo = PERIODOS.find(([v]) => v === sp.periodo)?.[0]
+  const filtros = { periodo, canal, desde: periodo ? undefined : dia(sp.desde) || undefined, hasta: periodo ? undefined : dia(sp.hasta) || undefined }
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: prefs?.zonaHoraria || 'America/Santo_Domingo' }).format(new Date())
+  const datos = await getAdquisicion(companyId, periodo ? tramoDelPeriodo(periodo, hoy) : { desde: filtros.desde, hasta: filtros.hasta }).catch((e) => {
+    console.error('[admin-adquisicion] diseño nuevo', e)
+    return null
+  })
+  return <OrigenNuevo datos={datos} filtros={filtros} base={landingUrl()} paginacion={leerPaginacion(sp, POR_PAGINA)} cuando={(d) => formatDate(d, prefs)} />
+}

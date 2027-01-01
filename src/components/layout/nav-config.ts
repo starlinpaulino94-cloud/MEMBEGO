@@ -1414,6 +1414,7 @@ const ESPACIO_EMPRESA_NUEVO: Workspace = {
           pestanas: [
             { href: '/admin/planes', label: 'Planes', badge: 'planesActivos' },
             { href: '/admin/membresias', label: 'Miembros' },
+            { href: '/admin/membresias/ajuste', label: 'Ajustar usos', description: 'Sumar o quitar usos a una persona, con su motivo.', keywords: ['ajuste', 'usos', 'sumar', 'quitar'] },
             { href: '/admin/planes/plantillas', label: 'Plantillas' },
           ],
         }),
@@ -1423,6 +1424,7 @@ const ESPACIO_EMPRESA_NUEVO: Workspace = {
           description: 'Quiénes son, quién está por irse, sus grupos y de dónde llegan.',
           pestanas: [
             { href: '/admin/clientes', label: 'Directorio' },
+            { href: '/admin/whatsapp', label: 'Mensajes', description: 'Avisar a un grupo y seguir las conversaciones.', keywords: ['mensajes', 'avisos', 'whatsapp', 'conversaciones'] },
             { href: '/admin/riesgo', label: 'Clientes en riesgo' },
             '/admin/audiencia/segmentos',
             { href: '/admin/seguimiento', label: 'Recompensas' },

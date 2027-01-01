@@ -12,6 +12,10 @@ import { StatusBanner } from '@/components/ui/status-banner'
 import { StatCard } from '@/components/ui/stat-card'
 import { Users, Eye, Percent, Handshake } from 'lucide-react'
 import { Tabla } from '@/components/ui/tabla'
+import { AudienciaNueva } from '@/components/admin/clientela/Audiencia'
+import { puedeSeccion } from '@/lib/auth/guards'
+import { getExtrasDeAudiencia } from '@/modules/admin/clientela/audiencia'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,6 +28,8 @@ export default async function AudienciaPage() {
   if (!companyId) {
     return <SinEmpresaActiva seccion="tus métricas de audiencia" />
   }
+
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} />
 
   let stats: AudienciaStats | null = null
   try {
@@ -146,4 +152,14 @@ export default async function AudienciaPage() {
       </Card>
     </div>
   )
+}
+
+async function DisenoNuevo({ companyId }: { companyId: string }) {
+  const fallo = (e: unknown) => {
+    console.error('[admin-audiencia] diseño nuevo', e)
+    return null
+  }
+  const datos = await getAudienciaEmpresa(companyId).catch(fallo)
+  const [extras, puedeCrear] = await Promise.all([getExtrasDeAudiencia(companyId, datos?.promos.map((p) => p.id) ?? []).catch(fallo), puedeSeccion('promociones')])
+  return <AudienciaNueva datos={datos} extras={extras} puedeCrear={puedeCrear} />
 }

@@ -65,12 +65,12 @@ export function CampoTexto({ nombre, etiqueta, valor, pista }: { nombre: string;
   )
 }
 
-export function CampoOpciones({ nombre, etiqueta, valor, todas, opciones }: { nombre: string; etiqueta: string; valor?: string; todas: string; opciones: readonly (readonly [string, string])[] }) {
+export function CampoOpciones({ nombre, etiqueta, valor, todas, opciones }: { nombre: string; etiqueta: string; valor?: string; todas?: string; opciones: readonly (readonly [string, string])[] }) {
   return (
     <label className="emp-fl">
       {etiqueta}
       <SelectNativo name={nombre} defaultValue={valor ?? ''} key={valor ?? ''}>
-        <option value="">{todas}</option>
+        {todas ? <option value="">{todas}</option> : null}
         {opciones.map(([v, t]) => (
           <option key={v} value={v}>
             {t}

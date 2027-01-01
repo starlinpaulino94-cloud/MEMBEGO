@@ -14,6 +14,10 @@ import {
   eliminarSegmento,
   estimarSegmento,
 } from '@/modules/geo/segmentacion/actions'
+import { SegmentosNuevos } from '@/components/admin/clientela/Segmentos'
+import { texto } from '@/modules/admin/diario/nucleo'
+import { normalizarBusqueda } from '@/modules/busqueda/normalizar'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,10 +29,11 @@ const ETIQUETA_ESTADO: Record<string, string> = {
   ARCHIVADO: 'Archivado',
 }
 
-export default async function SegmentosPage() {
+export default async function SegmentosPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = user.metadata.companyId
   if (!companyId) return <SinEmpresaActiva seccion="tus segmentos de audiencia" />
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={await searchParams} />
 
   let segmentos: Awaited<ReturnType<typeof SegmentoServicio.listar>> = []
   try {
@@ -126,4 +131,15 @@ export default async function SegmentosPage() {
       )}
     </div>
   )
+}
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const filtros = { q: texto(sp.q) || undefined, estado: texto(sp.estado) || undefined }
+  const busca = normalizarBusqueda(filtros.q ?? '')
+  const todos = await SegmentoServicio.listar(companyId).catch((e) => {
+    console.error('[admin-segmentos] diseño nuevo', e)
+    return null
+  })
+  const segmentos = todos?.filter((s) => (!filtros.estado || s.estado === filtros.estado) && normalizarBusqueda(s.nombre).includes(busca)) ?? null
+  return <SegmentosNuevos segmentos={segmentos} filtros={filtros} />
 }

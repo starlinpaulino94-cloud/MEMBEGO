@@ -1704,7 +1704,10 @@
   & .emp-total { font-size: 0.9375rem; }
   & .emp-total dt { color: inherit; font-weight: 700; }
   & .emp-form { gap: 0.9375rem; max-width: 40rem; }
+  & .emp-casilla { display: flex; align-items: center; gap: 0.625rem; min-height: 2.75rem; font-weight: 600; }
+  & .emp-casilla input { width: 1.25rem; height: 1.25rem; accent-color: var(--primary); }
   & .emp-form-suelto { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8125rem; max-width: 40rem; }
+  & .emp-form-ancho { max-width: none; }
   & .emp-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
   & .emp-interruptor { align-items: center; min-height: 2.75rem; font-size: 0.875rem; }
   & .emp-cta.emp-cta { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; min-height: 2.875rem; height: auto; padding: 0.5rem 1rem; border-radius: 1rem; font-family: var(--rd-letra-titulo); font-size: 0.9375rem; font-weight: 700; text-align: center; white-space: normal; }
@@ -1729,6 +1732,21 @@
   & .emp-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.8125rem), 1fr)); gap: 0.8125rem; }
   & .emp-fotos li { display: grid; gap: 0.625rem; align-content: start; }
   & .emp-fotos .emp-foto { height: 8.375rem; border-radius: 1rem; }
+  /* ── Membresías y clientes ── */
+  & .emp-precio { font-family: var(--rd-letra-titulo); font-size: 1.1875rem; font-weight: 800; letter-spacing: -0.02em; }
+  & .emp-entre { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; }
+  & .emp-enlace { overflow-wrap: anywhere; }
+  & .emp-puntos { display: grid; gap: 0.375rem; padding-left: 1.125rem; font-size: 0.875rem; list-style: disc; }
+  & .emp-codigo { justify-items: center; max-width: 24rem; text-align: center; }
+  & .emp-codigo img { width: 15rem; max-width: 100%; height: auto; border-radius: 1rem; background: oklch(1 0 0); }
+  & .emp-debajo { display: block; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 400; }
+  & .emp-hablar { display: grid; gap: 0.5rem; max-height: 24rem; overflow-y: auto; }
+  & .emp-globo { justify-self: start; max-width: 85%; padding: 0.5625rem 0.8125rem; border-radius: 1rem 1rem 1rem 0.25rem; background: var(--background); font-size: 0.875rem; overflow-wrap: anywhere; }
+  & .emp-globo[data-mio] { justify-self: end; border-radius: 1rem 1rem 0.25rem; background: var(--accent); }
+  & .emp-escribir { display: flex; align-items: flex-end; gap: 0.5rem; }
+  & .emp-escribir > .emp-fl { flex: 1; }
+  & .emp-grupo { display: grid; gap: 0.625rem; padding: 0.8125rem; border-radius: 1.0625rem; background: var(--background); }
+  & .emp-grupo .emp-grupo { background: var(--card); }
   & .emp-quitar [data-variant="ghost"] { padding-inline: 0; color: var(--danger-ink); font-weight: 700; }
   & .emp-visor { display: grid; place-items: center; min-height: 11rem; padding: 1rem; overflow: hidden; border-radius: 1.125rem; background: var(--sidebar); color: oklch(1 0 0); }
   & .emp-visor > * { max-width: 100%; }

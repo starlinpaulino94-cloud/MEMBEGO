@@ -2,7 +2,10 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { requireSection } from '@/lib/auth/guards'
 import { conEmpresa } from '@/lib/tenant'
 import { armarCsv, fechaCsv, respuestaCsv, TOPE_EXPORTACION } from '@/lib/csv'
+import { whereDirectorio } from '@/modules/admin/clientela/clientes'
 import { whereClientes } from '@/modules/admin/clientesFiltro'
+import { ESTADOS_CLIENTE } from '@/modules/riesgo/semaforo'
+import { getUmbralesRetencion } from '@/modules/riesgo/umbrales'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,7 +28,9 @@ export async function GET(request: NextRequest) {
   // TODOS los filtros de la pantalla, no solo la búsqueda: el CSV tiene que
   // llevarse exactamente lo que se está viendo.
   const sp = Object.fromEntries(request.nextUrl.searchParams.entries())
-  const where = whereClientes(companyId, sp)
+  // `estado` (el semáforo) y `plan` solo los manda el diseño nuevo.
+  const estado = ESTADOS_CLIENTE.find((e) => e === sp.estado)
+  const where = estado || sp.plan ? whereDirectorio(companyId, { ...sp, estado }, await getUmbralesRetencion(companyId), new Date()) : whereClientes(companyId, sp)
 
   const { clientes, total, zonaHoraria } = await conEmpresa(companyId, async (tx) => {
     const [filas, cuenta, empresa] = await Promise.all([

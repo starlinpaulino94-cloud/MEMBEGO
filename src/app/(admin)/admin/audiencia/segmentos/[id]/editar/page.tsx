@@ -7,14 +7,18 @@ import SegmentoBuilder from '@/components/audiencia/SegmentoBuilder'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import Link from 'next/link'
+import { CambiarSegmento, esPasoDelSegmento, FichaDeSegmento } from '@/components/admin/clientela/Segmentos'
+import { cuandoCorto } from '@/modules/orders/formato'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
 interface Props {
   params: Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | undefined>>
 }
 
-export default async function EditarSegmentoPage({ params }: Props) {
+export default async function EditarSegmentoPage({ params, searchParams }: Props) {
   const { id } = await params
   const user = await requireRole(ADMIN_ROLES)
   const companyId = user.metadata.companyId
@@ -25,6 +29,12 @@ export default async function EditarSegmentoPage({ params }: Props) {
     opcionesConstructor(companyId),
   ])
   if (!segmento) notFound()
+  if (await redisenoEncendido(user.email)) {
+    const { ver } = await searchParams
+    if (esPasoDelSegmento(ver)) return <CambiarSegmento s={segmento} paso={ver} />
+    const ahora = new Date()
+    return <FichaDeSegmento s={segmento} opciones={opciones} cuando={(d) => cuandoCorto(d, ahora)} />
+  }
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">

@@ -47,6 +47,9 @@ export interface ResultadoRiesgo {
   total: number
   /** Suma del valor en juego de TODA la lista, no solo de la página visible. */
   valorTotal: number
+  /** Lo que pagan entre todos por su plan, y cuántos no han venido ni una vez. */
+  importeTotal: number
+  nuncaVinieron: number
 }
 
 /**
@@ -77,6 +80,8 @@ function condiciones(companyId: string, filtro: FiltroRiesgo, ahora: Date): Pris
     partes.push(Prisma.sql`(p."esIlimitado" OR m."lavadosRestantes" > 0)`)
   }
 
+  if (filtro.nombre) partes.push(Prisma.sql`strpos(c."nombreBusqueda", ${filtro.nombre}) > 0`)
+  if (filtro.clienteId) partes.push(Prisma.sql`c."id" = ${filtro.clienteId}`)
   return Prisma.join(partes, ' AND ')
 }
 
@@ -133,8 +138,10 @@ export async function clientesEnRiesgo(
         ORDER BY "valorEnJuego" DESC, m."fechaVencimiento" ASC NULLS LAST, c."nombre" ASC
         LIMIT ${paginacion.tomar} OFFSET ${paginacion.saltar}
       `),
-      tx.$queryRaw<{ total: bigint; valor: number }[]>(Prisma.sql`
-        SELECT COUNT(*)::bigint AS "total", COALESCE(SUM(${VALOR_EN_JUEGO}), 0)::float8 AS "valor"
+      tx.$queryRaw<{ total: bigint; valor: number; importe: number; nunca: bigint }[]>(Prisma.sql`
+        SELECT COUNT(*)::bigint AS "total", COALESCE(SUM(${VALOR_EN_JUEGO}), 0)::float8 AS "valor",
+               COALESCE(SUM(COALESCE(m."montoPagado", p."precio")), 0)::float8 AS "importe",
+               COUNT(*) FILTER (WHERE uv."ultima" IS NULL)::bigint AS "nunca"
         ${DESDE}
         WHERE ${donde}
       `),
@@ -144,6 +151,8 @@ export async function clientesEnRiesgo(
       items,
       total: Number(resumen[0]?.total ?? 0),
       valorTotal: Number(resumen[0]?.valor ?? 0),
+      importeTotal: Number(resumen[0]?.importe ?? 0),
+      nuncaVinieron: Number(resumen[0]?.nunca ?? 0),
     }
   })
 }

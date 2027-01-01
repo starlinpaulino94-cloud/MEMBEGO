@@ -489,6 +489,8 @@ const SECCION_POR_PREFIJO: ReadonlyArray<readonly [string, AdminSection]> = [
   // Membego Supply: el portal del proveedor (escáner y entregas) cuelga de
   // la misma sección y capacidad que Supply V1, `supply` / MEMBEGO_SUPPLIER.
   ['/admin/supply', 'supply'],
+  // «Mensajes» del rediseño vive en la dirección del módulo retirado: avisar a un grupo es la sección de avisos.
+  ['/admin/whatsapp', 'notificaciones'],
 ]
 
 /**

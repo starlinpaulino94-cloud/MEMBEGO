@@ -40,6 +40,19 @@ import { getUmbralesRetencion } from '@/modules/riesgo/umbrales'
 import type { MembershipEstado } from '@/types'
 import { TARIFAS_DEL_PLAN, VEHICULOS_PROTEGIDOS, conPrecioDeSuVehiculo } from '@/modules/membresia/precio'
 
+import { AnularTodo, CambiarVencimiento, CodigoQr, EliminarCuenta, EliminarNota, FichaCliente, PESTANAS } from '@/components/admin/clientela/FichaCliente'
+import { Activar, Ajustar, CambiarDePlan, Cancelar, Renovar } from '@/components/admin/clientela/FormulariosDeMembresia'
+import { VenderMembresia } from '@/components/admin/clientela/Miembros'
+import { fichaDeCliente } from '@/components/admin/clientela/rutas'
+import { VistaPrevia } from '@/components/admin/diario/comprobantes/VistaPrevia'
+import { puedeFuncion, puedeSeccion } from '@/lib/auth/guards'
+import { formatMoneyExacto } from '@/lib/format'
+import { getComprobantesDeCliente, getFichaDeCliente } from '@/modules/admin/clientela/clientes'
+import { getMiembro, getPlanesParaElegir, permisosDeMembresia } from '@/modules/admin/clientela/miembros'
+import { texto } from '@/modules/admin/diario/nucleo'
+import { cuandoCorto } from '@/modules/orders/formato'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+
 export const dynamic = 'force-dynamic'
 
 function fmtDate(d: Date | null) {
@@ -73,13 +86,15 @@ export default async function ClienteDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ vista?: string }>
+  searchParams: Promise<Record<string, string | undefined>>
 }) {
   const user = await requireRole(ADMIN_ROLES)
   const { id } = await params
-  const { vista: vistaRaw } = await searchParams
+  const sp = await searchParams
+  const { vista: vistaRaw } = sp
   const vista: Vista = VISTAS.includes(vistaRaw as Vista) ? (vistaRaw as Vista) : 'resumen'
   const companyId = await requireCompanyContext(user)
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} id={id} sp={sp} esSuper={user.metadata.role === 'SUPERADMIN'} />
 
   const fetchCliente = () =>
     conEmpresa(companyId,
@@ -599,3 +614,92 @@ function Info({ label, value }: { label: string; value: string }) {
   )
 }
 
+
+async function DisenoNuevo({ companyId, id, sp, esSuper }: { companyId: string; id: string; sp: Record<string, string | undefined>; esSuper: boolean }) {
+  const ahora = new Date()
+  const [conPedidos, conDinero] = await Promise.all([puedeSeccion('pedidos-membego'), puedeFuncion('reportes', 'ver_financieros')])
+  const c = await getFichaDeCliente(companyId, id, { conPedidos, conDinero })
+  if (!c) notFound()
+  const [prefs, umbrales, deMembresia, pagos, notaCrear, notaEliminar, miembro, usaIdentidad, empresa] = await Promise.all([
+    getRegionalPrefs(companyId),
+    getUmbralesRetencion(companyId),
+    permisosDeMembresia(),
+    puedeSeccion('pagos'),
+    puedeFuncion('clientes', 'nota_crear'),
+    puedeFuncion('clientes', 'nota_eliminar'),
+    c.memberships[0] ? getMiembro(companyId, c.memberships[0].id) : null,
+    tieneCapacidad(companyId, 'VERIFICACION_IDENTIDAD'),
+    conEmpresa(companyId, (tx) => tx.company.findUnique({ where: { id: companyId }, select: { name: true, zonaHoraria: true } })),
+  ])
+  const formato = { dinero: (n: number) => formatMoneyExacto(n, prefs), fecha: (d: Date) => formatDate(d, prefs) }
+  const puede = { ...deMembresia, pagos, notaCrear, notaEliminar, esSuper }
+  const volver = fichaDeCliente(id)
+  const m = miembro?.m
+
+  // Cada acción vuelve a comprobar su permiso: aquí solo se evita abrir un formulario que iba a fallar.
+  switch (sp.ver) {
+    case 'qr':
+      return <CodigoQr c={c} volver={volver} puedeEmitir={puede.renovar} />
+    case 'factura':
+    case 'comprobante': {
+      const venta = sp.ver === 'factura' ? (await getComprobantesDeCliente(companyId, id)).find((t) => t.id === sp.venta) : miembro?.comprobante
+      if (!venta) notFound()
+      return <div className="emp-pantalla"><VistaPrevia id={venta.id} impresiones={venta.impresiones} volver={sp.ver === 'factura' ? `${volver}?vista=pagos` : volver} dinero={formato.dinero} /></div>
+    }
+    case 'vender':
+      if (!m && puede.crear) return <VenderMembresia companyId={companyId} cliente={c} encontrados={[]} q="" planes={await getPlanesParaElegir(companyId)} puedeConfirmar={puede.confirmar} volver={volver} dinero={formato.dinero} />
+      break
+    case 'renovar':
+      if (m && puede.renovar) return <Renovar m={m} volver={volver} ahora={ahora} {...formato} />
+      break
+    case 'ajuste':
+      if (m && puede.ajustar && !m.plan.esIlimitado) return <Ajustar m={m} volver={volver} />
+      break
+    case 'plan':
+      if (m && puede.plan) return <CambiarDePlan m={m} volver={volver} planes={await getPlanesParaElegir(companyId, m.vehiculos)} dinero={formato.dinero} />
+      break
+    case 'cancelar':
+      if (m?.estado === 'ACTIVA' && puede.cancelar) return <Cancelar m={m} volver={volver} />
+      break
+    case 'activar':
+      if (m?.estado === 'PENDIENTE' && puede.confirmar) return <Activar m={m} volver={volver} dinero={formato.dinero} />
+      break
+    case 'vence':
+      if (m?.fechaVencimiento && esSuper) return <CambiarVencimiento membershipId={m.id} nombre={c.nombre} hoy={formato.fecha(m.fechaVencimiento)} fechaInput={fechaInputLocal(m.fechaVencimiento, empresa?.zonaHoraria ?? undefined)} volver={volver} />
+      break
+    case 'nota':
+      if (puede.notaEliminar) return <EliminarNota c={c} nota={texto(sp.nota)} volver={`${volver}?vista=historial`} />
+      break
+    case 'anular':
+      return <AnularTodo id={id} nombre={c.nombre} volver={`${volver}?vista=ajustes`} />
+    case 'eliminar':
+      if (esSuper) return <EliminarCuenta id={id} nombre={c.nombre} volver={`${volver}?vista=ajustes`} />
+      break
+  }
+
+  // Los enlaces guardados del diseño de hoy siguen llevando a donde está cada cosa.
+  const pedida = sp.vista === 'notas' ? 'historial' : sp.vista
+  const pestana = PESTANAS.find(([v]) => v === pedida)?.[0] ?? ''
+  const [tarjeta, comprobantes, historial] = await Promise.all([
+    pestana === 'pagos' ? getCobrosConTarjetaDeCliente(companyId, id).catch(() => []) : [],
+    pestana === 'pagos' ? getComprobantesDeCliente(companyId, id) : [],
+    pestana === 'historial' ? getHistorialCliente(companyId, id) : [],
+  ])
+  return (
+    <FichaCliente
+      c={c}
+      miembro={miembro}
+      estado={semaforoDeFila(c, umbrales, ahora).estado}
+      identidad={usaIdentidad && c.identidadEstado === 'verificada' ? 'Verificada' : null}
+      pestana={pestana}
+      puede={puede}
+      empresa={empresa?.name ?? 'MembeGo'}
+      ahora={ahora}
+      tarjeta={tarjeta}
+      comprobantes={comprobantes}
+      historial={historial}
+      cuando={(d) => cuandoCorto(d, ahora)}
+      {...formato}
+    />
+  )
+}

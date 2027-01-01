@@ -183,6 +183,7 @@ export const SegmentoServicio = {
     {
       id: string
       nombre: string
+      descripcion: string | null
       estado: SegmentoEstado
       ultimaAudienciaEstimada: number | null
       ultimaEvaluacionAt: Date | null
@@ -199,6 +200,7 @@ export const SegmentoServicio = {
       return segmentos.map((s) => ({
         id: s.id,
         nombre: s.name,
+        descripcion: s.description,
         estado: s.estado,
         ultimaAudienciaEstimada: s.ultimaAudienciaEstimada,
         ultimaEvaluacionAt: s.ultimaEvaluacionAt,
@@ -215,6 +217,7 @@ export const SegmentoServicio = {
     descripcion: string | null
     estado: SegmentoEstado
     ultimaAudienciaEstimada: number | null
+    ultimaEvaluacionAt: Date | null
     raiz: SegmentoRaiz
   } | null> {
     return conEmpresa(companyId, async (tx) => {
@@ -229,6 +232,7 @@ export const SegmentoServicio = {
         descripcion: segmento.description,
         estado: segmento.estado,
         ultimaAudienciaEstimada: segmento.ultimaAudienciaEstimada,
+        ultimaEvaluacionAt: segmento.ultimaEvaluacionAt,
         raiz: nodoARaiz(nodo),
       }
     })
