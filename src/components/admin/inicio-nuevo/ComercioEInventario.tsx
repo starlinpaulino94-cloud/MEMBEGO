@@ -4,6 +4,7 @@ import { resumenComercioEmpresa } from '@/modules/comercio/dashboard'
 import { costoADecimal, type Costo } from '@/modules/inventory/costos'
 import { resumenInventarioEmpresa } from '@/modules/inventory/dashboard'
 import { formatearPorcentaje } from '@/modules/inventory/margen'
+import { sinCosto, venceElInventario } from '@/modules/admin/resumen/inicio-nuevo-nucleo'
 import { Dato, Ir, Tarjeta } from './piezas'
 
 interface Negocio {
@@ -56,17 +57,16 @@ export async function InventarioNuevo({ companyId, company, porReponer }: Negoci
   })
   if (!r) return null
   const dinero = (c: Costo) => formatMoney(aNumero(c), company)
-  const lotes = r.vencimientos.porVencer.lotes
   return (
     <Tarjeta id="inicio-inventario" titulo="Inventario">
       <dl className="emp-lista">
-        {r.conCostos && r.valor !== null ? <Dato etiqueta="Valor del inventario">{dinero(r.valor)}</Dato> : null}
+        {r.conCostos && r.valor !== null ? <Dato etiqueta={`Valor del inventario${sinCosto(r.unidadesSinCosto)}`}>{dinero(r.valor)}</Dato> : null}
         <Dato etiqueta="Unidades en existencia">{fmt(r.unidadesEnExistencia)}</Dato>
         {r.conCostos && r.margen !== null ? (
-          <Dato etiqueta="Margen del mes">{r.margen.productos === 0 ? 'Sin ventas' : r.margen.margenPct === null ? dinero(r.margen.margen) : formatearPorcentaje(r.margen.margenPct)}</Dato>
+          <Dato etiqueta={`Margen del mes${sinCosto(r.margen.unidadesSinCosto)}`}>{r.margen.productos === 0 ? 'Sin ventas' : r.margen.margenPct === null ? dinero(r.margen.margen) : formatearPorcentaje(r.margen.margenPct)}</Dato>
         ) : null}
         {porReponer !== null ? <Dato etiqueta="Stock bajo, por reponer">{fmt(porReponer)}</Dato> : null}
-        {r.vencimientos.llevaLotes ? <Dato etiqueta="Vence pronto">{lotes === 0 ? 'Nada' : `${fmt(lotes)} ${lotes === 1 ? 'lote' : 'lotes'}`}</Dato> : null}
+        {r.vencimientos.llevaLotes ? <Dato etiqueta="Vence pronto">{venceElInventario(r.vencimientos.porVencer.lotes, r.vencimientos.vencidos.lotes)}</Dato> : null}
         <Dato etiqueta="Perdido este mes">{r.conCostos && r.perdido.valor !== null ? dinero(r.perdido.valor) : `${fmt(r.perdido.unidades)} ${r.perdido.unidades === 1 ? 'unidad' : 'unidades'}`}</Dato>
       </dl>
       <span className="emp-acciones">

@@ -464,10 +464,12 @@ test.describe('Pedidos Membego · recorrido', () => {
     await entrarComo(sin, 'pedidosSinCapacidad', BASE, sinPedidos.id)
     await ps.goto('/admin/pedidos-membego')
     await expect(ps).not.toHaveURL(/\/admin\/pedidos-membego$/)
+    await expect(ps.locator('nav a[href="/admin/pedidos-membego"]')).toHaveCount(0)
     await expect(ps.getByRole('link', { name: /^Pedidos Membego$/ })).toHaveCount(0)
     // «Mi cuenta Membego» cuelga de la misma capacidad: sin ella no se entra ni se ve la entrada de menú.
     await ps.goto('/admin/facturacion-membego')
     await expect(ps).not.toHaveURL(/\/admin\/facturacion-membego$/)
+    await expect(ps.locator('nav a[href="/admin/facturacion-membego"]')).toHaveCount(0)
     await expect(ps.getByRole('link', { name: /^Mi cuenta Membego$/ })).toHaveCount(0)
     await sin.close()
 

@@ -13,7 +13,7 @@ import {
   type ContextoNav,
 } from '../src/components/layout/nav-config'
 import { bloquesDelResumen, bloquesDelResumenNuevo } from '../src/modules/admin/resumen/bloques'
-import { detalleDePagos, fraseDeExistencias, pasosAMostrar, siguientePaso, sumarDinero, trazoDeVentas, ventasPorHora } from '../src/modules/admin/resumen/inicio-nuevo-nucleo'
+import { detalleDePagos, fraseDeExistencias, pasosAMostrar, siguientePaso, sinCosto, sumarDinero, trazoDeVentas, venceElInventario, ventasPorHora } from '../src/modules/admin/resumen/inicio-nuevo-nucleo'
 import type { AdminSection } from '../src/lib/auth/permissions'
 import { ADMIN_ROLES, type AppRole } from '../src/types'
 
@@ -217,4 +217,13 @@ test('«Termina de configurar» enseña lo último hecho y lo que sigue, con lo 
   const p = (key: string, done: boolean, requeridoParaPublicar = false) => ({ key, done, requeridoParaPublicar })
   const salida = pasosAMostrar([p('a', true), p('b', true), p('c', true), p('d', false), p('e', false, true), p('f', false), p('g', false)])
   assert.deepEqual(salida.map((x) => x.key), ['b', 'c', 'e', 'd', 'f'])
+})
+
+test('Inventario: lo ya vencido y lo que no tiene costo se dicen, nunca se callan', () => {
+  assert.equal(venceElInventario(0, 0), 'Nada')
+  assert.equal(venceElInventario(0, 2), '2 ya vencidos')
+  assert.equal(venceElInventario(2, 1), '2 lotes, 1 ya vencido')
+  assert.equal(sinCosto(0), '')
+  assert.equal(sinCosto(null), '')
+  assert.equal(sinCosto(7), ', sin contar 7 sin costo')
 })

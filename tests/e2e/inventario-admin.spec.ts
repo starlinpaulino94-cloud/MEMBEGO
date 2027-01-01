@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test'
 import { Prisma } from '@prisma/client'
 import { cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo } from './catalogo-arnes'
+import { conDisenoNuevo } from './ficha-arnes'
 
 /**
  * INVENTARIO CON LEDGER · el panel, de punta a punta (F2.2).
@@ -2338,16 +2339,28 @@ test.describe('Inventario · panel', () => {
       const tarjeta = p.getByRole('region', { name: 'Inventario' })
       await expect(tarjeta).toBeVisible()
       // Valor: A 30 × 60 + B 10 × 80 + D 5 × 4 = 2.620 (los 7 de C no tienen costo y no suman).
-      await expect(tarjeta.getByRole('link', { name: /Valor del inventario/ })).toContainText('2,620')
-      await expect(tarjeta.getByRole('link', { name: /Valor del inventario/ })).toContainText('52 unidades · 7 sin costo')
-      await expect(tarjeta.getByRole('link', { name: /Margen del mes/ })).toContainText('40')
-      await expect(tarjeta.getByRole('link', { name: /Margen del mes/ })).toContainText(/−10[.,]0 %/)
-      await expect(tarjeta.getByRole('link', { name: /Margen del mes/ })).toContainText('5 sin costo no entran')
-      await expect(tarjeta.getByRole('link', { name: /Perdido este mes/ })).toContainText('3 unidades')
-      await expect(tarjeta.getByRole('link', { name: /Perdido este mes/ })).toContainText('1 movimiento')
-      await expect(tarjeta.getByRole('link', { name: /Perdido este mes/ })).toContainText('180')
-      await tarjeta.getByRole('link', { name: /Margen del mes/ }).click()
-      await p.waitForURL('**/admin/inventario/reportes/margen')
+      const nuevo = await conDisenoNuevo(p)
+      /** Una fila de la tarjeta: en el rediseño es un dato con su etiqueta; antes, un enlace. */
+      const fila = (t: typeof tarjeta, etiqueta: string) => (nuevo ? t.locator('.emp-dato', { hasText: etiqueta }) : t.getByRole('link', { name: new RegExp(etiqueta) }))
+      if (nuevo) {
+        await expect(fila(tarjeta, 'Valor del inventario')).toContainText('2,620')
+        await expect(fila(tarjeta, 'Valor del inventario')).toContainText('sin contar 7 sin costo')
+        await expect(fila(tarjeta, 'Unidades en existencia')).toContainText('52')
+        await expect(fila(tarjeta, 'Margen del mes')).toContainText(/−10[.,]0 %/)
+        await expect(fila(tarjeta, 'Margen del mes')).toContainText('sin contar 5 sin costo')
+        await expect(fila(tarjeta, 'Perdido este mes')).toContainText('180')
+      } else {
+        await expect(tarjeta.getByRole('link', { name: /Valor del inventario/ })).toContainText('2,620')
+        await expect(tarjeta.getByRole('link', { name: /Valor del inventario/ })).toContainText('52 unidades · 7 sin costo')
+        await expect(tarjeta.getByRole('link', { name: /Margen del mes/ })).toContainText('40')
+        await expect(tarjeta.getByRole('link', { name: /Margen del mes/ })).toContainText(/−10[.,]0 %/)
+        await expect(tarjeta.getByRole('link', { name: /Margen del mes/ })).toContainText('5 sin costo no entran')
+        await expect(tarjeta.getByRole('link', { name: /Perdido este mes/ })).toContainText('3 unidades')
+        await expect(tarjeta.getByRole('link', { name: /Perdido este mes/ })).toContainText('1 movimiento')
+        await expect(tarjeta.getByRole('link', { name: /Perdido este mes/ })).toContainText('180')
+        await tarjeta.getByRole('link', { name: /Margen del mes/ }).click()
+        await p.waitForURL('**/admin/inventario/reportes/margen')
+      }
 
       // ── Quien NO tiene «costos» no ve ni un peso: ni margen, ni valor, ni archivo ──
       await prisma.user.update({ where: { email }, data: { permisos: { v: 1, secciones: {}, funciones: { inventario: { costos: false } } } } })
@@ -2359,9 +2372,10 @@ test.describe('Inventario · panel', () => {
       await p.goto('/admin/dashboard')
       const sinCostos = p.getByRole('region', { name: 'Inventario' })
       await expect(sinCostos).toBeVisible()
-      await expect(sinCostos.getByRole('link', { name: /Unidades en existencia/ })).toContainText('52')
-      await expect(sinCostos.getByRole('link', { name: /Perdido este mes/ })).toContainText('3 unidades')
-      await expect(sinCostos.getByRole('link', { name: /Valor del inventario|Margen del mes/ })).toHaveCount(0)
+      await expect(fila(sinCostos, 'Unidades en existencia')).toContainText('52')
+      await expect(fila(sinCostos, 'Perdido este mes')).toContainText('3 unidades')
+      await expect(fila(sinCostos, 'Valor del inventario')).toHaveCount(0)
+      await expect(fila(sinCostos, 'Margen del mes')).toHaveCount(0)
       const cuerpoTarjeta = await sinCostos.innerText()
       for (const dinero of ['2,620', '180', 'RD$', 'sin costo', 'Margen']) expect(cuerpoTarjeta, `la tarjeta dejó pasar «${dinero}»`).not.toContain(dinero)
     } finally {
@@ -2451,6 +2465,7 @@ test.describe('Inventario · panel', () => {
     await entrarComo(ctx, 'catalogoSinCapacidad', BASE, sin.id)
     await p.goto('/admin/inventario')
     await expect(p).not.toHaveURL(/\/admin\/inventario$/)
+    await expect(p.locator('nav a[href="/admin/inventario"]')).toHaveCount(0)
     await expect(p.getByRole('link', { name: /^Inventario$/ })).toHaveCount(0)
     await ctx.close()
   })

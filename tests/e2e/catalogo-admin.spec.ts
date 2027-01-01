@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { cerrarPrisma, entrarComo, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { empresaCatalogo, itemSembrado, publicarSinDestacar, type EmpresaCatalogo } from './catalogo-arnes'
+import { conDisenoNuevo } from './ficha-arnes'
 
 /**
  * CATÁLOGO UNIFICADO · el panel de administración, de punta a punta (F1.2).
@@ -60,7 +61,8 @@ test.describe('Catálogo unificado · panel', () => {
     await expect(p).toHaveURL(/\/admin\/catalogo$/)
     await expect(p.getByRole('heading', { name: 'Catálogo' }).first()).toBeVisible()
     await expect(p.getByText('Todavía no tienes productos o servicios.')).toBeVisible()
-    await expect(p.getByRole('link', { name: /^Catálogo/ }).first()).toBeVisible()
+    // El rediseño la llama «Productos»; la ruta es la misma.
+    await expect(p.getByRole('link', { name: (await conDisenoNuevo(p)) ? 'Productos' : /^Catálogo/ }).first()).toBeVisible()
 
     // ── Alta de un servicio simple ────────────────────────────────────────
     await p.getByRole('link', { name: 'Nuevo producto o servicio' }).first().click()
@@ -237,6 +239,8 @@ test.describe('Catálogo unificado · panel', () => {
     await entrarComo(ctx, 'catalogoSinCapacidad', BASE, sin.id)
     await p.goto('/admin/catalogo')
     await expect(p).not.toHaveURL(/\/admin\/catalogo$/)
+    // Por su dirección, no solo por su nombre: cada diseño la llama distinto.
+    await expect(p.locator('nav a[href="/admin/catalogo"]')).toHaveCount(0)
     await expect(p.getByRole('link', { name: /^Catálogo$/ })).toHaveCount(0)
     await ctx.close()
   })

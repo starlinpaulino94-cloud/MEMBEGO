@@ -76,6 +76,19 @@ test.describe('Experiencia comercial · recorrido completo', () => {
     const p = await ctx.newPage()
     await entrarComo(ctx, 'pedidosAdmin', BASE, empresa.id)
     await p.goto('/admin/dashboard')
+    if (await conDisenoNuevo(p)) {
+      // El menú nuevo no tiene el grupo «Comercio»: cada cosa es una entrada propia, con la misma ruta de siempre.
+      const nuevo = p.getByRole('navigation', { name: 'Navegación principal' })
+      for (const [nombre, ruta] of [['Pedidos', '/admin/pedidos-membego'], ['Productos', '/admin/catalogo'], ['Ofertas', '/admin/ofertas'], ['Inventario avanzado', '/admin/inventario']] as const) {
+        await expect(nuevo.getByRole('link', { name: new RegExp(`^${nombre}`) })).toHaveAttribute('href', ruta)
+      }
+      await expect(p.getByRole('heading', { name: 'Comercio Membego' })).toBeVisible()
+      await expect(p.getByRole('link', { name: 'Agregar producto' })).toBeVisible()
+      await p.goto('/admin/catalogo')
+      await expect(p.getByRole('link', { name: 'Nuevo producto o servicio' })).toBeVisible()
+      await ctx.close()
+      return
+    }
     const menu = p.getByRole('navigation', { name: /Módulos de/ })
     await expect(menu.getByText('Comercio', { exact: true })).toBeVisible()
     // Desde que el menú de empresa pasó de 45 entradas a 24 con pestañas (1f0c3d9), Inventario es una pestaña de

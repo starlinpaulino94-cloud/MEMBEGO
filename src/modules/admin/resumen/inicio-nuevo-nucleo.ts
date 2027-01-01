@@ -73,3 +73,15 @@ export function pasosAMostrar<T extends { done: boolean; requeridoParaPublicar: 
   const pendientes = items.filter((i) => !i.done).sort((a, b) => Number(b.requeridoParaPublicar) - Number(a.requeridoParaPublicar))
   return [...items.filter((i) => i.done).slice(-2), ...pendientes.slice(0, 3)]
 }
+
+/** Lo que no tiene costo no suma en el valor ni en el margen: si lo hay, la fila lo dice, o la cifra parecería completa. */
+export const sinCosto = (unidades: number | null): string => (unidades && unidades > 0 ? `, sin contar ${unidades.toLocaleString('es-DO')} sin costo` : '')
+
+/** «Vence pronto»: un lote ya vencido se dice siempre, aunque ninguno esté por vencer. */
+export function venceElInventario(porVencer: number, vencidos: number): string {
+  const partes = [
+    porVencer > 0 ? `${porVencer} ${porVencer === 1 ? 'lote' : 'lotes'}` : null,
+    vencidos > 0 ? `${vencidos} ${vencidos === 1 ? 'ya vencido' : 'ya vencidos'}` : null,
+  ].filter(Boolean)
+  return partes.length ? partes.join(', ') : 'Nada'
+}
