@@ -4,7 +4,7 @@ import { direccion } from '@/modules/admin/diario/nucleo'
 import { activarSegmentoAction, archivarSegmentoAction, eliminarSegmentoAction } from '@/modules/geo/segmentacion/actions'
 import type { SegmentoServicio } from '@/modules/geo/segmentacion/segmentos'
 import { FormAccion, type Accion } from '../diario/FormAccion'
-import { Cabecera, CampoOpciones, CampoTexto, FilaDeLista, Filtros, SinNada } from '../diario/piezas'
+import { Avatar, Cabecera, CampoOpciones, CampoTexto, FilaDeLista, Filtros, SinNada } from '../diario/piezas'
 
 export const RUTA_SEGMENTOS = '/admin/audiencia/segmentos'
 export type FilaDeSegmento = Awaited<ReturnType<typeof SegmentoServicio.listar>>[number]
@@ -50,6 +50,7 @@ export function SegmentosNuevos({ segmentos, filtros }: { segmentos: FilaDeSegme
               return (
                 <FilaDeLista
                   key={s.id}
+                  delante={<Avatar nombre={s.nombre} />}
                   titulo={s.nombre}
                   href={ficha(s.id)}
                   detalle={s.descripcion}

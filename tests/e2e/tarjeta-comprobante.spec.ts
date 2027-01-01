@@ -215,6 +215,16 @@ test.describe('Pago con tarjeta · comprobante visible e imprimible', () => {
     const p = await ctx.newPage()
     await entrarComo(ctx, 'tarjetaAdmin', BASE, e.id)
     await p.goto(`/admin/clientes/${cliente.id}?vista=historial`)
+    if (await conDisenoNuevo(p)) {
+      // Sus recibos viven en «Pagos»: el cobro con tarjeta arriba y su comprobante, con el ticket y el botón de imprimir, debajo.
+      await p.getByRole('link', { name: 'Pagos', exact: true }).last().click()
+      await expect(p.getByRole('region', { name: 'Pagos con tarjeta en línea' })).toContainText('Tarjeta VISA ••••4242 (en la app)')
+      const fila = p.getByRole('region', { name: 'Comprobantes' }).getByRole('row').filter({ hasText: TICKET })
+      await expect(fila).toBeVisible()
+      await expect(fila.getByRole('button', { name: /Imprimir/ }).or(fila.getByRole('link', { name: /Imprimir/ }))).toBeVisible()
+      await ctx.close()
+      return
+    }
     const bloque = p.getByTestId('recibos-tarjeta')
     await expect(bloque).toBeVisible()
     await expect(bloque).toContainText(TICKET)

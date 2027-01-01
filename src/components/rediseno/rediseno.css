@@ -1709,6 +1709,8 @@
   & .emp-casilla input { width: 1.25rem; height: 1.25rem; accent-color: var(--primary); }
   & .emp-form-suelto { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8125rem; max-width: 40rem; }
   & .emp-form-ancho { max-width: none; }
+  /* El botón va detrás de lo que se guarda, y lo que solo ayuda queda debajo. */
+  & .emp-form-orden > [data-al-final] { order: 1; }
   & .emp-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
   & .emp-interruptor { align-items: center; min-height: 2.75rem; font-size: 0.875rem; }
   & .emp-cta.emp-cta { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; min-height: 2.875rem; height: auto; padding: 0.5rem 1rem; border-radius: 1rem; font-family: var(--rd-letra-titulo); font-size: 0.9375rem; font-weight: 700; text-align: center; white-space: normal; }

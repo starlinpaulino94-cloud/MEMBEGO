@@ -17,7 +17,7 @@ import type { SeguimientoConfig } from '@/modules/seguimiento/config'
 import type { ConversionPromo, getSeguimiento, SeguimientoItem } from '@/modules/seguimiento/queries'
 import { FormAccion, type Accion } from '../diario/FormAccion'
 import { Avatar, Cabecera, CampoDia, CampoOpciones, CampoTexto, Cifras, FilaDeLista, Filtros, Opciones, Paginas, SinNada, verExportar } from '../diario/piezas'
-import { Enlace, type Formato } from './piezas'
+import type { Formato } from './piezas'
 import { fichaDeCliente } from './rutas'
 
 export const RUTA_RECOMPENSAS = '/admin/seguimiento'
@@ -41,7 +41,27 @@ function sello(r: SeguimientoItem, umbral: number, ahora: Date): Sello {
 const tasa = (n: number | null) => (n == null ? 'Sin datos' : `${n} %`)
 const ficha = (id: string, ver?: string) => direccion(RUTA_RECOMPENSAS, { recompensa: id, ver })
 
-export function RecompensasNuevas({ datos, promos, filtros, config, paginacion, ahora, puedeRecordar, puedeConfigurar, fecha }: { datos: Datos | null; promos: Promo[]; filtros: Filtros_; config: SeguimientoConfig; paginacion: Paginacion; ahora: Date; puedeRecordar: boolean; puedeConfigurar: boolean; fecha: Formato['fecha'] }) {
+export function RecompensasNuevas({
+  datos,
+  promos,
+  filtros,
+  config,
+  paginacion,
+  ahora,
+  puedeRecordar,
+  puedeConfigurar,
+  fecha,
+}: {
+  datos: Datos | null
+  promos: Promo[]
+  filtros: Filtros_
+  config: SeguimientoConfig
+  paginacion: Paginacion
+  ahora: Date
+  puedeRecordar: boolean
+  puedeConfigurar: boolean
+  fecha: Formato['fecha']
+}) {
   const hay = Object.values(filtros).some(Boolean)
   const k = datos?.kpis
   return (
@@ -71,7 +91,10 @@ export function RecompensasNuevas({ datos, promos, filtros, config, paginacion, 
         <CampoDia nombre="hasta" etiqueta="Hasta" valor={filtros.hasta} />
       </Filtros>
       <Tarjeta>
-        <Opciones etiqueta="Qué recompensas ver" opciones={GRUPOS.map(([v, texto]) => ({ texto, activa: v === (filtros.estado ?? ''), href: direccion(RUTA_RECOMPENSAS, { ...filtros, estado: v }) }))} />
+        <Opciones
+          etiqueta="Qué recompensas ver"
+          opciones={GRUPOS.map(([v, texto]) => ({ texto, activa: v === (filtros.estado ?? ''), href: direccion(RUTA_RECOMPENSAS, { ...filtros, estado: v }) }))}
+        />
         {!datos ? (
           <SinNada>No se pudieron cargar las recompensas. Intenta de nuevo en un momento.</SinNada>
         ) : datos.items.length === 0 ? (
@@ -105,7 +128,25 @@ export function RecompensasNuevas({ datos, promos, filtros, config, paginacion, 
   )
 }
 
-export function FichaDeRecompensa({ r, mensaje, umbral, ahora, puedeRecordar, verCliente, cuando, fecha }: { r: SeguimientoItem; mensaje: string; umbral: number; ahora: Date; puedeRecordar: boolean; verCliente: boolean; cuando: (d: Date) => string; fecha: Formato['fecha'] }) {
+export function FichaDeRecompensa({
+  r,
+  mensaje,
+  umbral,
+  ahora,
+  puedeRecordar,
+  verCliente,
+  cuando,
+  fecha,
+}: {
+  r: SeguimientoItem
+  mensaje: string
+  umbral: number
+  ahora: Date
+  puedeRecordar: boolean
+  verCliente: boolean
+  cuando: (d: Date) => string
+  fecha: Formato['fecha']
+}) {
   const s = sello(r, umbral, ahora)
   const sinUsar = r.estado === 'SIN_USAR'
   const wa = enlaceWhatsApp(r.telefono, mensaje)
@@ -114,8 +155,27 @@ export function FichaDeRecompensa({ r, mensaje, umbral, ahora, puedeRecordar, ve
       <Cabecera titulo={r.cliente} volver={RUTA_RECOMPENSAS}>
         <Badge variant={s.tono}>{s.texto}</Badge>
       </Cabecera>
+      <div className="emp-cols">
+        <Tarjeta id="recompensa-datos" titulo="Datos">
+          <p>
+            {r.promocion}
+            {r.venceAt ? `, vence el ${fecha(r.venceAt)}` : ''}
+          </p>
+        </Tarjeta>
+        {(sinUsar && puedeRecordar) || verCliente ? (
+          <Tarjeta id="recompensa-acciones" titulo="Acciones">
+            <div className="emp-acciones">
+              {sinUsar && puedeRecordar ? (
+                <Ir href={ficha(r.compraId, 'avisar')} variante="default">
+                  Avisarle
+                </Ir>
+              ) : null}
+              {verCliente ? <Ir href={fichaDeCliente(r.clienteId)}>Ver ficha del cliente</Ir> : null}
+            </div>
+          </Tarjeta>
+        ) : null}
+      </div>
       <Tarjeta id="recompensa" titulo="La recompensa">
-        <p>{r.promocion}</p>
         <dl className="emp-lineas">
           <Dato etiqueta="Otorgado">{fecha(r.otorgadoAt)}</Dato>
           <Dato etiqueta="Vence">{r.venceAt ? fecha(r.venceAt) : 'No vence'}</Dato>
@@ -124,7 +184,7 @@ export function FichaDeRecompensa({ r, mensaje, umbral, ahora, puedeRecordar, ve
         </dl>
         <div className="emp-acciones">
           {sinUsar && wa ? (
-            <Button asChild>
+            <Button asChild variant="secondary">
               <a href={wa} target="_blank" rel="noopener noreferrer">
                 Contactar por WhatsApp
               </a>
@@ -137,7 +197,6 @@ export function FichaDeRecompensa({ r, mensaje, umbral, ahora, puedeRecordar, ve
           ) : null}
           {sinUsar && puedeRecordar ? <Ir href={ficha(r.compraId, 'avisar')}>Enviar recordatorio dentro de la app</Ir> : null}
           {sinUsar && r.qrTokenId ? <Ir href={ficha(r.compraId, 'canjear')}>Canjear sin QR</Ir> : null}
-          {verCliente ? <Enlace href={fichaDeCliente(r.clienteId)}>Ver ficha del cliente</Enlace> : null}
         </div>
       </Tarjeta>
     </div>
@@ -195,13 +254,14 @@ export function ConfigurarAvisos({ config, promos }: { config: SeguimientoConfig
   return (
     <div className="emp-pantalla">
       <Cabecera titulo="Configuración del seguimiento" volver={RUTA_RECOMPENSAS} />
-      <FormAccion accion={guardarSeguimientoConfig as Accion} exito="Configuración guardada." volver={RUTA_RECOMPENSAS} boton="Guardar" className="emp-form-suelto emp-form-ancho">
-        <div className="emp-cols">
-          <Tarjeta id="avisos" titulo="Avisos">
-            <label className="emp-li emp-interruptor">
-              <span>Recordatorio automático diario</span>
-              <Switch name="recordatorioAuto" defaultChecked={config.recordatorioAuto} />
-            </label>
+      <FormAccion accion={guardarSeguimientoConfig as Accion} exito="Configuración guardada." volver={RUTA_RECOMPENSAS} boton="Guardar" className="emp-form-suelto emp-form-ancho emp-form-orden">
+        <div className="emp-k emp-form">
+          <h2>Avisos</h2>
+          <label className="emp-li emp-interruptor">
+            <span>Recordatorio automático diario</span>
+            <Switch name="recordatorioAuto" defaultChecked={config.recordatorioAuto} />
+          </label>
+          <div className="emp-dos">
             <label className="emp-fl">
               Recordar cuando falten (días)
               <Input name="recordatorioDiasAntes" type="number" inputMode="numeric" min="1" max="90" required defaultValue={config.recordatorioDiasAntes} />
@@ -210,15 +270,17 @@ export function ConfigurarAvisos({ config, promos }: { config: SeguimientoConfig
               No repetir antes de (días)
               <Input name="recordatorioFrecuenciaDias" type="number" inputMode="numeric" min="1" max="90" required defaultValue={config.recordatorioFrecuenciaDias} />
             </label>
-            <label className="emp-fl">
-              Marcar «Por vencer» cuando falten (días)
-              <Input name="umbralPorVencerDias" type="number" inputMode="numeric" min="1" max="90" required defaultValue={config.umbralPorVencerDias} />
-            </label>
-            <label className="emp-fl">
-              Plantilla del mensaje
-              <Textarea name="plantillaMensaje" maxLength={500} rows={5} required defaultValue={config.plantillaMensaje} />
-            </label>
-          </Tarjeta>
+          </div>
+          <label className="emp-fl">
+            Marcar «Por vencer» cuando falten (días)
+            <Input name="umbralPorVencerDias" type="number" inputMode="numeric" min="1" max="90" required defaultValue={config.umbralPorVencerDias} />
+          </label>
+          <label className="emp-fl">
+            Plantilla del mensaje
+            <Textarea name="plantillaMensaje" maxLength={500} rows={5} required defaultValue={config.plantillaMensaje} />
+          </label>
+        </div>
+        <div className="emp-cols" data-al-final>
           <Tarjeta id="variables" titulo="Variables">
             <p>Se cambian solas por el dato de cada persona.</p>
             <dl className="emp-lineas">
@@ -245,7 +307,25 @@ export function ConfigurarAvisos({ config, promos }: { config: SeguimientoConfig
   )
 }
 
-export function ReporteDeRecompensas({ empresa, periodo, generado, datos, conversion, filtros, paginacion, fecha }: { empresa: string; periodo: string; generado: string; datos: Datos; conversion: ConversionPromo[]; filtros: Filtros_; paginacion: Paginacion; fecha: Formato['fecha'] }) {
+export function ReporteDeRecompensas({
+  empresa,
+  periodo,
+  generado,
+  datos,
+  conversion,
+  filtros,
+  paginacion,
+  fecha,
+}: {
+  empresa: string
+  periodo: string
+  generado: string
+  datos: Datos
+  conversion: ConversionPromo[]
+  filtros: Filtros_
+  paginacion: Paginacion
+  fecha: Formato['fecha']
+}) {
   const k = datos.kpis
   const ruta = `${RUTA_RECOMPENSAS}/imprimir`
   const cifras = [

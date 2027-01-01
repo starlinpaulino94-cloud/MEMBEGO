@@ -68,16 +68,16 @@ export function EditorDeSegmento({ id, nombre = '', descripcion = '', raiz: inic
   }
   const e = conteo.estimacion
   return (
-    <FormAccion accion={guardar} exito={id ? 'Segmento guardado.' : 'Segmento creado.'} volver={id ? undefined : volver} boton={id ? 'Guardar cambios' : 'Crear segmento'} className="emp-form-suelto emp-form-ancho">
+    <FormAccion accion={guardar} exito={id ? 'Segmento guardado.' : 'Segmento creado.'} volver={id ? undefined : volver} cancelar="Cancelar" boton={id ? 'Guardar cambios' : 'Crear segmento'} className="emp-form-suelto emp-form-ancho">
       <div className="emp-cols">
         <section className="emp-k emp-form" aria-labelledby="seg-que">
           <h2 id="seg-que">El segmento</h2>
           <label className="emp-fl">
-            Nombre
-            <Input name="nombre" required maxLength={80} defaultValue={nombre} autoComplete="off" />
+            Nombre del segmento
+            <Input name="nombre" required maxLength={80} placeholder="Ej: Clientes de Punta Cana" defaultValue={nombre} autoComplete="off" />
           </label>
           <label className="emp-fl">
-            Para qué se usa
+            Para qué se usa este segmento
             <Textarea name="descripcion" maxLength={300} rows={2} defaultValue={descripcion} />
           </label>
         </section>
@@ -154,7 +154,7 @@ function Grupo<G extends SegmentoRaiz | GrupoDto>({ grupo, nivel, opciones, alCa
   return (
     <div className={nivel > 0 ? 'emp-grupo' : 'emp-form'} role="group" aria-label={nivel > 0 ? 'Grupo de condiciones' : undefined}>
       <label className="emp-fl">
-        Cómo se combinan
+        Cómo se combinan las condiciones
         <SelectNativo value={grupo.operador} onChange={(e) => alCambiar({ ...grupo, operador: e.target.value as G['operador'] })}>
           {COMBINAR.map(([v, t]) => (
             <option key={v} value={v}>

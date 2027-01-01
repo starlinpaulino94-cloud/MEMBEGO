@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SelectNativo } from '@/components/ui/select-nativo'
@@ -14,10 +15,17 @@ import { Campo } from '../diario/productos/campos'
 import { Cabecera, CampoDia, CampoOpciones, Cifras, Filtros, Paginas, SinNada } from '../diario/piezas'
 import { Copiar } from './Copiar'
 
-
 const n = (x: number) => x.toLocaleString('en-US')
 
-export function AudienciaNueva({ datos, extras, puedeCrear }: { datos: Awaited<ReturnType<typeof getAudienciaEmpresa>> | null; extras: Awaited<ReturnType<typeof getExtrasDeAudiencia>> | null; puedeCrear: boolean }) {
+export function AudienciaNueva({
+  datos,
+  extras,
+  puedeCrear,
+}: {
+  datos: Awaited<ReturnType<typeof getAudienciaEmpresa>> | null
+  extras: Awaited<ReturnType<typeof getExtrasDeAudiencia>> | null
+  puedeCrear: boolean
+}) {
   const mayor = Math.max(...(extras?.semanas ?? []).map((s) => s.total), 1)
   const semana = (dias: number) => (dias === 0 ? 'Esta semana' : dias === 7 ? 'La semana pasada' : `Hace ${dias / 7} semanas`)
   return (
@@ -230,24 +238,32 @@ export function OrigenNuevo({
 export function CrearEnlace({ elegido }: { elegido: string }) {
   return (
     <div className="emp-pantalla">
-      <Cabecera titulo="Enlace para promocionar" volver={RUTA_ORIGEN} />
-      <form action={RUTA_ORIGEN} className="emp-k emp-form">
+      <Cabecera titulo="Crear enlace" volver={RUTA_ORIGEN} />
+      <form action={RUTA_ORIGEN} className="emp-form-suelto">
         <input type="hidden" name="ver" value="qr" />
-        <label className="emp-fl">
-          Canal
-          <SelectNativo name="canal" defaultValue={elegido || 'instagram'}>
-            {CANALES_PREDEFINIDOS.map((c) => (
-              <option key={c} value={c}>
-                {canalLabel(c)}
-              </option>
-            ))}
-            <option value="volante">Volante</option>
-            <option value="personalizado">Canal personalizado</option>
-          </SelectNativo>
-        </label>
-        <Campo etiqueta="Nombre del canal personalizado" nombre="nombre" maxLength={40} placeholder="Ej: feria-auto" nota="Solo si elegiste «Canal personalizado»." />
+        <div className="emp-k emp-form">
+          <h2>Enlace para promocionar</h2>
+          <div className="emp-dos">
+            <label className="emp-fl">
+              Canal
+              <SelectNativo name="canal" defaultValue={elegido || 'instagram'}>
+                {CANALES_PREDEFINIDOS.map((c) => (
+                  <option key={c} value={c}>
+                    {canalLabel(c)}
+                  </option>
+                ))}
+                <option value="volante">Volante</option>
+                <option value="personalizado">Canal personalizado</option>
+              </SelectNativo>
+            </label>
+            <Campo etiqueta="Nombre del canal personalizado" nombre="nombre" maxLength={40} placeholder="Ej: feria-auto" nota="Solo si elegiste «Canal personalizado»." />
+          </div>
+        </div>
         <Button type="submit" className="emp-cta">
           Crear enlace
+        </Button>
+        <Button asChild variant="secondary" className="emp-cta">
+          <Link href={RUTA_ORIGEN}>Cancelar</Link>
         </Button>
       </form>
     </div>

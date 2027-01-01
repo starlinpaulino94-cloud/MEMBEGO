@@ -401,18 +401,18 @@ export function CodigoQr({ c, volver, puedeEmitir }: { c: FichaDelCliente; volve
   }
   return (
     <div className="emp-pantalla">
-      <Cabecera titulo="Código QR" volver={volver} />
+      <Cabecera titulo={`Código QR de ${c.nombre}`} volver={volver}>
+        {token ? <BotonImprimir /> : null}
+      </Cabecera>
       <div className="emp-k emp-codigo">
         {token ? (
           <>
             <ReporteImprimible titulo={c.nombre} className="emp-codigo-hoja">
               <QRDisplay token={token} size={240} />
             </ReporteImprimible>
-            <BotonImprimir />
           </>
         ) : (
           <>
-            <h2>{c.nombre}</h2>
             <p>{m ? 'No tiene un código activo.' : 'No tiene membresía, y el código sale con ella.'}</p>
           </>
         )}
