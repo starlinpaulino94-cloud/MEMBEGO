@@ -79,6 +79,15 @@ estilos, así que ninguna vuelve a envolverse en `PuertaRediseno`; las que aún 
 - **Revertir una visita** pide el permiso `scanner.revertir` (de entrada, dueño y gerente) y un motivo; devuelve el uso una sola vez y deja
   dicho quién y cuándo. No sirve para cupones ni pedidos.
 - **Exportar** baja un CSV que Excel abre. El texto que escribió una persona pasa por `textoCsv`, para que Excel no lo lea como fórmula.
+- **Membresías y clientes** (Planes, Miembros, Ajustar usos, Plantillas, Directorio, Mensajes, Clientes en riesgo, Segmentos, Recompensas,
+  Audiencia y Origen de clientes) vive en `src/components/admin/clientela/`. Cada acción abre su propia pantalla y usa la misma acción del
+  servidor que hoy.
+- **Mensajes** ocupa `/admin/whatsapp`: manda un aviso a un grupo y, si el negocio tiene conversaciones, enseña la bandeja. Apagado, esa
+  dirección sigue llevando a Comunicación.
+- **Segmentos**: contar a cuánta gente llega no funcionaba en ninguno de los dos diseños y ahora sí. Enviar una campaña a un segmento tiene
+  otro fallo que sigue ahí; la pantalla de activar la campaña lo dice.
+- **Peso**: `next.config.ts` reparte los archivos en trozos algo más pequeños (`minChunkSize`) para no repetir piezas. Vale para toda la app,
+  también apagada, y no cambia nada de lo que se ve.
 
 ## Medidas
 

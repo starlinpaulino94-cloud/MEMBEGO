@@ -130,7 +130,7 @@ export function DirectorioNuevo({
               { clave: 'pedidos', encabezado: 'Pedidos', alineacion: 'derecha', celda: (c) => c.pedidos },
               ...(datos.filas[0]!.comprado != null ? [{ clave: 'comprado', encabezado: 'Ha comprado', alineacion: 'derecha' as const, celda: (c: Fila) => dinero(c.comprado ?? 0) }] : []),
               { clave: 'membresia', encabezado: 'Membresía', celda: (c) => (c.conMembresia ? <Badge variant="success">Activa</Badge> : 'No') },
-              { clave: 'ver', encabezado: 'Ver', soloLector: true, celda: (c) => <Enlace href={fichaDeCliente(c.id)}>Ver</Enlace> },
+              { clave: 'ver', encabezado: 'Ver', soloLector: true, celda: (c) => <Enlace href={fichaDeCliente(c.id)}>Ver<span className="sr-only"> a {c.nombre}</span></Enlace> },
             ]}
           />
         )}
