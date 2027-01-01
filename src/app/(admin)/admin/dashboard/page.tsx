@@ -7,13 +7,16 @@ import { requireCompanyContext } from '@/lib/auth/company-context'
 import { ADMIN_SECTIONS, adminSectionForPath } from '@/lib/auth/permissions'
 import { destinoSiSoloProveedora } from '@/modules/supply-v2/permisos'
 import { getOnboardingEmpresa } from '@/modules/empresas/onboarding'
-import { bloquesDelResumen } from '@/modules/admin/resumen/bloques'
+import { bloquesDelResumen, bloquesDelResumenNuevo } from '@/modules/admin/resumen/bloques'
 import { getResumen } from '@/modules/admin/resumen/consultas'
+import { getExtrasDelInicio } from '@/modules/admin/resumen/inicio-nuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { PanelDs } from '@/components/layout/PanelDs'
 import { OnboardingChecklist } from '@/components/admin/OnboardingChecklist'
 import { ResumenPanel } from '@/components/admin/resumen/ResumenPanel'
 import { ComercioResumen } from '@/components/admin/resumen/ComercioResumen'
 import { InventarioResumen } from '@/components/admin/resumen/InventarioResumen'
+import { InicioEmpresa } from '@/components/admin/inicio-nuevo/InicioEmpresa'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,7 +65,9 @@ export default async function AdminDashboard() {
     const seccion = adminSectionForPath(href.split('?')[0])
     return seccion === null || abribles.has(seccion)
   }
-  const bloques = bloquesDelResumen({ puede: (s) => abribles.has(s), conFinanzas, conEmpleados })
+  const permisos = { puede: (s: (typeof ADMIN_SECTIONS)[number]) => abribles.has(s), conFinanzas, conEmpleados }
+  const nuevo = await redisenoEncendido(user.email)
+  const bloques = nuevo ? bloquesDelResumenNuevo(permisos) : bloquesDelResumen(permisos)
 
   const tz = company?.zonaHoraria || TZ_DEFECTO
   const regional = { moneda: company?.moneda ?? 'DOP', idioma: company?.idioma || 'es-DO', zonaHoraria: tz }
@@ -73,6 +78,31 @@ export default async function AdminDashboard() {
   })
   if (!datos) {
     return <p className="text-muted-foreground">No pudimos cargar el panel en este momento. Intenta de nuevo.</p>
+  }
+
+  if (nuevo) {
+    const ahora = new Date()
+    const [gestionarPedidos, crearOferta] = await Promise.all([usuarioPuedeFuncion(user, 'pedidos-membego', 'gestionar'), usuarioPuedeFuncion(user, 'deals', 'crear')])
+    const ofertar = ve('/admin/deals') && crearOferta
+    const extras = await getExtrasDelInicio(
+      companyId,
+      tz,
+      { dinero: conFinanzas, pedidos: ve('/admin/pedidos-membego'), inventario: ve('/admin/inventario'), ofertar, citas: ve('/admin/citas') },
+      ahora
+    )
+    return (
+      <InicioEmpresa
+        nombre={company?.name ?? 'tu negocio'}
+        companyId={companyId}
+        company={regional}
+        ve={ve}
+        puede={{ finanzas: conFinanzas, crearProducto: ve('/admin/catalogo'), crearOferta: ofertar, gestionarPedidos }}
+        datos={datos}
+        extras={extras}
+        onboarding={ve('/admin/perfil') ? onboarding : null}
+        ahora={ahora}
+      />
+    )
   }
 
   const fecha = new Intl.DateTimeFormat(regional.idioma, { dateStyle: 'full', timeZone: tz }).format(new Date())

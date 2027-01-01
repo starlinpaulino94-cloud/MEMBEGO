@@ -151,7 +151,7 @@ test('roles acotados ven sus secciones también con ámbito', () => {
   assert.ok(!supervisor.includes('/admin/campanas'))
 })
 
-test('las claves de contador son exactamente las siete reales', () => {
+test('las claves de contador son exactamente las ocho reales', () => {
   // Las dos del hub (planes activos y canjes de hoy) entraron con el contrato
   // Stitch: conteos baratos y cacheados. Las caras —clientes en riesgo— siguen
   // fuera a propósito; ver la nota de coste en modules/navegacion/badges.ts.
@@ -163,6 +163,8 @@ test('las claves de contador son exactamente las siete reales', () => {
     'colaAtascada',
     'planesActivos',
     'canjesHoy',
+    // Solo la pinta (y la cuenta) el menú del diseño nuevo.
+    'pedidosNuevos',
   ])
 })
 

@@ -123,6 +123,16 @@ const canjesDeHoy = cacheProtegida(
 )
 
 /**
+ * Pedidos que esperan la respuesta del negocio. Solo lo pinta el menú del diseño nuevo, así que solo se cuenta con él
+ * encendido: apagado no cuesta ni una consulta.
+ *
+ * SIN CACHÉ, al revés que los demás: se aceptan desde el Inicio, y un «1» que sigue ahí un minuto después de aceptar parece un
+ * fallo. Es un conteo por el índice (empresa, estado).
+ */
+const pedidosNuevos = (companyId: string): Promise<number> =>
+  conEmpresa(companyId, (tx) => tx.membegoOrder.count({ where: { companyId, status: 'AWAITING_MERCHANT' } }))
+
+/**
  * Los contadores que le corresponden a esta persona.
  *
  * Lo que NO se pide no se cuenta: un administrador de empresa no dispara la
@@ -132,7 +142,8 @@ const canjesDeHoy = cacheProtegida(
  */
 export async function badgesDeNavegacion(
   role: AppRole,
-  companyId: string | null | undefined
+  companyId: string | null | undefined,
+  { conPedidos = false }: { conPedidos?: boolean } = {}
 ): Promise<BadgesNavegacion> {
   const tareas: { clave: ClaveBadge; contar: () => Promise<number> }[] = []
 
@@ -159,6 +170,8 @@ export async function badgesDeNavegacion(
       { clave: 'canjesHoy', contar: () => canjesDeHoy(companyId) }
     )
   }
+
+  if (conPedidos && companyId) tareas.push({ clave: 'pedidosNuevos', contar: () => pedidosNuevos(companyId) })
 
   const resultados = await Promise.allSettled(tareas.map((t) => t.contar()))
 

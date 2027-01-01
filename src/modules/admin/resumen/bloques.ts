@@ -42,6 +42,8 @@ export interface BloquesResumen {
   hoy: BloqueHoy[]
   mes: CifraMes[]
   grafica: TipoGrafica | null
+  /** Solo el diseño nuevo pinta las dos gráficas a la vez; si falta, manda `grafica`. */
+  graficas?: TipoGrafica[]
   /** Qué lleva el bloque «mostrador» de esta persona: los canjes de hoy, las citas de hoy, o los dos. */
   mostrador: { canjes: boolean; citas: boolean }
 }
@@ -75,4 +77,31 @@ export function bloquesDelResumen(p: PermisosResumen): BloquesResumen {
     grafica: puede('scanner') ? 'canjes' : puede('audiencia') ? 'registros' : null,
     mostrador: { canjes: puede('scanner'), citas: puede('citas') },
   }
+}
+
+/**
+ * LOS MISMOS BLOQUES EN EL DISEÑO NUEVO (`docs/rediseno`, Inicio de la empresa): la demo los dibuja todos en una página, así
+ * que aquí no hay tope de tres y cuatro. Los permisos que abren cada uno son exactamente los de arriba. «Interacciones» no
+ * está: los contadores de vistas no guardan fecha y la tarjeta diría «Sin dato».
+ */
+export function bloquesDelResumenNuevo(p: PermisosResumen): BloquesResumen {
+  const { puede } = p
+  const hoy: BloqueHoy[] = []
+  if (puede('pagos')) hoy.push('pagos')
+  if (puede('riesgo')) hoy.push('riesgo')
+  if (puede('scanner') || puede('citas')) hoy.push('mostrador')
+  if (puede('promociones')) hoy.push('promosVencen')
+
+  const mes: CifraMes[] = []
+  if (puede('membresias')) mes.push('membresias')
+  if (puede('scanner')) mes.push('canjes')
+  if (puede('clientes')) mes.push('clientesNuevos')
+  if (puede('audiencia')) mes.push('seguidores')
+  if (puede('promociones')) mes.push('beneficioLider')
+
+  const graficas: TipoGrafica[] = []
+  if (puede('scanner')) graficas.push('canjes')
+  if (puede('audiencia')) graficas.push('registros')
+
+  return { hoy, mes, grafica: graficas[0] ?? null, graficas, mostrador: { canjes: puede('scanner'), citas: puede('citas') } }
 }

@@ -63,6 +63,18 @@ deja como hoy; precios, condiciones y avisos legales salen con la pieza de aviso
 
 La galería de piezas está en `/superadmin/rediseno/piezas` (solo superadministración, y solo con el diseño encendido para esa cuenta).
 
+## El panel de la empresa (fase 6)
+
+`src/app/(admin)/layout.tsx` decide el marco: `MarcoEmpresa` encendido, `AppShell` apagado. Todas las pantallas de `/admin` heredan de ahí los
+estilos, así que ninguna vuelve a envolverse en `PuertaRediseno`; las que aún no se rediseñaron se ven por dentro como hoy.
+
+- **El menú** son nueve grupos y «Aplicaciones» (`ESPACIO_EMPRESA_NUEVO` en `nav-config.ts`). Cada grupo es una entrada y sus pantallas son
+  pestañas. Mismas rutas, permisos y capacidades: `tests/rediseno-empresa.test.ts` compara los dos menús rol por rol.
+- **Quien solo es proveedor de Membego** conserva su menú.
+- **El contador de Pedidos** se cuenta solo con el diseño encendido (`badgesDeNavegacion(…, { conPedidos })`).
+- **El Inicio** pinta cada bloque según el permiso. Quien no puede ver dinero tiene los pedidos abiertos en el sitio de «Vendido hoy».
+- **El mostrador** (`/empleado/…`) sigue como hoy.
+
 ## Medidas
 
 Son las compactas de `GUIA-DISENO.md` (29 de diciembre de 2026) y las vigila `tests/rediseno.test.ts`. Para lo que la guía no lista

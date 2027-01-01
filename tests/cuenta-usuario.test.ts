@@ -43,6 +43,6 @@ test('/cuenta exige sesión para cualquier rol y es de la persona que la abre', 
 
 test('los tres paneles le pasan el nombre al menú (y no el correo como identidad)', () => {
   for (const f of ['src/app/(admin)/layout.tsx', 'src/app/(empleado)/layout.tsx', 'src/app/(superadmin)/layout.tsx']) {
-    assert.match(leer(f), /userName=\{await nombreDeMiCuenta\(user\.metadata\.dbUserId\)\}/, f)
+    assert.match(leer(f), /userName(?:=\{|: )await nombreDeMiCuenta\(user\.metadata\.dbUserId\)/, f)
   }
 })
