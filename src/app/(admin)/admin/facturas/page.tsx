@@ -17,7 +17,7 @@ import { ComprobantesTabla } from '@/components/facturas/ComprobantesTabla'
 import { ComprobantesNuevos, FichaDeComprobante, RUTA_COMPROBANTES } from '@/components/admin/diario/comprobantes/ComprobantesNuevos'
 import { VistaPrevia } from '@/components/admin/diario/comprobantes/VistaPrevia'
 import { Exportar, POR_PAGINA } from '@/components/admin/diario/piezas'
-import { formatMoney } from '@/lib/format'
+import { formatMoneyExacto } from '@/lib/format'
 import { direccion, texto } from '@/modules/admin/diario/nucleo'
 import { zonaDeEmpresa } from '@/modules/empresas/hoy'
 import { getRegionalPrefs } from '@/modules/empresas/regional'
@@ -201,7 +201,7 @@ async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<st
   if (sp.ver === 'exportar') return <div className="emp-pantalla"><Exportar volver={direccion(RUTA_COMPROBANTES, filtros)} destino={`${RUTA_COMPROBANTES}/export`} filtros={filtros} /></div>
   const [prefs, zona] = await Promise.all([getRegionalPrefs(companyId), zonaDeEmpresa(companyId)])
   const ahora = new Date()
-  const dinero = (n: number) => formatMoney(n, prefs)
+  const dinero = (n: number) => formatMoneyExacto(n, prefs)
   const cuando = (d: Date) => cuandoCorto(d, ahora)
 
   const id = texto(sp.comprobante)

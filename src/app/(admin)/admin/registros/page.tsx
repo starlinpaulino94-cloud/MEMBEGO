@@ -34,7 +34,7 @@ import { leerPaginacion } from '@/lib/paginacion'
 import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
 import { Tabla } from '@/components/ui/tabla'
 import { EstadoChip, type TonoEstado } from '@/components/ui/estado-chip'
-import { formatMoney, formatRD } from '@/lib/format'
+import { formatMoneyExacto, formatRD } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 
@@ -347,7 +347,7 @@ async function DisenoNuevo({ companyId, empresa, zona, sp }: { companyId: string
   if (sp.ver === 'exportar') return <div className="emp-pantalla"><Exportar volver={direccion(RUTA_MOVIMIENTOS, filtros)} destino={`${RUTA_MOVIMIENTOS}/export`} filtros={filtros} /></div>
   const prefs = companyId ? await getRegionalPrefs(companyId) : undefined
   const ahora = new Date()
-  const dinero = (n: number) => (prefs ? formatMoney(n, prefs) : formatRD(n))
+  const dinero = (n: number) => (prefs ? formatMoneyExacto(n, prefs) : formatRD(n))
   const cuando = (d: Date) => cuandoCorto(d, ahora)
 
   const id = texto(sp.movimiento)

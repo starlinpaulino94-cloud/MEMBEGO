@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { formatMoneyExacto } from '../src/lib/format'
 import { colorDePersona, COLORES_DE_PERSONA, dia, direccion, enFrase, entreDias, GRUPOS_DE_PEDIDOS, iniciales, texto } from '../src/modules/admin/diario/nucleo'
 import { armarCsv, textoCsv } from '../src/lib/csv'
 import { FUNCIONES_POR_SECCION } from '../src/lib/auth/funciones'
@@ -224,4 +225,13 @@ test('cada pantalla del trabajo diario entra por el interruptor', () => {
   for (const r of ['pedidos-membego', 'pedidos-membego/[pedidoId]', 'scanner', 'scanner/visitas', 'pagos', 'registros', 'facturas', 'catalogo', 'catalogo/nuevo', 'catalogo/[id]']) {
     assert.match(leer(`src/app/(admin)/admin/${r}/page.tsx`), /await redisenoEncendido\(/, r)
   }
+})
+
+test('el dinero del panel no se redondea: los centavos salen cuando los hay', () => {
+  const ver = (n: number | string) => formatMoneyExacto(n, { moneda: 'DOP', idioma: 'es-DO' })
+  assert.deepEqual([650, '650.50', 0.4, '-50', 1234.999].map(ver), ['RD$650', 'RD$650.50', 'RD$0.40', '-RD$50', 'RD$1,235'])
+  const carpeta = 'src/components/admin/diario'
+  const pantallas = readdirSync(carpeta, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx')).map((f) => `${carpeta}/${f}`)
+  assert.ok(pantallas.length > 10)
+  for (const f of [...pantallas, 'src/components/admin/inicio-nuevo/PedidosPorAtender.tsx']) assert.doesNotMatch(leer(f), /\bformatMoney\(/, `${f}: usa formatMoneyExacto`)
 })

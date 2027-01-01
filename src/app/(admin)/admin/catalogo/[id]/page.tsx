@@ -25,7 +25,7 @@ import { CategoriasPanel } from '@/components/catalogo/CategoriasPanel'
 import { PanoramaComercial } from '@/components/catalogo/PanoramaComercial'
 import type { VarianteVista } from '@/components/catalogo/VarianteForm'
 import { FichaDeProducto, PantallaDeCategoria, PantallaDeVariante, type DatosDeFicha } from '@/components/admin/diario/productos/FichaDeProducto'
-import { formatMoney } from '@/lib/format'
+import { formatMoneyExacto } from '@/lib/format'
 import { pestanaDe } from '@/modules/catalog/producto-nuevo'
 import { extrasDelProductoEnTx, sucursalesActivasEnTx } from '@/modules/comercio/productos-nuevo'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
@@ -293,7 +293,7 @@ async function DisenoNuevo({ companyId, id, sp }: { companyId: string; id: strin
       p={p}
       puede={{ editar, publicar, archivar, variante, inventario, ofertas: ofertas && conDeals && !deSupply, pedidos: pedidos && conPedidos }}
       pestana={sp.ver === 'variante' ? 'variantes' : pestanaDe(sp.ver)}
-      dinero={(monto) => formatMoney(monto, { moneda: item.currency, idioma })}
+      dinero={(monto) => formatMoneyExacto(monto, { moneda: item.currency, idioma })}
       ahora={new Date()}
     />
   )

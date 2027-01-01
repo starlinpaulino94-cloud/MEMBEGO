@@ -2,7 +2,7 @@ import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
 import { Badge } from '@/components/ui/badge'
 import { Tabla, type Columna } from '@/components/ui/tabla'
-import { formatMoney } from '@/lib/format'
+import { formatMoneyExacto } from '@/lib/format'
 import type { Paginacion } from '@/lib/paginacion'
 import type { Parametros } from '@/modules/admin/diario/nucleo'
 import { ETIQUETA_ESTADO, ETIQUETA_TIPO } from '@/modules/catalog/formato'
@@ -29,7 +29,7 @@ export function ProductosNuevos({
   puede: { crear: boolean; publicar: boolean; editar: boolean }
 }) {
   const hay = Object.values(filtros).some(Boolean)
-  const dinero = (monto: string, moneda: string) => formatMoney(monto, { moneda, idioma })
+  const dinero = (monto: string, moneda: string) => formatMoneyExacto(monto, { moneda, idioma })
 
   const publicados: Columna<FilaDeProducto>[] = [
     {

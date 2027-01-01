@@ -168,8 +168,8 @@ async function altaEnElNuevo(p: Page): Promise<string> {
   await p.getByRole('link', { name: 'Editar la variante Premium' }).click()
   await p.getByRole('button', { name: 'Quitar la variante Premium' }).click()
   await p.getByRole('alertdialog').or(p.getByRole('dialog')).getByRole('button', { name: 'Quitar variante' }).click()
-  await expect(fila('Única')).toBeVisible({ timeout: 15_000 })
-  await expect(fila('Premium')).toHaveCount(0)
+  await expect(fila('Premium')).toHaveCount(0, { timeout: 15_000 })
+  await expect(fila('Estándar')).toContainText('RD$650.50')
 
   // ── Categoría: al crearla desde el producto, queda puesta ─────────────
   await p.goto(urlItem)

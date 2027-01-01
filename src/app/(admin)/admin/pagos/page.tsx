@@ -6,7 +6,7 @@ import { ADMIN_ROLES } from '@/types'
 import { puedeFuncion, requireRole } from '@/lib/auth/guards'
 import { requireCompanyContext } from '@/lib/auth/company-context'
 import { getRegionalPrefs } from '@/modules/empresas/regional'
-import { formatMoney } from '@/lib/format'
+import { formatMoney, formatMoneyExacto } from '@/lib/format'
 import { leerPaginacion } from '@/lib/paginacion'
 import { Card } from '@/components/ui/card'
 import { PageHeader } from '@/components/ui/page-header'
@@ -160,7 +160,7 @@ async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<st
     nota,
   }
   const ahora = new Date()
-  const comun = { permisos, dinero: (n: number) => formatMoney(n, prefs) }
+  const comun = { permisos, dinero: (n: number) => formatMoneyExacto(n, prefs) }
   const cuando = (d: Date) => cuandoCorto(d, ahora)
 
   const clave = texto(sp.pago)

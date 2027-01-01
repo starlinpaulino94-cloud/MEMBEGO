@@ -5,7 +5,7 @@ import { Dato, Fila, Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
 import { ComprobanteLink } from '@/components/pagos/ComprobanteLink'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { formatMoney } from '@/lib/format'
+import { formatMoneyExacto } from '@/lib/format'
 import { siguientePaso } from '@/modules/admin/resumen/inicio-nuevo-nucleo'
 import { leerNotaDelPedido } from '@/modules/checkout/domain'
 import { ESTADOS_AJUSTABLES, ESTADOS_CANCELABLES, ESTADOS_CON_PAGO_REGISTRABLE } from '@/modules/orders/domain'
@@ -49,7 +49,7 @@ export function PedidoNuevo({
   comision: string | null
 }) {
   const ficha = `${RUTA}/${p.id}`
-  const dinero = (monto: string) => formatMoney(monto, { moneda: p.currency, idioma })
+  const dinero = (monto: string) => formatMoneyExacto(monto, { moneda: p.currency, idioma })
   const nota = leerNotaDelPedido(p.notes)
   const puede = {
     ajuste: permisos.gestionar && ESTADOS_AJUSTABLES.includes(p.status),

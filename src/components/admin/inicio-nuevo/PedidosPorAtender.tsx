@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { Badge } from '@/components/ui/badge'
 import { Tabla, type Columna } from '@/components/ui/tabla'
-import { formatMoney } from '@/lib/format'
+import { formatMoneyExacto } from '@/lib/format'
 import { siguientePaso } from '@/modules/admin/resumen/inicio-nuevo-nucleo'
 import type { FilaDePedido } from '@/modules/orders/fila-empresa'
 import { cuandoCorto, ESTADO_PARA_EL_CLIENTE } from '@/modules/orders/formato'
@@ -47,7 +47,7 @@ export function columnasDePedidos({ idioma, ahora, puedeGestionar, puedeEscanear
       ),
     },
     { clave: 'entrega', encabezado: 'Entrega', valor: (p) => `Recoge en ${p.sucursal}` },
-    { clave: 'total', encabezado: 'Total', alineacion: 'derecha', celda: (p) => <b>{formatMoney(p.total, { moneda: p.moneda, idioma })}</b> },
+    { clave: 'total', encabezado: 'Total', alineacion: 'derecha', celda: (p) => <b>{formatMoneyExacto(p.total, { moneda: p.moneda, idioma })}</b> },
     {
       clave: 'estado',
       encabezado: 'Estado',
