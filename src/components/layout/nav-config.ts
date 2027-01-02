@@ -202,6 +202,8 @@ export interface NavPestana {
   prefijos?: readonly string[]
   /** Contador real al lado de la pestaña. Solo lo pinta el menú nuevo. */
   badge?: ClaveBadge
+  /** La pestaña que ya enseña lo de esta. A quien ve aquella no se le pinta esta; quien solo tiene esta, la conserva. */
+  dentroDe?: string
 }
 
 export interface NavLink {
@@ -992,6 +994,7 @@ type DeclaracionPestana =
       keywords?: readonly string[]
       prefijos?: readonly string[]
       badge?: ClaveBadge
+      dentroDe?: string
     }
 
 /** La pestaña a partir del catálogo de destinos: lo que no se declara aquí se hereda de la entrada de menú que era. */
@@ -1018,6 +1021,7 @@ function comoPestana(decl: DeclaracionPestana, capacidadDelModulo?: CapacidadNav
     ],
     prefijos: d.prefijos,
     ...(d.badge ? { badge: d.badge } : {}),
+    ...(d.dentroDe ? { dentroDe: d.dentroDe } : {}),
   }
 }
 
@@ -1438,7 +1442,7 @@ const ESPACIO_EMPRESA_NUEVO: Workspace = {
           description: 'Campañas, portada, publicaciones, avisos y programas para que vuelvan.',
           pestanas: [
             '/admin/campanas',
-            { href: '/admin/audiencia/campanas', label: 'Campañas segmentadas', keywords: ['dirigidas', 'segmentadas'] },
+            { href: '/admin/audiencia/campanas', label: 'Campañas segmentadas', keywords: ['dirigidas', 'segmentadas'], dentroDe: '/admin/campanas' },
             { href: '/admin/personalizacion/portada', label: 'Portada', keywords: ['banner', 'portada'] },
             '/admin/publicaciones',
             '/admin/notificaciones',
@@ -2512,11 +2516,14 @@ export function pestanasDeModulo(pathname: string, ctx: ContextoNav): BarraDeMod
   const m = mejorCoincidencia(pathname, ctx)
   const item = m?.item
   if (!item || !item.pestanas || item.sinBarra || item.pestanas.length < 2) return null
-  const actual = pestanaDeRuta(item, pathname)
-  if (!actual) return null
+  const deLaRuta = pestanaDeRuta(item, pathname)
+  if (!deLaRuta) return null
+  const todas = item.pestanas
+  const contiene = (p: NavPestana) => todas.find((o) => o.href === p.dentroDe)
+  const actual = contiene(deLaRuta) ?? deLaRuta
   return {
     modulo: item.label,
-    pestanas: item.pestanas.map((p) => ({ label: p.label, href: p.href, activa: p === actual, ...(p.badge ? { badge: p.badge } : {}) })),
+    pestanas: todas.filter((p) => !contiene(p)).map((p) => ({ label: p.label, href: p.href, activa: p === actual, ...(p.badge ? { badge: p.badge } : {}) })),
   }
 }
 

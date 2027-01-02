@@ -12,6 +12,8 @@ export interface Respuesta {
   ok?: boolean
   success?: unknown
   error?: string
+  /** Lo que de verdad pasó, cuando el texto depende del resultado («Se enviaron 12 avisos»). Si no viene, se dice `exito`. */
+  mensaje?: string
 }
 export type Accion = (previo: Respuesta, datos: FormData) => Promise<Respuesta>
 
@@ -25,6 +27,7 @@ export function FormAccion({
   boton,
   volver,
   cancelar,
+  atras = volver,
   peligro,
   suave,
   className = 'emp-k emp-form',
@@ -35,8 +38,9 @@ export function FormAccion({
   boton: string
   /** A dónde va cuando sale bien. Sin él, se queda y se actualiza. */
   volver?: string
-  /** El texto del botón para no hacerlo; lleva a `volver`. */
+  /** El texto del botón para no hacerlo; lleva a `atras`, que si no se dice es `volver`. */
   cancelar?: string
+  atras?: string
   peligro?: boolean
   suave?: boolean
   className?: string
@@ -47,7 +51,7 @@ export function FormAccion({
     const r = await accion(previo, datos)
     // Aquí y no en un efecto: si lo que se borró o se vendió era esta misma pantalla, el formulario ya no está para avisar.
     if (!r.error) {
-      toast.success(exito)
+      toast.success(r.mensaje ?? exito)
       if (volver) router.push(volver)
       router.refresh()
     }
@@ -75,9 +79,9 @@ export function FormAccion({
         {enviando ? <Loader2 className="animate-spin" aria-hidden /> : null}
         {boton}
       </Button>
-      {cancelar && volver ? (
+      {cancelar && atras ? (
         <Button asChild variant="secondary" className="emp-cta">
-          <Link href={volver}>{cancelar}</Link>
+          <Link href={atras}>{cancelar}</Link>
         </Button>
       ) : null}
     </form>

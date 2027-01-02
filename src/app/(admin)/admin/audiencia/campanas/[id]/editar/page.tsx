@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
 import { CampanaDirigidaService } from '@/modules/geo/segmentacion/campanas'
@@ -10,6 +10,9 @@ import { getRegionalPrefs } from '@/modules/empresas/regional'
 import CampanaForm from '@/components/audiencia/CampanaForm'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
+import { FormularioDeCampana } from '@/components/admin/marketing/FormularioDeCampana'
+import { canalesComoValor } from '@/modules/admin/marketing/nucleo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,7 +34,33 @@ export default async function EditarCampanaPage({ params }: Props) {
   ])
   const zona = zonaSegura(prefs?.zonaHoraria)
   if (!campana) notFound()
+  const nuevo = await redisenoEncendido(user.email)
+  // Salió del borrador mientras se editaba: a su ficha, que dice cómo está.
+  if (campana.estado !== 'BORRADOR' && nuevo) redirect(`/admin/audiencia/campanas/${campana.id}`)
   if (campana.estado !== 'BORRADOR') notFound()
+  if (nuevo) {
+    return (
+      <FormularioDeCampana
+        id={campana.id}
+        valores={{
+          nombre: campana.nombre,
+          mensaje: campana.mensaje,
+          canales: canalesComoValor(campana.canales),
+          dia: campana.programadaEn ? ymdEnTz(campana.programadaEn, zona) : '',
+          hora: campana.programadaEn ? hmEnTz(campana.programadaEn, zona) : '',
+          maxPorDia: campana.maxPorDia ?? 1,
+          maxPorSemana: campana.maxPorSemana ?? 2,
+          prioridad: campana.prioridad,
+          segmentoId: campana.segmentId ?? '',
+          sucursalId: campana.sucursalId ?? '',
+          radioKm: campana.radioKm,
+        }}
+        // El que ya tiene se queda en la lista aunque esté archivado: si no, guardar lo cambiaría sin avisar.
+        segmentos={segmentos.filter((s) => s.estado !== 'ARCHIVADO' || s.id === campana.segmentId)}
+        sucursales={opciones.sucursales.map((s) => ({ id: s.id, nombre: s.label }))}
+      />
+    )
+  }
 
   return (
     <div className="space-y-6">

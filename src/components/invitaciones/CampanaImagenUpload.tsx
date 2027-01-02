@@ -12,7 +12,7 @@ import { Crop, ImageIcon, Loader2, Trash2, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { uniqueFileName } from '@/lib/storage'
-import { rutaCampana } from '@/lib/storage-rutas'
+import { rutaCampana, rutaPublicacion } from '@/lib/storage-rutas'
 import { Button } from '@/components/ui/button'
 import { type FormatoImagen } from '@/lib/imagen/formatos'
 import { useEditorDeImagen } from '@/components/imagen/useEditorDeImagen'
@@ -28,6 +28,7 @@ export function CampanaImagenUpload({
   currentUrl,
   label,
   formato,
+  de = 'campana',
 }: {
   /** Nombre del hidden input (imagenUrl | bannerUrl). */
   name: string
@@ -42,6 +43,8 @@ export function CampanaImagenUpload({
   label: string
   /** El formato ÚNICO de esta imagen (de `FORMATOS`): el editor encuadra a su proporción y la sube a su tamaño. */
   formato: FormatoImagen
+  /** De qué es la imagen: decide su carpeta. `campanaId` es entonces el id de esa publicación. */
+  de?: 'campana' | 'publicacion'
 }) {
   const [url, setUrl] = useState(currentUrl ?? '')
   const [uploading, setUploading] = useState(false)
@@ -66,7 +69,7 @@ export function CampanaImagenUpload({
     try {
       const supabase = createClient()
       const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
-      const path = rutaCampana(companyId, campanaId, uniqueFileName(ext))
+      const path = (de === 'publicacion' ? rutaPublicacion : rutaCampana)(companyId, campanaId, uniqueFileName(ext))
       const { error } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: true })
       if (error) throw error
       const { data } = supabase.storage.from(BUCKET).getPublicUrl(path)

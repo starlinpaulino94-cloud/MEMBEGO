@@ -32,6 +32,9 @@ import {
   Zap,
   CheckCircle2,
 } from 'lucide-react'
+import { CambiarPlantilla, FichaDePlantilla, pasoPosible } from '@/components/admin/marketing/Plantillas'
+import { getInstaladas } from '@/modules/admin/marketing/automatizaciones'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,8 +45,10 @@ export const dynamic = 'force-dynamic'
  */
 export default async function EstrategiaDetallePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | undefined>>
 }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = user.metadata.companyId
@@ -51,6 +56,11 @@ export default async function EstrategiaDetallePage({
 
   const playbook = getPlaybook(id)
   if (!playbook) notFound()
+  if (companyId && (await redisenoEncendido(user.email))) {
+    const { ver } = await searchParams
+    const i = (await getInstaladas(companyId, new Date())).find((x) => x.plantilla === playbook.id)
+    return pasoPosible(ver, i) ? <CambiarPlantilla p={playbook} i={i} paso={ver} /> : <FichaDePlantilla p={playbook} i={i} />
+  }
 
   const instalada = companyId
     ? await conEmpresa(companyId,

@@ -23,6 +23,8 @@ import {
 
 import { leerPaginacion } from '@/lib/paginacion'
 import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
+import { ListaDeCampanas } from '@/components/admin/marketing/ListaDeCampanas'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,6 +48,7 @@ export default async function CampanasPage({
   if (!companyId) {
     return <SinEmpresaActiva seccion="tus campañas" />
   }
+  if (await redisenoEncendido(user.email)) return <ListaDeCampanas ruta="/admin/campanas" companyId={companyId} sp={sp} />
 
   let campanas: Awaited<ReturnType<typeof query>> = []
   let total = 0

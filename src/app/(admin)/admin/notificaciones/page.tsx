@@ -7,6 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { StatusBanner } from '@/components/ui/status-banner'
+import { NotificacionesNuevas } from '@/components/admin/marketing/Notificaciones'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,6 +47,7 @@ export default async function NotificacionesEmpresaPage() {
     console.error('[admin-notificaciones]', e)
     loadError = true
   }
+  if (await redisenoEncendido(user.email)) return <NotificacionesNuevas conteos={loadError ? null : conteos} planes={planes} />
 
   return (
     <div className="space-y-6">

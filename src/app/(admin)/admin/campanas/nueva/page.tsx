@@ -1,11 +1,15 @@
 import { requireRole } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
 import { CampanaForm } from '@/components/admin/CampanaForm'
+import { PantallaDeGrupos } from '@/components/admin/marketing/ListaDeCampanas'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import Link from 'next/link'
 import { PageHeader } from '@/components/ui/page-header'
 
 export default async function NuevaCampanaPage() {
-  await requireRole(ADMIN_ROLES)
+  const user = await requireRole(ADMIN_ROLES)
+  const companyId = user.metadata.companyId
+  if (companyId && (await redisenoEncendido(user.email))) return <PantallaDeGrupos companyId={companyId} />
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-6">
       <PageHeader

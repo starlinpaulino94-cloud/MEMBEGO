@@ -5,6 +5,9 @@ import { resolveCompanyId } from '@/lib/auth/company-context'
 import { PostForm } from '@/components/admin/PostForm'
 import Link from 'next/link'
 import { PageHeader } from '@/components/ui/page-header'
+import { FormularioDePublicacion } from '@/components/admin/marketing/FormularioDePublicacion'
+import { getCampanasParaElegir } from '@/modules/admin/marketing/publicaciones'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,6 +15,7 @@ export default async function NuevaPublicacionPage() {
   const user = await requireRole(ADMIN_ROLES)
   // Empresa activa del selector (respeta la selección del superadmin).
   const companyId = await resolveCompanyId(user)
+  if (companyId && (await redisenoEncendido(user.email))) return <FormularioDePublicacion companyId={companyId} campanas={await getCampanasParaElegir(companyId)} />
 
   const campanas = companyId
     ? await conEmpresa(companyId,

@@ -5,6 +5,9 @@ import type { PostTipo } from '@prisma/client'
 import { requireSection } from '@/lib/auth/guards'
 import { resolveCompanyId } from '@/lib/auth/company-context'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
+import { zonaSegura } from '@/lib/zona-horaria'
+import { utcDesdeLocal } from '@/modules/citas/disponibilidad'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
 import { notificarSeguidoresEmpresa } from '@/modules/notificaciones/service'
 
 // F3.3: CRUD de publicaciones de empresa (eventos, noticias, beneficios).
@@ -24,7 +27,14 @@ const TIPO_NOTIF: Record<PostTipo, { titulo: string }> = {
   BENEFICIO: { titulo: '¡Nuevo beneficio para miembros!' },
 }
 
-function parsePost(formData: FormData) {
+/** «2027-01-10T18:00», sin zona, es la hora del NEGOCIO: leída con la del servidor, un evento de las 6 salía a las 2. */
+async function fechaDelEvento(raw: string, companyId: string): Promise<Date | null> {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2})?$/.exec(raw)
+  const fecha = m ? utcDesdeLocal(m[1]!, m[2]!, zonaSegura((await getRegionalPrefs(companyId))?.zonaHoraria)) : raw ? new Date(raw) : null
+  return fecha && !Number.isNaN(fecha.getTime()) ? fecha : null
+}
+
+async function parsePost(formData: FormData, companyId: string) {
   const tipo = String(formData.get('tipo') ?? '') as PostTipo
   const titulo = String(formData.get('titulo') ?? '').trim()
   const contenido = String(formData.get('contenido') ?? '').trim()
@@ -33,7 +43,7 @@ function parsePost(formData: FormData) {
   const campanaRaw = String(formData.get('campanaId') ?? '').trim()
   const campanaId = campanaRaw && campanaRaw !== 'none' ? campanaRaw : null
   const fechaEventoRaw = String(formData.get('fechaEvento') ?? '').trim()
-  const fechaEvento = fechaEventoRaw ? new Date(fechaEventoRaw) : null
+  const fechaEvento = await fechaDelEvento(fechaEventoRaw, companyId)
 
   if (!TIPOS.includes(tipo)) return { error: 'Tipo de publicación inválido.' as const }
   if (!titulo || !contenido) {
@@ -90,7 +100,7 @@ export async function crearPost(
     (await resolveCompanyId(user, formData)) ?? ''
   if (!companyId) return { error: 'Empresa requerida.' }
 
-  const parsed = parsePost(formData)
+  const parsed = await parsePost(formData, companyId)
   if ('error' in parsed) return { error: parsed.error }
 
   const campanaError = await validarCampana(parsed.data.campanaId, companyId)
@@ -129,9 +139,6 @@ export async function actualizarPost(
   const id = String(formData.get('id') ?? '')
   if (!id) return { error: 'Publicación no especificada.' }
 
-  const parsed = parsePost(formData)
-  if ('error' in parsed) return { error: parsed.error }
-
   const activo = String(formData.get('activo') ?? 'true') === 'true'
 
   try {
@@ -149,6 +156,8 @@ export async function actualizarPost(
       return { error: 'No autorizado.' }
     }
 
+    const parsed = await parsePost(formData, post.companyId)
+    if ('error' in parsed) return { error: parsed.error }
     const campanaError = await validarCampana(parsed.data.campanaId, post.companyId)
     if (campanaError) return { error: campanaError }
 

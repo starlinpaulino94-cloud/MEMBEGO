@@ -11,6 +11,8 @@ import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { Megaphone, Plus } from 'lucide-react'
+import { ListaDeCampanas } from '@/components/admin/marketing/ListaDeCampanas'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,10 +39,11 @@ const VARIANTE_ESTADO: Record<string, 'default' | 'secondary' | 'outline' | 'des
   FINALIZADA: 'outline',
 }
 
-export default async function CampanasPage() {
+export default async function CampanasPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = user.metadata.companyId
   if (!companyId) return <SinEmpresaActiva seccion="tus campañas dirigidas" />
+  if (await redisenoEncendido(user.email)) return <ListaDeCampanas ruta="/admin/audiencia/campanas" companyId={companyId} sp={await searchParams} />
 
   const timeZone = zonaSegura((await getRegionalPrefs(companyId))?.zonaHoraria)
   let campanas: Awaited<ReturnType<typeof CampanaDirigidaService.listar>> = []

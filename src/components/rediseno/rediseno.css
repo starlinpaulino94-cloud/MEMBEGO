@@ -1735,6 +1735,9 @@
   & .emp-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.8125rem), 1fr)); gap: 0.8125rem; }
   & .emp-fotos li { display: grid; gap: 0.625rem; align-content: start; }
   & .emp-fotos .emp-foto { height: 8.375rem; border-radius: 1rem; }
+  & .emp-fotos[data-tarjetas] > li { grid-template-rows: auto 1fr auto; gap: 0.5rem; padding: 0.5rem; border-radius: 1.4375rem; background: var(--card); }
+  & .emp-fotos[data-tarjetas] > li > :not(.emp-foto) { margin-inline: 0.25rem; }
+  & .emp-fotos[data-tarjetas] .emp-entre { align-items: center; }
   /* ── Membresías y clientes ── */
   & .emp-precio { font-family: var(--rd-letra-titulo); font-size: 1.1875rem; font-weight: 800; letter-spacing: -0.02em; }
   & .emp-entre { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; }
