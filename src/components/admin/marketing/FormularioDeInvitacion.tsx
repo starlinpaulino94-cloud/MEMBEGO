@@ -23,8 +23,8 @@ const TIPOS = [
   ['UPGRADE', 'Mejora de plan'],
 ] as const
 type Promocion = { id: string; titulo: string }
-const PRIMARIO = '#6366f1'
-const SECUNDARIO = '#8b5cf6'
+/** Una campaña nueva empieza con los dos primeros colores de la paleta, que se leen bien con letra blanca. */
+const [PRIMARIO = '', SECUNDARIO = ''] = paletaDelPlan('').map((c) => c.valor)
 
 function Premio({ prefijo, v, promociones }: { prefijo: string; v: PremioDeInvitacion; promociones: Promocion[] }) {
   return (

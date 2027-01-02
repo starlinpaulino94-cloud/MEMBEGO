@@ -84,10 +84,15 @@ estilos, así que ninguna vuelve a envolverse en `PuertaRediseno`; las que aún 
   servidor que hoy.
 - **Mensajes** ocupa `/admin/whatsapp`: manda un aviso a un grupo y, si el negocio tiene conversaciones, enseña la bandeja. Apagado, esa
   dirección sigue llevando a Comunicación.
-- **Segmentos**: contar a cuánta gente llega no funcionaba en ninguno de los dos diseños y ahora sí. Enviar una campaña a un segmento tiene
-  otro fallo que sigue ahí; la pantalla de activar la campaña lo dice.
-- **Peso**: `next.config.ts` reparte los archivos en trozos algo más pequeños (`minChunkSize`) para no repetir piezas. Vale para toda la app,
-  también apagada, y no cambia nada de lo que se ve.
+- **Segmentos**: contar a cuánta gente llega no funcionaba en ninguno de los dos diseños y ahora sí.
+- **Marketing** (Campañas, Portada, Publicaciones, Notificaciones, Automatizaciones, Invita y gana, Reglas de recompensa, Ruleta y Regalos
+  entre clientes) vive en `src/components/admin/marketing/`. «Campañas» junta las que envían un mensaje a un segmento y las que agrupan
+  promociones. «Portada» solo sale si la empresa tiene el editor de inicio.
+- **Campañas a un segmento**: antes quedaban «activas» sin enviarse a nadie. Ahora se envían, al activarlas o a la hora programada
+  (`/api/cron/campanas`, cada 30 minutos), solo a quien aceptó recibir publicidad y una sola vez por persona. Vale también apagado.
+- **Peso**: `next.config.ts` reparte los archivos en trozos algo más pequeños (`minChunkSize`) y `PiezasDelPanel.tsx` carga con el marco del
+  panel las piezas que usa casi toda página, en vez de copiarlas en cada una. Medido el 2027-01-02 con la 6.4 dentro: 9563 → 9031 KB. Vale
+  también apagado y no cambia nada de lo que se ve.
 
 ## Medidas
 

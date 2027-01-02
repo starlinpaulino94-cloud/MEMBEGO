@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Cake, Clock, UserX, ShieldCheck, LayoutTemplate } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ADMIN_ROLES } from '@/types'
-import { requireRole } from '@/lib/auth/guards'
+import { requireRole, puedeSeccion } from '@/lib/auth/guards'
 import { EjecutarAutomatizaciones } from '@/components/admin/EjecutarAutomatizaciones'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -168,11 +168,12 @@ async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<st
     const actividad = await getActividadDeReglas(companyId, mes).catch(fallo('actividad'))
     return <FichaDeRegla r={regla} actividad={actividad?.[regla.clave] ?? null} cuando={(d) => d.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short', timeZone: zona })} />
   }
-  const [actividad, instaladas, canales, whatsapp] = await Promise.all([
+  const [actividad, instaladas, canales, whatsapp, abreIntegraciones] = await Promise.all([
     getActividadDeReglas(companyId, mes).catch(fallo('actividad')),
     getInstaladas(companyId, mes).catch(fallo('instaladas')),
     canalesDeEmpresa(companyId).catch(fallo('canales')),
     entradaDeCatalogo(companyId, 'whatsapp').catch(fallo('whatsapp')),
+    puedeSeccion('integraciones'),
   ])
   const filtros = { q: texto(sp.q) || undefined, estado: texto(sp.estado) || undefined }
   const busca = normalizarBusqueda(filtros.q ?? '')
@@ -189,7 +190,18 @@ async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<st
       paginacion={leerPaginacion(sp, POR_PAGINA)}
       pendientes={(canales ?? [])
         .filter((c) => c.estado === 'no_configurado')
-        .map((c) => ({ nombre: c.nombre, detalle: c.comoEncenderlo || 'Las reglas que lo usan se anotan, pero no llegan a nadie.', href: c.clave === 'whatsapp' && whatsapp?.accion ? `${whatsapp.ruta}?volver=${encodeURIComponent('/admin/automatizaciones')}` : null }))}
+        .map((c) => ({
+          nombre: c.nombre,
+          // El texto de `canales.ts` dice «más abajo»: es de la pantalla de Integraciones y aquí no hay nada debajo.
+          detalle: c.clave === 'email' && c.comoEncenderlo ? c.comoEncenderlo : 'Las reglas que lo usan se anotan, pero no llegan a nadie.',
+          href: !abreIntegraciones
+            ? null
+            : c.clave === 'whatsapp' && whatsapp?.accion
+              ? `${whatsapp.ruta}?volver=${encodeURIComponent('/admin/automatizaciones')}`
+              : c.clave === 'webhook'
+                ? '/admin/integraciones/desarrolladores'
+                : null,
+        }))}
     />
   )
 }

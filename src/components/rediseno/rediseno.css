@@ -1695,9 +1695,9 @@
   & .emp-chips a { position: relative; display: inline-grid; place-items: center; min-height: 2.375rem; padding: 0 0.875rem; border-radius: 0.8125rem; background: var(--card); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
   & .emp-k .emp-chips a { background: var(--background); }
   & .emp-chips a[aria-current="page"][aria-current="page"] { background: var(--foreground); color: var(--background); }
-  & .emp-chips > [data-slot="button"][aria-pressed="true"] { background: var(--foreground); color: var(--background); }
-  & .emp-chips > .emp-mini[data-slot="button"] { min-height: 0; padding: 0; border-radius: 0.9375rem; overflow: hidden; }
-  & .emp-chips > .emp-mini[data-slot="button"][aria-pressed="true"] { outline: 3px solid var(--primary); }
+  & .emp-chips > [data-variant][data-size][aria-pressed="true"] { background: var(--foreground); color: var(--background); }
+  & .emp-chips > .emp-mini[data-variant][data-size] { min-height: 0; padding: 0; border-radius: 0.9375rem; overflow: hidden; }
+  & .emp-chips > .emp-mini[data-variant][data-size][aria-pressed="true"] { outline: 3px solid var(--primary); }
   & .emp-chips a:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
   & .emp-tramos { display: grid; gap: 0.625rem; font-size: 0.8125rem; }
   & .emp-tramos span { display: flex; justify-content: space-between; gap: 0.75rem; }
@@ -1743,6 +1743,7 @@
   & .emp-fotos[data-tarjetas] > li { grid-template-rows: auto 1fr auto; gap: 0.5rem; padding: 0.5rem; border-radius: 1.4375rem; background: var(--card); }
   & .emp-fotos[data-tarjetas] > li > :not(.emp-foto) { margin-inline: 0.25rem; }
   & .emp-fotos[data-tarjetas] .emp-entre { align-items: center; }
+  & .emp-fotos[data-tarjetas] > li > span:not(.emp-entre) > a { display: inline-block; color: inherit; padding-block: 0.3125rem; margin-block: -0.3125rem; }
   /* ── Membresías y clientes ── */
   & .emp-precio { font-family: var(--rd-letra-titulo); font-size: 1.1875rem; font-weight: 800; letter-spacing: -0.02em; }
   & .emp-entre { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; }

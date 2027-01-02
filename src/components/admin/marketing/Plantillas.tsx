@@ -7,7 +7,6 @@ import { archivarEstrategia, instalarEstrategia, pausarEstrategia, publicarEstra
 import { CATEGORIA_LABELS, CATEGORIAS_ORDEN, COMPLEJIDAD_LABELS } from '@/modules/admin/estrategiasUi'
 import type { Instalada } from '@/modules/admin/marketing/automatizaciones'
 import { SELLO_DE_AUTOMATIZACION } from '@/modules/admin/marketing/nucleo'
-import { Enlace } from '../clientela/piezas'
 import type { Accion } from '../diario/FormAccion'
 import { Cabecera, CampoOpciones, Filtros, Paginas, SinNada } from '../diario/piezas'
 import { Confirmar } from './piezas'
@@ -34,7 +33,7 @@ export function PlantillasNuevas({ filas, filtros, paginacion }: { filas: FilaDe
             claveDe={(p) => p.id}
             filas={visibles}
             columnas={[
-              { clave: 'plantilla', encabezado: 'Plantilla', celda: (p) => <Enlace href={plantilla(p.id)}>{p.name}</Enlace> },
+              { clave: 'plantilla', encabezado: 'Plantilla', celda: (p) => p.name },
               { clave: 'categoria', encabezado: 'Categoría', celda: (p) => CATEGORIA_LABELS[p.category] },
               { clave: 'complejidad', encabezado: 'Complejidad', celda: (p) => COMPLEJIDAD_LABELS[p.complexity] },
               { clave: 'estado', encabezado: 'Estado', celda: (p) => <Estado i={p.instalada} /> },

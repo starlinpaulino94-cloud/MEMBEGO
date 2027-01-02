@@ -47,7 +47,7 @@ export function RendimientoNuevo({ d, dinero, cuando, dias, puedeVerDinero }: { 
             <SinNada>Todavía nadie ha compartido ni abierto un enlace.</SinNada>
           ) : (
             <>
-              <Tramos datos={d.porCanal.map((c) => [canalDeCompartir(c.canal), c.clicks + c.compartidos])} />
+              <Tramos datos={d.porCanal.map((c): [string, number] => [canalDeCompartir(c.canal), c.clicks + c.compartidos]).sort((a, b) => b[1] - a[1])} />
               <details className="emp-datos">
                 <summary>Ver los datos</summary>
                 <dl>

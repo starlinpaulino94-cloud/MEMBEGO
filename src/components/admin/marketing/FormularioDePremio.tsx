@@ -10,7 +10,7 @@ import { CamposDePremio } from './CamposDePremio'
 import type { PremioDeRuleta } from './Ruleta'
 import { premioDeRuleta, RUTA_RULETA } from './rutas'
 
-const COLOR = '#6366f1'
+const COLOR = paletaDelPlan('')[0]?.valor ?? ''
 
 export function FormularioDePremio({ p, nombre, promociones }: { p?: PremioDeRuleta; nombre?: string; promociones: { id: string; titulo: string }[] }) {
   const id = p?.id

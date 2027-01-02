@@ -66,7 +66,7 @@ export function Columnas({ datos }: { datos: readonly { texto: string; pie: stri
           <div key={d.texto}>
             <span>{d.n > 0 ? d.n : ''}</span>
             <i style={{ height: `${(d.n / mayor) * 72}%` }} />
-            <span>{d.pie}</span>
+            <span>{d.pie || '\u00a0'}</span>
           </div>
         ))}
       </div>

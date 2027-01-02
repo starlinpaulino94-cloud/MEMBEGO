@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { SelectNativo } from '@/components/ui/select-nativo'
-import { Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
+import { Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
 import { VER_SEGMENTO, type SegmentoValue } from '@/modules/admin/segmentos-def'
 
 /** El grupo que recibe el aviso. «Plan» solo cuenta cuando el grupo es por plan; «Ver quiénes son» abre el directorio ya filtrado. */
@@ -40,9 +41,12 @@ export function AQuien({ grupos, planes, children }: { grupos: readonly (readonl
       {ver ? (
         <Tarjeta id="aviso-antes" titulo="Antes de enviar">
           <div className="emp-acciones">
-            <Ir href={ver} variante="default">
-              Ver quiénes son
-            </Ir>
+            {/* En otra pestaña: en esta se perdería el mensaje que ya está escrito. */}
+            <Button asChild>
+              <a href={ver} target="_blank" rel="noopener">
+                Ver quiénes son
+              </a>
+            </Button>
           </div>
         </Tarjeta>
       ) : null}
