@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { requireSection } from '@/lib/auth/guards'
 import { conEmpresa } from '@/lib/tenant'
-import { getAuditoria, auditoriaToCsv } from '@/modules/auditoria/queries'
+import { armarXlsxBloques, pideXlsx, respuestaXlsx } from '@/lib/xlsx'
+import { getAuditoria, auditoriaToCsv, tablaDeAuditoria } from '@/modules/auditoria/queries'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,6 +20,10 @@ export async function GET(request: NextRequest) {
   }
 
   const sp = request.nextUrl.searchParams
+  const empresa = await conEmpresa(companyId, (tx) =>
+    tx.company.findUnique({ where: { id: companyId }, select: { zonaHoraria: true } })
+  )
+  const timeZone = empresa?.zonaHoraria || 'America/Santo_Domingo'
   const items = await getAuditoria(
     companyId,
     {
@@ -25,14 +31,16 @@ export async function GET(request: NextRequest) {
       q: sp.get('q') ?? undefined,
       desde: sp.get('desde') ?? undefined,
       hasta: sp.get('hasta') ?? undefined,
+      entidadTipo: sp.get('sobre') ?? undefined,
+      // El archivo corta el día en la misma zona que la pantalla desde la que se pidió.
+      zona: (await redisenoEncendido(user.email)) ? timeZone : undefined,
     },
     5000
   )
 
-  const empresa = await conEmpresa(companyId, (tx) =>
-    tx.company.findUnique({ where: { id: companyId }, select: { zonaHoraria: true } })
-  )
-  const csv = auditoriaToCsv(items, empresa?.zonaHoraria || 'America/Santo_Domingo')
+  if (pideXlsx(sp)) return respuestaXlsx(await armarXlsxBloques([{ titulo: 'Actividad', ...tablaDeAuditoria(items, timeZone) }]), 'actividad')
+
+  const csv = auditoriaToCsv(items, timeZone)
 
   const hoy = new Date().toISOString().slice(0, 10)
   return new NextResponse(csv, {

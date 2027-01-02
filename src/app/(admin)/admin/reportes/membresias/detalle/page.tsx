@@ -24,6 +24,8 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { Detalle } from '@/components/admin/reportes-nuevo/Detalle'
 
 export const dynamic = 'force-dynamic'
 
@@ -129,6 +131,7 @@ export default async function DetalleCicloVidaPage({
   const companyId = await requireCompanyContext(user)
 
   const sp = await searchParams
+  if (await redisenoEncendido(user.email)) return <Detalle que="membresias" companyId={companyId} sp={sp} />
   const pedido = String(Array.isArray(sp.tipo) ? sp.tipo[0] : (sp.tipo ?? ''))
   const tipo: TipoDetalle = pedido in TIPOS ? (pedido as TipoDetalle) : 'RENOVADA'
 

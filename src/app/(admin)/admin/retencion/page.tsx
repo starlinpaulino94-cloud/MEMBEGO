@@ -19,6 +19,8 @@ import { Tabla } from '@/components/ui/tabla'
 import { conEmpresa } from '@/lib/tenant'
 import { getPanelMensual } from '@/modules/riesgo/panel-mensual'
 import { PanelMensualRetencion } from '@/components/admin/PanelMensualRetencion'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { Retencion } from '@/components/admin/reportes-nuevo/Retencion'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,10 +50,11 @@ const ENLACE_TRAMO: Record<string, string | null> = {
  * detrás — un porcentaje del que no se puede salir es un dato para mirar, no
  * para trabajar.
  */
-export default async function RetencionPage() {
+export default async function RetencionPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await requireCompanyContext(user)
   if (!companyId) return <SinEmpresaActiva seccion="el reporte de retención" />
+  if (await redisenoEncendido(user.email)) return <Retencion companyId={companyId} sp={await searchParams} />
 
   const [r, prefs, umbrales, empresa] = await Promise.all([
     getRetencion(companyId),

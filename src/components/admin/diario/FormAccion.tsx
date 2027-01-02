@@ -14,6 +14,8 @@ export interface Respuesta {
   error?: string
   /** Lo que de verdad pasó, cuando el texto depende del resultado («Se enviaron 12 avisos»). Si no viene, se dice `exito`. */
   mensaje?: string
+  /** A dónde ir cuando la acción creó algo que conviene enseñar (un comprobante). Manda sobre `volver`. */
+  ir?: string
 }
 export type Accion = (previo: Respuesta, datos: FormData) => Promise<Respuesta>
 
@@ -52,7 +54,8 @@ export function FormAccion({
     // Aquí y no en un efecto: si lo que se borró o se vendió era esta misma pantalla, el formulario ya no está para avisar.
     if (!r.error) {
       toast.success(r.mensaje ?? exito)
-      if (volver) router.push(volver)
+      const destino = r.ir ?? volver
+      if (destino) router.push(destino)
       router.refresh()
     }
     return r

@@ -203,13 +203,16 @@ export async function getRetencion(
  * `dinero` llega desde fuera para que el archivo salga en la moneda de la
  * empresa sin que este módulo tenga que conocer las preferencias regionales.
  */
-export function retencionToCsv(
+export const retencionToCsv = (...de: Parameters<typeof bloquesDeRetencion>): string => armarCsvBloques(bloquesDeRetencion(...de))
+
+/** Las hojas del archivo: las mismas para el CSV y para el Excel. */
+export function bloquesDeRetencion(
   r: Retencion,
   valorPendienteFormateado: string,
   panel?: PanelMensual,
   fecha: (f: Date) => string = (f) => f.toISOString().slice(0, 10)
-): string {
-  return armarCsvBloques([
+): { titulo: string; encabezados: string[]; filas: unknown[][] }[] {
+  return [
     ...(panel
       ? [
           {
@@ -263,5 +266,5 @@ export function retencionToCsv(
         p.consumido,
       ]),
     },
-  ])
+  ]
 }

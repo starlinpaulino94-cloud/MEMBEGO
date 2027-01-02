@@ -4,7 +4,7 @@ import { conEmpresa, type Tx } from '@/lib/tenant'
 import { ESTADOS_VIVOS } from '@/modules/deals/domain'
 import { aFilaDePedido, FOTO, fotoDe, SELECCION_DE_FILA, type FilaDePedido } from '@/modules/orders/fila-empresa'
 import { disponible, estadoDeStock } from '@/modules/inventory/domain'
-import { cobrosEntre, totalCobrado } from '@/modules/reportes/finanzas'
+import { cobrosEntre, totalCobrado } from '@/modules/admin/reportes/dinero'
 import { calendarioDelResumen } from './calendario'
 import { sumarDinero, ventasPorHora } from './inicio-nuevo-nucleo'
 

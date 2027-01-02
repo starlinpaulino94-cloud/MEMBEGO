@@ -11,6 +11,8 @@ import { RangoFechas } from '@/components/reportes/RangoFechas'
 import { ResultadosMembegoVista } from '@/components/analytics/ResultadosMembegoVista'
 import { BotonImprimir } from '@/components/ui/boton-imprimir'
 import { StatusBanner } from '@/components/ui/status-banner'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { Resultados } from '@/components/admin/reportes-nuevo/Resultados'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Resultados Membego' }
@@ -23,6 +25,7 @@ export default async function ResultadosMembegoPage({ searchParams }: { searchPa
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await requireCompanyContext(user)
   const sp = await searchParams
+  if (await redisenoEncendido(user.email)) return <Resultados companyId={companyId} sp={sp} />
 
   const empresa = await conEmpresa(companyId, (tx) => tx.company.findUnique({ where: { id: companyId }, select: { name: true, zonaHoraria: true } }).catch(() => null))
   const timeZone = zonaSegura(empresa?.zonaHoraria)

@@ -172,42 +172,6 @@ async function sumarMembresias(
   return Number(agg._sum.montoPagado ?? 0)
 }
 
-/**
- * LO COBRADO ENTRE DOS FECHAS, cobro a cobro (caja + membresías): el mismo «Total cobrado» de este reporte, con los mismos
- * filtros. Lo usa el Inicio del diseño nuevo para «Vendido hoy» y su curva por horas: así las dos pantallas no pueden dar
- * cifras distintas del mismo dinero. Es para UN día; un periodo largo se suma con `totalCobrado`.
- */
-export async function cobrosEntre(tx: Tx, companyId: string, desde: Date, hasta: Date): Promise<{ monto: number; fecha: Date }[]> {
-  const caja = await tx.transaction.findMany({ where: whereCobros(companyId, desde, hasta, null), select: { monto: true, createdAt: true } })
-  const membresias = await tx.membership.findMany({
-    where: whereCobrado(desde, hasta, { companyId, ...sinVentaDePasarelaEnElPeriodo(desde, hasta) }),
-    select: { montoPagado: true, fechaPago: true, updatedAt: true },
-  })
-  return [
-    ...caja.map((c) => ({ monto: Number(c.monto), fecha: c.createdAt })),
-    ...membresias.map((m) => ({ monto: Number(m.montoPagado ?? 0), fecha: m.fechaPago ?? m.updatedAt })),
-  ]
-}
-
-/**
- * Lo cobrado por membresías: sus ventas registradas, más los pagos que solo quedaron en la membresía (la renovación del panel).
- * Cada cobro UNA vez: si la membresía tiene una venta en el periodo, su pago guardado es ese mismo dinero. «Total cobrado» todavía
- * suma los dos en las ventas del mostrador y del panel (`docs/PAGO_TARJETA_COMPROBANTE.md`, hallazgo previo): por eso esta cifra
- * puede ser menor que la de Finanzas hasta que eso se decida.
- */
-export async function cobradoDeMembresias(tx: Tx, companyId: string, desde: Date, hasta: Date): Promise<number> {
-  const venta = { ...whereCobros(companyId, desde, hasta, null), tipo: 'SALE' as const }
-  const ventas = await tx.transaction.aggregate({ where: { ...venta, membershipId: { not: null } }, _sum: { monto: true } })
-  const sueltos = await tx.membership.aggregate({ where: whereCobrado(desde, hasta, { companyId, transacciones: { none: venta } }), _sum: { montoPagado: true } })
-  return Number(ventas._sum.monto ?? 0) + Number(sueltos._sum.montoPagado ?? 0)
-}
-
-/** El «Total cobrado» de este reporte, sin el resto del informe. */
-export async function totalCobrado(tx: Tx, companyId: string, desde: Date, hasta: Date): Promise<number> {
-  const caja = await sumarCaja(tx, companyId, desde, hasta, null)
-  return caja.monto + (await sumarMembresias(tx, companyId, desde, hasta, null))
-}
-
 async function porMetodo(
   tx: Tx,
   companyId: string,

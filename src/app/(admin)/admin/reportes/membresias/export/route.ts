@@ -40,7 +40,9 @@ export async function GET(req: NextRequest) {
 
   const sp = Object.fromEntries(req.nextUrl.searchParams.entries())
   const rango = leerRango(sp, timeZone)
-  const r = await getReporteMembresias(companyId, rango, timeZone)
+  const planId = sp.incluye === 'todo' ? undefined : sp.plan?.trim() || undefined
+  const plan = planId ? await conEmpresa(companyId, (tx) => tx.plan.findFirst({ where: { id: planId, companyId }, select: { id: true, nombre: true } })) : null
+  const r = await getReporteMembresias(companyId, rango, timeZone, { planId: plan?.id })
 
   const bloques = [
     {
@@ -51,6 +53,7 @@ export async function GET(req: NextRequest) {
         ['Periodo', `${rango.desdeDia} a ${rango.hastaDia}`],
         ['Dias', rango.dias],
         ['Comparado contra', rango.etiquetaComparacion],
+        ...(plan ? [['Filtro por plan', plan.nombre]] : []),
         ['Datos completos', r.incompleto ? 'NO - alguna consulta fallo' : 'Si'],
         [
           'Historial de primera mano desde',

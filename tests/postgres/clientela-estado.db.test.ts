@@ -12,7 +12,7 @@ import { conEmpresa } from '../../src/lib/tenant'
 import { crearTransaccionAplicada } from '../../src/lib/transactions/application/transaction-service'
 import { SELECT_CLASIFICABLE, semaforoDeFila } from '../../src/modules/riesgo/clasificar'
 import { whereEstadoCliente } from '../../src/modules/riesgo/estado-where'
-import { cobradoDeMembresias } from '../../src/modules/reportes/finanzas'
+import { cobradoDeMembresias } from '../../src/modules/admin/reportes/dinero'
 import { ESTADOS_CLIENTE, resolverUmbrales } from '../../src/modules/riesgo/semaforo'
 
 const sufijo = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`

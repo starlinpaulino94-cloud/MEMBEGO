@@ -202,7 +202,7 @@ function Paso({ href, children }: { href: string | null; children: React.ReactNo
 }
 
 /** «Exportar» de la demo: se elige el tramo y qué entra, y baja el archivo que abre Excel. */
-export function Exportar({ volver, destino, filtros }: { volver: string; destino: string; filtros: Record<string, string | undefined> }) {
+export function Exportar({ volver, destino, filtros, elegir = true }: { volver: string; destino: string; filtros: Record<string, string | undefined>; /** Sin filtros puestos, «Lo que estoy viendo» y «Todo» son lo mismo: no se pregunta. */ elegir?: boolean }) {
   const { desde, hasta, ...resto } = filtros
   return (
     <>
@@ -214,13 +214,15 @@ export function Exportar({ volver, destino, filtros }: { volver: string; destino
             <CampoDia nombre="desde" etiqueta="Desde" valor={desde} />
             <CampoDia nombre="hasta" etiqueta="Hasta" valor={hasta} />
           </div>
-          <label className="emp-fl">
-            Qué incluye
-            <SelectNativo name="incluye" defaultValue="">
-              <option value="">Lo que estoy viendo</option>
-              <option value="todo">Todo</option>
-            </SelectNativo>
-          </label>
+          {elegir ? (
+            <label className="emp-fl">
+              Qué incluye
+              <SelectNativo name="incluye" defaultValue="">
+                <option value="">Lo que estoy viendo</option>
+                <option value="todo">Todo</option>
+              </SelectNativo>
+            </label>
+          ) : null}
           {Object.entries(resto).map(([clave, valor]) => (valor ? <input key={clave} type="hidden" name={clave} value={valor} /> : null))}
         </Tarjeta>
         <Button type="submit" className="emp-cta">

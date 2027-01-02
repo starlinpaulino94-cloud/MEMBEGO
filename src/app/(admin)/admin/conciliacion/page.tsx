@@ -10,6 +10,8 @@ import { conciliar } from '@/modules/observabilidad/conciliacion'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { CasosDeHallazgo } from '@/components/conciliacion/CasosDeHallazgo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { Conciliacion } from '@/components/admin/reportes-nuevo/Conciliacion'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,6 +46,7 @@ export default async function ConciliacionPage({
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await requireCompanyContext(user)
   if (!companyId) return <SinEmpresaActiva seccion="la conciliación" />
+  if (await redisenoEncendido(user.email)) return <Conciliacion companyId={companyId} sp={await searchParams} />
 
   const { dias: diasPedidos } = await searchParams
   const dias = VENTANAS.find((v) => String(v) === diasPedidos) ?? VENTANAS[0]

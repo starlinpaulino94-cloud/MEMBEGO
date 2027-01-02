@@ -1,10 +1,11 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { ADMIN_ROLES } from '@/types'
 import { formatDate, formatMoney } from '@/lib/format'
 import { respuestaCsv } from '@/lib/csv'
+import { armarXlsxBloques, pideXlsx, respuestaXlsx } from '@/lib/xlsx'
 import { getRegionalPrefs } from '@/modules/empresas/regional'
-import { getRetencion, retencionToCsv } from '@/modules/riesgo/retencion'
+import { bloquesDeRetencion, getRetencion, retencionToCsv } from '@/modules/riesgo/retencion'
 import { getPanelMensual } from '@/modules/riesgo/panel-mensual'
 
 export const dynamic = 'force-dynamic'
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic'
  * porque es el que hay que cruzar con la contabilidad, y hasta ahora había que
  * copiarlo a mano de la pantalla.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   const user = await getUser()
   if (!user || !ADMIN_ROLES.includes(user.metadata.role)) {
     return NextResponse.json({ error: 'No autorizado.' }, { status: 403 })
@@ -31,5 +32,7 @@ export async function GET() {
 
   const panel = await getPanelMensual(companyId, prefs?.zonaHoraria ?? null)
 
-  return respuestaCsv(retencionToCsv(r, formatMoney(r.valorPendiente, prefs), panel, (f) => formatDate(f, prefs)), 'retencion')
+  const datos = [r, formatMoney(r.valorPendiente, prefs), panel, (f: Date) => formatDate(f, prefs)] as const
+  if (pideXlsx(req.nextUrl.searchParams)) return respuestaXlsx(await armarXlsxBloques(bloquesDeRetencion(...datos)), 'retencion')
+  return respuestaCsv(retencionToCsv(...datos), 'retencion')
 }

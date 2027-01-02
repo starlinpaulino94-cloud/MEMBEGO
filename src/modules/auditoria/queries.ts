@@ -1,4 +1,6 @@
 import { conEmpresa, sinEmpresa, type Tx } from '@/lib/tenant'
+import { limiteDiaLocal, sumarDias } from '@/modules/reportes/rango'
+import type { Prisma } from '@prisma/client'
 import { armarCsv } from '@/lib/csv'
 import { normalizarBusqueda } from '@/modules/busqueda/normalizar'
 
@@ -528,6 +530,10 @@ export interface AuditoriaFiltro {
   /** Sobre qué entidad: el tipo (`IdentidadVerificacion`) y su id (la persona). Exactos, a diferencia de `q`. */
   entidadTipo?: string
   entidadId?: string
+  /** En qué zona se leen `desde` y `hasta`. Sin ella, UTC, que es como se han leído siempre. */
+  zona?: string
+  /** Una sola línea de la bitácora. */
+  id?: string
 }
 
 export interface AuditoriaItem {
@@ -682,17 +688,12 @@ export function describir(payload: Record<string, unknown>, entidadTipo?: string
   return partes.length > 0 ? partes.join(' · ') : null
 }
 
-/**
- * Lee la bitácora. `companyId` null = vista global (solo superadmin).
- * Devuelve como máximo `take` entradas, de la más reciente a la más antigua.
- */
-export async function getAuditoria(
-  companyId: string | null,
-  filtro: AuditoriaFiltro = {},
-  take = 200
-): Promise<AuditoriaItem[]> {
-  const desde = filtro.desde ? limiteDia(filtro.desde, false) : null
-  const hasta = filtro.hasta ? limiteDia(filtro.hasta, true) : null
+const ES_DIA = /^\d{4}-\d{2}-\d{2}$/
+
+/** El filtro de la bitácora como condición de la base: lo comparten la lista, su conteo y su archivo. */
+function dondeDeAuditoria(companyId: string | null, filtro: AuditoriaFiltro): Prisma.AuditLogWhereInput {
+  const desde = filtro.desde ? (filtro.zona && ES_DIA.test(filtro.desde) ? limiteDiaLocal(filtro.desde, filtro.zona) : limiteDia(filtro.desde, false)) : null
+  const hasta = filtro.hasta ? (filtro.zona && ES_DIA.test(filtro.hasta) ? new Date(limiteDiaLocal(sumarDias(filtro.hasta, 1), filtro.zona).getTime() - 1) : limiteDia(filtro.hasta, true)) : null
   const q = filtro.q?.trim()
 
   // `sub:X` filtra por el sub-tipo del payload, venga bajo la acción que venga
@@ -701,33 +702,47 @@ export async function getAuditoria(
   const esSubtipo = filtro.accion?.startsWith(PREFIJO_SUBTIPO) ?? false
   const subtipo = esSubtipo ? filtro.accion!.slice(PREFIJO_SUBTIPO.length) : null
 
+  return {
+    ...(companyId ? { companyId } : filtro.empresa ? { companyId: filtro.empresa } : {}),
+    ...(subtipo
+      ? { payload: { path: ['tipo'], equals: subtipo } }
+      : filtro.accion
+        ? { accion: filtro.accion as never }
+        : filtro.accionPrefijo
+          ? { accion: { in: Object.keys(ACCION_LABEL).filter((a) => a.startsWith(filtro.accionPrefijo!)) as never[] } }
+          : {}),
+    ...(filtro.entidadTipo ? { entidadTipo: filtro.entidadTipo } : {}),
+    ...(filtro.entidadId ? { entidadId: filtro.entidadId } : {}),
+    ...(desde || hasta
+      ? { createdAt: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } }
+      : {}),
+    ...(q
+      ? {
+          OR: [
+            { entidadId: { contains: q, mode: 'insensitive' } },
+            { entidadTipo: { contains: q, mode: 'insensitive' } },
+            { user: { nombreBusqueda: { contains: normalizarBusqueda(q) } } },
+            { user: { email: { contains: q, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+    ...(filtro.id ? { id: filtro.id } : {}),
+  }
+}
+
+/**
+ * Lee la bitácora. `companyId` null = vista global (solo superadmin).
+ * Devuelve como máximo `take` entradas, de la más reciente a la más antigua.
+ */
+export async function getAuditoria(
+  companyId: string | null,
+  filtro: AuditoriaFiltro = {},
+  take = 200,
+  skip = 0
+): Promise<AuditoriaItem[]> {
   const fn = (tx: Tx) =>
     tx.auditLog.findMany({
-      where: {
-        ...(companyId ? { companyId } : filtro.empresa ? { companyId: filtro.empresa } : {}),
-        ...(subtipo
-          ? { payload: { path: ['tipo'], equals: subtipo } }
-          : filtro.accion
-            ? { accion: filtro.accion as never }
-            : filtro.accionPrefijo
-              ? { accion: { in: Object.keys(ACCION_LABEL).filter((a) => a.startsWith(filtro.accionPrefijo!)) as never[] } }
-              : {}),
-        ...(filtro.entidadTipo ? { entidadTipo: filtro.entidadTipo } : {}),
-        ...(filtro.entidadId ? { entidadId: filtro.entidadId } : {}),
-        ...(desde || hasta
-          ? { createdAt: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } }
-          : {}),
-        ...(q
-          ? {
-              OR: [
-                { entidadId: { contains: q, mode: 'insensitive' } },
-                { entidadTipo: { contains: q, mode: 'insensitive' } },
-                { user: { nombreBusqueda: { contains: normalizarBusqueda(q) } } },
-                { user: { email: { contains: q, mode: 'insensitive' } } },
-              ],
-            }
-          : {}),
-      },
+      where: dondeDeAuditoria(companyId, filtro),
       select: {
         id: true,
         createdAt: true,
@@ -741,6 +756,7 @@ export async function getAuditoria(
       },
       orderBy: { createdAt: 'desc' },
       take,
+      ...(skip > 0 ? { skip } : {}),
     })
 
   const logs = companyId
@@ -775,6 +791,12 @@ export async function getAuditoria(
  * acciones seguidas es a menudo lo único que importa.
  */
 export function auditoriaToCsv(items: AuditoriaItem[], timeZone: string): string {
+  const { encabezados, filas } = tablaDeAuditoria(items, timeZone)
+  return armarCsv(encabezados, filas)
+}
+
+/** Las mismas columnas para el CSV y para el Excel. */
+export function tablaDeAuditoria(items: AuditoriaItem[], timeZone: string): { encabezados: string[]; filas: unknown[][] } {
   const fmt = (d: Date) =>
     new Intl.DateTimeFormat('es-DO', {
       timeZone,
@@ -782,8 +804,8 @@ export function auditoriaToCsv(items: AuditoriaItem[], timeZone: string): string
       timeStyle: 'medium',
     }).format(d)
 
-  return armarCsv(
-    [
+  return {
+    encabezados: [
       'Fecha y hora',
       'Accion',
       'Detalle',
@@ -794,7 +816,7 @@ export function auditoriaToCsv(items: AuditoriaItem[], timeZone: string): string
       'ID entidad',
       'IP',
     ],
-    items.map((i) => [
+    filas: items.map((i) => [
       fmt(i.fecha),
       i.accionLabel,
       i.detalle,
@@ -804,6 +826,27 @@ export function auditoriaToCsv(items: AuditoriaItem[], timeZone: string): string
       i.entidadTipo,
       i.entidadId,
       i.ip,
-    ])
-  )
+    ]),
+  }
+}
+
+/** Cuántas líneas tiene la bitácora de una empresa con este filtro: para paginarla. */
+export const contarAuditoria = (companyId: string, filtro: AuditoriaFiltro = {}): Promise<number> =>
+  conEmpresa(companyId, (tx) => tx.auditLog.count({ where: dondeDeAuditoria(companyId, filtro) }))
+
+/** Lo que cambió en una acción, campo por campo, para leerlo como «antes» y «después». */
+export function cambiosDe(payload: Record<string, unknown>, entidadTipo?: string): { campo: string; antes: string; despues: string }[] {
+  const decir = (v: unknown) => (v === null || v === undefined || v === '' ? 'Vacío' : v === true ? 'Sí' : v === false ? 'No' : valorLegible(v, entidadTipo))
+  const par = (campo: string, a: unknown, b: unknown) => {
+    const [antes, despues] = [decir(a), decir(b)]
+    return antes !== null && despues !== null && antes !== despues ? [{ campo, antes, despues }] : []
+  }
+  const objeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+  const { antes, despues, de, a } = payload
+  if (objeto(antes) && objeto(despues) && valorLegible(antes) === null) {
+    return [...new Set([...Object.keys(antes), ...Object.keys(despues)])].flatMap((k) => par(k, antes[k], despues[k]))
+  }
+  if (antes !== undefined || despues !== undefined) return par('', antes, despues)
+  if (typeof de === 'string' && typeof a === 'string') return par('', de, a)
+  return []
 }

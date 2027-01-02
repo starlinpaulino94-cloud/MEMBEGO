@@ -1636,6 +1636,9 @@
   & .emp-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.1875rem, 1fr)); gap: 0.9375rem; }
   & .emp-nums dt { color: var(--muted-foreground); font-size: 0.8125rem; }
   & .emp-nums dd { font-family: var(--rd-letra-titulo); font-size: 1.4375rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; white-space: nowrap; }
+  /* Cuánto cambió contra el periodo anterior: va debajo de la cifra, chiquito. */
+  & .emp-nums dd small { display: block; margin-top: 0.1875rem; color: var(--muted-foreground); font-family: var(--rd-letra-texto); font-size: 0.75rem; font-weight: 600; line-height: 1.3; letter-spacing: 0; white-space: normal; }
+  & [data-densidad="compacta"] [data-slot="tabla"] tbody :is(th, td):is(th, td) { padding-block: 0.1875rem; }
   & .emp-li { display: flex; align-items: center; gap: 0.625rem; min-height: 3rem; padding: 0.4375rem 0; border-bottom: 1px solid var(--rd-linea); font-size: 0.875rem; }
   & .emp-li:last-child { border-bottom: 0; }
   & .emp-li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }

@@ -39,15 +39,15 @@ export function Confirmar({
   )
 }
 
-/** Barras acostadas: cada una contra la mayor. El número va escrito: el dibujo solo ayuda. */
-export function Tramos({ datos }: { datos: readonly (readonly [string, number])[] }) {
+/** Barras acostadas: cada una contra la mayor. El número va escrito: el dibujo solo ayuda. `escrito`: cómo se escribe (dinero, %). */
+export function Tramos({ datos, escrito = (n) => n.toLocaleString('en-US') }: { datos: readonly (readonly [string, number])[]; escrito?: (n: number) => string }) {
   const mayor = Math.max(...datos.map(([, n]) => n), 1)
   return (
     <ul className="emp-tramos">
       {datos.map(([texto, n]) => (
         <li key={texto}>
           <span>
-            {texto} <b>{n.toLocaleString('en-US')}</b>
+            {texto} <b>{escrito(n)}</b>
           </span>
           <i style={{ '--parte': `${(n / mayor) * 100}%` } as React.CSSProperties} aria-hidden />
         </li>
@@ -56,15 +56,15 @@ export function Tramos({ datos }: { datos: readonly (readonly [string, number])[
   )
 }
 
-/** Columnas, con sus números también en «Ver los datos» para quien no ve el dibujo. `pie`: lo que cabe debajo de la columna. */
-export function Columnas({ datos }: { datos: readonly { texto: string; pie: string; n: number; detalle?: string }[] }) {
+/** Columnas, con sus números también en «Ver los datos» para quien no ve el dibujo. `pie`: lo que cabe debajo de la columna; `arriba`: lo que cabe encima, si no es el número tal cual. */
+export function Columnas({ datos }: { datos: readonly { texto: string; pie: string; n: number; arriba?: string; detalle?: string }[] }) {
   const mayor = Math.max(...datos.map((d) => d.n), 1)
   return (
     <>
       <div className="emp-barras" aria-hidden>
         {datos.map((d) => (
           <div key={d.texto}>
-            <span>{d.n > 0 ? d.n : ''}</span>
+            <span>{d.arriba ?? (d.n > 0 ? d.n : '')}</span>
             <i style={{ height: `${(d.n / mayor) * 72}%` }} />
             <span>{d.pie || '\u00a0'}</span>
           </div>

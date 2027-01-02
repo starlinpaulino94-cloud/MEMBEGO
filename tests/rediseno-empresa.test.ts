@@ -175,7 +175,7 @@ test('el dinero del Inicio solo se pide para quien puede verlo, y con la cuenta 
   assert.match(pagina, /\{ dinero: conFinanzas, pedidos: ve\('\/admin\/pedidos-membego'\), inventario: ve\('\/admin\/inventario'\), ofertar, citas: ve\('\/admin\/citas'\) \}/)
   assert.match(pagina, /const ofertar = ve\('\/admin\/deals'\) && crearOferta/)
   const carga = leer('src/modules/admin/resumen/inicio-nuevo.ts')
-  assert.match(carga, /import \{ cobrosEntre, totalCobrado \} from '@\/modules\/reportes\/finanzas'/)
+  assert.match(carga, /import \{ cobrosEntre, totalCobrado \} from '@\/modules\/admin\/reportes\/dinero'/)
   assert.doesNotMatch(carga, /montoPagado|pagoConfirmado/, 'qué cuenta como cobrado lo dice Finanzas, no esta pantalla')
 })
 

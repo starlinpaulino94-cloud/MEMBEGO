@@ -8,6 +8,8 @@ import { armarCsvBloques, respuestaCsv } from '@/lib/csv'
 import { armarXlsxBloques, pideXlsx, respuestaXlsx } from '@/lib/xlsx'
 import { leerRango } from '@/modules/reportes/rango'
 import { getReporteClientes } from '@/modules/reportes/clientes'
+import { getDinero } from '@/modules/admin/reportes/dinero'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,6 +49,8 @@ export async function GET(req: NextRequest) {
     verFinancieros,
     verDatosPersonales,
   })
+  // El mismo dinero que la pantalla nueva: cada cobro, una sola vez.
+  if (verFinancieros && (await redisenoEncendido(user.email))) r.valorGenerado = (await getDinero(companyId, rango)).total
 
   const bloques = [
     {

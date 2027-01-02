@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { BotonExportar } from '@/components/ui/boton-exportar'
 import { History, Search } from 'lucide-react'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { Actividad } from '@/components/admin/reportes-nuevo/Actividad'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,6 +35,7 @@ export default async function ActividadPage({
   if (!companyId) {
     return <p className="text-muted-foreground">Tu cuenta no está vinculada a una empresa.</p>
   }
+  if (await redisenoEncendido(user.email)) return <Actividad companyId={companyId} sp={await searchParams} />
 
   const { accion, q, desde, hasta } = await searchParams
 

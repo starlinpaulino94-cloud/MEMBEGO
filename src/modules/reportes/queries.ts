@@ -107,11 +107,12 @@ type DatosResumen = [
 ]
 
 /** Transacciones que de verdad ocurrieron (una cancelada no es actividad). */
-function whereAplicadas(companyId: string, desde: Date, hasta: Date): Prisma.TransactionWhereInput {
+function whereAplicadas(companyId: string, desde: Date, hasta: Date, sucursalId?: string): Prisma.TransactionWhereInput {
   return {
     companyId,
     estado: 'APPLIED',
     createdAt: { gte: desde, lt: hasta },
+    ...(sucursalId ? { sucursalId } : {}),
   }
 }
 
@@ -119,17 +120,18 @@ async function sumarVentas(
   tx: Tx,
   companyId: string,
   desde: Date,
-  hasta: Date
+  hasta: Date,
+  sucursalId?: string
 ): Promise<{ ingresos: number; operaciones: number }> {
   const agg = await tx.transaction.aggregate({
-    where: { ...whereAplicadas(companyId, desde, hasta), tipo: 'SALE' },
+    where: { ...whereAplicadas(companyId, desde, hasta, sucursalId), tipo: 'SALE' },
     _sum: { monto: true },
     _count: { _all: true },
   })
   return { ingresos: Number(agg._sum.monto ?? 0), operaciones: agg._count._all }
 }
 
-async function sumarMembresias(tx: Tx, companyId: string, desde: Date, hasta: Date): Promise<number> {
+async function sumarMembresias(tx: Tx, companyId: string, desde: Date, hasta: Date, sucursalId?: string): Promise<number> {
   // El cobro se fecha por `fechaPago`, que se escribe UNA vez al confirmarlo.
   // Antes se usaba `updatedAt`, lo único que había, con la consecuencia
   // anotada aquí mismo: editar una membresía vieja la movía de periodo, así
@@ -141,15 +143,19 @@ async function sumarMembresias(tx: Tx, companyId: string, desde: Date, hasta: Da
   // desaparecer de los ingresos sin avisar.
   const agg = await tx.membership.aggregate({
     // El pago con tarjeta de la pasarela ya está en la caja como venta: no se cuenta dos veces.
-    where: whereCobrado(desde, hasta, { companyId, ...sinVentaDePasarelaEnElPeriodo(desde, hasta) }),
+    where: whereCobrado(desde, hasta, {
+      companyId,
+      ...sinVentaDePasarelaEnElPeriodo(desde, hasta),
+      ...(sucursalId ? { sucursalPagoId: sucursalId } : {}),
+    }),
     _sum: { montoPagado: true },
   })
   return Number(agg._sum.montoPagado ?? 0)
 }
 
-async function contarEntregas(tx: Tx, companyId: string, desde: Date, hasta: Date): Promise<number> {
+async function contarEntregas(tx: Tx, companyId: string, desde: Date, hasta: Date, sucursalId?: string): Promise<number> {
   return tx.transaction.count({
-    where: { ...whereAplicadas(companyId, desde, hasta), tipo: { in: [...TIPOS_ENTREGA] } },
+    where: { ...whereAplicadas(companyId, desde, hasta, sucursalId), tipo: { in: [...TIPOS_ENTREGA] } },
   })
 }
 
@@ -167,10 +173,11 @@ async function serieDiaria(
   tx: Tx,
   companyId: string,
   rango: Rango,
-  timeZone: string
+  timeZone: string,
+  sucursalId?: string
 ): Promise<PuntoSerie[]> {
   const filas = await tx.transaction.findMany({
-    where: whereAplicadas(companyId, rango.desde, rango.hasta),
+    where: whereAplicadas(companyId, rango.desde, rango.hasta, sucursalId),
     select: { createdAt: true, tipo: true, monto: true },
     // Tope defensivo: un periodo enorme no debe traer la tabla completa a
     // memoria. Con más movimiento que esto, la gráfica ya no es la herramienta.
@@ -194,10 +201,10 @@ async function serieDiaria(
   return [...porDia.values()]
 }
 
-async function desglosePorTipo(tx: Tx, companyId: string, desde: Date, hasta: Date) {
+async function desglosePorTipo(tx: Tx, companyId: string, desde: Date, hasta: Date, sucursalId?: string) {
   const grupos = await tx.transaction.groupBy({
     by: ['tipo'],
-    where: whereAplicadas(companyId, desde, hasta),
+    where: whereAplicadas(companyId, desde, hasta, sucursalId),
     _count: { _all: true },
     _sum: { monto: true },
   })
@@ -210,10 +217,10 @@ async function desglosePorTipo(tx: Tx, companyId: string, desde: Date, hasta: Da
     .sort((a, b) => b.operaciones - a.operaciones)
 }
 
-async function desglosePorMetodo(tx: Tx, companyId: string, desde: Date, hasta: Date) {
+async function desglosePorMetodo(tx: Tx, companyId: string, desde: Date, hasta: Date, sucursalId?: string) {
   const grupos = await tx.transaction.groupBy({
     by: ['metodoCobro'],
-    where: { ...whereAplicadas(companyId, desde, hasta), metodoCobro: { not: null } },
+    where: { ...whereAplicadas(companyId, desde, hasta, sucursalId), metodoCobro: { not: null } },
     _count: { _all: true },
     _sum: { monto: true },
   })
@@ -226,10 +233,10 @@ async function desglosePorMetodo(tx: Tx, companyId: string, desde: Date, hasta: 
     .sort((a, b) => b.ingresos - a.ingresos)
 }
 
-async function topClientes(tx: Tx, companyId: string, desde: Date, hasta: Date) {
+async function topClientes(tx: Tx, companyId: string, desde: Date, hasta: Date, sucursalId?: string) {
   const grupos = await tx.transaction.groupBy({
     by: ['clienteId'],
-    where: { ...whereAplicadas(companyId, desde, hasta), clienteId: { not: null } },
+    where: { ...whereAplicadas(companyId, desde, hasta, sucursalId), clienteId: { not: null } },
     _count: { _all: true },
     orderBy: { _count: { clienteId: 'desc' } },
     take: 8,
@@ -290,9 +297,10 @@ export async function getReporte(
    * sigue devolviendo no protege nada, porque la ruta de exportación usa esta
    * misma función y se llevaría el dato igual.
    */
-  opciones: { verFinancieros?: boolean } = {}
+  opciones: { verFinancieros?: boolean; sucursalId?: string } = {}
 ): Promise<Reporte> {
   const verFinancieros = opciones.verFinancieros !== false
+  const { sucursalId } = opciones
   const fallos = { n: 0 }
   const cero = { ingresos: 0, operaciones: 0 }
 
@@ -342,22 +350,22 @@ export async function getReporte(
   ] = await seguro(
     conEmpresa(companyId, (tx) =>
     Promise.all([
-      seguro(sumarVentas(tx, companyId, rango.desde, rango.hasta), cero, fallos),
-      seguro(sumarVentas(tx, companyId, rango.anterior.desde, rango.anterior.hasta), cero, fallos),
-      seguro(sumarMembresias(tx, companyId, rango.desde, rango.hasta), 0, fallos),
-      seguro(sumarMembresias(tx, companyId, rango.anterior.desde, rango.anterior.hasta), 0, fallos),
-      seguro(contarEntregas(tx, companyId, rango.desde, rango.hasta), 0, fallos),
-      seguro(contarEntregas(tx, companyId, rango.anterior.desde, rango.anterior.hasta), 0, fallos),
+      seguro(sumarVentas(tx, companyId, rango.desde, rango.hasta, sucursalId), cero, fallos),
+      seguro(sumarVentas(tx, companyId, rango.anterior.desde, rango.anterior.hasta, sucursalId), cero, fallos),
+      seguro(sumarMembresias(tx, companyId, rango.desde, rango.hasta, sucursalId), 0, fallos),
+      seguro(sumarMembresias(tx, companyId, rango.anterior.desde, rango.anterior.hasta, sucursalId), 0, fallos),
+      seguro(contarEntregas(tx, companyId, rango.desde, rango.hasta, sucursalId), 0, fallos),
+      seguro(contarEntregas(tx, companyId, rango.anterior.desde, rango.anterior.hasta, sucursalId), 0, fallos),
       seguro(contarClientesNuevos(tx, companyId, rango.desde, rango.hasta), 0, fallos),
       seguro(
         contarClientesNuevos(tx, companyId, rango.anterior.desde, rango.anterior.hasta),
         0,
         fallos
       ),
-      seguro(serieDiaria(tx, companyId, rango, timeZone), [] as PuntoSerie[], fallos),
-      seguro(desglosePorTipo(tx, companyId, rango.desde, rango.hasta), [], fallos),
-      seguro(desglosePorMetodo(tx, companyId, rango.desde, rango.hasta), [], fallos),
-      seguro(topClientes(tx, companyId, rango.desde, rango.hasta), [], fallos),
+      seguro(serieDiaria(tx, companyId, rango, timeZone, sucursalId), [] as PuntoSerie[], fallos),
+      seguro(desglosePorTipo(tx, companyId, rango.desde, rango.hasta, sucursalId), [], fallos),
+      seguro(desglosePorMetodo(tx, companyId, rango.desde, rango.hasta, sucursalId), [], fallos),
+      seguro(topClientes(tx, companyId, rango.desde, rango.hasta, sucursalId), [], fallos),
       seguro(activasPorPlan(tx, companyId), [], fallos),
     ])
     ),

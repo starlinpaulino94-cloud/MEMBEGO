@@ -53,7 +53,7 @@ export const CLASE_IMPRIMIBLE = 'membego-imprimible'
  * ocupaba dentro del panel; sin él, la primera página sale en blanco hasta
  * donde llegaba el menú lateral.
  */
-const ESTILOS = `
+export const ESTILOS_DE_IMPRESION = `
 @media print {
   @page { margin: 14mm; size: A4; }
   html, body { background: #fff !important; }
@@ -127,7 +127,7 @@ export function ReporteImprimible({
       )}
       aria-hidden={soloPapel || undefined}
     >
-      <style>{ESTILOS}</style>
+      <style>{ESTILOS_DE_IMPRESION}</style>
 
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 flex-1">

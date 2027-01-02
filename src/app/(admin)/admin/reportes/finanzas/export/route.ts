@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { getUser } from '@/lib/auth'
-import { requireSection } from '@/lib/auth/guards'
+import { puedeFuncion, requireSection } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
 import { conEmpresa } from '@/lib/tenant'
 import { zonaSegura } from '@/lib/zona-horaria'
@@ -8,6 +8,9 @@ import { armarCsvBloques, respuestaCsv } from '@/lib/csv'
 import { armarXlsxBloques, pideXlsx, respuestaXlsx } from '@/lib/xlsx'
 import { leerRango } from '@/modules/reportes/rango'
 import { getReporteFinanzas } from '@/modules/reportes/finanzas'
+import { getEquipo } from '@/modules/admin/reportes/contexto'
+import { getCobradoPorDia, getDinero } from '@/modules/admin/reportes/dinero'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,11 +43,30 @@ export async function GET(req: NextRequest) {
 
   const sp = Object.fromEntries(req.nextUrl.searchParams.entries())
   const rango = leerRango(sp, timeZone)
+  if (sp.incluye === 'todo') sp.sucursal = sp.empleado = ''
   // El filtro viaja en la misma query string que el rango: el archivo sale con
   // EL MISMO corte que la pantalla. La validación del id vive en la consulta.
   const r = await getReporteFinanzas(companyId, rango, timeZone, new Date(), {
     filtro: { sucursalId: sp.sucursal?.trim() || undefined },
   })
+
+  // Con la pantalla nueva el archivo lleva SUS cifras: cada cobro una sola vez, y también el filtro por empleado.
+  const nuevo = await redisenoEncendido(user.email)
+  const empleado = nuevo && sp.empleado && (await puedeFuncion('reportes', 'ver_empleados')) ? (await getEquipo(companyId)).find((e) => e.id === sp.empleado) : undefined
+  const ids = { sucursalId: r.filtro?.sucursal.id, empleadoId: empleado?.id }
+  const d = nuevo ? await getDinero(companyId, rango, ids) : null
+  if (d) {
+    Object.assign(r, {
+      ingresosCaja: d.caja,
+      cobrosMembresias: d.membresias,
+      ingresoTotal: d.total,
+      operacionesCobradas: d.operaciones,
+      descuentos: d.descuentos,
+      porMetodo: d.porMetodo.map((m) => ({ metodo: m.nombre, operaciones: m.n, monto: m.monto })),
+      serie: await getCobradoPorDia(companyId, rango, timeZone, { ...ids, soloCaja: true }),
+    })
+  }
+  const recortado = Boolean(r.filtro || empleado)
 
   const bloques = [
     {
@@ -58,10 +80,11 @@ export async function GET(req: NextRequest) {
         // El filtro APLICADO, con nombre: un CSV filtrado sin esta línea es
         // indistinguible del reporte completo una vez descargado.
         ['Filtro por sucursal', r.filtro ? r.filtro.sucursal.nombre : '(todas)'],
+        ...(nuevo ? [['Filtro por empleado', empleado?.name ?? '(todos)']] : []),
         ['Datos completos', r.incompleto ? 'NO - alguna consulta fallo' : 'Si'],
         [
           'Cobrado sin entregar',
-          r.filtro
+          recortado
             ? 'No depende del periodo NI del filtro: cubre toda la empresa'
             : 'No depende del periodo: cubre todo lo que siga abierto',
         ],
@@ -77,6 +100,12 @@ export async function GET(req: NextRequest) {
       filas: [
         ['Ingreso de caja', r.ingresosCaja.valor.toFixed(2), r.ingresosCaja.anterior.toFixed(2), r.ingresosCaja.variacion ?? ''],
         ['Cobros de membresias', r.cobrosMembresias.valor.toFixed(2), r.cobrosMembresias.anterior.toFixed(2), r.cobrosMembresias.variacion ?? ''],
+        ...(d
+          ? [
+              ['Ventas directas', d.directas.valor.toFixed(2), d.directas.anterior.toFixed(2), d.directas.variacion ?? ''],
+              ['Promociones', d.promociones.valor.toFixed(2), d.promociones.anterior.toFixed(2), d.promociones.variacion ?? ''],
+            ]
+          : []),
         ['Total cobrado', r.ingresoTotal.valor.toFixed(2), r.ingresoTotal.anterior.toFixed(2), r.ingresoTotal.variacion ?? ''],
         ['Operaciones', r.operacionesCobradas.valor, r.operacionesCobradas.anterior, r.operacionesCobradas.variacion ?? ''],
         ['Descuentos aplicados', r.descuentos.toFixed(2), '', ''],
@@ -93,14 +122,14 @@ export async function GET(req: NextRequest) {
     {
       titulo: 'Intentos de pago en linea',
       encabezados: ['Estado', 'Intentos', 'Monto'],
-      filas: r.filtro
-        ? [['OMITIDO - un pago en linea no pertenece a ninguna sucursal', '', '']]
+      filas: recortado
+        ? [[empleado ? 'OMITIDO - un pago en linea no lo cobra ningun empleado' : 'OMITIDO - un pago en linea no pertenece a ninguna sucursal', '', '']]
         : [
             ...r.intentos.map((i) => [i.estado, i.total, i.monto.toFixed(2)]),
             ['TASA DE APROBACION %', r.tasaAprobacion ?? 'sin dato', ''],
           ],
     },
-    ...(r.filtro
+    ...(recortado
       ? []
       : [
           {
@@ -114,7 +143,7 @@ export async function GET(req: NextRequest) {
       encabezados: ['Concepto', 'Operaciones', 'Monto'],
       filas: [
         ['Cobrado sin entregar', r.cobradoSinEntregar.total, r.cobradoSinEntregar.monto.toFixed(2)],
-        ['Anuladas o revertidas', r.deshechas.total, r.deshechas.monto.toFixed(2)],
+        ...(empleado ? [] : [['Anuladas o revertidas', r.deshechas.total, r.deshechas.monto.toFixed(2)]]),
       ],
     },
     {
@@ -128,7 +157,7 @@ export async function GET(req: NextRequest) {
     {
       titulo: 'Recurrente estimado (NO es dinero cobrado)',
       encabezados: ['Concepto', 'Valor'],
-      filas: r.filtro
+      filas: recortado
         ? [['OMITIDO - la estimacion es de la empresa entera, no de una sucursal', '']]
         : [
             ['Estimacion a 30 dias', r.recurrenteEstimado.monto.toFixed(2)],

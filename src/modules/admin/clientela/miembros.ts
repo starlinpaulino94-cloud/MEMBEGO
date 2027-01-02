@@ -8,7 +8,7 @@ import { whereMembresias } from '@/modules/admin/membresiasFiltro'
 import { normalizarBusqueda } from '@/modules/busqueda/normalizar'
 import { conPrecioDeSuVehiculo, precioDelPlan, TARIFAS_DEL_PLAN } from '@/modules/membresia/precio'
 import { membresiaTerminada, membresiaVigente } from '@/modules/membresia/vigencia'
-import { cobradoDeMembresias } from '@/modules/reportes/finanzas'
+import { cobradoDeMembresias } from '@/modules/admin/reportes/dinero'
 import { calendarioDelResumen } from '@/modules/admin/resumen/calendario'
 import { DIAS_POR_VENCER } from './nucleo'
 
