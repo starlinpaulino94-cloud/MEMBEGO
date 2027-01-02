@@ -4,6 +4,9 @@ import { requireRole } from '@/lib/auth/guards'
 import { CampanaDirigidaService } from '@/modules/geo/segmentacion/campanas'
 import { SegmentoServicio } from '@/modules/geo/segmentacion/segmentos'
 import { opcionesConstructor } from '@/modules/geo/segmentacion/catalogos'
+import { zonaSegura } from '@/lib/zona-horaria'
+import { hmEnTz, ymdEnTz } from '@/modules/citas/disponibilidad'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
 import CampanaForm from '@/components/audiencia/CampanaForm'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
@@ -20,11 +23,13 @@ export default async function EditarCampanaPage({ params }: Props) {
   const companyId = user.metadata.companyId
   if (!companyId) return <SinEmpresaActiva seccion="las campañas dirigidas" />
 
-  const [campana, segmentos, opciones] = await Promise.all([
+  const [campana, segmentos, opciones, prefs] = await Promise.all([
     CampanaDirigidaService.obtener(companyId, id),
     SegmentoServicio.listar(companyId),
     opcionesConstructor(companyId),
+    getRegionalPrefs(companyId),
   ])
+  const zona = zonaSegura(prefs?.zonaHoraria)
   if (!campana) notFound()
   if (campana.estado !== 'BORRADOR') notFound()
 
@@ -48,11 +53,7 @@ export default async function EditarCampanaPage({ params }: Props) {
           nombre: campana.nombre,
           mensaje: campana.mensaje,
           canales: campana.canales,
-          programadaEn: campana.programadaEn
-            ? new Date(campana.programadaEn.getTime() - campana.programadaEn.getTimezoneOffset() * 60000)
-                .toISOString()
-                .slice(0, 16)
-            : null,
+          programadaEn: campana.programadaEn ? `${ymdEnTz(campana.programadaEn, zona)}T${hmEnTz(campana.programadaEn, zona)}` : null,
           maxPorDia: campana.maxPorDia,
           maxPorSemana: campana.maxPorSemana,
           prioridad: campana.prioridad,

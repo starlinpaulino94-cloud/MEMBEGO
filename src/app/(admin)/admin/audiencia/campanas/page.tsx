@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
+import { zonaSegura } from '@/lib/zona-horaria'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
 import { CampanaDirigidaService } from '@/modules/geo/segmentacion/campanas'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -40,6 +42,7 @@ export default async function CampanasPage() {
   const companyId = user.metadata.companyId
   if (!companyId) return <SinEmpresaActiva seccion="tus campañas dirigidas" />
 
+  const timeZone = zonaSegura((await getRegionalPrefs(companyId))?.zonaHoraria)
   let campanas: Awaited<ReturnType<typeof CampanaDirigidaService.listar>> = []
   try {
     campanas = await CampanaDirigidaService.listar(companyId)
@@ -112,6 +115,7 @@ export default async function CampanasPage() {
                     {new Date(c.programadaEn).toLocaleString('es-DO', {
                       dateStyle: 'short',
                       timeStyle: 'short',
+                      timeZone,
                     })}
                   </p>
                 )}

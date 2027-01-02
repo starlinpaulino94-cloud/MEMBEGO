@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
+import { zonaSegura } from '@/lib/zona-horaria'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
 import { CampanaDirigidaService } from '@/modules/geo/segmentacion/campanas'
 import CampanaAcciones from '@/components/audiencia/CampanaAcciones'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -49,6 +51,7 @@ export default async function CampanaDetallePage({ params }: Props) {
   const campana = await CampanaDirigidaService.obtener(companyId, id)
   if (!campana) notFound()
 
+  const timeZone = zonaSegura((await getRegionalPrefs(companyId))?.zonaHoraria)
   const snapshot = campana.snapshots[0]
 
   return (
@@ -107,6 +110,7 @@ export default async function CampanaDetallePage({ params }: Props) {
                   {new Date(campana.programadaEn).toLocaleString('es-DO', {
                     dateStyle: 'short',
                     timeStyle: 'short',
+                      timeZone,
                   })}
                 </span>
               </div>
@@ -147,6 +151,7 @@ export default async function CampanaDetallePage({ params }: Props) {
                       {new Date(snapshot.calculadaAt).toLocaleString('es-DO', {
                         dateStyle: 'short',
                         timeStyle: 'short',
+                      timeZone,
                       })}
                     </span>
                   </div>
