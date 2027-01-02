@@ -47,8 +47,6 @@ import {
   validarReserva,
   validarPago,
   validarDisponibilidad,
-  validarDisponibilidadCombo,
-  validarDisponibilidadComboMultiFecha,
   calcularPrecioEfectivo,
   normalizarHora,
   esModificable,
@@ -56,6 +54,7 @@ import {
   type EstadoReserva,
   type ReglaPrecioDinamico,
 } from './nucleo'
+import { validarDisponibilidadCombo, validarDisponibilidadComboMultiFecha } from './combos'
 import { buscarClientesParaReserva, verificarYBloquearCupoActividad } from './queries'
 import {
   leerBusquedaCliente,

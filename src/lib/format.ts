@@ -92,6 +92,11 @@ export function formatMoney(
   }
 }
 
+/** Como `formatMoney`, pero sin redondear: los centavos salen solo cuando los hay («RD$650», «RD$650.50»). */
+export function formatMoneyExacto(amount: number | string, prefs?: RegionalPrefs | null): string {
+  return formatMoney(amount, prefs, Math.round(Number(amount) * 100) % 100 === 0 ? 0 : 2)
+}
+
 export function formatPrice(
   amount: number | string,
   prefs?: RegionalPrefs | null,

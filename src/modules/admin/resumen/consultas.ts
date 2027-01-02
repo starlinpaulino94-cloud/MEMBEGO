@@ -54,7 +54,14 @@ export interface DatosResumen {
     seguidores?: number
     beneficioLider?: { id: string; titulo: string; vistas: number; compartidas: number } | null
   }
-  serie?: { tipo: 'canjes' | 'registros'; dias: { fecha: string; total: number }[] }
+  serie?: SerieResumen
+  /** Las dos gráficas, cuando se piden las dos (`bloques.graficas`, diseño nuevo). */
+  series?: SerieResumen[]
+}
+
+export interface SerieResumen {
+  tipo: 'canjes' | 'registros'
+  dias: { fecha: string; total: number }[]
 }
 
 export async function getResumen(
@@ -75,8 +82,9 @@ export async function getResumen(
     promosVencen: bloques.hoy.includes('promosVencen'),
   }
   const m = new Set(bloques.mes)
-  const verCanjes = (quiere.mostrador && bloques.mostrador.canjes) || m.has('canjes') || bloques.grafica === 'canjes'
-  const verRegistros = m.has('registros') || bloques.grafica === 'registros'
+  const graficas = new Set(bloques.graficas ?? (bloques.grafica ? [bloques.grafica] : []))
+  const verCanjes = (quiere.mostrador && bloques.mostrador.canjes) || m.has('canjes') || graficas.has('canjes')
+  const verRegistros = m.has('registros') || graficas.has('registros')
   const necesitaMembresias = quiere.vencen || quiere.riesgo || m.has('membresias')
 
   const datos: DatosResumen = { ventanaMes: c.ventanaMes, ventanaAnterior: c.ventanaAnterior, mes: {} }
@@ -290,6 +298,10 @@ export async function getResumen(
       }
     }
     if (bloques.grafica === 'registros') datos.serie = { tipo: 'registros', dias: serieDe14(c.primerDiaSerie, registrosPorDia) }
+  }
+
+  if (bloques.graficas) {
+    datos.series = bloques.graficas.map((tipo) => ({ tipo, dias: serieDe14(c.primerDiaSerie, tipo === 'canjes' ? visitasPorDia : registrosPorDia) }))
   }
 
   return datos

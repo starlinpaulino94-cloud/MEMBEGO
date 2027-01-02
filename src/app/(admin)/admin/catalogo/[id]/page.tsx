@@ -24,6 +24,11 @@ import { ImagenesPanel } from '@/components/catalogo/ImagenesPanel'
 import { CategoriasPanel } from '@/components/catalogo/CategoriasPanel'
 import { PanoramaComercial } from '@/components/catalogo/PanoramaComercial'
 import type { VarianteVista } from '@/components/catalogo/VarianteForm'
+import { FichaDeProducto, PantallaDeCategoria, PantallaDeVariante, type DatosDeFicha } from '@/components/admin/diario/productos/FichaDeProducto'
+import { formatMoneyExacto } from '@/lib/format'
+import { pestanaDe } from '@/modules/catalog/producto-nuevo'
+import { extrasDelProductoEnTx, sucursalesActivasEnTx } from '@/modules/comercio/productos-nuevo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 const SECCIONES = [
   { id: 'informacion', label: 'Información' },
@@ -37,10 +42,11 @@ const SECCIONES = [
 
 export const dynamic = 'force-dynamic'
 
-export default async function ItemCatalogoPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ItemCatalogoPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await requireCompanyContext(user)
   const { id } = await params
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} id={id} sp={await searchParams} />
 
   let datos
   try {
@@ -202,5 +208,93 @@ export default async function ItemCatalogoPage({ params }: { params: Promise<{ i
         </div>
       )}
     </div>
+  )
+}
+
+async function DisenoNuevo({ companyId, id, sp }: { companyId: string; id: string; sp: Record<string, string | undefined> }) {
+  const [leido, editar, publicar, archivar, variante, inventario, ofertas, pedidos, conDeals, conPedidos] = await Promise.all([
+    conEmpresa(companyId, async (tx) => ({
+      item: await obtenerItemEnTx(tx, companyId, id),
+      categorias: await listarCategoriasEnTx(tx, companyId),
+      panorama: await panoramaDelItemEnTx(tx, companyId, id),
+      extras: await extrasDelProductoEnTx(tx, companyId, id),
+      sucursales: await sucursalesActivasEnTx(tx, companyId),
+      idioma: (await tx.company.findUnique({ where: { id: companyId }, select: { idioma: true } }))?.idioma ?? 'es-DO',
+    })).catch((e: unknown) => {
+      // «No existe» y «es de otra empresa» se ven igual a propósito.
+      if (e instanceof CatalogoError) return null
+      throw e
+    }),
+    puedeFuncion('catalogo', 'editar'),
+    puedeFuncion('catalogo', 'publicar'),
+    puedeFuncion('catalogo', 'archivar'),
+    puedeFuncion('catalogo', 'variante'),
+    puedeFuncion('inventario', 'ajustar'),
+    puedeFuncion('deals', 'crear'),
+    puedeFuncion('pedidos-membego', 'gestionar'),
+    tieneCapacidad(companyId, 'DEALS_MARKETPLACE').catch(() => false),
+    tieneCapacidad(companyId, 'PEDIDOS_MEMBEGO').catch(() => false),
+  ])
+  if (!leido?.panorama) notFound()
+  const { item, categorias, panorama, extras, sucursales, idioma } = leido
+  const deSupply = item.source === 'SUPPLY'
+  const puestas = new Set(item.categories.map((c) => c.categoryId))
+
+  // «Cuántos tienes» se escribe en la ficha solo si hay UN sitio donde contarlo: con varias variantes, sucursales o lotes, en Inventario.
+  const unica = panorama.stock.length === 1 ? panorama.stock[0] : undefined
+  const sucursal = sucursales.length === 1 ? sucursales[0] : undefined
+  const motivo = sucursales.length === 0 ? 'Crea una sucursal para poder contarlos.' : !unica ? 'Se cambia en Inventario, por variante.' : !sucursal ? 'Se cambia en Inventario, por sucursal.' : extras.conLotes ? 'Se cuenta por lotes, en Inventario.' : null
+  const existencias = panorama.controlaInventario
+    ? {
+        total: panorama.stock.reduce((a, v) => a + v.totalDisponible, 0),
+        editable: unica && sucursal && !extras.conLotes ? { habia: unica.sucursales.find((s) => s.sucursalId === sucursal.id)?.onHand ?? 0, sucursalId: sucursal.id } : null,
+        motivo,
+      }
+    : null
+
+  const p: DatosDeFicha = {
+    id: item.id,
+    slug: item.slug,
+    nombre: item.name,
+    descripcion: item.description,
+    tipo: item.type,
+    estado: item.status,
+    siguientes: deSupply ? [] : TRANSICIONES_ITEM[item.status],
+    moneda: item.currency,
+    deSupply,
+    capacidades: normalizarCapacidades(item.type, item.capabilities),
+    variantes: item.variants.map((v) => ({
+      id: v.id,
+      name: v.name,
+      sku: v.sku,
+      barcode: v.barcode,
+      price: v.price,
+      cost: v.cost,
+      compareAtPrice: v.compareAtPrice,
+      attributes: (v.attributes ?? {}) as Record<string, string>,
+      isDefault: v.isDefault,
+      status: v.status,
+    })),
+    fotos: item.images.map((i) => ({ id: i.id, url: urlImagenCatalogo(i, 'tarjeta'), originalUrl: urlImagenCatalogo(i, 'original'), crop: encuadreGuardado(i.crop) })),
+    categorias: categorias.map((c) => ({ id: c.id, nombre: c.name, puesta: puestas.has(c.id), cuantos: c._count.items })),
+    existencias,
+    panorama,
+    usadas: extras.usadas,
+  }
+  const editable = !deSupply && item.status !== 'ARCHIVED'
+  if (sp.ver === 'categoria' && editable && editar) return <PantallaDeCategoria p={p} />
+  if (sp.ver === 'variante' && editable && variante) {
+    const elegida = sp.variante ? p.variantes.find((v) => v.id === sp.variante) : null
+    if (elegida === undefined) notFound()
+    return <PantallaDeVariante p={p} variante={elegida} />
+  }
+  return (
+    <FichaDeProducto
+      p={p}
+      puede={{ editar, publicar, archivar, variante, inventario, ofertas: ofertas && conDeals && !deSupply, pedidos: pedidos && conPedidos }}
+      pestana={sp.ver === 'variante' ? 'variantes' : pestanaDe(sp.ver)}
+      dinero={(monto) => formatMoneyExacto(monto, { moneda: item.currency, idioma })}
+      ahora={new Date()}
+    />
   )
 }

@@ -10,6 +10,7 @@ import {
   resolverPermisosUsuario,
 } from '@/lib/auth/permissions'
 import { safeInternalPath } from '@/lib/utils'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { PermisosEmpleadoForm } from '@/components/admin/PermisosEmpleadoForm'
 
 export const dynamic = 'force-dynamic'
@@ -104,6 +105,7 @@ export default async function PermisosEmpleadoPage({
         userId={empleado.id}
         rol={empleado.role}
         permisosActuales={resolverPermisosUsuario(empleado.permisos)}
+        disenoNuevo={await redisenoEncendido(user.email)}
       />
     </div>
   )

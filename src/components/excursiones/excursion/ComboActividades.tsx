@@ -3,7 +3,7 @@
 import { Check, Clock, Info, Sparkles, Wand2 } from 'lucide-react'
 import { Campo } from '@/components/ui/campo'
 import { formato12h, type ActividadParaComboItem } from '@/modules/excursiones/catalogo/formulario'
-import { formatoMinutosAHora, minutosDesdeMedianoche } from '@/modules/excursiones/reservas/nucleo'
+import { formatoMinutosAHora, minutosDesdeMedianoche } from '@/modules/excursiones/reservas/combos'
 import { ComboItinerario } from './ComboItinerario'
 import type { ComboEstado } from './useCombo'
 

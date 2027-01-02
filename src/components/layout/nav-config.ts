@@ -136,6 +136,7 @@ export type CapacidadNav =
   | 'DEALS_MARKETPLACE'
   | 'POS_CAJA'
   | 'MEMBEGO_SUPPLIER'
+  | 'HOME_BUILDER'
 
 /** Verticales de negocio (espejo de `CATEGORIAS`, por el mismo motivo). */
 export type TipoEmpresaNav = 'CAR_WASH' | 'BARBERIA' | 'RESTAURANTE' | 'GYM' | 'EXCURSIONES'
@@ -169,6 +170,8 @@ export const CLAVES_BADGE = [
   // modules/navegacion/badges.ts.
   'planesActivos',
   'canjesHoy',
+  // Solo el menú nuevo: pedidos de la tienda que la empresa todavía no ha aceptado.
+  'pedidosNuevos',
 ] as const
 export type ClaveBadge = (typeof CLAVES_BADGE)[number]
 
@@ -198,6 +201,10 @@ export interface NavPestana {
   keywords?: readonly string[]
   /** Rutas que también pertenecen a esta pestaña (históricas o hijas que no cuelgan de `href`). */
   prefijos?: readonly string[]
+  /** Contador real al lado de la pestaña. Solo lo pinta el menú nuevo. */
+  badge?: ClaveBadge
+  /** La pestaña que ya enseña lo de esta. A quien ve aquella no se le pinta esta; quien solo tiene esta, la conserva. */
+  dentroDe?: string
 }
 
 export interface NavLink {
@@ -320,6 +327,8 @@ export interface ContextoNav {
    * más: no se le ofrece el Business OS que no contrató (§6).
    */
   soloProveedor?: boolean
+  /** El menú del diseño nuevo (nueve grupos y Aplicaciones). Lo pone el layout después de preguntar por el interruptor. */
+  menuNuevo?: boolean
 }
 
 // ── Grupos del panel de empresa ─────────────────────────────────────────────
@@ -985,6 +994,8 @@ type DeclaracionPestana =
       funcion?: string
       keywords?: readonly string[]
       prefijos?: readonly string[]
+      badge?: ClaveBadge
+      dentroDe?: string
     }
 
 /** La pestaña a partir del catálogo de destinos: lo que no se declara aquí se hereda de la entrada de menú que era. */
@@ -1010,6 +1021,8 @@ function comoPestana(decl: DeclaracionPestana, capacidadDelModulo?: CapacidadNav
       ...(d.keywords ?? []),
     ],
     prefijos: d.prefijos,
+    ...(d.badge ? { badge: d.badge } : {}),
+    ...(d.dentroDe ? { dentroDe: d.dentroDe } : {}),
   }
 }
 
@@ -1340,6 +1353,172 @@ const ESPACIO_PROVEEDOR: Workspace = {
       id: 'proveedor-organizacion',
       label: 'Organización',
       items: delPortal('/admin/supply/personal', '/admin/supply/configuracion', '/admin/supply/solicitud-merchant'),
+    },
+  ],
+}
+
+// ── El menú del diseño nuevo (docs/rediseno · fase 6) ────────────────────────
+
+/** Una pantalla del catálogo con el nombre del diseño nuevo. El de antes se queda como palabra clave del buscador. */
+function conNombre(href: string, label: string, mas: Partial<NavLink> = {}): NavLink {
+  const base = deAdmin(href)[0]!
+  return { ...base, label, keywords: [...(base.keywords ?? []), base.label.toLowerCase()], ...mas }
+}
+
+/**
+ * NUEVE GRUPOS Y «APLICACIONES». Son las mismas pantallas, rutas, secciones y capacidades del menú de arriba, repartidas como la
+ * demo aprobada: cada grupo es una entrada y sus pantallas son pestañas. Qué ve cada quien lo decide el mismo filtro de siempre.
+ *
+ * `tests/rediseno-empresa.test.ts` compara los dos menús rol por rol: el nuevo no puede perder una pantalla ni ofrecer una de más.
+ * «Car wash», que la demo dibuja, no está: sus pantallas se retiraron del menú a propósito y eso se decide en la fase 8.
+ */
+const ESPACIO_EMPRESA_NUEVO: Workspace = {
+  id: 'empresa',
+  label: 'Empresa',
+  icon: Building2,
+  description: 'Todo lo que esta empresa opera y publica.',
+  scope: 'COMPANY',
+  groups: [
+    {
+      id: 'menu',
+      label: 'Menú',
+      items: [
+        conNombre('/admin/dashboard', 'Inicio', { principal: true }),
+        modulo({
+          label: 'Pedidos',
+          icon: ShoppingBag,
+          description: 'Lo que te piden, lo que falta por cobrar y lo que entregas en el mostrador.',
+          badge: 'pedidosNuevos',
+          pestanas: [
+            { href: '/admin/pedidos-membego', label: 'Pedidos' },
+            { href: '/admin/pagos', label: 'Por validar' },
+            { href: '/admin/scanner', label: 'Escanear QR', badge: 'canjesHoy' },
+            { href: '/admin/scanner/visitas', label: 'Visitas de hoy' },
+            { href: '/admin/registros', label: 'Movimientos' },
+            { href: '/admin/facturas', label: 'Comprobantes' },
+          ],
+        }),
+        conNombre('/admin/catalogo', 'Productos'),
+        modulo({
+          label: 'Ofertas',
+          icon: Tag,
+          description: 'Promociones públicas, ofertas relámpago, regalos VIP y ofertas sobre tu catálogo.',
+          // Sus pantallas ya traen el selector de tipo; la barra llega con su rediseño (fase 7).
+          sinBarra: true,
+          pestanas: [
+            { href: '/admin/ofertas', label: 'Ofertas' },
+            { href: '/admin/promociones', label: 'Promociones' },
+            { href: '/admin/marketing', label: 'Ofertas relámpago' },
+            { href: '/admin/deals', label: 'Ofertas sobre productos' },
+          ],
+        }),
+        modulo({
+          label: 'Membresías',
+          icon: CreditCard,
+          description: 'Tus planes y las personas que los tienen.',
+          pestanas: [
+            { href: '/admin/planes', label: 'Planes', badge: 'planesActivos' },
+            { href: '/admin/membresias', label: 'Miembros' },
+            { href: '/admin/membresias/ajuste', label: 'Ajustar usos', description: 'Sumar o quitar usos a una persona, con su motivo.', keywords: ['ajuste', 'usos', 'sumar', 'quitar'] },
+            { href: '/admin/planes/plantillas', label: 'Plantillas' },
+          ],
+        }),
+        modulo({
+          label: 'Clientes',
+          icon: Users,
+          description: 'Quiénes son, quién está por irse, sus grupos y de dónde llegan.',
+          pestanas: [
+            { href: '/admin/clientes', label: 'Directorio' },
+            { href: '/admin/whatsapp', label: 'Mensajes', description: 'Avisar a un grupo y seguir las conversaciones.', keywords: ['mensajes', 'avisos', 'whatsapp', 'conversaciones'] },
+            { href: '/admin/riesgo', label: 'Clientes en riesgo' },
+            '/admin/audiencia/segmentos',
+            { href: '/admin/seguimiento', label: 'Recompensas' },
+            '/admin/audiencia',
+            { href: '/admin/adquisicion', label: 'Origen de clientes' },
+          ],
+        }),
+        modulo({
+          label: 'Marketing',
+          icon: Megaphone,
+          description: 'Campañas, portada, publicaciones, avisos y programas para que vuelvan.',
+          pestanas: [
+            '/admin/campanas',
+            { href: '/admin/audiencia/campanas', label: 'Campañas segmentadas', keywords: ['dirigidas', 'segmentadas'], dentroDe: '/admin/campanas' },
+            // Sin el editor de inicio la pantalla no existe: la pestaña tampoco.
+            { href: '/admin/personalizacion/portada', label: 'Portada', keywords: ['banner', 'portada'], capacidad: 'HOME_BUILDER' },
+            '/admin/publicaciones',
+            '/admin/notificaciones',
+            '/admin/automatizaciones',
+            { href: '/admin/invitaciones', label: 'Invita y gana', prefijos: ['/admin/referidos'] },
+            { href: '/admin/crecimiento', label: 'Reglas de recompensa', keywords: ['recompensas'] },
+            '/admin/gamificacion',
+            { href: '/admin/regalos', label: 'Regalos entre clientes' },
+          ],
+        }),
+        modulo({
+          label: 'Reportes',
+          icon: BarChart3,
+          description: 'Resultados, dinero, clientes y todo lo que pasa en tu negocio.',
+          pestanas: [
+            { href: '/admin/reportes', label: 'Resumen' },
+            { href: '/admin/reportes/finanzas', label: 'Finanzas', funcion: 'ver_financieros', keywords: ['finanzas', 'ingresos', 'dinero', 'ventas', 'cobros'] },
+            { href: '/admin/reportes/membresias', label: 'Membresías', keywords: ['altas', 'bajas'] },
+            { href: '/admin/reportes/operacion', label: 'Operación', keywords: ['operacion', 'visitas', 'canjes'] },
+            { href: '/admin/reportes/clientes', label: 'Clientes' },
+            { href: '/admin/reportes/citas', label: 'Citas', capacidad: 'CITAS' },
+            { href: '/admin/reportes/crecimiento', label: 'Crecimiento' },
+            { href: '/admin/reportes/promociones', label: 'Promociones' },
+            { href: '/admin/reportes/regalos', label: 'Códigos y regalos' },
+            '/admin/retencion',
+            '/admin/conciliacion',
+            { href: '/admin/resultados-membego', label: 'Resultados Membego' },
+            { href: '/admin/facturacion-membego', label: 'Mi cuenta' },
+            '/admin/actividad',
+          ],
+        }),
+        modulo({
+          label: 'Ajustes',
+          icon: SlidersHorizontal,
+          description: 'Tu tienda, tus sucursales, tu equipo y cómo cobras.',
+          badge: 'companyOpenTickets',
+          pestanas: [
+            { href: '/admin/perfil', label: 'Tienda' },
+            { href: '/admin/personalizacion', label: 'Página' },
+            { href: '/admin/personalizacion/carrusel', label: 'Carrusel' },
+            '/admin/sucursales',
+            { href: '/admin/empleados', label: 'Equipo' },
+            { href: '/admin/empleados/accesos', label: 'Permisos', description: 'Qué puede abrir cada persona del equipo.', keywords: ['accesos', 'permisos', 'roles'] },
+            '/admin/metodos-pago',
+            { href: '/admin/comunicacion', label: 'Contacto y preguntas' },
+            { href: '/admin/sinonimos', label: 'Sinónimos de búsqueda' },
+            { href: '/admin/tickets', label: 'Soporte de tus clientes', badge: 'companyOpenTickets' },
+            '/admin/tutoriales',
+          ],
+        }),
+      ],
+    },
+    {
+      id: 'aplicaciones',
+      label: 'Aplicaciones',
+      items: [
+        HUB_OPERACIONES.items.find((i) => i.label === 'Citas')!,
+        HUB_OPERACIONES.items.find((i) => i.href === '/empleado/caja')!,
+        conNombre('/admin/excursiones', 'Excursiones'),
+        conNombre('/admin/crm', 'Prospectos'),
+        conNombre('/admin/inventario', 'Inventario avanzado'),
+        conNombre('/admin/integraciones', 'Integraciones'),
+        // Lo que antes era un menú aparte («Proveedor Membego») son aquí sus pestañas.
+        modulo({
+          label: 'Entregas Membego',
+          icon: PackageSearch,
+          description: 'Lo que Membego vendió y entregas tú: canjes, extras, liquidaciones y tu equipo.',
+          capacidad: 'MEMBEGO_SUPPLIER',
+          pestanas: [
+            { href: '/admin/supply', label: 'Resumen' },
+            ...ENLACES_PORTAL_PROVEEDOR.map(({ href, label, description, keywords }) => ({ href, label, description, keywords })),
+          ],
+        }),
+      ],
     },
   ],
 }
@@ -2143,6 +2322,12 @@ export function visibleWorkspaces(ctx: ContextoNav): EspacioVisible[] {
  * nada, con una prueba que no podía fallar. Fuera los dos.
  */
 function espaciosDe(ctx: ContextoNav): Workspace[] {
+  const ws = espaciosDeHoy(ctx)
+  if (!ctx.menuNuevo || !ws.some((w) => w.id === 'empresa')) return ws
+  return ws.filter((w) => w !== ESPACIO_PROVEEDOR).map((w) => (w.id === 'empresa' ? ESPACIO_EMPRESA_NUEVO : w))
+}
+
+function espaciosDeHoy(ctx: ContextoNav): Workspace[] {
   // Supplier Lite (§6): una empresa SOLO proveedora no ve el Business OS.
   // Vale para cualquier rol del panel y para el superadmin que la opera.
   if (ctx.soloProveedor && ctx.scope === 'COMPANY') return [ESPACIO_PROVEEDOR]
@@ -2310,6 +2495,7 @@ export interface PestanaPintable {
   label: string
   href: string
   activa: boolean
+  badge?: ClaveBadge
 }
 
 export interface BarraDeModulo {
@@ -2332,11 +2518,14 @@ export function pestanasDeModulo(pathname: string, ctx: ContextoNav): BarraDeMod
   const m = mejorCoincidencia(pathname, ctx)
   const item = m?.item
   if (!item || !item.pestanas || item.sinBarra || item.pestanas.length < 2) return null
-  const actual = pestanaDeRuta(item, pathname)
-  if (!actual) return null
+  const deLaRuta = pestanaDeRuta(item, pathname)
+  if (!deLaRuta) return null
+  const todas = item.pestanas
+  const contiene = (p: NavPestana) => todas.find((o) => o.href === p.dentroDe)
+  const actual = contiene(deLaRuta) ?? deLaRuta
   return {
     modulo: item.label,
-    pestanas: item.pestanas.map((p) => ({ label: p.label, href: p.href, activa: p === actual })),
+    pestanas: todas.filter((p) => !contiene(p)).map((p) => ({ label: p.label, href: p.href, activa: p === actual, ...(p.badge ? { badge: p.badge } : {}) })),
   }
 }
 

@@ -15,6 +15,8 @@ import { BotonesExportar } from '@/components/reportes/BotonesExportar'
 import { PersonalizarResumen } from '@/components/reportes/PersonalizarResumen'
 import { misPreferenciasReportes } from '@/modules/reportes/preferenciasActions'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { Resumen } from '@/components/admin/reportes-nuevo/Resumen'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,6 +47,7 @@ export default async function ReportesPage({
   }
 
   const sp = await searchParams
+  if (await redisenoEncendido(user.email)) return <Resumen companyId={companyId} sp={sp} />
   const empresa = await conEmpresa(companyId,
     (tx) =>
       tx.company

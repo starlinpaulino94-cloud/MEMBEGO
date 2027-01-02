@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Cake, Clock, UserX, ShieldCheck, LayoutTemplate } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { ADMIN_ROLES } from '@/types'
-import { requireRole } from '@/lib/auth/guards'
+import { requireRole, puedeSeccion } from '@/lib/auth/guards'
 import { EjecutarAutomatizaciones } from '@/components/admin/EjecutarAutomatizaciones'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,19 @@ import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { canalesDeEmpresa } from '@/modules/connect/canales'
 import { ConexionIntegracion } from '@/components/connect/ConexionIntegracion'
+import { AutomatizacionesNuevas, EjecutarAhora, FichaDeRegla, type FilaDeAutomatizacion } from '@/components/admin/marketing/Automatizaciones'
+import { POR_PAGINA } from '@/components/admin/diario/piezas'
+import { leerPaginacion } from '@/lib/paginacion'
+import { zonaSegura } from '@/lib/zona-horaria'
+import { texto } from '@/modules/admin/diario/nucleo'
+import { getActividadDeReglas, getInstaladas, plantillasDisponibles } from '@/modules/admin/marketing/automatizaciones'
+import { esDelEstado, inicioDelMes, reglaFija, REGLAS_FIJAS } from '@/modules/admin/marketing/nucleo'
+import { CATEGORIA_LABELS } from '@/modules/admin/estrategiasUi'
+import { normalizarBusqueda } from '@/modules/busqueda/normalizar'
+import { entradaDeCatalogo } from '@/modules/connect/catalogo'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
+import { getPlaybook } from '@/lib/automation'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,13 +57,14 @@ const REGLAS: {
   },
 ]
 
-export default async function AutomatizacionesPage() {
+export default async function AutomatizacionesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = user.metadata.companyId
 
   if (!companyId) {
     return <SinEmpresaActiva seccion="tus automatizaciones" />
   }
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={await searchParams} />
 
   // Los canales los responde la MISMA función que consulta el motor en el
   // momento de actuar. Si un día las dos respuestas se separaran, esta
@@ -138,5 +152,56 @@ export default async function AutomatizacionesPage() {
         &quot;Ejecutar ahora&quot; solo adelanta el envío de los avisos pendientes.
       </StatusBanner>
     </div>
+  )
+}
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  if (sp.ver === 'ejecutar') return <EjecutarAhora />
+  const fallo = (que: string) => (e: unknown) => {
+    console.error(`[admin-automatizaciones] ${que}`, e)
+    return null
+  }
+  const zona = zonaSegura((await getRegionalPrefs(companyId))?.zonaHoraria)
+  const mes = inicioDelMes(new Date(), zona)
+  const regla = reglaFija(sp.regla)
+  if (regla) {
+    const actividad = await getActividadDeReglas(companyId, mes).catch(fallo('actividad'))
+    return <FichaDeRegla r={regla} actividad={actividad?.[regla.clave] ?? null} cuando={(d) => d.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short', timeZone: zona })} />
+  }
+  const [actividad, instaladas, canales, whatsapp, abreIntegraciones] = await Promise.all([
+    getActividadDeReglas(companyId, mes).catch(fallo('actividad')),
+    getInstaladas(companyId, mes).catch(fallo('instaladas')),
+    canalesDeEmpresa(companyId).catch(fallo('canales')),
+    entradaDeCatalogo(companyId, 'whatsapp').catch(fallo('whatsapp')),
+    puedeSeccion('integraciones'),
+  ])
+  const filtros = { q: texto(sp.q) || undefined, estado: texto(sp.estado) || undefined }
+  const busca = normalizarBusqueda(filtros.q ?? '')
+  const filas: FilaDeAutomatizacion[] = [
+    ...REGLAS_FIJAS.map((r) => ({ clave: r.clave, nombre: r.nombre, detalle: r.detalle, estado: 'PUBLISHED', esteMes: actividad?.[r.clave].esteMes ?? null })),
+    ...(instaladas ?? []).map((i) => ({ clave: i.id, nombre: i.nombre, detalle: getPlaybook(i.plantilla)?.objective ?? '', estado: i.estado, esteMes: i.estado === 'DRAFT' ? null : i.esteMes, plantilla: i.plantilla })),
+    // Sin saber cuáles están instaladas no se ofrece instalar ninguna.
+    ...(instaladas ? plantillasDisponibles(instaladas).map((p) => ({ clave: p.id, nombre: p.name, detalle: CATEGORIA_LABELS[p.category], estado: 'DISPONIBLE', esteMes: null, plantilla: p.id })) : []),
+  ]
+  return (
+    <AutomatizacionesNuevas
+      filas={filas.filter((f) => esDelEstado(f.estado, filtros.estado) && normalizarBusqueda(f.nombre).includes(busca))}
+      filtros={filtros}
+      paginacion={leerPaginacion(sp, POR_PAGINA)}
+      pendientes={(canales ?? [])
+        .filter((c) => c.estado === 'no_configurado')
+        .map((c) => ({
+          nombre: c.nombre,
+          // El texto de `canales.ts` dice «más abajo»: es de la pantalla de Integraciones y aquí no hay nada debajo.
+          detalle: c.clave === 'email' && c.comoEncenderlo ? c.comoEncenderlo : 'Las reglas que lo usan se anotan, pero no llegan a nadie.',
+          href: !abreIntegraciones
+            ? null
+            : c.clave === 'whatsapp' && whatsapp?.accion
+              ? `${whatsapp.ruta}?volver=${encodeURIComponent('/admin/automatizaciones')}`
+              : c.clave === 'webhook'
+                ? '/admin/integraciones/desarrolladores'
+                : null,
+        }))}
+    />
   )
 }

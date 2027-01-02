@@ -41,6 +41,8 @@ export async function GET(req: NextRequest) {
 
   const sp = Object.fromEntries(req.nextUrl.searchParams.entries())
   const rango = leerRango(sp, timeZone)
+  // «Todo» en la pantalla de exportar: el mismo periodo, sin los filtros.
+  if (sp.incluye === 'todo') sp.sucursal = sp.empleado = sp.servicio = ''
   // El permiso se vuelve a comprobar AQUÍ. Con solo `exportar`, el desglose por
   // persona que la pantalla esconde se sacaría cambiando de ruta.
   const verEmpleados = await puedeFuncion('reportes', 'ver_empleados')

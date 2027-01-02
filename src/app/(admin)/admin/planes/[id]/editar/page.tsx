@@ -7,6 +7,10 @@ import { requireCompanyContext } from '@/lib/auth/company-context'
 import { PlanForm } from '@/components/admin/PlanForm'
 import { PageHeader } from '@/components/ui/page-header'
 import { valoresDePlanGuardado } from '@/modules/planes/formulario'
+import { FormularioDePlan } from '@/components/admin/clientela/FormularioDePlan'
+import { simboloDe } from '@/components/admin/diario/productos/campos'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,6 +29,10 @@ export default async function EditarPlanEmpresaPage({
   if (!plan) notFound()
   // Aislamiento: solo los planes de la propia empresa (o superadmin).
   if (companyId && plan.companyId !== companyId) notFound()
+  if (await redisenoEncendido(user.email)) {
+    const prefs = await getRegionalPrefs(plan.companyId)
+    return <FormularioDePlan planId={plan.id} companyId={plan.companyId} valores={valoresDePlanGuardado(plan)} simbolo={simboloDe(prefs?.moneda ?? 'DOP')} />
+  }
 
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-6">

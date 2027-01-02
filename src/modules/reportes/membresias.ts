@@ -1,5 +1,5 @@
 import 'server-only'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { conEmpresa } from '@/lib/tenant'
 import { variacion, diasDelRango, type Rango } from '@/modules/reportes/rango'
 import {
@@ -42,6 +42,8 @@ import type { Kpi } from '@/modules/reportes/queries'
  * renovación de cada membresía de cada empresa.
  */
 
+/** Un tramo de fechas y, si se pidió, un solo plan (el que tenía antes o el que quedó después de cada evento). */
+type Tramo = { desde: Date; hasta: Date; planId?: string }
 type Tx = Prisma.TransactionClient
 
 export interface CambiosDePlan {
@@ -83,7 +85,7 @@ export interface ReporteMembresias {
    */
   tasaRenovacion: number | null
   serie: PuntoCicloVida[]
-  porPlan: { plan: string; activadas: number; renovadas: number; bajas: number }[]
+  porPlan: { plan: string; activadas: number; renovadas: number; bajas: number; canceladas: number; vencidas: number }[]
   motivos: { motivo: string; total: number }[]
   corte: CorteDeDatos
   incompleto: boolean
@@ -100,14 +102,18 @@ export interface CorteDeDatos {
 
 const BAJAS = ['CANCELADA', 'VENCIDA'] as const
 
-function enRango(companyId: string, rango: { desde: Date; hasta: Date }): Prisma.MembresiaEventoWhereInput {
-  return { companyId, ocurridoEn: { gte: rango.desde, lt: rango.hasta } }
+function enRango(companyId: string, rango: Tramo): Prisma.MembresiaEventoWhereInput {
+  return {
+    companyId,
+    ocurridoEn: { gte: rango.desde, lt: rango.hasta },
+    ...(rango.planId ? { OR: [{ planAnteriorId: rango.planId }, { planNuevoId: rango.planId }] } : {}),
+  }
 }
 
 async function contarPorTipo(
   tx: Tx,
   companyId: string,
-  rango: { desde: Date; hasta: Date }
+  rango: Tramo
 ): Promise<Record<string, number>> {
   const filas = await tx.membresiaEvento.groupBy({
     by: ['tipo'],
@@ -135,7 +141,7 @@ async function contarPorTipo(
 async function clasificarCambios(
   tx: Tx,
   companyId: string,
-  rango: { desde: Date; hasta: Date }
+  rango: Tramo
 ): Promise<CambiosDePlan> {
   const filas = await tx.membresiaEvento.findMany({
     where: { ...enRango(companyId, rango), tipo: 'CAMBIO_PLAN' },
@@ -159,7 +165,7 @@ async function clasificarCambios(
 async function serieDiaria(
   tx: Tx,
   companyId: string,
-  rango: Rango,
+  rango: Rango & { planId?: string },
   timeZone: string
 ): Promise<PuntoCicloVida[]> {
   // El corte por día se hace en la BASE y en la zona del negocio: agrupar en
@@ -173,6 +179,7 @@ async function serieDiaria(
      WHERE "companyId" = ${companyId}
        AND "ocurridoEn" >= ${rango.desde}
        AND "ocurridoEn" <  ${rango.hasta}
+       ${rango.planId ? Prisma.sql`AND (${rango.planId} IN ("planAnteriorId", "planNuevoId"))` : Prisma.empty}
      GROUP BY 1, 2
   `
   const porDia = new Map<string, PuntoCicloVida>()
@@ -193,8 +200,8 @@ async function serieDiaria(
 async function porPlan(
   tx: Tx,
   companyId: string,
-  rango: { desde: Date; hasta: Date }
-): Promise<{ plan: string; activadas: number; renovadas: number; bajas: number }[]> {
+  rango: Tramo
+): Promise<{ plan: string; activadas: number; renovadas: number; bajas: number; canceladas: number; vencidas: number }[]> {
   const filas = await tx.membresiaEvento.groupBy({
     by: ['planAnteriorId', 'tipo'],
     where: { ...enRango(companyId, rango), planAnteriorId: { not: null } },
@@ -207,18 +214,21 @@ async function porPlan(
   })
   const nombre = new Map(planes.map((p) => [p.id, p.nombre]))
 
-  const acc = new Map<string, { plan: string; activadas: number; renovadas: number; bajas: number }>()
+  const acc = new Map<string, { plan: string; activadas: number; renovadas: number; bajas: number; canceladas: number; vencidas: number }>()
   for (const f of filas) {
     const id = f.planAnteriorId!
     // Un plan borrado deja eventos huérfanos. Se enseñan como «(plan
     // eliminado)» en vez de desaparecer: si no, los subtotales dejarían de
     // sumar el total y nadie sabría por qué.
     const clave = nombre.get(id) ?? '(plan eliminado)'
-    const fila = acc.get(clave) ?? { plan: clave, activadas: 0, renovadas: 0, bajas: 0 }
+    const fila = acc.get(clave) ?? { plan: clave, activadas: 0, renovadas: 0, bajas: 0, canceladas: 0, vencidas: 0 }
     const n = f._count._all
     if (f.tipo === 'ACTIVADA') fila.activadas += n
     else if (f.tipo === 'RENOVADA') fila.renovadas += n
-    else if (BAJAS.includes(f.tipo as (typeof BAJAS)[number])) fila.bajas += n
+    else if (BAJAS.includes(f.tipo as (typeof BAJAS)[number])) {
+      fila.bajas += n
+      fila[f.tipo === 'CANCELADA' ? 'canceladas' : 'vencidas'] += n
+    }
     acc.set(clave, fila)
   }
   return [...acc.values()].sort((a, b) => b.renovadas + b.activadas - (a.renovadas + a.activadas))
@@ -227,7 +237,7 @@ async function porPlan(
 async function motivosDeCancelacion(
   tx: Tx,
   companyId: string,
-  rango: { desde: Date; hasta: Date }
+  rango: Tramo
 ): Promise<{ motivo: string; total: number }[]> {
   const filas = await tx.membresiaEvento.groupBy({
     by: ['motivo'],
@@ -294,9 +304,11 @@ const kpi = (valor: number, anterior: number): Kpi => ({
 
 export async function getReporteMembresias(
   companyId: string,
-  rango: Rango,
-  timeZone: string
+  pedido: Rango,
+  timeZone: string,
+  { planId }: { planId?: string } = {}
 ): Promise<ReporteMembresias> {
+  const rango = { ...pedido, planId }
   const fallos = { n: 0 }
   const vacio: Record<string, number> = {}
 
@@ -304,7 +316,7 @@ export async function getReporteMembresias(
     await conEmpresa(companyId, (tx) =>
       Promise.all([
         seguro(contarPorTipo(tx, companyId, rango), vacio, fallos),
-        seguro(contarPorTipo(tx, companyId, rango.anterior), vacio, fallos),
+        seguro(contarPorTipo(tx, companyId, { ...rango.anterior, planId }), vacio, fallos),
         seguro(
           tx.membresiaEvento.count({
             where: { ...enRango(companyId, rango), tipo: 'RENOVADA', origen: 'CRON' },

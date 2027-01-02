@@ -21,7 +21,7 @@ export interface PedidoQrLookup {
   status: MembegoOrderStatus
   total: string
   currency: string
-  lineas: { description: string; quantity: number }[]
+  lineas: { description: string; quantity: number; total: string }[]
   /** ¿El cliente confirmó el monto vigente? */
   confirmado: boolean
   /** Hay un ajuste de monto de la empresa (para que el empleado lo tenga presente al cobrar). */
@@ -52,7 +52,7 @@ export async function buscarPedidoPorQr(token: string, ahora = new Date()): Prom
         completedAt: true,
         company: { select: { name: true } },
         customer: { select: { nombre: true } },
-        lines: { select: { description: true, quantity: true }, orderBy: { createdAt: 'asc' } },
+        lines: { select: { description: true, quantity: true, lineTotal: true }, orderBy: { createdAt: 'asc' } },
         confirmation: { select: { confirmedTotal: true } },
       },
     })
@@ -87,7 +87,7 @@ export async function buscarPedidoPorQr(token: string, ahora = new Date()): Prom
       status: p.status,
       total: p.total.toFixed(2),
       currency: p.currency,
-      lineas: p.lines,
+      lineas: p.lines.map((l) => ({ description: l.description, quantity: l.quantity, total: l.lineTotal.toFixed(2) })),
       confirmado: !!p.confirmation && p.confirmation.confirmedTotal.equals(p.total),
       ajuste: p.adjustment.isZero() ? null : p.adjustment.toFixed(2),
       oferta: reclamos.map((r) => r.deal.title).join('» y «') || null,

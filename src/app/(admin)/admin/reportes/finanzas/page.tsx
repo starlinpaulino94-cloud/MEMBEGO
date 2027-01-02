@@ -13,6 +13,8 @@ import { ReporteFinanzasVista } from '@/components/reportes/ReporteFinanzasVista
 import { BotonImprimir } from '@/components/ui/boton-imprimir'
 import { BotonesExportar } from '@/components/reportes/BotonesExportar'
 import { EmptyState } from '@/components/ui/empty-state'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { Finanzas } from '@/components/admin/reportes-nuevo/Finanzas'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,6 +43,7 @@ export default async function ReporteFinanzasPage({
   const companyId = await requireCompanyContext(user)
 
   const sp = await searchParams
+  if (await redisenoEncendido(user.email)) return <Finanzas companyId={companyId} sp={sp} />
   const sucursalPedida = (() => {
     const v = Array.isArray(sp.sucursal) ? sp.sucursal[0] : sp.sucursal
     return typeof v === 'string' ? v.trim() : ''

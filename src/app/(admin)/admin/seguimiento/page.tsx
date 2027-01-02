@@ -21,6 +21,15 @@ import { leerPaginacion } from '@/lib/paginacion'
 import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
 import { Tabla } from '@/components/ui/tabla'
 import { EstadoChip, type TonoEstado } from '@/components/ui/estado-chip'
+import { notFound } from 'next/navigation'
+import { AvisarRecompensa, CanjearSinQr, ConfigurarAvisos, FichaDeRecompensa, RecompensasNuevas, RUTA_RECOMPENSAS } from '@/components/admin/clientela/Recompensas'
+import { Exportar, POR_PAGINA as FILAS_NUEVAS } from '@/components/admin/diario/piezas'
+import { puedeFuncion, puedeSeccion } from '@/lib/auth/guards'
+import { formatDate } from '@/lib/format'
+import { dia, direccion, texto } from '@/modules/admin/diario/nucleo'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
+import { cuandoCorto } from '@/modules/orders/formato'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -49,6 +58,8 @@ export default async function SeguimientoPage({
   if (!companyId) {
     return <p className="text-muted-foreground">Tu cuenta no está vinculada a una empresa.</p>
   }
+
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={sp} />
 
   const empresa = await conEmpresa(companyId,
     (tx) => tx.company.findUnique({
@@ -318,3 +329,39 @@ export default async function SeguimientoPage({
   )
 }
 
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const ahora = new Date()
+  const [config, prefs, puedeRecordar, puedeConfigurar, empresa] = await Promise.all([
+    getSeguimientoConfig(companyId),
+    getRegionalPrefs(companyId),
+    puedeFuncion('seguimiento', 'recordatorio'),
+    puedeFuncion('seguimiento', 'configurar'),
+    conEmpresa(companyId, (tx) => tx.company.findUnique({ where: { id: companyId }, select: { name: true } })),
+  ])
+  const fecha = (d: Date) => formatDate(d, prefs)
+  const promos = () => getPromosGratisConEntregas(companyId).catch(() => [])
+
+  const compraId = texto(sp.recompensa)
+  if (compraId) {
+    const r = (await getSeguimiento(companyId, { compraId }, config, 1)).items[0]
+    if (!r) notFound()
+    const mensaje = renderMensajeSeguimiento(config.plantillaMensaje, { cliente: r.cliente, empresa: empresa?.name ?? 'la empresa', recompensa: r.promocion, vence: r.venceAt ? fecha(r.venceAt) : null })
+    if (sp.ver === 'avisar' && puedeRecordar && r.estado === 'SIN_USAR') return <AvisarRecompensa r={r} mensaje={mensaje} />
+    if (sp.ver === 'canjear' && r.estado === 'SIN_USAR' && r.qrTokenId) return <CanjearSinQr r={r} />
+    return <FichaDeRecompensa r={r} mensaje={mensaje} umbral={config.umbralPorVencerDias} ahora={ahora} puedeRecordar={puedeRecordar} verCliente={await puedeSeccion('clientes')} cuando={(d) => cuandoCorto(d, ahora)} fecha={fecha} />
+  }
+  if (sp.ver === 'avisos' && puedeConfigurar) return <ConfigurarAvisos config={config} promos={await promos()} />
+
+  const filtros = { q: texto(sp.q) || undefined, promo: texto(sp.promo) || undefined, estado: texto(sp.estado) || undefined, desde: dia(sp.desde) || undefined, hasta: dia(sp.hasta) || undefined }
+  if (sp.ver === 'exportar') return <div className="emp-pantalla"><Exportar volver={direccion(RUTA_RECOMPENSAS, filtros)} destino={`${RUTA_RECOMPENSAS}/export`} filtros={filtros} /></div>
+  const paginacion = leerPaginacion(sp, FILAS_NUEVAS)
+  const [datos, lista] = await Promise.all([
+    getSeguimiento(companyId, { ...filtros, promocionId: filtros.promo }, config, 1000, paginacion).catch((e) => {
+      console.error('[admin-seguimiento] diseño nuevo', e)
+      return null
+    }),
+    promos(),
+  ])
+  return <RecompensasNuevas datos={datos} promos={lista} filtros={filtros} config={config} paginacion={paginacion} ahora={ahora} puedeRecordar={puedeRecordar} puedeConfigurar={puedeConfigurar} fecha={fecha} />
+}

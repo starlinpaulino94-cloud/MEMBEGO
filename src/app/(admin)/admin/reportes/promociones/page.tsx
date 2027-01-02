@@ -12,6 +12,8 @@ import { ReportePromocionesVista } from '@/components/reportes/ReportePromocione
 import { BotonImprimir } from '@/components/ui/boton-imprimir'
 import { BotonesExportar } from '@/components/reportes/BotonesExportar'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { Promociones } from '@/components/admin/reportes-nuevo/Promociones'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,6 +37,7 @@ export default async function ReportePromocionesPage({
   const companyId = await requireCompanyContext(user)
 
   const sp = await searchParams
+  if (await redisenoEncendido(user.email)) return <Promociones companyId={companyId} sp={sp} />
   const empresa = await conEmpresa(companyId, (tx) =>
     tx.company
       .findUnique({ where: { id: companyId }, select: { name: true, zonaHoraria: true } })

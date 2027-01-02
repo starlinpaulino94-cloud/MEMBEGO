@@ -5,6 +5,8 @@ import SegmentoBuilder from '@/components/audiencia/SegmentoBuilder'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import Link from 'next/link'
+import { CrearSegmento } from '@/components/admin/clientela/FichaDeSegmento'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,6 +16,7 @@ export default async function NuevoSegmentoPage() {
   if (!companyId) return <SinEmpresaActiva seccion="el constructor de segmentos" />
 
   const opciones = await opcionesConstructor(companyId)
+  if (await redisenoEncendido(user.email)) return <CrearSegmento opciones={opciones} />
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">

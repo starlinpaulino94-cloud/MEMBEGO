@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import {
   Users,
   Target,
@@ -30,6 +30,10 @@ import { Button } from '@/components/ui/button'
 import { CampanaEstadoButton } from '@/components/invitaciones/CampanaEstadoButton'
 import { CampanaEliminarButton } from '@/components/invitaciones/CampanaEliminarButton'
 import { Tabla } from '@/components/ui/tabla'
+import { CambiarInvitacion, FichaDeInvitacion, pasoDeInvitacion } from '@/components/admin/marketing/Invitaciones'
+import { requireCompanyContext } from '@/lib/auth/company-context'
+import { getInvitacion } from '@/modules/admin/marketing/invitaciones'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Detalle de campaña' }
@@ -58,12 +62,24 @@ const FUNNEL_STEPS = [
 
 export default async function CampanaDetallePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | undefined>>
 }) {
-  await requireRole(ADMIN_ROLES)
+  const user = await requireRole(ADMIN_ROLES)
+  const companyId = await requireCompanyContext(user)
   const { id } = await params
-  const data = await getCampanaDashboard(id)
+  if (await redisenoEncendido(user.email)) {
+    const [d, { ver }] = await Promise.all([getInvitacion(companyId, id), searchParams])
+    if (!d && ver === 'eliminar') redirect('/admin/invitaciones')
+    if (!d) notFound()
+    const paso = pasoDeInvitacion(ver, d.campana.estado)
+    if (paso) return <CambiarInvitacion id={id} nombre={d.campana.nombre} ver={paso} />
+    // Las fechas se guardan como día suelto (medianoche UTC): se leen igual, o saldría el día anterior.
+    return <FichaDeInvitacion d={d} enlace={landingUrlFor(`/invita/${d.campana.slug}`)} fecha={(x) => x.toLocaleDateString('es-DO', { dateStyle: 'medium', timeZone: 'UTC' })} />
+  }
+  const data = await getCampanaDashboard(id, companyId)
   if (!data || !data.campana) notFound()
 
   const { campana, embudoStats, participantes, metasAlcanzadas, premiosReclamados, topCompartidores } = data

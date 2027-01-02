@@ -14,12 +14,11 @@ import { formatMoney, formatDate } from '@/lib/format'
 import {
   ESTADO_RESERVA_LABEL,
   TONO_RESERVA,
-  formatoMinutosAHora,
-  minutosDesdeMedianoche,
   esModificable,
   ESTADOS_CERRADOS,
   type EstadoReserva,
 } from '@/modules/excursiones/reservas/nucleo'
+import { formatoMinutosAHora, minutosDesdeMedianoche } from '@/modules/excursiones/reservas/combos'
 import { getExcursionesConfig } from '@/modules/excursiones/config'
 import { ReservaCheckinQrDisplay } from '@/components/excursiones/ReservaCheckinQrDisplay'
 import { ClienteModificarReserva } from '@/components/excursiones/ClienteModificarReserva'

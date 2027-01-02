@@ -18,6 +18,8 @@ import {
   formatoMonto,
 } from '@/modules/billing/formato'
 import { TablaDeAsientos, TablaDeCortes } from '@/components/billing/LibroDeCuenta'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { Cuenta } from '@/components/admin/reportes-nuevo/Cuenta'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,6 +31,7 @@ export const dynamic = 'force-dynamic'
 export default async function MiCuentaMembegoPage({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await requireCompanyContext(user)
+  if (await redisenoEncendido(user.email)) return <Cuenta companyId={companyId} sp={await searchParams} />
   const pagina = Math.max(1, Math.trunc(Number((await searchParams).pagina)) || 1)
 
   let datos: { resumen: Awaited<ReturnType<typeof resumenDeCuentaEnTx>>; libro: Awaited<ReturnType<typeof listarAsientosEnTx>>; cortes: Awaited<ReturnType<typeof listarCortesEnTx>> } | null = null

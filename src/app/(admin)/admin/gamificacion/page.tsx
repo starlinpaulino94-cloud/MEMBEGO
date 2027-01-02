@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation'
 import { conEmpresa } from '@/lib/tenant'
 import { requireRole } from '@/lib/auth/guards'
 import { ADMIN_ROLES } from '@/types'
@@ -7,11 +8,19 @@ import { COSTO_RULETA } from '@/lib/gamificacion'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { RuletaAdmin, type PremioRow } from '@/components/gamificacion/RuletaAdmin'
+import { FormularioDePremio } from '@/components/admin/marketing/FormularioDePremio'
+import { CambiarPremio, RuletaNueva } from '@/components/admin/marketing/Ruleta'
+import { zonaSegura } from '@/lib/zona-horaria'
+import { texto } from '@/modules/admin/diario/nucleo'
+import { inicioDelMes } from '@/modules/admin/marketing/nucleo'
+import { getRuletaDesde } from '@/modules/admin/marketing/premios'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Ruleta de premios' }
 
-export default async function AdminGamificacionPage() {
+export default async function AdminGamificacionPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await resolveCompanyId(user)
   if (!companyId) {
@@ -31,6 +40,24 @@ export default async function AdminGamificacionPage() {
         })
     ),
   ])
+
+  if (await redisenoEncendido(user.email)) {
+    const sp = await searchParams
+    if (sp.premio === 'nuevo') return <FormularioDePremio nombre={texto(sp.nombre, 60)} promociones={promociones} />
+    if (sp.premio) {
+      const p = premiosRaw.find((x) => x.id === sp.premio)
+      if (!p) redirect('/admin/gamificacion')
+      if (sp.ver === 'eliminar' || sp.ver === (p.activo ? 'pausar' : 'reanudar')) return <CambiarPremio id={p.id} nombre={p.nombre} ver={sp.ver as 'eliminar'} />
+      const puesta = p.promocion && !promociones.some((x) => x.id === p.promocionId) ? [p.promocion] : []
+      return <FormularioDePremio p={p} promociones={[...puesta, ...promociones]} />
+    }
+    const zona = zonaSegura((await getRegionalPrefs(companyId))?.zonaHoraria)
+    const mes = await getRuletaDesde(companyId, inicioDelMes(new Date(), zona)).catch((e) => {
+      console.error('[admin-ruleta] mes', e)
+      return null
+    })
+    return <RuletaNueva premios={premiosRaw} mes={mes} tabla={sp.vista === 'tabla'} />
+  }
 
   const premios: PremioRow[] = premiosRaw.map((p) => ({
     id: p.id,

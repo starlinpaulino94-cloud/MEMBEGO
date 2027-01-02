@@ -7,6 +7,10 @@ import { PlanForm } from '@/components/admin/PlanForm'
 import { PageHeader } from '@/components/ui/page-header'
 import { valoresDePlanNuevo, valoresDePlantilla } from '@/modules/planes/formulario'
 import { LayoutTemplate } from 'lucide-react'
+import { FormularioDePlan } from '@/components/admin/clientela/FormularioDePlan'
+import { simboloDe } from '@/components/admin/diario/productos/campos'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export default async function NuevoPlanEmpresaPage({
   searchParams,
@@ -22,6 +26,10 @@ export default async function NuevoPlanEmpresaPage({
   // Fase E3: al llegar desde la galería, se copia la configuración de la
   // plantilla como valores iniciales. El plan creado es independiente.
   const prefill = plantilla ? planPrefill(plantilla) : null
+  if (await redisenoEncendido(user.email)) {
+    const prefs = await getRegionalPrefs(companyId)
+    return <FormularioDePlan companyId={companyId} valores={prefill ? valoresDePlantilla(prefill) : valoresDePlanNuevo()} simbolo={simboloDe(prefs?.moneda ?? 'DOP')} plantilla={prefill?.plantillaNombre} />
+  }
 
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-6">

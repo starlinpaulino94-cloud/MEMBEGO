@@ -60,6 +60,11 @@
       "schedule": "*/30 * * * *",
       "path": "/api/cron/entregas-pago",
       "requestMethod": "GET"
+    },
+    "campanas": {
+      "schedule": "*/30 * * * *",
+      "path": "/api/cron/campanas",
+      "requestMethod": "GET"
     }
   }
 }

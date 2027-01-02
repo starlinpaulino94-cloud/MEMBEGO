@@ -9,7 +9,7 @@ import {
   autoResolverItinerarioCombo,
   optimizarItinerarioCombo,
   generarCombinacionesCombo,
-} from '@/modules/excursiones/reservas/nucleo'
+} from '@/modules/excursiones/reservas/combos'
 import { proximoDiaUTC } from './support/proximo-dia'
 
 test('minutosDesdeMedianoche y formatoMinutosAHora: conversión exacta bidireccional', () => {

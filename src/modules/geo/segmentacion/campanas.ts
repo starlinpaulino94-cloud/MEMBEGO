@@ -1,6 +1,6 @@
 import 'server-only'
 import { conEmpresa, sinEmpresa } from '@/lib/tenant'
-import type { CampanaCanal, CampanaDirigidaEstado, Prisma } from '@prisma/client'
+import type { CampanaCanal, CampanaDirigida, CampanaDirigidaEstado, Prisma } from '@prisma/client'
 import { normalizarRaiz, type Nodo, type SegmentoRaiz } from './arbol'
 import { estimarNodo, UMBRAL_MINIMO_AUDIENCIA, type Estimacion } from './estimador'
 import { SegmentoServicio } from './segmentos'
@@ -109,8 +109,9 @@ async function crearSnapshot(
   tx: Prisma.TransactionClient,
   campanaId: string,
   est: Estimacion
-): Promise<void> {
-  await tx.campanaAudienciaSnapshot.create({
+): Promise<string> {
+  const { id } = await tx.campanaAudienciaSnapshot.create({
+    select: { id: true },
     data: {
       campanaId,
       totalElegibles: est.totalElegibles,
@@ -121,6 +122,7 @@ async function crearSnapshot(
       advertencias: est.advertencias as Prisma.InputJsonValue,
     },
   })
+  return id
 }
 
 export const CampanaDirigidaService = {
@@ -187,56 +189,50 @@ export const CampanaDirigidaService = {
     })
   },
 
-  /** Estimación en vivo (vista previa y snapshot). */
+  /** «Estimar audiencia»: vuelve a contar y guarda la cifra como última instantánea. No cambia el estado ni envía nada. */
   async estimar(companyId: string, campanaId: string): Promise<Estimacion> {
-    const campana = await conEmpresa(companyId, async (tx) => {
-      return tx.campanaDirigida.findFirst({ where: { id: campanaId, companyId } })
-    })
-    if (!campana) throw new Error('La campaña no existe.')
-    const nodo = await arbolDeCampana(companyId, {
-      segmentoId: campana.segmentId,
-      sucursalId: campana.sucursalId,
-      radioKm: campana.radioKm,
-      nombre: '',
-      mensaje: '',
-      canales: [],
-    })
-    return estimarNodo(companyId, nodo)
+    const est = await estimarCampana(companyId, await campanaPropia(companyId, campanaId))
+    await conEmpresa(companyId, (tx) => crearSnapshot(tx, campanaId, est))
+    return est
   },
 
   /**
    * Programa la campaña: recalcula la audiencia, la congela en un snapshot y
-   * bloquea si queda bajo el umbral mínimo (§32).
+   * bloquea si queda bajo el umbral mínimo (§32). Sin `programadaEn` se queda
+   * con la fecha que ya tenía guardada.
    */
   async programar(
     companyId: string,
     campanaId: string,
     programadaEn?: Date | null
   ): Promise<Estimacion> {
-    return cambiarEstado(companyId, campanaId, 'PROGRAMADA', programadaEn ?? null)
+    const campana = await campanaPropia(companyId, campanaId)
+    const cuando = programadaEn ?? campana.programadaEn
+    if (!cuando) throw new Error('Elige el día y la hora en que debe salir.')
+    if (cuando <= new Date()) throw new Error('Esa fecha ya pasó. Elige otra o envíala ahora.')
+    return (await cambiarEstado(companyId, campana, 'PROGRAMADA', cuando)).est
   },
 
   /** Activa la campaña: guardrail + snapshot + fan-out por cola. */
   async activar(companyId: string, campanaId: string): Promise<Estimacion> {
-    return cambiarEstado(companyId, campanaId, 'ACTIVA', null)
+    const { est, activacion } = await cambiarEstado(companyId, await campanaPropia(companyId, campanaId), 'ACTIVA')
+    const { encolar } = await import('@/modules/jobs/cola')
+    try {
+      await encolar({ tipo: 'campana-dirigida', companyId, campanaId, desde: 0, activacion })
+    } catch (e) {
+      console.error('[campana-dirigida] activar', campanaId, e)
+      await cambiar(companyId, campanaId, ['ACTIVA'], 'PAUSADA', '')
+      throw new Error('El envío no se pudo completar y la campaña quedó en pausa. Actívala otra vez: a quien ya le llegó hoy no se le repite.')
+    }
+    return est
   },
 
   async pausar(companyId: string, campanaId: string): Promise<void> {
-    await conEmpresa(companyId, (tx) =>
-      tx.campanaDirigida.updateMany({
-        where: { id: campanaId, companyId },
-        data: { estado: 'PAUSADA' },
-      })
-    )
+    await cambiar(companyId, campanaId, ['ACTIVA', 'PROGRAMADA'], 'PAUSADA', 'Solo se pausa una campaña activa o programada.')
   },
 
   async finalizar(companyId: string, campanaId: string): Promise<void> {
-    await conEmpresa(companyId, (tx) =>
-      tx.campanaDirigida.updateMany({
-        where: { id: campanaId, companyId },
-        data: { estado: 'FINALIZADA' },
-      })
-    )
+    await cambiar(companyId, campanaId, ['ACTIVA', 'PAUSADA', 'PROGRAMADA'], 'FINALIZADA', 'Esta campaña no se puede finalizar.')
   },
 
   async listar(companyId: string): Promise<
@@ -319,7 +315,10 @@ export const CampanaDirigidaService = {
   },
 }
 
-/** Activa campañas programadas cuya fecha ya llegó, desde el cron global. */
+/** Una programada que nadie pudo enviar a tiempo no sale semanas después sin avisar: pasado este margen espera a que la activen a mano. */
+const DIAS_DE_MARGEN = 2
+
+/** Activa campañas programadas cuya fecha ya llegó, desde el cron de campañas (cada media hora) y el diario. */
 export async function activarCampanasProgramadas(): Promise<{
   activadas: number
   bloqueadas: number
@@ -327,9 +326,9 @@ export async function activarCampanasProgramadas(): Promise<{
   const ahora = new Date()
   const pendientes = await sinEmpresa('cron: campañas dirigidas programadas', (tx) =>
     tx.campanaDirigida.findMany({
-      where: { estado: 'PROGRAMADA', programadaEn: { lte: ahora } },
+      where: { estado: 'PROGRAMADA', programadaEn: { lte: ahora, gte: new Date(ahora.getTime() - DIAS_DE_MARGEN * 24 * 60 * 60 * 1000) } },
       select: { id: true, companyId: true },
-      orderBy: { id: 'asc' },
+      orderBy: [{ prioridad: 'desc' }, { id: 'asc' }],
     })
   )
 
@@ -348,48 +347,38 @@ export async function activarCampanasProgramadas(): Promise<{
   return { activadas, bloqueadas }
 }
 
-async function cambiarEstado(
-  companyId: string,
-  campanaId: string,
-  estado: 'PROGRAMADA' | 'ACTIVA',
-  programadaEn: Date | null | undefined
-): Promise<Estimacion> {
-  const campana = await conEmpresa(companyId, async (tx) => {
-    return tx.campanaDirigida.findFirst({ where: { id: campanaId, companyId } })
-  })
+/** Desde qué estados se puede pasar a cada uno: los mismos que ofrecen los botones. */
+const DESDE = { PROGRAMADA: ['BORRADOR', 'PROGRAMADA'], ACTIVA: ['BORRADOR', 'PROGRAMADA', 'PAUSADA'] } satisfies Record<string, CampanaDirigidaEstado[]>
+
+async function campanaPropia(companyId: string, campanaId: string): Promise<CampanaDirigida> {
+  const campana = await conEmpresa(companyId, (tx) => tx.campanaDirigida.findFirst({ where: { id: campanaId, companyId } }))
   if (!campana) throw new Error('La campaña no existe o no pertenece a esta empresa.')
+  return campana
+}
 
-  const nodo = await arbolDeCampana(companyId, {
-    segmentoId: campana.segmentId,
-    sucursalId: campana.sucursalId,
-    radioKm: campana.radioKm,
-    nombre: '',
-    mensaje: '',
-    canales: [],
-  })
-  const est = await estimarNodo(companyId, nodo)
+async function estimarCampana(companyId: string, campana: CampanaDirigida): Promise<Estimacion> {
+  const nodo = await arbolDeCampana(companyId, { segmentoId: campana.segmentId, sucursalId: campana.sucursalId, radioKm: campana.radioKm, nombre: '', mensaje: '', canales: [] })
+  return estimarNodo(companyId, nodo)
+}
 
+/** Cambia el estado solo si la campaña sigue en uno de los de partida: dos pulsaciones a la vez no la envían dos veces. */
+async function cambiar(companyId: string, campanaId: string, desde: CampanaDirigidaEstado[], estado: CampanaDirigidaEstado, error: string): Promise<void> {
+  const { count } = await conEmpresa(companyId, (tx) => tx.campanaDirigida.updateMany({ where: { id: campanaId, companyId, estado: { in: desde } }, data: { estado } }))
+  if (count === 0 && error) throw new Error(error)
+}
+
+async function cambiarEstado(companyId: string, campana: CampanaDirigida, estado: 'PROGRAMADA' | 'ACTIVA', programadaEn?: Date): Promise<{ est: Estimacion; activacion: string }> {
+  const est = await estimarCampana(companyId, campana)
   if (est.bajoUmbral) {
-    throw new Error(
-      `La audiencia (${est.totalElegibles}) está por debajo del mínimo de ${UMBRAL_MINIMO_AUDIENCIA}. Ajusta el segmento o pide excepción al superadmin.`
-    )
+    throw new Error(`La audiencia (${est.totalElegibles}) está por debajo del mínimo de ${UMBRAL_MINIMO_AUDIENCIA} personas. Elige un grupo más grande.`)
   }
-
-  await conEmpresa(companyId, async (tx) => {
-    await crearSnapshot(tx, campanaId, est)
-    await tx.campanaDirigida.update({
-      where: { id: campanaId },
-      data: {
-        estado,
-        ...(programadaEn !== undefined ? { programadaEn } : {}),
-      },
+  const activacion = await conEmpresa(companyId, async (tx) => {
+    const { count } = await tx.campanaDirigida.updateMany({
+      where: { id: campana.id, companyId, estado: { in: DESDE[estado] } },
+      data: { estado, ...(programadaEn ? { programadaEn } : {}) },
     })
+    if (count === 0) throw new Error(estado === 'ACTIVA' ? 'Esta campaña ya está activa o terminada.' : 'Solo se programa una campaña en borrador o ya programada.')
+    return crearSnapshot(tx, campana.id, est)
   })
-
-  if (estado === 'ACTIVA') {
-    const { encolar } = await import('@/modules/jobs/cola')
-    await encolar({ tipo: 'campana-dirigida', companyId, campanaId, desde: 0 })
-  }
-
-  return est
+  return { est, activacion }
 }

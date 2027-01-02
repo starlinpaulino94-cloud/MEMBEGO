@@ -19,13 +19,15 @@ import { Button } from './button'
 export function BotonImprimir({
   label = 'Imprimir o guardar PDF',
   variant = 'secondary',
+  icono = true,
 }: {
   label?: string
   variant?: 'secondary' | 'outline' | 'ghost'
+  icono?: boolean
 }) {
   return (
     <Button type="button" variant={variant} onClick={() => window.print()} className="gap-2">
-      <Printer className="h-4 w-4" aria-hidden />
+      {icono ? <Printer className="h-4 w-4" aria-hidden /> : null}
       {label}
     </Button>
   )

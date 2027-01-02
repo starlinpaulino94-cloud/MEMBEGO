@@ -498,6 +498,12 @@ export interface RegalosAdminKpis {
 export interface RegaloAdminFiltro {
   estado?: string
   tipo?: string
+  /** Un regalo concreto. */
+  id?: string
+  /** Nombre de quien lo envió o de quien lo recibe (o su contacto, si aún no tiene cuenta). */
+  q?: string
+  /** Cuándo se envió. */
+  enviado?: { gte?: Date; lt?: Date }
 }
 
 /**
@@ -526,6 +532,17 @@ export async function getRegalosAdmin(
       ? { estado: filtro.estado as never }
       : {}),
     ...(filtro.tipo && tipos.includes(filtro.tipo) ? { tipo: filtro.tipo as never } : {}),
+    ...(filtro.id ? { id: filtro.id } : {}),
+    ...(filtro.enviado ? { createdAt: filtro.enviado } : {}),
+    ...(filtro.q
+      ? {
+          OR: [
+            { remitente: { nombre: { contains: filtro.q, mode: 'insensitive' as const } } },
+            { destinatario: { nombre: { contains: filtro.q, mode: 'insensitive' as const } } },
+            { destinatarioContacto: { contains: filtro.q, mode: 'insensitive' as const } },
+          ],
+        }
+      : {}),
   }
 
   const TAKE = 100

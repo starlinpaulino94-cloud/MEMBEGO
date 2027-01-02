@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test'
 import { cerrarPrisma, entrarComo, prismaDeArnes, SESION_LOCAL_DISPONIBLE } from './supply-v2-sesion'
 import { diaLocal } from '../../src/modules/reportes/rango'
 import { empresaCatalogo, existenciasSembradas, itemSembrado, sucursalSembrada, varianteDe, type EmpresaCatalogo } from './catalogo-arnes'
+import { conDisenoNuevo } from './ficha-arnes'
 
 /**
  * INVENTARIO · LOTES Y VENCIMIENTO (INV-5a), de punta a punta en el panel.
@@ -376,12 +377,19 @@ test.describe('Inventario · lotes y vencimiento', () => {
     await p.goto('/admin/dashboard')
     const tarjeta = p.getByRole('region', { name: 'Inventario' })
     await expect(tarjeta).toBeVisible()
-    const vence = tarjeta.getByRole('link', { name: /Vence pronto/ })
-    await expect(vence).toContainText('2 lotes')
-    await expect(vence).toContainText('en 30 días')
-    await expect(vence).toContainText('1 ya vencido')
-    await vence.click()
-    await p.waitForURL(/\/admin\/inventario\/reportes\/vencimientos\?estado=VENCIDO/)
+    if (await conDisenoNuevo(p)) {
+      // El rediseño lo dice en una fila sin enlace; a la lista se llega por Inventario.
+      const vence = tarjeta.locator('.emp-dato', { hasText: 'Vence pronto' })
+      await expect(vence).toContainText('2 lotes, 1 ya vencido')
+      await p.goto('/admin/inventario/reportes/vencimientos?estado=VENCIDO')
+    } else {
+      const vence = tarjeta.getByRole('link', { name: /Vence pronto/ })
+      await expect(vence).toContainText('2 lotes')
+      await expect(vence).toContainText('en 30 días')
+      await expect(vence).toContainText('1 ya vencido')
+      await vence.click()
+      await p.waitForURL(/\/admin\/inventario\/reportes\/vencimientos\?estado=VENCIDO/)
+    }
     await expect.poll(codigosLista, { timeout: 15_000 }).toEqual(['E2E-VIEJO'])
 
     expect(errores, errores.join('\n')).toEqual([])

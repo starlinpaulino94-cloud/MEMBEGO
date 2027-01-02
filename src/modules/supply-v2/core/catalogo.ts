@@ -25,6 +25,8 @@ import type {
  * habla español. Aquí vive la traducción, en un solo sitio.
  */
 
+export * from './rutas'
+
 export const SUPPLIER_SOURCE_LABELS: Record<SupplyV2SupplierSource, string> = {
   REGISTERED_COMPANY: 'Empresa en Membego',
   EXTERNAL: 'Proveedor externo',
@@ -135,10 +137,6 @@ export const LOT_STATUS_LABELS: Record<SupplyV2LotStatus, string> = {
   CLOSED: 'Cerrado',
 }
 
-export const MONEDAS_SUPPLY_V2 = ['DOP', 'USD', 'EUR'] as const
-
-export const BASE_SUPPLY_V2 = '/superadmin/supply'
-
 // ── Slice 2 ─────────────────────────────────────────────────────────────────
 
 export const OFFER_STATUS_LABELS: Record<SupplyV2OfferStatus, string> = {
@@ -198,11 +196,6 @@ export const PAYMENT_METHOD_LABELS: Record<SupplyV2PaymentMethod, string> = {
 /** Formas de pago que el cliente puede declarar en el Slice 2. */
 export const PAYMENT_METHODS_CLIENTE: readonly SupplyV2PaymentMethod[] = ['TRANSFER', 'DEPOSIT']
 
-export const RUTA_OFERTAS_PUBLICAS = '/promociones/membego'
-/** La ficha de la oferta DENTRO DE LA APP, donde se compra (separación landing/app · F4). La pública solo informa. */
-export const RUTA_OFERTAS_CLIENTE = '/cliente/ofertas-membego'
-export const RUTA_COMPRAS_CLIENTE = '/cliente/compras'
-
 // ── Slice 3 ─────────────────────────────────────────────────────────────────
 
 export const ENTITLEMENT_STATUS_LABELS: Record<SupplyV2EntitlementStatus, string> = {
@@ -235,25 +228,6 @@ export const INCIDENT_TYPE_LABELS: Record<SupplyV2IncidentType, string> = {
   OTHER: 'Otro',
 }
 
-export const RUTA_PORTAL_PROVEEDOR = '/admin/supply'
-// Supplier & Fulfillment Commerce · pantallas del portal (Supplier Lite).
-export const RUTA_PORTAL_ESCANER = `${RUTA_PORTAL_PROVEEDOR}/escaner`
-export const RUTA_PORTAL_INVENTARIO = `${RUTA_PORTAL_PROVEEDOR}/inventario`
-export const RUTA_PORTAL_CANJES = `${RUTA_PORTAL_PROVEEDOR}/canjes`
-export const RUTA_PORTAL_INCIDENCIAS = `${RUTA_PORTAL_PROVEEDOR}/incidencias`
-export const RUTA_PORTAL_PERSONAL = `${RUTA_PORTAL_PROVEEDOR}/personal`
-export const RUTA_PORTAL_CONFIGURACION = `${RUTA_PORTAL_PROVEEDOR}/configuracion`
-/** Verificación de identidad de quien aceptó el contrato (Fase 5): la pantalla de la persona, dentro del portal. */
-export const RUTA_PORTAL_IDENTIDAD = `${RUTA_PORTAL_PROVEEDOR}/identidad`
-/** SUPPLIER & FULFILLMENT COMMERCE · visitas atribuidas y ventas adicionales (§24–§36). */
-export const RUTA_PORTAL_VENTAS_ADICIONALES = `${RUTA_PORTAL_PROVEEDOR}/ventas-adicionales`
-export const RUTA_VISITAS = `${BASE_SUPPLY_V2}/visitas`
-export const RUTA_VISITAS_CLIENTE = '/cliente/visitas'
-/** Supplier → Merchant (§39–§41): el proveedor pide ser empresa Membego; Membego revisa. */
-export const RUTA_PORTAL_SOLICITUD_MERCHANT = `${RUTA_PORTAL_PROVEEDOR}/solicitud-merchant`
-export const RUTA_SOLICITUDES_MERCHANT = `${BASE_SUPPLY_V2}/proveedores/solicitudes`
-export const RUTA_REDENCIONES = `${BASE_SUPPLY_V2}/redenciones`
-
 // ── Slice 4 · finanzas y economía ───────────────────────────────────────────
 
 import type {
@@ -271,12 +245,6 @@ import type {
 } from '@prisma/client'
 
 type Tono = 'neutral' | 'warning' | 'info' | 'success' | 'danger'
-
-export const RUTA_FINANZAS = `${BASE_SUPPLY_V2}/finanzas`
-export const RUTA_ECONOMIA = `${BASE_SUPPLY_V2}/economia`
-/// Slice 9 · bloque 4 · el centro operativo. No es un tablero comercial: es
-/// donde se mira si Supply está sano y qué pasó con una operación.
-export const RUTA_OPERACIONES = `${BASE_SUPPLY_V2}/operaciones`
 
 export const PAYABLE_RECOGNITION_LABELS: Record<SupplyV2PayableRecognition, string> = {
   ON_INVOICE: 'Al aprobar la factura',
@@ -423,13 +391,6 @@ import type {
   SupplyV2SettlementStatus,
 } from '@prisma/client'
 
-export const RUTA_LIQUIDACIONES = `${RUTA_FINANZAS}/liquidaciones`
-export const RUTA_INCIDENCIAS_FINANCIERAS = `${RUTA_FINANZAS}/incidencias`
-export const RUTA_PORTAL_VENTAS = `${RUTA_PORTAL_PROVEEDOR}/ventas`
-export const RUTA_PORTAL_LIQUIDACIONES = `${RUTA_PORTAL_PROVEEDOR}/liquidaciones`
-/** Slice 6 (§32): beneficios que afectan a las ofertas del proveedor. */
-export const RUTA_PORTAL_BENEFICIOS = `${RUTA_PORTAL_PROVEEDOR}/beneficios`
-
 export const OFFER_SOURCE_LABELS: Record<SupplyV2OfferSource, string> = {
   PREPURCHASED_SUPPLY: 'Supply adquirido',
   COMMISSION: 'Comisión',
@@ -540,9 +501,6 @@ export const FINANCE_INCIDENT_STATUS_LABELS: Record<SupplyV2FinanceIncidentStatu
 
 import type { SupplyV2BenefitFunding, SupplyV2BenefitMovementType, SupplyV2BenefitReservationStatus, SupplyV2BenefitScope, SupplyV2BenefitStatus, SupplyV2BenefitValueType, SupplyV2CommissionBase, SupplyV2CustomerBenefitStatus } from '@prisma/client'
 
-export const RUTA_BENEFICIOS = `${BASE_SUPPLY_V2}/beneficios`
-export const RUTA_BENEFICIOS_CLIENTE = '/cliente/bonos'
-
 export const BENEFIT_FUNDING_LABELS: Record<SupplyV2BenefitFunding, string> = {
   MEMBEGO: 'Bono financiado por Membego',
   SUPPLIER: 'Descuento financiado por el proveedor',
@@ -605,16 +563,6 @@ export const COMMISSION_BASE_LABELS: Record<SupplyV2CommissionBase, string> = {
   CUSTOMER_PAID_AMOUNT: 'Sobre lo que pagó el cliente (tras el subsidio de Membego)',
 }
 
-/** Formato de dinero para las pantallas de finanzas: dos decimales siempre (§52: el texto ya viene redondeado). */
-export function dineroSupplyV2(n: string | number | { toString(): string }, moneda = 'DOP'): string {
-  const v = Number(typeof n === 'object' ? n.toString() : n)
-  // El signo va DELANTE del símbolo: «-RD$228.00», no «RD$-228.00». Las
-  // contribuciones de campaña y los saldos pueden ser negativos y se leen a
-  // simple vista.
-  const signo = v < 0 ? '-' : ''
-  return `${signo}${moneda === 'DOP' ? 'RD$' : `${moneda} `}${Math.abs(v).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
 // ── Slice 7 · campañas, promociones y cupones ───────────────────────────────
 
 import type {
@@ -626,12 +574,6 @@ import type {
   SupplyV2CouponRedemptionStatus,
   SupplyV2CouponStatus,
 } from '@prisma/client'
-
-export const RUTA_CAMPANAS = `${BASE_SUPPLY_V2}/campanas`
-export const RUTA_CAMPANAS_PUBLICAS = '/promociones/campanas'
-export const RUTA_CAMPANAS_CLIENTE = '/cliente/campanas'
-export const RUTA_CUPONES_CLIENTE = '/cliente/cupones'
-export const RUTA_PORTAL_CAMPANAS = `${RUTA_PORTAL_PROVEEDOR}/campanas`
 
 export const CAMPAIGN_STATUS_LABELS: Record<SupplyV2CampaignStatus, string> = {
   DRAFT: 'Borrador',
@@ -746,13 +688,6 @@ import type {
   SupplyV2RewardKind,
   SupplyV2RewardStatus,
 } from '@prisma/client'
-
-export const RUTA_FIDELIZACION = `${BASE_SUPPLY_V2}/fidelizacion`
-export const RUTA_FIDELIZACION_CLIENTE = '/cliente/fidelizacion'
-export const RUTA_MEMBRESIAS_PUBLICAS = '/promociones/membresias'
-/** Los planes DENTRO DE LA APP, donde se contratan. */
-export const RUTA_MEMBRESIAS_CLIENTE = '/cliente/membresias-membego'
-export const RUTA_PORTAL_FIDELIZACION = `${RUTA_PORTAL_PROVEEDOR}/fidelizacion`
 
 export const LOYALTY_PROGRAM_STATUS_LABELS: Record<SupplyV2LoyaltyProgramStatus, string> = {
   DRAFT: 'Borrador',

@@ -113,13 +113,15 @@ export function AppHeader({
   userName,
   ayudaHref,
   nombreEmpresa,
+  marca,
 }: {
   ctx: ContextoNav
   /** Nombre del producto: solo se usa cuando la ruta no está en ningún menú. */
   title: string
   notifCount?: number
   companies?: CompanyOption[]
-  onMenuClick: () => void
+  /** Abre el cajón del menú. El marco nuevo no tiene cajón: su menú siempre está a la vista. */
+  onMenuClick?: () => void
   /** Sistema satélite conectado (p. ej. el car wash): acceso directo por SSO. */
   sistemasExternos?: { slug: string; nombre: string }[]
   userEmail?: string
@@ -128,6 +130,8 @@ export function AppHeader({
   ayudaHref?: string | null
   /** Nombre de la empresa activa (ámbito COMPANY). Solo texto: no autoriza. */
   nombreEmpresa?: string | null
+  /** Diseño nuevo: la marca ocupa el sitio del botón de menú y de las migas; el sitio en el que estás lo dicen el menú y las pestañas. */
+  marca?: React.ReactNode
 }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -197,6 +201,7 @@ export function AppHeader({
     // para escribir. Ahora a la izquierda está «dónde estoy» (ámbito y migas, que se quedan con el ancho que sobra) y a la
     // derecha «qué puedo hacer», siempre en el mismo orden: buscar · atajos · tema y avisos · cuenta, separados por líneas.
     <header className="sticky top-0 z-modal flex h-14 shrink-0 items-center gap-2 border-b border-border/60 bg-background/95 px-3 glass md:gap-4 md:px-6">
+      {marca ?? (
       <button
         type="button"
         onClick={onMenuClick}
@@ -205,6 +210,7 @@ export function AppHeader({
       >
         <Menu className="h-5 w-5" aria-hidden />
       </button>
+      )}
 
       {/* ── Izquierda: dónde estoy ─────────────────────────────────────── */}
       <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
@@ -241,6 +247,7 @@ export function AppHeader({
         {/* `overflow-hidden`: con cuatro migas («Empresa › Operaciones › Pagos › Conciliación») ya no caben junto al buscador y, sin
             recorte, se pisaban unas a otras. Solo la última cede ancho y se trunca; las anteriores conservan el suyo y es la derecha
             la que se recorta. */}
+        {marca ? null : (
         <nav aria-label="Ruta de navegación" className="hidden min-w-0 items-center gap-1.5 overflow-hidden md:flex">
           {migas.length === 0 ? (
             <span className="truncate text-h4 text-foreground">{title}</span>
@@ -283,8 +290,9 @@ export function AppHeader({
             })
           )}
         </nav>
+        )}
         {/* En el móvil no caben las migas: queda el nombre de la pantalla, que antes no se veía en ningún sitio de la cabecera. */}
-        <span className="truncate text-h4 text-foreground md:hidden">{tituloMovil}</span>
+        {marca ? null : <span className="truncate text-h4 text-foreground md:hidden">{tituloMovil}</span>}
       </div>
 
       {/* ── Derecha: qué puedo hacer ───────────────────────────────────── */}
@@ -390,7 +398,8 @@ export function AppHeader({
           )}
         </div>
 
-        <span aria-hidden className="mx-1.5 hidden h-6 w-px bg-border md:block" />
+        {/* Con la marca no hay atajos propios: sin sistemas conectados quedarían dos líneas juntas. */}
+        {marca && !sistemasExternos?.length ? null : <span aria-hidden className="mx-1.5 hidden h-6 w-px bg-border md:block" />}
 
         {/* App Launcher: los sistemas satélite que esta empresa tiene
             habilitados Y a los que este usuario tiene acceso. Con uno, un
@@ -422,7 +431,7 @@ export function AppHeader({
             sin permiso sobre el escáner tampoco lo ve aquí. Ocultar un botón
             no autoriza nada —el servidor sigue mandando—, pero ofrecer un
             atajo a una pantalla prohibida es prometer algo que no se cumple. */}
-        {puedeCanjear && (
+        {puedeCanjear && !marca && (
           <Link
             href="/admin/scanner"
             className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3 text-label-lg text-primary-foreground shadow-sm transition-colors duration-fast hover:bg-brand-primary-hover focus-visible:ring-2 focus-visible:ring-primary"
@@ -433,7 +442,7 @@ export function AppHeader({
           </Link>
         )}
         {/* Los tutoriales de la pantalla actual. Para todos los roles: son videos públicos, sin datos de la empresa. */}
-        <BotonComoSeHace />
+        {marca ? null : <BotonComoSeHace />}
         <span aria-hidden className="mx-1.5 hidden h-6 w-px bg-border sm:block" />
         {companies && <CompanySwitcher companies={companies} />}
         {/* El tema en el móvil no cabe: queda en escritorio, donde sobra sitio. */}

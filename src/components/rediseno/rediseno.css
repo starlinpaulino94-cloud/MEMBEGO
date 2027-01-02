@@ -1567,3 +1567,273 @@
   & .act-titular { font-family: var(--rd-letra-titulo); font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; }
   & .act-texto { overflow-wrap: anywhere; }
 }
+
+/* 18 · EL PANEL DE LA EMPRESA (fase 6). Las medidas salen de `docs/rediseno/demo/codigo/app.css` (`.pan`, `.menu`, `.cont`, `.k`…), en rem. */
+:root:has([data-rediseno="panel"]) {
+  /* ── El marco ── */
+  /* `clip` y no `hidden`: con `hidden` el menú y las barras pegadas al borde dejarían de quedarse quietos (igual que en AppShell). */
+  & .emp-marco { display: flex; flex-direction: column; min-height: 100dvh; width: 100%; overflow-x: clip; background: var(--background); }
+  & .emp-marco > header { border-bottom: 0; background: var(--card); backdrop-filter: none; }
+  & .emp-marca { display: flex; flex: none; align-items: center; gap: 0.75rem; min-height: 2.75rem; border-radius: 0.75rem; font-family: var(--rd-letra-titulo); font-size: 1rem; font-weight: 700; }
+  & .emp-cuerpo { display: flex; flex: 1; min-width: 0; }
+  & .emp-menu {
+    position: sticky;
+    top: 3.5rem;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 0.1875rem;
+    width: 13.375rem;
+    height: calc(100dvh - 3.5rem);
+    padding: 0.8125rem 0.625rem;
+    overflow-y: auto;
+    background: var(--sidebar);
+    color: var(--sidebar-accent-foreground);
+    scrollbar-width: none;
+  }
+  & .emp-menu-grupo { display: flex; flex: none; flex-direction: column; gap: 0.1875rem; }
+  & .emp-menu :is(a, .emp-empresa) { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 0.4375rem; min-height: 2.375rem; padding: 0 0.6875rem; border-radius: 0.75rem; font-size: 0.875rem; font-weight: 600; }
+  & .emp-menu a { color: var(--sidebar-foreground); }
+  & .emp-menu a:hover { background: var(--sidebar-hover); color: var(--sidebar-accent-foreground); }
+  & .emp-menu a[aria-current="page"] { background: var(--sidebar-selected); color: var(--sidebar-selected-foreground); }
+  & :is(.emp-menu a, .emp-menu button, .emp-marca):focus-visible { outline: 3px solid var(--ring); outline-offset: -3px; }
+  & .emp-menu p { padding: 0.9375rem 0.6875rem 0.375rem; color: oklch(0.72 0.035 300); font-size: 0.75rem; font-weight: 600; }
+  /* La empresa en la que trabajas: el recuadro de la demo, sea el nombre solo o el conmutador de siempre. */
+  & .emp-menu .emp-empresa { min-height: 2.6875rem; margin-bottom: 0.625rem; background: var(--sidebar-accent); font-weight: 700; }
+  & .emp-menu > div:has(> button) { flex: none; margin-bottom: 0.625rem; }
+  & .emp-menu > div > button { min-height: 2.6875rem; padding: 0.25rem 0.75rem; border-radius: 0.8125rem; }
+  & .emp-menu > div > button span { font-size: 0.875rem; font-weight: 700; }
+  & .emp-solo-tira.emp-solo-tira { display: none; }
+  & .emp-cont { flex: 1; min-width: 0; padding: 1.3125rem clamp(0.8125rem, 3vw, 1.875rem) 2.0625rem; }
+  & :is(.emp-cont > div, .emp-pantalla) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8125rem; max-width: 70rem; }
+
+  /* Un buscador con su lupa dentro: el relleno del campo nuevo (más específico) se la comía. */
+  & .emp-cont [data-slot="input"]:is(.pl-8, .pl-9, .pl-10) { padding-left: 2.375rem; }
+
+  /* Las pantallas de un mismo grupo */
+  & .emp-subs { display: flex; gap: 0.375rem; margin: -0.375rem 0 0.125rem; overflow-x: auto; scrollbar-width: none; }
+  & .emp-subs a { display: inline-flex; flex: none; align-items: center; gap: 0.4375rem; min-height: 2.5rem; padding: 0 0.75rem; border-radius: 0.75rem; background: var(--card); color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
+  & .emp-subs a:hover { color: var(--foreground); }
+  & .emp-subs a[aria-current="page"] { background: var(--foreground); color: var(--background); }
+  & .emp-subs a:focus-visible { outline: 3px solid var(--ring); outline-offset: -3px; }
+
+  /* ── Las piezas de cada pantalla ── */
+  & .emp-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  & .emp-cab h1 { min-width: 0; overflow-wrap: anywhere; font-family: var(--rd-letra-titulo); font-size: 1.5625rem; font-weight: 800; line-height: 1.08; letter-spacing: -0.02em; }
+  & .emp-cab [data-variant="link"] { padding-inline: 0; }
+  & .emp-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  & .emp-k { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; align-content: start; padding: 1rem 1.125rem; border-radius: 1.4375rem; background: var(--card); }
+  & .emp-k h2 { font-family: var(--rd-letra-titulo); font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; }
+  & a.emp-k:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+  & .emp-mut { color: var(--muted-foreground); font-size: 0.8125rem; }
+  & .emp-k small { display: block; color: var(--muted-foreground); font-size: 0.75rem; }
+  & .emp-lnk { color: var(--primary); font-size: 0.8125rem; font-weight: 700; }
+  & .emp-lnk:hover { text-decoration: underline; }
+  & .emp-lnk[data-size] { height: auto; padding: 0; }
+  & .emp-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 0.8125rem; }
+  & .emp-cols[data-dos] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+  & .emp-cols:empty { display: none; }
+  & .emp-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.1875rem, 1fr)); gap: 0.9375rem; }
+  /* Con siete cifras o más, seis por fila como en la demo: más juntas, un monto largo pisa al de al lado. */
+  & .emp-nums:has(> :nth-child(7)) { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+  & .emp-nums dt { color: var(--muted-foreground); font-size: 0.8125rem; }
+  & .emp-nums dd { font-family: var(--rd-letra-titulo); font-size: 1.4375rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; white-space: nowrap; }
+  /* Cuánto cambió contra el periodo anterior: va debajo de la cifra, chiquito. */
+  & .emp-nums dd small { display: block; margin-top: 0.1875rem; color: var(--muted-foreground); font-family: var(--rd-letra-texto); font-size: 0.75rem; font-weight: 600; line-height: 1.3; letter-spacing: 0; white-space: normal; }
+  & [data-densidad="compacta"] [data-slot="tabla"] tbody :is(th, td):is(th, td) { padding-block: 0.1875rem; }
+  & .emp-li { display: flex; align-items: center; gap: 0.625rem; min-height: 3rem; padding: 0.4375rem 0; border-bottom: 1px solid var(--rd-linea); font-size: 0.875rem; }
+  & .emp-li:last-child { border-bottom: 0; }
+  & .emp-li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  & .emp-li[data-varios] { flex-wrap: wrap; }
+  & .emp-li[data-varios] > span:first-child { min-width: 9.375rem; }
+  & .emp-li[data-varios] > .emp-acciones { flex-basis: 100%; }
+  & .emp-dato { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; font-size: 0.8125rem; }
+  & .emp-dato dt { color: var(--muted-foreground); }
+  & .emp-dato dd { min-width: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+  & .emp-lista { display: grid; gap: 0.8125rem; }
+  & .emp-cols > .emp-lista { align-content: start; }
+
+  /* Una tabla dentro de una tarjeta: sin su propia caja ni relleno a los lados */
+  & .emp-k [data-slot="tabla"] { border-radius: 0; background: transparent; }
+  & .emp-k [data-slot="tabla"] :is(th, td) { padding-inline: 0 0.5rem; }
+  & .emp-k [data-slot="tabla"] :is(th, td).text-right:not(:last-child) { padding-right: 1.125rem; }
+  & .emp-k [data-slot="tabla"] tbody th { font-weight: 500; }
+  & .emp-con-foto { display: flex; align-items: center; gap: 0.5rem; }
+  & .emp-mini { flex: none; width: 3.0625rem; height: 3.0625rem; border-radius: 0.9375rem; }
+  & .emp-mini.emp-mini-alta { width: 6rem; height: 7.5rem; }
+  & .emp-al-lado { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0.8125rem; }
+
+  /* ── El Inicio ── */
+  & .emp-dia { display: grid; grid-template-columns: 1.7fr 1fr; gap: 0.8125rem; }
+  & .emp-dia[data-uno] { grid-template-columns: minmax(0, 1fr); }
+  & .emp-venta { display: grid; align-content: space-between; gap: 0.25rem; padding-top: 1.25rem; overflow: hidden; border-radius: 1.625rem; background: var(--sidebar-selected); color: var(--sidebar-selected-foreground); }
+  & .emp-venta > :not(svg) { margin-inline: 1.25rem; }
+  & .emp-venta > :last-child:not(svg) { margin-bottom: 1.25rem; }
+  & .emp-venta h2 { font-size: 0.9375rem; font-weight: 600; }
+  & .emp-venta b { font-family: var(--rd-letra-titulo); font-size: 2.8125rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
+  & .emp-venta > span { font-size: 0.875rem; }
+  & .emp-venta svg { display: block; width: 100%; height: 6.125rem; }
+  & .emp-venta path { fill: var(--rd-amarillo); }
+  & .emp-promo { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 0.5rem; min-height: 11.8125rem; padding: 1.125rem; overflow: hidden; border-radius: 1.625rem; background: oklch(0.2774 0.0374 300); color: oklch(1 0 0); }
+  & .emp-promo-foto { position: absolute; inset: 0; z-index: -2; }
+  & .emp-promo:has(.emp-promo-foto)::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(oklch(0 0 0 / 0%) 20%, oklch(0 0 0 / 80%)); }
+  & .emp-promo h2 { font-family: var(--rd-letra-titulo); font-size: 1.25rem; font-weight: 700; line-height: 1.05; letter-spacing: -0.01em; }
+  & .emp-promo > span:last-of-type { display: inline-grid; place-items: center; min-height: 2.375rem; padding: 0 0.9375rem; border-radius: 99px; background: oklch(1 0 0); color: oklch(0.1873 0.0307 298.7); font-family: var(--rd-letra-titulo); font-size: 0.875rem; font-weight: 700; }
+  & .emp-promo:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+  & .emp-barras { display: flex; align-items: flex-end; gap: 0.25rem; height: 10.75rem; }
+  & .emp-barras > div { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; gap: 0.375rem; min-width: 0; height: 100%; font-size: 0.75rem; font-weight: 600; text-align: center; }
+  & .emp-barras i { display: block; min-height: 2px; border-radius: 0.4375rem; background: oklch(0.8445 0.0872 293); }
+  & .emp-barras > div:last-child i { background: var(--primary); }
+  & .emp-datos summary { display: inline-flex; align-items: center; min-height: 2.5rem; color: var(--primary); font-size: 0.8125rem; font-weight: 700; cursor: pointer; list-style: none; }
+  & .emp-datos summary::-webkit-details-marker { display: none; }
+  & .emp-datos dl { display: grid; gap: 0.375rem; }
+
+  /* ── El día a día: pedidos, pagos, visitas, movimientos y productos ── */
+  & .emp-k > p { font-size: 0.875rem; }
+  & .emp-volver { justify-self: start; display: inline-flex; align-items: center; min-height: 2.5rem; margin-block: -0.5rem; }
+  & .emp-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.625rem; }
+  & .emp-filtros > .emp-fl { flex: 1 1 8rem; max-width: 20rem; }
+  & .emp-filtros > .emp-fl[data-ancho] { flex: 2 1 11.875rem; max-width: none; }
+  & .emp-filtros > .emp-lnk { min-height: 2.75rem; }
+  & .emp-fl { display: grid; align-content: start; gap: 0.375rem; min-width: 0; font-size: 0.8125rem; font-weight: 600; }
+  & .emp-chips { display: flex; flex-wrap: wrap; gap: 0.4375rem; }
+  & .emp-chips a { position: relative; display: inline-grid; place-items: center; min-height: 2.375rem; padding: 0 0.875rem; border-radius: 0.8125rem; background: var(--card); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
+  & .emp-k .emp-chips a { background: var(--background); }
+  & .emp-chips a[aria-current="page"][aria-current="page"] { background: var(--foreground); color: var(--background); }
+  & .emp-chips > [data-variant][data-size][aria-pressed="true"] { background: var(--foreground); color: var(--background); }
+  & .emp-chips > .emp-mini[data-variant][data-size] { min-height: 0; padding: 0; border-radius: 0.9375rem; overflow: hidden; }
+  & .emp-chips > .emp-mini[data-variant][data-size][aria-pressed="true"] { outline: 3px solid var(--primary); }
+  & .emp-chips a:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+  & .emp-tramos { display: grid; gap: 0.625rem; font-size: 0.8125rem; }
+  & .emp-tramos span { display: flex; justify-content: space-between; gap: 0.75rem; }
+  & .emp-tramos i { display: block; height: 0.4375rem; margin-top: 0.375rem; border-radius: 99px; background: linear-gradient(90deg, var(--primary) var(--parte), var(--muted) 0); }
+  & .emp-paginas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  & .emp-por-pagina label { display: flex; align-items: center; gap: 0.5rem; color: var(--muted-foreground); font-size: 0.8125rem; }
+  & .emp-por-pagina [data-slot="select-nativo"] { width: auto; }
+  & .emp-lineas { display: grid; gap: 0.625rem; }
+  & .emp-lineas .emp-dato { align-items: flex-start; }
+  & .emp-total { font-size: 0.9375rem; }
+  & .emp-total dt { color: inherit; font-weight: 700; }
+  & .emp-form { gap: 0.9375rem; max-width: 40rem; }
+  & .emp-casilla { display: flex; align-items: center; gap: 0.625rem; min-height: 2.75rem; font-weight: 600; }
+  & .emp-casilla input { width: 1.25rem; height: 1.25rem; accent-color: var(--primary); }
+  & .emp-form-suelto { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8125rem; max-width: 40rem; }
+  & .emp-form-ancho { max-width: none; }
+  /* El botón va detrás de lo que se guarda, y lo que solo ayuda queda debajo. */
+  & .emp-form-orden > [data-al-final] { order: 1; }
+  & .emp-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+  & .emp-interruptor { align-items: center; min-height: 2.75rem; font-size: 0.875rem; }
+  & .emp-cta.emp-cta { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; min-height: 2.875rem; height: auto; padding: 0.5rem 1rem; border-radius: 1rem; font-family: var(--rd-letra-titulo); font-size: 0.9375rem; font-weight: 700; text-align: center; white-space: normal; }
+  /* Dentro de una tarjeta ocupa todo el ancho; suelto en la página, no. */
+  & .emp-cta:not(.emp-k *) { max-width: 20rem; }
+  & .emp-cta-claro { background: var(--accent); color: var(--primary); }
+  & .emp-cta[data-peligro] { background: var(--danger-soft); color: var(--danger-ink); }
+  & .emp-cta-claro svg { display: none; }
+  & .emp-peligro { color: var(--danger-ink); }
+  & .emp-aviso { padding: 0.6875rem 0.8125rem; border-radius: 1rem; background: var(--accent); font-size: 0.8125rem; font-weight: 600; }
+  & .emp-aviso[data-tono="mal"] { background: var(--danger-soft); color: var(--danger-ink); }
+  & .emp-aviso[data-tono="bien"] { background: var(--success-soft); color: var(--success-ink); }
+  & .emp-aviso[data-tono="ojo"] { background: var(--rd-amarillo); color: var(--rd-amarillo-tinta); }
+  & .emp-ops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  & .emp-ops legend { padding-bottom: 0.375rem; font-size: 0.8125rem; font-weight: 600; }
+  & .emp-op { display: grid; align-content: center; min-height: 3.5rem; padding: 0.5rem 0.75rem; border: 2px solid transparent; border-radius: 0.9375rem; background: var(--background); font-size: 0.8125rem; cursor: pointer; }
+  & .emp-op:has(:checked) { border-color: var(--primary); background: var(--accent); }
+  & .emp-op:has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: 2px; }
+  & .emp-op[data-elegida] { border-color: var(--primary); background: var(--accent); }
+  & .emp-foto { position: relative; display: block; height: 12.8125rem; overflow: hidden; border-radius: 1.3125rem; background: var(--background); }
+  & .emp-foto img { width: 100%; height: 100%; object-fit: cover; }
+  & .emp-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.8125rem), 1fr)); gap: 0.8125rem; }
+  & .emp-fotos li { display: grid; gap: 0.625rem; align-content: start; }
+  & .emp-fotos .emp-foto { height: 8.375rem; border-radius: 1rem; }
+  & .emp-fotos[data-tarjetas] > li { grid-template-rows: auto 1fr auto; gap: 0.5rem; padding: 0.5rem; border-radius: 1.4375rem; background: var(--card); }
+  & .emp-fotos[data-tarjetas] > li > :not(.emp-foto) { margin-inline: 0.25rem; }
+  & .emp-fotos[data-tarjetas] .emp-entre { align-items: center; }
+  & .emp-fotos[data-tarjetas] > li > span:not(.emp-entre) > a { display: inline-block; color: inherit; padding-block: 0.3125rem; margin-block: -0.3125rem; }
+  /* ── Membresías y clientes ── */
+  & .emp-precio { font-family: var(--rd-letra-titulo); font-size: 1.1875rem; font-weight: 800; letter-spacing: -0.02em; }
+  & .emp-entre { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; }
+  & .emp-enlace { overflow-wrap: anywhere; }
+  & .emp-puntos { display: grid; gap: 0.375rem; padding-left: 1.125rem; font-size: 0.875rem; list-style: disc; }
+  & .emp-codigo { justify-items: center; max-width: 24rem; text-align: center; }
+  & .emp-codigo img { width: 15rem; max-width: 100%; height: auto; border-radius: 1rem; background: oklch(1 0 0); }
+  & .emp-debajo { display: block; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 400; }
+  & .emp-hablar { display: grid; gap: 0.5rem; max-height: 24rem; overflow-y: auto; }
+  & .emp-globo { justify-self: start; max-width: 85%; padding: 0.5625rem 0.8125rem; border-radius: 1rem 1rem 1rem 0.25rem; background: var(--background); font-size: 0.875rem; overflow-wrap: anywhere; }
+  & .emp-globo[data-mio] { justify-self: end; border-radius: 1rem 1rem 0.25rem; background: var(--accent); }
+  & .emp-escribir { display: flex; align-items: flex-end; gap: 0.5rem; }
+  & .emp-escribir > .emp-fl { flex: 1; }
+  & .emp-escribir > .emp-cta.emp-cta { width: auto; }
+  & .emp-anotar { display: grid; justify-items: start; gap: 0.625rem; }
+  & .emp-anotar > .emp-fl { width: 100%; }
+  & .emp-anotar > .emp-cta.emp-cta { width: auto; }
+  & .emp-grupo { display: grid; gap: 0.625rem; padding: 0.8125rem; border-radius: 1.0625rem; background: var(--background); }
+  & .emp-grupo .emp-grupo { background: var(--card); }
+  & .emp-quitar [data-variant="ghost"] { padding-inline: 0; color: var(--danger-ink); font-weight: 700; }
+  & .emp-visor { display: grid; place-items: center; min-height: 11rem; padding: 1rem; overflow: hidden; border-radius: 1.125rem; background: var(--sidebar); color: oklch(1 0 0); }
+  & .emp-visor > * { max-width: 100%; }
+  & .emp-visor > svg { width: 3.5rem; height: 3.5rem; }
+  & .emp-av { display: grid; flex: none; place-items: center; width: 2.375rem; height: 2.375rem; border-radius: 0.8125rem; background: oklch(0.36 0.06 300); color: oklch(1 0 0); font-size: 0.8125rem; font-weight: 700; }
+  & .emp-av[data-color="1"] { background: oklch(0.45 0.09 165); }
+  & .emp-av[data-color="2"] { background: oklch(0.45 0.13 10); }
+  & .emp-av[data-color="3"] { background: oklch(0.45 0.09 235); }
+  & .emp-av[data-color="4"] { background: oklch(0.45 0.15 290); }
+  & .emp-av[data-color="5"] { background: oklch(0.45 0.09 60); }
+  & .emp-persona { min-height: 3.5rem; }
+  & .emp-muestra { flex: none; width: 1.125rem; height: 1.125rem; border-radius: 0.375rem; background: var(--primary); }
+  & .emp-li > .emp-muestra + span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  & .emp-li > :is(.emp-av, .emp-mini):first-child { flex: none; }
+  & .emp-li > :is(.emp-av, .emp-mini) + span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  & .emp-acciones > [data-variant="link"] { padding-inline: 0; }
+  & .emp-persona > .emp-acciones { justify-content: flex-end; }
+  & .emp-nombre { font-weight: 700; }
+  & .emp-nombre:hover { text-decoration: underline; }
+
+  /* 44 al tacto sin que se vean más altas. Las pestañas guardan dentro de la tira el sitio que ocupa esa área. */
+  @media (pointer: coarse) {
+    & :is(.emp-menu a, .emp-subs a, .emp-datos summary, .emp-con-foto .emp-lnk) { position: relative; }
+    & .emp-menu a::after { content: ""; position: absolute; inset: -0.1875rem 0; }
+    & .emp-subs { margin-block: -0.5rem 0; padding-block: 0.125rem; }
+    & :is(.emp-subs a, .emp-datos summary)::after { content: ""; position: absolute; inset: -0.125rem 0; }
+    & .emp-con-foto .emp-lnk::after { content: ""; position: absolute; inset: -0.5rem 0 -1.375rem; }
+    & :is(.emp-nombre, tbody :is(th, td) > .emp-lnk) { position: relative; }
+    & :is(.emp-nombre, tbody :is(th, td) > .emp-lnk)::after { content: ""; position: absolute; inset: -0.9375rem 0; }
+    & .emp-volver { min-height: 2.75rem; }
+    & .emp-chips a::after { content: ""; position: absolute; inset: -0.1875rem 0; }
+  }
+  @media (min-width: 64rem) {
+    & .emp-al-lado { grid-template-columns: minmax(0, 1fr) 19.5rem; }
+    & .emp-al-lado > aside { position: sticky; top: 1rem; }
+  }
+  @media (max-width: 53.75rem) {
+    & .emp-menu { width: 10.25rem; }
+    & .emp-dia { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 47.99rem) {
+    & .emp-cuerpo { flex-direction: column; }
+    & .emp-menu { z-index: 30; flex-direction: row; align-items: center; width: 100%; height: auto; padding: 0.4375rem 0.5rem; overflow-x: auto; overflow-y: hidden; }
+    & .emp-menu-grupo { flex-direction: row; }
+    & .emp-menu p { display: none; }
+    & .emp-menu a { white-space: nowrap; }
+    & .emp-menu .emp-empresa { margin: 0; min-height: 2.375rem; white-space: nowrap; }
+    & .emp-menu > div:has(> button) { margin: 0; }
+    /* La lista de empresas se saldría recortada de la tira: se abre debajo, suelta. */
+    & .emp-menu [role="listbox"] { position: fixed; top: 6.875rem; left: 0.5rem; width: min(20rem, calc(100vw - 1rem)); }
+    & .emp-solo-tira.emp-solo-tira { display: flex; }
+    & .emp-cont { padding: 1rem 0.8125rem 2.0625rem; }
+    & .emp-cab h1 { font-size: 1.4375rem; }
+    & .emp-k { padding: 0.9375rem; border-radius: 1.25rem; }
+    & .emp-nums dd { font-size: 1.25rem; }
+    & .emp-venta b { font-size: 1.8125rem; }
+    & .emp-k [data-slot="tabla"] tbody tr { gap: 0.4375rem 0.6875rem; padding-inline: 0; }
+    & .emp-k [data-slot="tabla"] tbody tr:first-child { padding-top: 0.25rem; }
+    & .emp-k [data-slot="tabla"] tbody :is(th, td):is(th, td) { padding: 0; }
+    & .emp-k [data-slot="tabla"] tbody td:empty { display: none; }
+    & .emp-k [data-slot="tabla"] tbody td:last-child:not([data-etiqueta]) > * { width: 100%; }
+    & .emp-k [data-slot="tabla"] tbody th [data-variant="link"] { padding-inline: 0; }
+    & .emp-persona { flex-wrap: wrap; }
+    & .emp-persona > .emp-acciones { flex-basis: 100%; justify-content: flex-start; padding-left: 3rem; }
+    & .emp-paginas .emp-acciones { width: 100%; justify-content: space-between; }
+    & .emp-filtros > .emp-fl { flex-basis: calc(50% - 0.3125rem); }
+    & .emp-filtros > .emp-fl[data-ancho] { flex-basis: 100%; }
+  }
+}

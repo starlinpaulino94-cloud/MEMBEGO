@@ -27,6 +27,13 @@ const nextConfig: NextConfig = {
     // medido de 5.6 GB en 3.3 min de compilación frente a 3.7 GB en 1 min
     // con Turbopack y un solo worker, que es lo que Vercel tiene.
     webpackMemoryOptimizations: true,
+    // A partir de qué tamaño un trozo de JavaScript no se pega a otro (de
+    // fábrica, 50 KB sin comprimir). Pegado a la vecindad de cada página, el
+    // selector desplegable llegó a estar copiado 9 veces. Medido el 2027-01-01:
+    // total 9570 → 9216 KB; por página, los mismos 273 KB de media y 0,7
+    // peticiones más. Bajarlo mucho más cambia peso por peticiones (con 25 KB
+    // son 3,5 más por página).
+    turbopackChunking: { minChunkSize: 45_000 },
     serverActions: {
       // El formulario público de solicitudes (/solicitud-empresa) sube logo,
       // portada e imágenes de promoción (≤ 5 MB cada una) por Server Action.

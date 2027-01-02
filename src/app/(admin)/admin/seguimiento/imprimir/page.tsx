@@ -13,6 +13,10 @@ import {
 } from '@/modules/seguimiento/queries'
 import { getSeguimientoConfig } from '@/modules/seguimiento/config'
 import { ArrowLeft } from 'lucide-react'
+import { ReporteDeRecompensas } from '@/components/admin/clientela/Recompensas'
+import { POR_PAGINA } from '@/components/admin/diario/piezas'
+import { leerPaginacion } from '@/lib/paginacion'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -57,7 +61,7 @@ export default async function SeguimientoImprimirPage({
     hasta: sp.hasta,
   }
   const config = await getSeguimientoConfig(companyId)
-  const [{ items, kpis }, conversion] = await Promise.all([
+  const [{ items, kpis, truncado, total }, conversion] = await Promise.all([
     getSeguimiento(companyId, filtro, config, 1000),
     getConversionPorPromo(companyId, { desde: sp.desde, hasta: sp.hasta }, config),
   ])
@@ -74,6 +78,20 @@ export default async function SeguimientoImprimirPage({
   const qs = new URLSearchParams(
     Object.entries(sp).filter(([, v]) => !!v) as [string, string][]
   ).toString()
+
+  if (await redisenoEncendido(user.email))
+    return (
+      <ReporteDeRecompensas
+        empresa={empresa?.name ?? ''}
+        periodo={sp.desde || sp.hasta ? `${sp.desde ? `Desde el ${sp.desde}` : 'Desde el principio'}${sp.hasta ? ` hasta el ${sp.hasta}` : ' hasta hoy'}` : 'Todo el historial'}
+        generado={generado}
+        datos={{ items, kpis, truncado, total }}
+        conversion={conversion}
+        filtros={{ q: sp.q, promo: sp.promo, estado: sp.estado, desde: sp.desde, hasta: sp.hasta }}
+        paginacion={leerPaginacion(sp, POR_PAGINA)}
+        fecha={fmtFecha}
+      />
+    )
 
   return (
     <ReporteImprimible

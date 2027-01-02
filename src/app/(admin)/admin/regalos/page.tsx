@@ -29,6 +29,14 @@ const TONO_GIFTCARD: Record<string, TonoEstado> = {
   AGOTADA: 'neutro',
   CANCELADA: 'peligro',
 }
+import { notFound, redirect } from 'next/navigation'
+import { CancelarRegalo, ConfiguracionDeRegalos, FichaDeRegalo, PantallaDeGiftCard, pasoDeGiftCard, RegalosNuevos } from '@/components/admin/marketing/Regalos'
+import { POR_PAGINA } from '@/components/admin/diario/piezas'
+import { formatMoney } from '@/lib/format'
+import { dia, entreDias, texto } from '@/modules/admin/diario/nucleo'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
+import { zonaSegura } from '@/lib/zona-horaria'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,6 +66,8 @@ export default async function RegalosAdminPage({
   if (!companyId) {
     return <p className="text-muted-foreground">Tu cuenta no está vinculada a una empresa.</p>
   }
+
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={sp} />
 
   const empresa = await conEmpresa(companyId,
     (tx) => tx.company.findUnique({
@@ -315,3 +325,33 @@ export default async function RegalosAdminPage({
   )
 }
 
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  if (sp.ver === 'configuracion') return <ConfiguracionDeRegalos c={await getRegalosConfig(companyId)} />
+  const prefs = await getRegionalPrefs(companyId)
+  const zona = zonaSegura(prefs?.zonaHoraria)
+  const f = { dinero: (x: number) => formatMoney(x, prefs), fecha: (d: Date) => d.toLocaleDateString('es-DO', { dateStyle: 'medium', timeZone: zona }) }
+  const cuando = (d: Date) => d.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short', timeZone: zona })
+  if (sp.regalo) {
+    const r = (await getRegalosAdmin(companyId, { id: sp.regalo }, { saltar: 0, tomar: 1 })).items[0]
+    if (!r) notFound()
+    return sp.ver === 'cancelar' && r.estado === 'PENDIENTE' ? <CancelarRegalo r={r} /> : <FichaDeRegalo r={r} cuando={cuando} />
+  }
+  if (sp.gc) {
+    const g = (await getGiftCardsAdmin(companyId)).items.find((x) => x.id === sp.gc)
+    const paso = g && pasoDeGiftCard(sp.ver, g.estado)
+    // Ya se cobró, se canceló o se agotó (quizá ahora mismo): a la lista, que dice cómo quedó.
+    if (!g || !paso) redirect('/admin/regalos')
+    return <PantallaDeGiftCard g={g} paso={paso} f={f} />
+  }
+  const filtros = { q: texto(sp.q) || undefined, tipo: texto(sp.tipo) || undefined, estado: texto(sp.estado) || undefined, desde: dia(sp.desde), hasta: dia(sp.hasta) }
+  const paginacion = leerPaginacion(sp, POR_PAGINA)
+  const [datos, giftCards] = await Promise.all([
+    getRegalosAdmin(companyId, { q: filtros.q, tipo: filtros.tipo, estado: filtros.estado, enviado: entreDias(filtros.desde, filtros.hasta, zona) }, paginacion),
+    getGiftCardsAdmin(companyId).catch((e) => {
+      console.error('[admin-regalos] gift cards', e)
+      return null
+    }),
+  ])
+  return <RegalosNuevos datos={datos} giftCards={giftCards?.items ?? null} filtros={filtros} paginacion={paginacion} f={f} cuando={f.fecha} />
+}

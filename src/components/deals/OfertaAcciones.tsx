@@ -8,7 +8,7 @@ import { ampliarPresupuestoOferta, archivarOferta, pausarOferta, publicarOferta,
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { DestacarEnInicio } from '@/components/admin/DestacarEnInicio'
+import { DestacarEnInicio } from '@/components/admin/destacar-a-demanda'
 import { Label } from '@/components/ui/label'
 
 export interface PermisosOferta {

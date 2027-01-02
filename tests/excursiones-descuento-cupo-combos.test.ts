@@ -1,9 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  validarDisponibilidadCombo,
-  validarDisponibilidadComboMultiFecha,
-} from '../src/modules/excursiones/reservas/nucleo'
+import { validarDisponibilidadCombo, validarDisponibilidadComboMultiFecha } from '../src/modules/excursiones/reservas/combos'
 
 /**
  * Fechas SIEMPRE en el futuro.

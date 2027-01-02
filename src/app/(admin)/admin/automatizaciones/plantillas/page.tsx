@@ -26,6 +26,12 @@ import {
   Target,
 } from 'lucide-react'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
+import { PlantillasNuevas } from '@/components/admin/marketing/Plantillas'
+import { POR_PAGINA } from '@/components/admin/diario/piezas'
+import { leerPaginacion } from '@/lib/paginacion'
+import { texto } from '@/modules/admin/diario/nucleo'
+import { getInstaladas } from '@/modules/admin/marketing/automatizaciones'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,7 +44,7 @@ export const dynamic = 'force-dynamic'
 export default async function PlantillasAutomatizacionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ categoria?: string; vista?: string }>
+  searchParams: Promise<Record<string, string | undefined>>
 }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = user.metadata.companyId
@@ -47,6 +53,7 @@ export default async function PlantillasAutomatizacionPage({
   if (!companyId) {
     return <SinEmpresaActiva seccion="el catálogo de plantillas de automatización" />
   }
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={await searchParams} />
 
   // Instalaciones vivas de esta empresa (las archivadas no cuentan).
   const instaladas = await conEmpresa(companyId,
@@ -307,3 +314,12 @@ function InstaladasLista({
   )
 }
 
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const filtros = { categoria: texto(sp.categoria) || undefined, complejidad: texto(sp.complejidad) || undefined, vista: texto(sp.vista) || undefined }
+  const instaladas = new Map((await getInstaladas(companyId, new Date())).map((i) => [i.plantilla, i]))
+  const filas = ALL_PLAYBOOKS.map((p) => ({ ...p, instalada: instaladas.get(p.id) })).filter(
+    (p) => (!filtros.categoria || p.category === filtros.categoria) && (!filtros.complejidad || p.complexity === filtros.complejidad) && (filtros.vista !== 'instaladas' || p.instalada)
+  )
+  return <PlantillasNuevas filas={filas} filtros={filtros} paginacion={leerPaginacion(sp, POR_PAGINA)} />
+}

@@ -2,8 +2,11 @@ import type { AppRole } from '@/types'
 import {
   ADMIN_SECTIONS,
   FUNCIONES_NEGADAS_POR_ROL,
+  FUNCIONES_QUE_SE_CONCEDEN,
   ROLES_EXENTOS_PERMISOS,
   canAccessAdminSection,
+  funcionPermitida,
+  hayQueConcederla,
   seccionConcedida,
   seccionPermitida,
   type AdminSection,
@@ -75,11 +78,16 @@ export type SeccionEncendida = (section: AdminSection) => boolean
 function funcionesNegadasDe(
   role: AppRole,
   section: AdminSection,
-  permisos: PermisosUsuario | null | undefined
+  permisos: PermisosUsuario | null | undefined,
+  disenoNuevo: boolean
 ): string[] {
   // INV-5e: lo que el ROL no trae de serie (la bodega sin costos) también es una función que a esta persona le falta.
   const delRol = FUNCIONES_NEGADAS_POR_ROL[role]?.[section] ?? []
-  const negadas = { ...permisos?.funciones?.[section], ...Object.fromEntries(delRol.map((f) => [f, false])) }
+  // Y las que se conceden una por una, mientras nadie se la haya dado.
+  const sinDar = ROLES_EXENTOS_PERMISOS.includes(role)
+    ? []
+    : Object.keys(FUNCIONES_QUE_SE_CONCEDEN[section] ?? {}).filter((f) => hayQueConcederla(role, section, f) && !funcionPermitida(role, section, f, permisos))
+  const negadas = { ...permisos?.funciones?.[section], ...Object.fromEntries([...delRol, ...sinDar].map((f) => [f, false])) }
   if (!Object.keys(negadas).length) return []
   const catalogo = FUNCIONES_POR_SECCION[section] ?? []
   /**
@@ -94,7 +102,7 @@ function funcionesNegadasDe(
    * Enseñarlas sería el «interruptor pintado» de `funciones.ts` al revés: la
    * pantalla diría que a alguien le falta algo que en realidad puede hacer.
    */
-  return catalogo.filter((f) => negadas[f.codigo] === false).map((f) => f.label)
+  return catalogo.filter((f) => negadas[f.codigo] === false && (disenoNuevo || !f.disenoNuevo)).map((f) => f.label)
 }
 
 /** El acceso de una persona a UNA sección, con su porqué. */
@@ -102,10 +110,11 @@ export function accesoASeccion(
   role: AppRole,
   permisos: PermisosUsuario | null | undefined,
   section: AdminSection,
-  seccionEncendida: SeccionEncendida
+  seccionEncendida: SeccionEncendida,
+  disenoNuevo = false
 ): AccesoSeccion {
   const label = SECCION_LABELS[section] ?? section
-  const funcionesNegadas = funcionesNegadasDe(role, section, permisos)
+  const funcionesNegadas = funcionesNegadasDe(role, section, permisos, disenoNuevo)
 
   if (!seccionPermitida(role, section, permisos)) {
     // «Negado» es la negación explícita, la que alguien tuvo que marcar. Si el
@@ -132,9 +141,10 @@ export function accesoASeccion(
 export function accesosDeEmpleado(
   role: AppRole,
   permisos: PermisosUsuario | null | undefined,
-  seccionEncendida: SeccionEncendida
+  seccionEncendida: SeccionEncendida,
+  disenoNuevo = false
 ): AccesoSeccion[] {
-  return ADMIN_SECTIONS.map((s) => accesoASeccion(role, permisos, s, seccionEncendida))
+  return ADMIN_SECTIONS.map((s) => accesoASeccion(role, permisos, s, seccionEncendida, disenoNuevo))
 }
 
 export interface ResumenAccesos {

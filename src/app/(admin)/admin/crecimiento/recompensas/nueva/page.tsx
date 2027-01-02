@@ -6,6 +6,8 @@ import { getGrowthAdminData } from '@/modules/growth/queries'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { ReglaRecompensaForm } from '@/components/growth/ReglaRecompensaForm'
+import { FormularioDeRegla } from '@/components/admin/marketing/Reglas'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +19,7 @@ export default async function NuevaReglaPage() {
   if (!companyId) return <SinEmpresaActiva seccion="tus reglas de recompensa" />
 
   const { promos, plans } = await getGrowthAdminData(companyId)
+  if (await redisenoEncendido(user.email)) return <FormularioDeRegla promociones={promos} planes={plans} />
 
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-6">

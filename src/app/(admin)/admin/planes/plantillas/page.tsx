@@ -12,6 +12,15 @@ import { Badge } from '@/components/ui/badge'
 import { PageHeader } from '@/components/ui/page-header'
 import { ArrowLeft, Check, Users, Target } from 'lucide-react'
 
+import { notFound } from 'next/navigation'
+import { DIFICULTADES, FichaDePlantilla, PlantillasNuevas } from '@/components/admin/clientela/Plantillas'
+import { RUTA_PLANTILLAS } from '@/components/admin/clientela/rutas'
+import { usos } from '@/modules/admin/clientela/nucleo'
+import { direccion, texto } from '@/modules/admin/diario/nucleo'
+import { planPrefill } from '@/modules/admin/plantillas'
+import { normalizarBusqueda } from '@/modules/busqueda/normalizar'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+
 export const dynamic = 'force-dynamic'
 
 const DIFICULTAD_STYLE: Record<PlanPlantillaCard['dificultad'], string> = {
@@ -108,10 +117,12 @@ function PlantillaCard({ p }: { p: PlanPlantillaCard }) {
 export default async function PlanPlantillasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ modelo?: string }>
+  searchParams: Promise<Record<string, string | undefined>>
 }) {
-  await requireRole(ADMIN_ROLES)
-  const { modelo } = await searchParams
+  const user = await requireRole(ADMIN_ROLES)
+  const sp = await searchParams
+  const { modelo } = sp
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo sp={sp} />
 
   const modelos = planPlantillaModelos()
   const modeloActivo = modelo && modelos.includes(modelo) ? modelo : null
@@ -158,4 +169,25 @@ export default async function PlanPlantillasPage({
       </div>
     </div>
   )
+}
+
+function DisenoNuevo({ sp }: { sp: Record<string, string | undefined> }) {
+  const modelos = planPlantillaModelos()
+  const filtros = {
+    q: texto(sp.q) || undefined,
+    dificultad: DIFICULTADES.find(([v]) => v === sp.dificultad)?.[0],
+    modelo: modelos.find((m) => m === sp.modelo),
+  }
+  const clave = texto(sp.plantilla)
+  if (clave) {
+    const p = listPlanPlantillas().find((x) => x.key === clave)
+    if (!p) notFound()
+    const copia = planPrefill(clave)
+    return <FichaDePlantilla p={p} volver={direccion(RUTA_PLANTILLAS, filtros)} usosYVigencia={copia ? { usos: copia.esIlimitado ? 'Ilimitados' : usos(copia.lavados), vigencia: `${copia.vigenciaDias} días` } : null} />
+  }
+  const q = normalizarBusqueda(filtros.q ?? '')
+  const plantillas = listPlanPlantillas(filtros.modelo).filter(
+    (p) => (!filtros.dificultad || p.dificultad === filtros.dificultad) && (!q || normalizarBusqueda(`${p.nombre} ${p.descripcion} ${p.recomendadoPara ?? ''}`).includes(q))
+  )
+  return <PlantillasNuevas plantillas={plantillas} modelos={modelos} filtros={filtros} />
 }

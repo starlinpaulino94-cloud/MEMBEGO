@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { ArrowLeft, Gift, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ReglasDelPrograma } from '@/components/admin/marketing/ReglasDelPrograma'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,10 +28,12 @@ export const metadata = { title: 'Reglas de recompensa' }
  * lista y el formulario de alta competían por la misma pantalla y no había
  * forma de EDITAR una regla — solo crearla de nuevo y borrar la vieja.
  */
-export default async function ReglasRecompensaPage() {
+export default async function ReglasRecompensaPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await resolveCompanyId(user)
   if (!companyId) return <SinEmpresaActiva seccion="tus reglas de recompensa" />
+
+  if (await redisenoEncendido(user.email)) return <ReglasDelPrograma companyId={companyId} sp={await searchParams} />
 
   const { rules } = await getGrowthAdminData(companyId)
   const activas = rules.filter((r) => r.activo).length

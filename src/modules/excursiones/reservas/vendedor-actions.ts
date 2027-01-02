@@ -12,12 +12,11 @@ import {
   numeroReserva,
   validarReserva,
   validarDisponibilidad,
-  validarDisponibilidadCombo,
-  validarDisponibilidadComboMultiFecha,
   calcularPrecioEfectivo,
   normalizarHora,
   type ReglaPrecioDinamico,
 } from './nucleo'
+import { validarDisponibilidadCombo, validarDisponibilidadComboMultiFecha } from './combos'
 import { verificarYBloquearCupoActividad } from './queries'
 import { sincronizarEstadoAgotada } from '../catalogo/agotadas'
 import { ensureEmailIdentity } from '@/lib/supabase/identity'

@@ -22,14 +22,13 @@ import {
   validarReserva,
   calcularPrecioEfectivo,
   validarDisponibilidad,
-  validarDisponibilidadCombo,
-  validarDisponibilidadComboMultiFecha,
   normalizarHora,
   type ReglaPrecioDinamico,
   ESTADOS_CERRADOS,
   esModificable,
   calcularModificacion,
 } from './nucleo'
+import { validarDisponibilidadCombo, validarDisponibilidadComboMultiFecha } from './combos'
 import { verificarYBloquearCupoActividad } from './queries'
 import { getExcursionesConfig } from '../config'
 import { PAGO_EN_DESTINO, rechazoDeMetodoDePago } from './metodo-pago'

@@ -51,6 +51,8 @@ export interface RegistroFiltro {
   metodo?: string
   desde?: string
   hasta?: string
+  /** Solo el diseño nuevo: lo que eligen los botones de encima de la lista. Afina la lista, no el resumen. */
+  ademas?: Prisma.TransactionWhereInput
 }
 
 export interface RegistroItem {
@@ -63,6 +65,8 @@ export interface RegistroItem {
   estadoLabel: string
   cliente: string | null
   detalle: string | null
+  /** Qué fue, dicho en corto: el detalle o, si no lo guardó, el servicio o el beneficio. */
+  que: string
   empleado: string | null
   sucursal: string | null
   metodoCobro: string | null
@@ -177,7 +181,7 @@ function mapItem(t: {
   empleado: { name: string | null } | null
   _count: { impresiones: number }
 }): RegistroItem {
-  const snap = (t.snapshot ?? {}) as { detalle?: string; empleado?: string; esEntrega?: boolean }
+  const snap = (t.snapshot ?? {}) as { detalle?: string; promocion?: string; servicio?: string; beneficio?: string; empleado?: string; esEntrega?: boolean }
   return {
     id: t.id,
     codigo: t.codigo,
@@ -188,6 +192,7 @@ function mapItem(t: {
     estadoLabel: ESTADO_LABEL[t.estado] ?? t.estado,
     cliente: t.cliente?.nombre ?? null,
     detalle: snap.detalle ?? null,
+    que: snap.detalle || snap.promocion || snap.servicio || snap.beneficio || (TIPO_LABEL[t.tipo] ?? t.tipo),
     empleado: t.empleado?.name ?? snap.empleado ?? null,
     sucursal: t.sucursal?.nombre ?? null,
     metodoCobro: t.metodoCobro,
@@ -230,7 +235,8 @@ export async function getRegistros(
    */
   ventana?: { saltar: number; tomar: number }
 ): Promise<RegistrosResultado> {
-  const where = construirWhere(companyId, filtro, timeZone)
+  const base = construirWhere(companyId, filtro, timeZone)
+  const where = filtro.ademas ? { AND: [base, filtro.ademas] } : base
 
   const [rows, agregados, totalFilas] = await ledger(companyId, (tx) =>
     Promise.all([
@@ -244,7 +250,7 @@ export async function getRegistros(
       // Resumen: se agregan solo las APLICADAS con monto (ingresos reales),
       // por método y por tipo, en JS sobre un conjunto acotado.
       tx.transaction.findMany({
-        where: { ...where, estado: 'APPLIED', monto: { not: null } },
+        where: { ...base, estado: 'APPLIED', monto: { not: null } },
         select: { monto: true, metodoCobro: true, tipo: true },
         take: MAX_EXPORT,
       }),
@@ -287,13 +293,31 @@ export async function getRegistros(
   }
 }
 
+/** Un registro de esta empresa, con quién lo anuló y por qué; o nada. */
+export async function getRegistro(companyId: string | undefined, id: string): Promise<(RegistroItem & { autorizacion: string | null; cambio: { motivo: string | null; quien: string | null; cuando: Date } | null }) | null> {
+  const t = await ledger(companyId, (tx) =>
+    tx.transaction.findFirst({
+      where: { id, ...(companyId ? { companyId } : {}) },
+      include: {
+        ...INCLUDE,
+        pagoIntento: { select: { autorizacion: true } },
+        transiciones: { where: { hacia: { in: ['CANCELLED', 'REVERTED'] } }, orderBy: { createdAt: 'desc' }, take: 1, select: { motivo: true, createdAt: true, user: { select: { name: true } } } },
+      },
+    })
+  )
+  if (!t) return null
+  const c = t.transiciones[0]
+  return { ...mapItem(t), autorizacion: t.pagoIntento?.autorizacion ?? null, cambio: c ? { motivo: c.motivo, quien: c.user?.name ?? null, cuando: c.createdAt } : null }
+}
+
 /** Filas completas (hasta MAX_EXPORT) para exportar a CSV, sin resumen. */
 export async function getRegistrosParaExport(
   companyId: string | undefined,
   filtro: RegistroFiltro,
   timeZone: string
 ): Promise<RegistroItem[]> {
-  const where = construirWhere(companyId, filtro, timeZone)
+  const base = construirWhere(companyId, filtro, timeZone)
+  const where = filtro.ademas ? { AND: [base, filtro.ademas] } : base
   const rows = await ledger(companyId, (tx) =>
     tx.transaction.findMany({
       where,

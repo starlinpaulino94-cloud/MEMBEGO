@@ -5,6 +5,8 @@ import { opcionesConstructor } from '@/modules/geo/segmentacion/catalogos'
 import CampanaForm from '@/components/audiencia/CampanaForm'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
+import { CAMPANA_VACIA, FormularioDeCampana } from '@/components/admin/marketing/FormularioDeCampana'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +19,9 @@ export default async function NuevaCampanaPage() {
     SegmentoServicio.listar(companyId),
     opcionesConstructor(companyId),
   ])
+  if (await redisenoEncendido(user.email)) {
+    return <FormularioDeCampana valores={CAMPANA_VACIA} segmentos={segmentos.filter((s) => s.estado !== 'ARCHIVADO')} sucursales={opciones.sucursales.map((s) => ({ id: s.id, nombre: s.label }))} />
+  }
 
   return (
     <div className="space-y-6">

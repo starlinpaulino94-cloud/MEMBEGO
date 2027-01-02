@@ -7,6 +7,9 @@ import { PageHeader } from '@/components/ui/page-header'
 import { CampanaInvitacionForm } from '@/components/invitaciones/CampanaInvitacionForm'
 import type { InvitaContenido } from '@/lib/invitaContenido'
 import Link from 'next/link'
+import { FormularioDeInvitacion } from '@/components/admin/marketing/FormularioDeInvitacion'
+import { getPromocionesParaPremio, type PremioDeInvitacion } from '@/modules/admin/marketing/invitaciones'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Editar campaña de invitación' }
@@ -28,6 +31,10 @@ export default async function EditarCampanaPage({
   )
   if (!campana) notFound()
   if (companyId && campana.companyId !== companyId) notFound()
+  if (await redisenoEncendido(user.email)) {
+    const puestas = [campana.beneficioInvitante, campana.beneficioInvitado].map((b) => (b as PremioDeInvitacion | null)?.promocionId)
+    return <FormularioDeInvitacion c={campana} companyId={companyId} promociones={await getPromocionesParaPremio(companyId, puestas)} />
+  }
 
   // Promociones vigentes de la empresa: candidatas a beneficio digital (E8).
   const promociones = await conEmpresa(campana.companyId, (tx) =>

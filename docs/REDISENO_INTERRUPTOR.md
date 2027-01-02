@@ -63,6 +63,47 @@ deja como hoy; precios, condiciones y avisos legales salen con la pieza de aviso
 
 La galería de piezas está en `/superadmin/rediseno/piezas` (solo superadministración, y solo con el diseño encendido para esa cuenta).
 
+## El panel de la empresa (fase 6)
+
+`src/app/(admin)/layout.tsx` decide el marco: `MarcoEmpresa` encendido, `AppShell` apagado. Todas las pantallas de `/admin` heredan de ahí los
+estilos, así que ninguna vuelve a envolverse en `PuertaRediseno`; las que aún no se rediseñaron se ven por dentro como hoy.
+
+- **El menú** son nueve grupos y «Aplicaciones» (`ESPACIO_EMPRESA_NUEVO` en `nav-config.ts`). Cada grupo es una entrada y sus pantallas son
+  pestañas. Mismas rutas, permisos y capacidades: `tests/rediseno-empresa.test.ts` compara los dos menús rol por rol.
+- **Quien solo es proveedor de Membego** conserva su menú.
+- **El contador de Pedidos** se cuenta solo con el diseño encendido (`badgesDeNavegacion(…, { conPedidos })`).
+- **El Inicio** pinta cada bloque según el permiso. Quien no puede ver dinero tiene los pedidos abiertos en el sitio de «Vendido hoy».
+- **El mostrador** (`/empleado/…`) sigue como hoy.
+- **El trabajo diario** (Pedidos, Escanear QR, Visitas de hoy, Por validar, Movimientos, Comprobantes y Productos) vive en
+  `src/components/admin/diario/`. Usa las mismas acciones del servidor que las pantallas de siempre.
+- **Revertir una visita** pide el permiso `scanner.revertir` (de entrada, dueño y gerente) y un motivo; devuelve el uso una sola vez y deja
+  dicho quién y cuándo. No sirve para cupones ni pedidos.
+- **Exportar** baja un CSV que Excel abre. El texto que escribió una persona pasa por `textoCsv`, para que Excel no lo lea como fórmula.
+- **Membresías y clientes** (Planes, Miembros, Ajustar usos, Plantillas, Directorio, Mensajes, Clientes en riesgo, Segmentos, Recompensas,
+  Audiencia y Origen de clientes) vive en `src/components/admin/clientela/`. Cada acción abre su propia pantalla y usa la misma acción del
+  servidor que hoy.
+- **Mensajes** ocupa `/admin/whatsapp`: manda un aviso a un grupo y, si el negocio tiene conversaciones, enseña la bandeja. Apagado, esa
+  dirección sigue llevando a Comunicación.
+- **Segmentos**: contar a cuánta gente llega no funcionaba en ninguno de los dos diseños y ahora sí.
+- **Marketing** (Campañas, Portada, Publicaciones, Notificaciones, Automatizaciones, Invita y gana, Reglas de recompensa, Ruleta y Regalos
+  entre clientes) vive en `src/components/admin/marketing/`. «Campañas» junta las que envían un mensaje a un segmento y las que agrupan
+  promociones. «Portada» solo sale si la empresa tiene el editor de inicio.
+- **Campañas a un segmento**: antes quedaban «activas» sin enviarse a nadie. Ahora se envían, al activarlas o a la hora programada
+  (`/api/cron/campanas`, cada 30 minutos), solo a quien aceptó recibir publicidad y una sola vez por persona. Vale también apagado.
+- **Reportes y dinero** (Resumen, Finanzas, Membresías, Operación, Clientes, Citas, Crecimiento, Promociones, Códigos y regalos, Retención,
+  Conciliación, Resultados Membego, Mi cuenta y Actividad) vive en `src/components/admin/reportes-nuevo/`; las lecturas y reglas, en
+  `src/modules/admin/reportes/`.
+- **El dinero de los reportes nuevos puede no coincidir con el de hoy, y es a propósito.** «Total cobrado» suma hoy la caja y los cobros de
+  membresías; una membresía pagada en el mostrador está en las dos, así que se cuenta dos veces. El diseño nuevo saca todo de una sola
+  consulta (`cobros`, en `dinero.ts`) que cuenta cada cobro una vez: las partes suman el total y el detalle suma la cifra. Apagado, las
+  pantallas y sus archivos siguen exactamente igual. Borde conocido: una renovación hecha sin comprobante dentro del mismo periodo que otra
+  venta de la misma membresía no se suma.
+- **Exportar** un reporte o su detalle da lo mismo que la pantalla, con el interruptor encendido. El detalle pide `reportes.exportar`, y el de
+  Finanzas también `ver_financieros`.
+- **Peso**: `next.config.ts` reparte los archivos en trozos algo más pequeños (`minChunkSize`) y `PiezasDelPanel.tsx` carga con el marco del
+  panel las piezas que usa casi toda página, en vez de copiarlas en cada una. Medido el 2027-01-02 con la 6.4 dentro: 9563 → 9031 KB. Vale
+  también apagado y no cambia nada de lo que se ve.
+
 ## Medidas
 
 Son las compactas de `GUIA-DISENO.md` (29 de diciembre de 2026) y las vigila `tests/rediseno.test.ts`. Para lo que la guía no lista

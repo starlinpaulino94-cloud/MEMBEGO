@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ADMIN_ROLES } from '@/types'
 import { requireRole } from '@/lib/auth/guards'
+import { zonaSegura } from '@/lib/zona-horaria'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
 import { CampanaDirigidaService } from '@/modules/geo/segmentacion/campanas'
 import CampanaAcciones from '@/components/audiencia/CampanaAcciones'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,6 +12,10 @@ import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { Pencil } from 'lucide-react'
+import { CambiarCampana, esPasoDeCampana, FichaDeCampana } from '@/components/admin/marketing/FichaDeCampana'
+import { PASOS_DE_CAMPANA } from '@/modules/admin/marketing/nucleo'
+import { hmEnTz, ymdEnTz } from '@/modules/citas/disponibilidad'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,9 +44,10 @@ const ETIQUETA_ENTREGA: Record<string, string> = {
 
 interface Props {
   params: Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | undefined>>
 }
 
-export default async function CampanaDetallePage({ params }: Props) {
+export default async function CampanaDetallePage({ params, searchParams }: Props) {
   const { id } = await params
   const user = await requireRole(ADMIN_ROLES)
   const companyId = user.metadata.companyId
@@ -49,6 +56,16 @@ export default async function CampanaDetallePage({ params }: Props) {
   const campana = await CampanaDirigidaService.obtener(companyId, id)
   if (!campana) notFound()
 
+  const timeZone = zonaSegura((await getRegionalPrefs(companyId))?.zonaHoraria)
+  if (await redisenoEncendido(user.email)) {
+    const { ver } = await searchParams
+    // Un paso que ya no toca (se pausó en otra pestaña) enseña la ficha, que dice cómo está de verdad.
+    if (esPasoDeCampana(ver) && PASOS_DE_CAMPANA[campana.estado].includes(ver)) {
+      const d = campana.programadaEn
+      return <CambiarCampana c={campana} paso={ver} fecha={{ dia: d ? ymdEnTz(d, timeZone) : '', hora: d ? hmEnTz(d, timeZone) : '' }} />
+    }
+    return <FichaDeCampana c={campana} cuando={(d) => d.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short', timeZone })} />
+  }
   const snapshot = campana.snapshots[0]
 
   return (
@@ -107,6 +124,7 @@ export default async function CampanaDetallePage({ params }: Props) {
                   {new Date(campana.programadaEn).toLocaleString('es-DO', {
                     dateStyle: 'short',
                     timeStyle: 'short',
+                      timeZone,
                   })}
                 </span>
               </div>
@@ -147,6 +165,7 @@ export default async function CampanaDetallePage({ params }: Props) {
                       {new Date(snapshot.calculadaAt).toLocaleString('es-DO', {
                         dateStyle: 'short',
                         timeStyle: 'short',
+                      timeZone,
                       })}
                     </span>
                   </div>

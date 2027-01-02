@@ -20,7 +20,8 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { MAX_ORIGINAL_MB, type Encuadre, type FormatoImagen } from '@/lib/imagen/formatos'
 import { exportarEncuadre } from '@/lib/imagen/exportar'
-import { EditorDeImagen, type FotoCargada } from './EditorDeImagen'
+import { EditorDeImagen } from './editor-a-demanda'
+import type { FotoCargada } from './EditorDeImagen'
 
 const ACEPTADOS = ['image/jpeg', 'image/png', 'image/webp']
 

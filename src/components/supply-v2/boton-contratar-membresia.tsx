@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { contratarMembresiaAction } from '@/modules/supply-v2/actions-fidelizacion'
 import type { EstadoAccion } from '@/modules/supply-v2/actions-util'
 import type { MembresiaCreada } from '@/modules/supply-v2/loyalty/memberships'
-import { RUTA_FIDELIZACION_CLIENTE } from '@/modules/supply-v2/core/catalogo'
+import { RUTA_FIDELIZACION_CLIENTE } from '@/modules/supply-v2/core/rutas'
 
 /**
  * MEMBEGO SUPPLY · SLICE 8 · contratar un plan (§17).

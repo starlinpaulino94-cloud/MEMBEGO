@@ -78,7 +78,7 @@ async function procesarLoteCampanaDirigida(
   carga: import('@/modules/jobs/tipos').CargaCampanaDirigida
 ): Promise<ResultadoTrabajo> {
   const { procesarLoteCampana } = await import('@/modules/geo/segmentacion/entrega')
-  const r = await procesarLoteCampana(carga.campanaId, carga.desde)
+  const r = await procesarLoteCampana(carga.campanaId, carga.desde, carga.activacion)
   return {
     procesados: r.procesados,
     continua: r.continua,

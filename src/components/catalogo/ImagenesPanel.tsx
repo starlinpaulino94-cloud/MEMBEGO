@@ -4,23 +4,13 @@ import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Crop, Loader2, Star, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
-import {
-  prepararSubidaImagenCatalogo,
-  confirmarImagenCatalogo,
-  reencuadrarImagenCatalogo,
-  ponerPortadaCatalogo,
-  eliminarImagenCatalogo,
-} from '@/modules/catalog/actions'
+import { reencuadrarImagenCatalogo, ponerPortadaCatalogo, eliminarImagenCatalogo } from '@/modules/catalog/actions'
 import { FORMATOS, type Encuadre } from '@/lib/imagen/formatos'
-import { EditorDeImagen } from '@/components/imagen/EditorDeImagen'
-import { createClient } from '@/lib/supabase/client'
+import { EditorDeImagen } from '@/components/imagen/editor-a-demanda'
 import { mensajeDeStorage } from '@/lib/storage-errores'
 import { Button } from '@/components/ui/button'
 import { DeleteButton } from '@/components/ui/delete-button'
-
-const ACEPTADOS = ['image/jpeg', 'image/png', 'image/webp']
-const MAX_MB = 5
-const BUCKET = 'promociones'
+import { IMAGENES_ACEPTADAS, MAX_MB_IMAGEN, motivoParaNoSubir, subirImagenDeCatalogo } from './subir-imagen'
 
 export interface ImagenVista {
   id: string
@@ -56,8 +46,8 @@ export function ImagenesPanel({
 
   /** Elegir un archivo NO lo sube: abre el editor para encuadrarlo primero. */
   function elegir(file: File) {
-    if (!ACEPTADOS.includes(file.type)) return void toast.error('Formato no permitido. Usa JPG, PNG o WebP.')
-    if (file.size > MAX_MB * 1024 * 1024) return void toast.error(`La imagen no puede superar ${MAX_MB} MB.`)
+    const motivo = motivoParaNoSubir(file)
+    if (motivo) return void toast.error(motivo)
     setEditor({ tipo: 'nueva', archivo: file, url: URL.createObjectURL(file) })
   }
 
@@ -77,44 +67,20 @@ export function ImagenesPanel({
       router.refresh()
     } catch (e) {
       console.error('[catalogo-imagen] reencuadre:', e)
-      toast.error(mensajeDeStorage(e, { maxMb: MAX_MB }))
+      toast.error(mensajeDeStorage(e, { maxMb: MAX_MB_IMAGEN }))
     } finally {
       setSubiendo(false)
     }
   }
 
-  /**
-   * Tres pasos (ver `prepararSubidaImagenCatalogo`): el servidor decide la ruta
-   * y firma una URL de un solo uso; el archivo va DIRECTO a Storage desde aquí,
-   * sin pasar por la Server Action (y sin su límite de cuerpo); el servidor
-   * comprueba el archivo subido, genera las versiones con el encuadre elegido
-   * y registra la fila.
-   */
   async function subir(file: File, encuadre: Encuadre) {
     setSubiendo(true)
-    try {
-      const permiso = await prepararSubidaImagenCatalogo(itemId, file.type)
-      if (!permiso.ok) return void toast.error(permiso.error)
-
-      const { error } = await createClient()
-        .storage.from(BUCKET)
-        .uploadToSignedUrl(permiso.path, permiso.token, file, { contentType: file.type, upsert: false })
-      if (error) {
-        console.error('[catalogo-imagen] uploadToSignedUrl:', error.message)
-        return void toast.error(mensajeDeStorage(error, { maxMb: MAX_MB }))
-      }
-
-      const r = await confirmarImagenCatalogo(itemId, permiso.path, encuadre)
-      if (!r.ok) return void toast.error(r.error)
-      toast.success('Imagen subida.')
-      cerrarEditor()
-      router.refresh()
-    } catch (e) {
-      console.error('[catalogo-imagen]', e)
-      toast.error(mensajeDeStorage(e, { maxMb: MAX_MB }))
-    } finally {
-      setSubiendo(false)
-    }
+    const error = await subirImagenDeCatalogo(itemId, file, encuadre)
+    setSubiendo(false)
+    if (error) return void toast.error(error)
+    toast.success('Imagen subida.')
+    cerrarEditor()
+    router.refresh()
   }
 
   return (
@@ -190,7 +156,7 @@ export function ImagenesPanel({
           <input
             ref={ref}
             type="file"
-            accept={ACEPTADOS.join(',')}
+            accept={IMAGENES_ACEPTADAS.join(',')}
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0]

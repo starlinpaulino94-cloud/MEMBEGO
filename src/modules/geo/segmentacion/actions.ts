@@ -3,6 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { requireSection } from '@/lib/auth/guards'
 import { resolveCompanyId } from '@/lib/auth/company-context'
+import { zonaSegura } from '@/lib/zona-horaria'
+import { utcDesdeLocal } from '@/modules/citas/disponibilidad'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
 import { SegmentoServicio } from './segmentos'
 import {
   estimarAudiencia,
@@ -64,8 +67,14 @@ function parseJsonList<T>(raw: unknown): T[] {
   }
 }
 
-function parseFecha(raw: unknown): Date | null {
+/** Lo que escribe la persona («2027-01-05T15:00») es la hora de SU negocio, no la del servidor. */
+async function parseFecha(raw: unknown, companyId: string): Promise<Date | null> {
   const texto = String(raw ?? '')
+  const local = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(texto)
+  if (local) {
+    const d = utcDesdeLocal(local[1]!, local[2]!, zonaSegura((await getRegionalPrefs(companyId))?.zonaHoraria))
+    return Number.isNaN(d.getTime()) ? null : d
+  }
   if (!texto || Number.isNaN(Date.parse(texto))) return null
   return new Date(texto)
 }
@@ -122,6 +131,19 @@ export async function archivarSegmentoAction(
     const auth = await autorizar()
     if ('error' in auth) return { error: auth.error }
     await SegmentoServicio.archivar(auth.companyId, String(formData.get('segmentoId') ?? ''))
+    revalidatePath('/admin/audiencia/segmentos')
+    return { success: true }
+  } catch (e) {
+    return { error: mensaje(e) }
+  }
+}
+
+/** Poner en uso un borrador, o recuperar uno archivado. */
+export async function activarSegmentoAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const auth = await autorizar()
+    if ('error' in auth) return { error: auth.error }
+    await SegmentoServicio.activar(auth.companyId, String(formData.get('segmentoId') ?? ''))
     revalidatePath('/admin/audiencia/segmentos')
     return { success: true }
   } catch (e) {
@@ -209,7 +231,7 @@ export async function crearCampanaAction(
       nombre: String(formData.get('nombre') ?? ''),
       mensaje: String(formData.get('mensaje') ?? ''),
       canales: canalesDeForm(formData),
-      programadaEn: parseFecha(formData.get('programadaEn')),
+      programadaEn: await parseFecha(formData.get('programadaEn'), auth.companyId),
       maxPorDia: Number(formData.get('maxPorDia') ?? 1),
       maxPorSemana: Number(formData.get('maxPorSemana') ?? 2),
       prioridad: Number(formData.get('prioridad') ?? 0),
@@ -236,7 +258,7 @@ export async function actualizarCampanaAction(
       nombre: String(formData.get('nombre') ?? ''),
       mensaje: String(formData.get('mensaje') ?? ''),
       canales: canalesDeForm(formData),
-      programadaEn: parseFecha(formData.get('programadaEn')),
+      programadaEn: await parseFecha(formData.get('programadaEn'), auth.companyId),
       maxPorDia: Number(formData.get('maxPorDia') ?? 1),
       maxPorSemana: Number(formData.get('maxPorSemana') ?? 2),
       prioridad: Number(formData.get('prioridad') ?? 0),
@@ -263,7 +285,7 @@ export async function programarCampanaAction(
     const estimacion = await CampanaDirigidaService.programar(
       auth.companyId,
       campanaId,
-      formData.has('programadaEn') ? parseFecha(formData.get('programadaEn')) : undefined
+      formData.has('programadaEn') ? await parseFecha(formData.get('programadaEn'), auth.companyId) : undefined
     )
     revalidatePath('/admin/audiencia/campanas')
     revalidatePath(`/admin/audiencia/campanas/${campanaId}`)
@@ -283,6 +305,20 @@ export async function activarCampanaAction(
     const campanaId = String(formData.get('campanaId') ?? '')
     const estimacion = await CampanaDirigidaService.activar(auth.companyId, campanaId)
     revalidatePath('/admin/audiencia/campanas')
+    revalidatePath(`/admin/audiencia/campanas/${campanaId}`)
+    return { success: true, id: campanaId, estimacion }
+  } catch (e) {
+    return { error: mensaje(e) }
+  }
+}
+
+/** «Estimar audiencia»: cuenta y guarda la cifra, sin enviar nada. */
+export async function estimarCampanaAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const auth = await autorizar()
+    if ('error' in auth) return { error: auth.error }
+    const campanaId = String(formData.get('campanaId') ?? '')
+    const estimacion = await CampanaDirigidaService.estimar(auth.companyId, campanaId)
     revalidatePath(`/admin/audiencia/campanas/${campanaId}`)
     return { success: true, id: campanaId, estimacion }
   } catch (e) {

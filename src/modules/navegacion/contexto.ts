@@ -51,6 +51,8 @@ const CAPACIDADES_DEL_MENU: readonly CapacidadNav[] = [
   // desaparecía del menú de TODA empresa cuyas capacidades cargaran, porque
   // `capacidadVisible` filtra contra esta lista.
   'MEMBEGO_SUPPLIER',
+  // «Portada», que solo existe con el editor de inicio encendido.
+  'HOME_BUILDER',
 ]
 
 /** Proveedora de Membego sin ninguna capacidad de comercio (ver `tipoDeOrganizacion`). */

@@ -8,6 +8,9 @@ import { armarCsvBloques, respuestaCsv } from '@/lib/csv'
 import { armarXlsxBloques, pideXlsx, respuestaXlsx } from '@/lib/xlsx'
 import { leerRango } from '@/modules/reportes/rango'
 import { getReporte, reporteToBloques } from '@/modules/reportes/queries'
+import { getSucursales } from '@/modules/admin/reportes/contexto'
+import { getDinero } from '@/modules/admin/reportes/dinero'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,7 +49,15 @@ export async function GET(req: NextRequest) {
   // las cifras que la vista oculta — y nadie se enteraría, porque el fallo no
   // se ve: se descarga.
   const verFinancieros = await puedeFuncion('reportes', 'ver_financieros')
-  const reporte = await getReporte(companyId, rango, timeZone, { verFinancieros })
+  // La pantalla nueva filtra por sucursal y cuenta cada cobro una sola vez: su archivo tiene que decir lo mismo.
+  const nuevo = await redisenoEncendido(user.email)
+  const sucursal = nuevo && sp.incluye !== 'todo' ? (await getSucursales(companyId)).find((s) => s.id === sp.sucursal) : undefined
+  const permisos = { verFinancieros }
+  const reporte = await getReporte(companyId, rango, timeZone, { ...permisos, sucursalId: sucursal?.id })
+  if (nuevo && verFinancieros) {
+    const d = await getDinero(companyId, rango, { sucursalId: sucursal?.id })
+    Object.assign(reporte, { ingresosCaja: d.caja, ingresosMembresias: d.membresias })
+  }
 
   const bloques = reporteToBloques(reporte, {
     empresa: empresa?.name ?? 'Mi negocio',
@@ -54,6 +65,7 @@ export async function GET(req: NextRequest) {
     hastaDia: rango.hastaDia,
     dias: rango.dias,
   })
+  if (sucursal) bloques[0].filas.push(['Filtro por sucursal', sucursal.nombre])
   const nombre = `reporte-${rango.desdeDia}_${rango.hastaDia}`
 
   // El MISMO reporte, en un libro de Excel con una hoja por bloque.

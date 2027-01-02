@@ -72,6 +72,16 @@ function parseBeneficio(fd: FormData, prefix: string): object {
   }
 }
 
+type UsuarioDePanel = Awaited<ReturnType<typeof requireRole>>
+
+/** La empresa de la campaña, SOLO si es la que esta persona administra: con el id de otra, la respuesta es «no encontrada». */
+async function empresaDeMiCampana(user: UsuarioDePanel, id: string): Promise<string | null> {
+  const companyId = await resolveCompanyId(user)
+  if (!companyId) return null
+  const mia = await conEmpresa(companyId, (tx) => tx.campanaInvitacion.findFirst({ where: { id, companyId }, select: { id: true } }))
+  return mia ? companyId : null
+}
+
 export async function crearCampanaInvitacion(
   _prev: CampanaState,
   formData: FormData
@@ -152,7 +162,7 @@ export async function actualizarCampanaInvitacion(
   _prev: CampanaState,
   formData: FormData
 ): Promise<CampanaState> {
-  await requireRole(ADMIN_ROLES)
+  const user = await requireRole(ADMIN_ROLES)
   const id = String(formData.get('id') ?? '')
   if (!id) return { error: 'ID de campaña requerido.' }
 
@@ -180,11 +190,9 @@ export async function actualizarCampanaInvitacion(
   const contenido = parseContenido(formData)
 
   try {
-    const campana = await sinEmpresa('invitaciones: buscar campaña por id (empresa desconocida)', (tx) =>
-      tx.campanaInvitacion.findUnique({ where: { id }, select: { companyId: true } })
-    )
-    if (!campana) return { error: 'Campaña no encontrada.' }
-    await conEmpresa(campana.companyId, (tx) =>
+    const companyId = await empresaDeMiCampana(user, id)
+    if (!companyId) return { error: 'Campaña no encontrada.' }
+    await conEmpresa(companyId, (tx) =>
       tx.campanaInvitacion.update({
         where: { id },
         data: {
@@ -221,14 +229,12 @@ export async function cambiarEstadoCampana(
   id: string,
   estado: 'ACTIVA' | 'PAUSADA' | 'FINALIZADA'
 ): Promise<CampanaState> {
-  await requireRole(ADMIN_ROLES)
+  const user = await requireRole(ADMIN_ROLES)
 
   try {
-    const campana = await sinEmpresa('invitaciones: buscar campaña por id (empresa desconocida)', (tx) =>
-      tx.campanaInvitacion.findUnique({ where: { id }, select: { companyId: true } })
-    )
-    if (!campana) return { error: 'Campaña no encontrada.' }
-    await conEmpresa(campana.companyId, (tx) =>
+    const companyId = await empresaDeMiCampana(user, id)
+    if (!companyId) return { error: 'Campaña no encontrada.' }
+    await conEmpresa(companyId, (tx) =>
       tx.campanaInvitacion.update({
         where: { id },
         data: { estado },
@@ -243,14 +249,12 @@ export async function cambiarEstadoCampana(
 }
 
 export async function eliminarCampana(id: string): Promise<CampanaState> {
-  await requireRole(ADMIN_ROLES)
+  const user = await requireRole(ADMIN_ROLES)
 
   try {
-    const campana = await sinEmpresa('invitaciones: buscar campaña por id (empresa desconocida)', (tx) =>
-      tx.campanaInvitacion.findUnique({ where: { id }, select: { companyId: true } })
-    )
-    if (!campana) return { error: 'Campaña no encontrada.' }
-    await conEmpresa(campana.companyId, (tx) => tx.campanaInvitacion.delete({ where: { id } }))
+    const companyId = await empresaDeMiCampana(user, id)
+    if (!companyId) return { error: 'Campaña no encontrada.' }
+    await conEmpresa(companyId, (tx) => tx.campanaInvitacion.delete({ where: { id } }))
     revalidatePath('/admin/invitaciones')
     return { success: true }
   } catch (e) {

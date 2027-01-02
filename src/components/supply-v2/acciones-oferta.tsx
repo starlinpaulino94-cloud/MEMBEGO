@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import type { SupplyV2OfferStatus } from '@prisma/client'
 import { OFERTA_EDITABLE } from '@/modules/supply-v2/core/estados'
-import { BASE_SUPPLY_V2 } from '@/modules/supply-v2/core/catalogo'
+import { BASE_SUPPLY_V2 } from '@/modules/supply-v2/core/rutas'
 
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'

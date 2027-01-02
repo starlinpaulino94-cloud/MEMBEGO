@@ -92,6 +92,8 @@ export interface CargaCampanaDirigida {
   campanaId: string
   /** Desplazamiento del lote sobre el orden estable por `id`. */
   desde: number
+  /** Instantánea de audiencia de esta activación: volver a activar es otro trabajo, no el mismo repetido. */
+  activacion?: string
 }
 
 /**

@@ -26,12 +26,8 @@ import {
   crearReservaVendedor,
   type ReservaVendedorState,
 } from '@/modules/excursiones/reservas/vendedor-actions'
-import {
-  calcularTotales,
-  calcularPrecioEfectivo,
-  generarCombinacionesCombo,
-  type ReglaPrecioDinamico,
-} from '@/modules/excursiones/reservas/nucleo'
+import { calcularTotales, calcularPrecioEfectivo, type ReglaPrecioDinamico } from '@/modules/excursiones/reservas/nucleo'
+import { generarCombinacionesCombo } from '@/modules/excursiones/reservas/combos'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'

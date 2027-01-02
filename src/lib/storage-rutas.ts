@@ -69,6 +69,12 @@ export function rutaPromocion(
   return `${empresa}/${carpeta}/${exigirSegmento(archivo, 'archivo')}`
 }
 
+/** Imagen de una publicación: `<companyId>/publicaciones/<postId|nueva>/<archivo>`. La misma política que las demás: manda el primer segmento. */
+export function rutaPublicacion(companyId: string, postId: string | null | undefined, archivo: string): string {
+  const empresa = exigirSegmento(companyId, 'companyId')
+  return `${empresa}/publicaciones/${postId ? exigirSegmento(postId, 'postId') : CARPETA_SIN_GUARDAR}/${exigirSegmento(archivo, 'archivo')}`
+}
+
 /**
  * Imagen de una campaña (marketing o invitación):
  * `<companyId>/invitaciones/<campanaId|nueva>/<archivo>`.

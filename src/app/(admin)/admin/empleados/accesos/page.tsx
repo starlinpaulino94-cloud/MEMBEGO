@@ -26,6 +26,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 import { PageHeader } from '@/components/ui/page-header'
 import { StatusBanner } from '@/components/ui/status-banner'
 
@@ -77,9 +78,11 @@ export default async function AccesosDelEquipoPage({
   )
   const seccionEncendida = await filtroDeCapacidades(companyId)
 
+  const disenoNuevo = await redisenoEncendido(user.email)
+
   const gente = equipo.map((m) => {
     const permisos = resolverPermisosUsuario(m.permisos)
-    const accesos = accesosDeEmpleado(m.role, permisos, seccionEncendida)
+    const accesos = accesosDeEmpleado(m.role, permisos, seccionEncendida, disenoNuevo)
     return {
       id: m.id,
       name: m.name,
@@ -148,7 +151,7 @@ export default async function AccesosDelEquipoPage({
     // respuesta se calcula, que es donde se separan.
     const conMotivo = gente.map((g) => ({
       ...g,
-      acceso: accesoASeccion(g.role, g.permisos, seccion, seccionEncendida),
+      acceso: accesoASeccion(g.role, g.permisos, seccion, seccionEncendida, disenoNuevo),
     }))
     const conAcceso = conMotivo.filter((g) => g.acceso.puede)
     const sinAcceso = conMotivo.filter((g) => !g.acceso.puede)

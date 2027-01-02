@@ -4,6 +4,10 @@ import { comprobanteRenovacion } from '@/modules/membresias/comprobanteRenovacio
 import { formatDate, formatMoney } from '@/lib/format'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { BotonImprimir } from '@/components/admin/BotonImprimir'
+import { ComprobanteDeRenovacion } from '@/components/admin/clientela/ComprobanteDeRenovacion'
+import { fichaDeCliente } from '@/components/admin/clientela/rutas'
+import { formatMoneyExacto } from '@/lib/format'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Comprobante de renovación' }
@@ -28,9 +32,10 @@ export default async function ComprobanteRenovacionPage({
   const companyId = user.metadata.companyId
   if (!companyId) return <SinEmpresaActiva seccion="los comprobantes de renovación" />
 
-  const { registroId } = await params
+  const { id, registroId } = await params
   const c = await comprobanteRenovacion(companyId, registroId)
   if (!c) notFound()
+  if (await redisenoEncendido(user.email)) return <ComprobanteDeRenovacion r={c} volver={fichaDeCliente(id)} dinero={(n) => formatMoneyExacto(n)} fecha={(d) => formatDate(d)} />
 
   const dinero = (n: number) => formatMoney(n, {}, 2)
 

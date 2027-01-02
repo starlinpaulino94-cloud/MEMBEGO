@@ -98,7 +98,7 @@ test('los estilos y las letras nuevas solo entran por `AmbitoRediseno`', () => {
  * QUIÉN ENCIENDE EL ÁMBITO. En la fase 1, la página interna de piezas; en la 2, el portal del cliente entero (su marco: encabezado y
  * barra). Cada fase añade aquí las suyas, junto con su comparación de capturas con el interruptor apagado.
  */
-const PANTALLAS_CON_REDISENO = ['src/app/(admin)/admin/personalizacion/portada/layout.tsx', 'src/app/(cliente)/layout.tsx', 'src/app/(rediseno)/superadmin/rediseno/piezas/page.tsx', 'src/app/comprobante/[token]/page.tsx']
+const PANTALLAS_CON_REDISENO = ['src/app/(admin)/layout.tsx', 'src/app/(cliente)/layout.tsx', 'src/app/(rediseno)/superadmin/rediseno/piezas/page.tsx', 'src/app/comprobante/[token]/page.tsx']
 const PUERTA = 'src/components/rediseno/PuertaRediseno.tsx'
 
 test('solo las pantallas ya rediseñadas usan el ámbito, y todas preguntan antes por el interruptor', () => {
@@ -206,6 +206,8 @@ const YA_REDISENADOS = [
   ...archivos('src/components/cliente/inicio-nuevo'),
   ...archivos('src/components/cliente/descubrir'),
   ...archivos('src/components/cliente/cuenta'),
+  'src/components/layout/MarcoEmpresa.tsx',
+  ...archivos('src/components/admin/inicio-nuevo'),
 ]
 
 test('lo ya rediseñado no lleva tamaños de letra puestos a mano', () => {
@@ -327,7 +329,7 @@ test('las medidas son las de GUIA-DISENO.md', () => {
   }
   assert.equal(token('--rd-radio-tarjeta'), `${21 / 16}rem`)
   assert.equal(token('--rd-radio-hoja'), `${30 / 16}rem`)
-  const panel = CSS_LIMPIO.slice(CSS_LIMPIO.lastIndexOf(':root:has([data-rediseno="panel"])'))
+  const panel = CSS_LIMPIO.slice(CSS_LIMPIO.indexOf(':root:has([data-rediseno="panel"]) {\n  --rd-radio-tarjeta'))
   assert.match(panel, /--rd-radio-tarjeta: 1\.4375rem;[\s\S]*?\.text-h1 \{ font-size: 1\.5625rem; \}/, 'tarjeta 23 y título 25 en el panel')
 })
 

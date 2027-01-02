@@ -15,6 +15,8 @@ import { Button } from '@/components/ui/button'
 import { BotonImprimir } from '@/components/ui/boton-imprimir'
 import { BotonesExportar } from '@/components/reportes/BotonesExportar'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { Citas } from '@/components/admin/reportes-nuevo/Citas'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,6 +45,7 @@ export default async function ReporteCitasPage({
   const companyId = await requireCompanyContext(user)
 
   const sp = await searchParams
+  if (await redisenoEncendido(user.email)) return <Citas companyId={companyId} sp={sp} />
   const leerParam = (k: string) => {
     const v = Array.isArray(sp[k]) ? sp[k][0] : sp[k]
     return typeof v === 'string' ? v.trim() : ''

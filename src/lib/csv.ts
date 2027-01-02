@@ -41,6 +41,15 @@ export function celdaCsv(valor: unknown): string {
 }
 
 /**
+ * Un texto que escribió un CLIENTE (su nombre, una referencia) no puede abrirse en Excel como una fórmula: si empieza como una, se le
+ * antepone un apóstrofo. Un teléfono con «+» se deja igual.
+ */
+export function textoCsv(valor: string | null | undefined): string {
+  const s = valor ?? ''
+  return /^[=+\-@\t\r]/.test(s) && !/^\+[\d\s()-]+$/.test(s) ? `'${s}` : s
+}
+
+/**
  * Arma el CSV completo.
  *
  * El BOM inicial no es decorativo: sin él, Excel abre el archivo en su

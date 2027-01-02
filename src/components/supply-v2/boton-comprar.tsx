@@ -11,7 +11,7 @@ import type { EstadoAccion } from '@/modules/supply-v2/actions-util'
 import type { BeneficioAplicable } from '@/modules/supply-v2/benefits/queries'
 import type { PromocionDeOferta } from '@/modules/supply-v2/campaigns/queries'
 import type { OrdenClienteAbierta } from '@/modules/supply-v2/commerce/checkout'
-import { RUTA_BENEFICIOS_CLIENTE, RUTA_COMPRAS_CLIENTE, RUTA_CUPONES_CLIENTE } from '@/modules/supply-v2/core/catalogo'
+import { RUTA_BENEFICIOS_CLIENTE, RUTA_COMPRAS_CLIENTE, RUTA_CUPONES_CLIENTE } from '@/modules/supply-v2/core/rutas'
 
 function nuevaClave(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`

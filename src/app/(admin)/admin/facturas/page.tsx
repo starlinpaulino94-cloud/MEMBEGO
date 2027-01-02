@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { conEmpresa } from '@/lib/tenant'
 import { requireSection } from '@/lib/auth/guards'
 import { requireCompanyContext } from '@/lib/auth/company-context'
@@ -14,6 +14,18 @@ import type { Prisma } from '@prisma/client'
 import { leerPaginacion } from '@/lib/paginacion'
 import { TablaPaginacion } from '@/components/tablas/TablaPaginacion'
 import { ComprobantesTabla } from '@/components/facturas/ComprobantesTabla'
+import { ComprobantesNuevos, FichaDeComprobante, RUTA_COMPROBANTES } from '@/components/admin/diario/comprobantes/ComprobantesNuevos'
+import { VistaPrevia } from '@/components/admin/diario/comprobantes/VistaPrevia'
+import { Exportar, POR_PAGINA } from '@/components/admin/diario/piezas'
+import { formatMoneyExacto } from '@/lib/format'
+import { direccion, texto } from '@/modules/admin/diario/nucleo'
+import { zonaDeEmpresa } from '@/modules/empresas/hoy'
+import { getRegionalPrefs } from '@/modules/empresas/regional'
+import { cuandoCorto } from '@/modules/orders/formato'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { resumenDeComprobantes } from '@/modules/registros/comprobantes-nuevo'
+import { leerFiltrosDeComprobantes } from '@/modules/registros/panel-nuevo'
+import { getRegistro, getRegistros } from '@/modules/registros/queries'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,6 +74,7 @@ export default async function FacturasPage({
   if (!user) redirect('/admin/dashboard')
   const companyId = await requireCompanyContext(user)
   const sp = await searchParams
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={sp} />
   const { q = '', ver = '' } = sp
   const paginacion = leerPaginacion(sp)
   const term = q.trim()
@@ -182,3 +195,27 @@ export default async function FacturasPage({
   )
 }
 
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const f = leerFiltrosDeComprobantes(sp)
+  const filtros = { q: f.q, tipo: f.tipo, estado: f.situacion, desde: f.desde, hasta: f.hasta, grupo: f.grupo }
+  if (sp.ver === 'exportar') return <div className="emp-pantalla"><Exportar volver={direccion(RUTA_COMPROBANTES, filtros)} destino={`${RUTA_COMPROBANTES}/export`} filtros={filtros} /></div>
+  const [prefs, zona] = await Promise.all([getRegionalPrefs(companyId), zonaDeEmpresa(companyId)])
+  const ahora = new Date()
+  const dinero = (n: number) => formatMoneyExacto(n, prefs)
+  const cuando = (d: Date) => cuandoCorto(d, ahora)
+
+  const id = texto(sp.comprobante)
+  if (id) {
+    const r = await getRegistro(companyId, id)
+    if (!r) notFound()
+    return sp.ver === 'imprimir' ? <VistaPrevia id={id} impresiones={r.impresiones} volver={direccion(RUTA_COMPROBANTES, { comprobante: id })} dinero={dinero} /> : <FichaDeComprobante r={r} dinero={dinero} cuando={cuando} />
+  }
+
+  const paginacion = leerPaginacion(sp, POR_PAGINA)
+  const fallo = (e: unknown) => {
+    console.error('[admin-facturas] diseño nuevo', e)
+    return null
+  }
+  const [datos, resumen] = await Promise.all([getRegistros(companyId, f, zona, paginacion).catch(fallo), resumenDeComprobantes(companyId, f, zona).catch(fallo)])
+  return <ComprobantesNuevos datos={datos} resumen={resumen} filtros={filtros} paginacion={paginacion} dinero={dinero} cuando={cuando} />
+}

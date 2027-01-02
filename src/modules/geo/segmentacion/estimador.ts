@@ -78,19 +78,19 @@ async function contarAudiencia(companyId: string, nodo: Nodo): Promise<Estimacio
 
       const [porCiudad, porSector] = await Promise.all([
         tx.$queryRaw<{ cityId: string | null; n: number }[]>`
-          SELECT cl.cityId, COUNT(DISTINCT c.id)::int AS n
+          SELECT cl."cityId", COUNT(DISTINCT c.id)::int AS n
           FROM clientes c
-          JOIN users u ON u.supabaseId = c.supabaseId
-          JOIN customer_locations cl ON cl.userId = u.id AND cl.isPrimary
-          WHERE ${donde} AND cl.cityId IS NOT NULL
-          GROUP BY cl.cityId ORDER BY n DESC LIMIT 10`,
+          JOIN users u ON u."supabaseId" = c."supabaseId"
+          JOIN customer_locations cl ON cl."userId" = u.id AND cl."isPrimary"
+          WHERE ${donde} AND cl."cityId" IS NOT NULL
+          GROUP BY cl."cityId" ORDER BY n DESC LIMIT 10`,
         tx.$queryRaw<{ sectorId: string | null; n: number }[]>`
-          SELECT cl.sectorId, COUNT(DISTINCT c.id)::int AS n
+          SELECT cl."sectorId", COUNT(DISTINCT c.id)::int AS n
           FROM clientes c
-          JOIN users u ON u.supabaseId = c.supabaseId
-          JOIN customer_locations cl ON cl.userId = u.id AND cl.isPrimary
-          WHERE ${donde} AND cl.sectorId IS NOT NULL
-          GROUP BY cl.sectorId ORDER BY n DESC LIMIT 10`,
+          JOIN users u ON u."supabaseId" = c."supabaseId"
+          JOIN customer_locations cl ON cl."userId" = u.id AND cl."isPrimary"
+          WHERE ${donde} AND cl."sectorId" IS NOT NULL
+          GROUP BY cl."sectorId" ORDER BY n DESC LIMIT 10`,
       ])
 
       return {

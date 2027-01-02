@@ -19,13 +19,13 @@ export interface SqlPredicado {
 
 /**
  * Fragmento `EXISTS` sobre la ubicación primaria del cliente, con el filtro
- * adicional que se le quiera añadir (ej. `AND cl.cityId = $2`).
+ * adicional que se le quiera añadir (ej. `AND cl."cityId" = $2`).
  */
 function ubicacionPrimaria(extra: string): string {
   return `EXISTS (
   SELECT 1 FROM customer_locations cl
-  JOIN users u ON u.id = cl.userId
-  WHERE u.supabaseId = c.supabaseId AND cl.isPrimary ${extra}
+  JOIN users u ON u.id = cl."userId"
+  WHERE u."supabaseId" = c."supabaseId" AND cl."isPrimary" ${extra}
 )`
 }
 
@@ -42,7 +42,7 @@ function condicionSql(campo: string, operador: OperadorCampo, valor: unknown, ct
   switch (campo) {
     case 'cliente.cityId':
     case 'cliente.sectorId': {
-      const col = campo === 'cliente.cityId' ? 'cl.cityId' : 'cl.sectorId'
+      const col = campo === 'cliente.cityId' ? 'cl."cityId"' : 'cl."sectorId"'
       const base =
         operador === 'eq' || operador === 'in'
           ? ubiquicacionConLista(ctx, col, operador === 'in', valor)
@@ -58,9 +58,9 @@ function condicionSql(campo: string, operador: OperadorCampo, valor: unknown, ct
       const km = param(ctx, r.km)
       return `EXISTS (
   SELECT 1 FROM customer_locations cl
-  JOIN users u ON u.id = cl.userId
-  WHERE u.supabaseId = c.supabaseId AND cl.isPrimary
-    AND cl.verificationStatus = 'CONFIRMED'
+  JOIN users u ON u.id = cl."userId"
+  WHERE u."supabaseId" = c."supabaseId" AND cl."isPrimary"
+    AND cl."verificationStatus" = 'CONFIRMED'
     AND cl.latitud IS NOT NULL AND cl.longitud IS NOT NULL
     AND (
       6371000 * acos(greatest(-1.0, least(1.0,
@@ -73,17 +73,17 @@ function condicionSql(campo: string, operador: OperadorCampo, valor: unknown, ct
     }
     case 'cliente.esLocal': {
       const v = param(ctx, valor)
-      return `c.esLocal = ${v}`
+      return `c."esLocal" = ${v}`
     }
     case 'cliente.createdAt': {
       const v = param(ctx, valor)
-      return operador === 'gte' ? `c.createdAt >= ${v}` : `c.createdAt < ${v}`
+      return operador === 'gte' ? `c."createdAt" >= ${v}::timestamp` : `c."createdAt" < ${v}::timestamp`
     }
     case 'cliente.ultimaVisitaDias': {
       const dias = param(ctx, valor)
       const existe = `EXISTS (
-  SELECT 1 FROM visits v JOIN memberships m ON m.id = v.membershipId
-  WHERE m.clienteId = c.id AND v.fechaVisita >= now() - (${dias} || ' days')::interval
+  SELECT 1 FROM visits v JOIN memberships m ON m.id = v."membershipId"
+  WHERE m."clienteId" = c.id AND v."fechaVisita" >= now() - make_interval(days => ${dias}::int)
 )`
       // lte = "visitó en los últimos N días" (activos); gte = inactivos.
       return operador === 'lte' ? existe : `NOT (${existe})`
@@ -94,13 +94,13 @@ function condicionSql(campo: string, operador: OperadorCampo, valor: unknown, ct
       const lista = (Array.isArray(valor) ? valor : [valor]) as string[]
       const v = param(ctx, lista)
       const positivo = `EXISTS (
-  SELECT 1 FROM vehiculos vv WHERE vv.clienteId = c.id AND vv.tipoVehiculoId = ANY(${v})
+  SELECT 1 FROM vehiculos vv WHERE vv."clienteId" = c.id AND vv."tipoVehiculoId" = ANY(${v})
 )`
       return operador === 'eq' || operador === 'in' ? positivo : `NOT (${positivo})`
     }
     case 'cliente.cumpleMes': {
       const v = param(ctx, valor)
-      const eq = `EXTRACT(MONTH FROM c.fechaNacimiento) = ${v}`
+      const eq = `EXTRACT(MONTH FROM c."fechaNacimiento") = ${v}::int`
       return operador === 'eq' ? eq : `NOT (${eq})`
     }
     default:
@@ -133,23 +133,23 @@ function membresiaSql(operador: OperadorCampo, valor: unknown, ctx: Ctx): string
 
   const parteEstados =
     estados.length > 0
-      ? `EXISTS (SELECT 1 FROM memberships m WHERE m.clienteId = c.id AND m.estado = ANY(${param(
+      ? `EXISTS (SELECT 1 FROM memberships m WHERE m."clienteId" = c.id AND m.estado::text = ANY(${param(
           ctx,
           estados
         )}))`
       : null
   const parteSinActiva = `NOT EXISTS (
-  SELECT 1 FROM memberships m WHERE m.clienteId = c.id AND m.estado = 'ACTIVA'
+  SELECT 1 FROM memberships m WHERE m."clienteId" = c.id AND m.estado = 'ACTIVA'
 )`
 
   if (operador === 'in' || operador === 'eq') {
-    return [parteEstados, sinActiva ? parteSinActiva : null].filter(Boolean).join(' OR ')
+    return `(${[parteEstados, sinActiva ? parteSinActiva : null].filter(Boolean).join(' OR ')})`
   }
   const negadas: string[] = []
   if (parteEstados) negadas.push(`NOT (${parteEstados})`)
   if (sinActiva) {
     negadas.push(
-      `EXISTS (SELECT 1 FROM memberships m WHERE m.clienteId = c.id AND m.estado = 'ACTIVA')`
+      `EXISTS (SELECT 1 FROM memberships m WHERE m."clienteId" = c.id AND m.estado = 'ACTIVA')`
     )
   }
   return negadas.join(' AND ') || '(TRUE)'
@@ -160,8 +160,8 @@ export function predicadoConsentimiento(): SqlPredicado {
   return {
     sql: `EXISTS (
   SELECT 1 FROM users u
-  JOIN geo_consents gc ON gc.userId = u.id
-  WHERE u.supabaseId = c.supabaseId
+  JOIN geo_consents gc ON gc."userId" = u.id
+  WHERE u."supabaseId" = c."supabaseId"
     AND gc.tipo = 'MARKETING_GEO' AND gc.estado = 'ACTIVE'
 )`,
     params: [],
@@ -175,7 +175,8 @@ function nodoSql(nodo: Nodo, ctx: Ctx): string {
     case 'grupo': {
       const hijos = nodo.hijos.map((h) => nodoSql(h, ctx))
       if (nodo.operador === 'NOT') {
-        return `NOT (${hijos.join(' AND ')})`
+        // «NO (ninguna)»: quien cumpla una sola ya queda fuera.
+        return `NOT (${hijos.join(' OR ')})`
       }
       return `(${hijos.join(` ${nodo.operador} `)})`
     }

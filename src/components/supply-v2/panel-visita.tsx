@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import type { EstadoAccion } from '@/modules/supply-v2/actions-util'
 import { cerrarVisitaAction, registrarVentaAdicionalAction, type VisitaCerrada } from '@/modules/visitas-membego/actions'
 import type { VentaAdicionalRegistrada, VisitaAbierta } from '@/modules/visitas-membego/service'
-import { RUTA_PORTAL_CONFIGURACION, RUTA_PORTAL_PROVEEDOR } from '@/modules/supply-v2/core/catalogo'
+import { RUTA_PORTAL_CONFIGURACION, RUTA_PORTAL_PROVEEDOR } from '@/modules/supply-v2/core/rutas'
 
 export interface ExtraDelPanel {
   id: string

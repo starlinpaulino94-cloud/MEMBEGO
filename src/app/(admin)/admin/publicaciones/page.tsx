@@ -18,6 +18,13 @@ import {
   MapPin,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { PublicacionesNuevas } from '@/components/admin/marketing/Publicaciones'
+import { POR_PAGINA } from '@/components/admin/diario/piezas'
+import { puedeFuncion } from '@/lib/auth/guards'
+import { leerPaginacion } from '@/lib/paginacion'
+import { texto } from '@/modules/admin/diario/nucleo'
+import { getPublicaciones } from '@/modules/admin/marketing/publicaciones'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,9 +49,10 @@ function fmtFecha(d: Date | null) {
   }).format(new Date(d))
 }
 
-export default async function PublicacionesPage() {
+export default async function PublicacionesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await requireCompanyContext(user)
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={await searchParams} />
 
   let posts: Awaited<ReturnType<typeof query>> = []
   async function query() {
@@ -163,3 +171,17 @@ export default async function PublicacionesPage() {
   )
 }
 
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const filtros = { q: texto(sp.q) || undefined, tipo: texto(sp.tipo) || undefined, estado: texto(sp.estado) || undefined }
+  const paginacion = leerPaginacion(sp, POR_PAGINA)
+  const [datos, crear, editar] = await Promise.all([
+    getPublicaciones(companyId, filtros, paginacion).catch((e) => {
+      console.error('[admin-publicaciones] diseño nuevo', e)
+      return null
+    }),
+    puedeFuncion('publicaciones', 'crear'),
+    puedeFuncion('publicaciones', 'editar'),
+  ])
+  return <PublicacionesNuevas filas={datos?.filas ?? null} total={datos?.total ?? 0} filtros={filtros} paginacion={paginacion} puede={{ crear, editar }} cuando={(d) => fmtFecha(d) ?? ''} />
+}

@@ -96,6 +96,10 @@ test('toda clave de contador declarada la usa algún módulo', () => {
       for (const g of w.groups) for (const i of g.items) if (i.badge) usadas.add(i.badge)
     }
   }
+  // El menú del diseño nuevo también pide contadores: «Pedidos» lleva los que esperan respuesta.
+  for (const w of visibleWorkspaces({ role: 'ADMINISTRADOR', scope: 'COMPANY', menuNuevo: true })) {
+    for (const g of w.groups) for (const i of g.items) if (i.badge) usadas.add(i.badge)
+  }
   for (const clave of CLAVES_BADGE) {
     assert.ok(usadas.has(clave), `la clave de contador «${clave}» no la pide ningún módulo`)
   }

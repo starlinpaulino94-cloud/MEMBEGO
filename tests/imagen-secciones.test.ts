@@ -19,6 +19,8 @@ const leer = (ruta: string) => readFileSync(join(RAIZ, ruta), 'utf8')
 /** componente → formato(s) con que debe usar el editor. */
 const SECCIONES: Record<string, string[]> = {
   'src/components/catalogo/ImagenesPanel.tsx': ['catalogo'],
+  // El producto en el panel nuevo: al crearlo y en su ficha.
+  'src/components/admin/diario/productos/Fotos.tsx': ['catalogo'],
   'src/components/admin/PromoImagenUpload.tsx': ['promocion'],
   'src/components/admin/PlanImagenUpload.tsx': ['plan'],
   'src/components/excursiones/ExcursionImagenUpload.tsx': ['excursion', 'galeria'],

@@ -226,10 +226,11 @@ export interface CampanaDashboard {
   topCompartidores: { nombre: string; compartidas: number; registros: number }[]
 }
 
-export async function getCampanaDashboard(campanaId: string): Promise<CampanaDashboard | null> {
-  const campana = await sinEmpresa('invitaciones: buscar campaña por id (empresa desconocida)', (tx) =>
-    tx.campanaInvitacion.findUnique({
-      where: { id: campanaId },
+/** `companyId`: la empresa de quien mira. Con el id de la campaña de otra, no hay nada que enseñar. */
+export async function getCampanaDashboard(campanaId: string, companyId: string): Promise<CampanaDashboard | null> {
+  const campana = await conEmpresa(companyId, (tx) =>
+    tx.campanaInvitacion.findFirst({
+      where: { id: campanaId, companyId },
       include: {
         company: {
           select: { id: true, name: true, slug: true, logoUrl: true, colorPrimario: true, type: true },

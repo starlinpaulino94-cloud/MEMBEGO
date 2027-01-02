@@ -9,6 +9,11 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ReporteImprimible } from '@/components/ui/reporte-imprimible'
 import { BotonImprimir } from '@/components/ui/boton-imprimir'
+import { notFound } from 'next/navigation'
+import { ComprobanteDeAjuste } from '@/components/admin/clientela/Ajustes'
+import { RUTA_MIEMBROS } from '@/components/admin/clientela/rutas'
+import { getAjuste } from '@/modules/admin/clientela/miembros'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,6 +50,11 @@ export default async function ComprobanteAjustePage({
   const companyId = await requireCompanyContext(user)
 
   const { id } = await params
+  if (await redisenoEncendido(user.email)) {
+    const [ajuste, empresa] = await Promise.all([getAjuste(companyId, id), conEmpresa(companyId, (tx) => tx.company.findUnique({ where: { id: companyId }, select: { name: true } }))])
+    if (!ajuste) notFound()
+    return <ComprobanteDeAjuste a={ajuste} empresa={empresa?.name ?? ''} cuando={formatDateTime(ajuste.cuando)} verMiembros={RUTA_MIEMBROS} />
+  }
 
   // `companyId` va en el WHERE, no solo en el contexto: un id de otra empresa
   // no debe devolver nada aunque se escriba a mano en la barra de direcciones.

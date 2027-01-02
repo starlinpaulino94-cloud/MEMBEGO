@@ -24,6 +24,17 @@ import { resolverUmbrales } from '@/modules/riesgo/semaforo'
 import { FiltrosChips, type GrupoFiltro } from '@/components/admin/FiltrosChips'
 import { BotonExportar } from '@/components/ui/boton-exportar'
 
+import { DirectorioNuevo } from '@/components/admin/clientela/Directorio'
+import { RUTA_CLIENTES } from '@/components/admin/clientela/rutas'
+import { Exportar, POR_PAGINA as FILAS_NUEVAS } from '@/components/admin/diario/piezas'
+import { puedeFuncion, puedeSeccion } from '@/lib/auth/guards'
+import { formatDate, formatMoneyExacto } from '@/lib/format'
+import { leerPaginacion } from '@/lib/paginacion'
+import { getCifrasDelDirectorio, getDirectorio } from '@/modules/admin/clientela/clientes'
+import { direccion, texto } from '@/modules/admin/diario/nucleo'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
+import { ESTADOS_CLIENTE } from '@/modules/riesgo/semaforo'
+
 export const dynamic = 'force-dynamic'
 
 /**
@@ -64,6 +75,7 @@ export default async function ClientesPage({
   const user = await requireRole(ADMIN_ROLES)
   const companyId = await requireCompanyContext(user)
   const sp = await searchParams
+  if (await redisenoEncendido(user.email)) return <DisenoNuevo companyId={companyId} sp={sp} />
 
   const busqueda = (sp.q ?? '').trim()
   const pagina = Math.max(1, Number.parseInt(sp.p ?? '1', 10) || 1)
@@ -267,3 +279,33 @@ function PaginaLink({
   )
 }
 
+
+async function DisenoNuevo({ companyId, sp }: { companyId: string; sp: Record<string, string | undefined> }) {
+  const ahora = new Date()
+  const f = leerFiltrosClientes(sp)
+  const filtros = {
+    q: f.q || undefined,
+    estado: ESTADOS_CLIENTE.find((e) => e === sp.estado),
+    sinVisitas: f.sinVisitas ? String(f.sinVisitas) : undefined,
+    plan: texto(sp.plan) || undefined,
+    membresia: f.membresia,
+    nuevos: f.nuevos ? String(f.nuevos) : undefined,
+    vehiculo: f.vehiculo,
+  }
+  const vista = sp.vista === 'tabla' ? 'tabla' : ''
+  if (sp.ver === 'exportar') return <div className="emp-pantalla"><Exportar volver={direccion(RUTA_CLIENTES, { ...filtros, vista })} destino={`${RUTA_CLIENTES}/export`} filtros={filtros} /></div>
+
+  const fallo = (que: string) => (e: unknown) => {
+    console.error(`[admin-clientes] diseño nuevo: ${que}`, e)
+    return null
+  }
+  const paginacion = leerPaginacion(sp, FILAS_NUEVAS)
+  const [umbrales, prefs, conDinero, puedeEscribir] = await Promise.all([getUmbralesRetencion(companyId).catch(() => resolverUmbrales(null)), getRegionalPrefs(companyId), puedeFuncion('reportes', 'ver_financieros'), puedeSeccion('notificaciones')])
+  const [datos, cifras, planes, categorias] = await Promise.all([
+    getDirectorio(companyId, filtros, umbrales, paginacion, conDinero, ahora).catch(fallo('lista')),
+    getCifrasDelDirectorio(companyId, umbrales, ahora).catch(fallo('cifras')),
+    conEmpresa(companyId, (tx) => tx.plan.findMany({ where: { companyId }, orderBy: [{ orden: 'asc' }, { nombre: 'asc' }], select: { id: true, nombre: true } })).catch(() => []),
+    conEmpresa(companyId, (tx) => tx.tipoVehiculo.findMany({ where: { companyId, activo: true }, orderBy: { nivelTarifario: 'asc' }, select: { id: true, nombre: true } })).catch(() => []),
+  ])
+  return <DirectorioNuevo datos={datos} cifras={cifras} filtros={filtros} vista={vista} planes={planes} categorias={categorias} paginacion={paginacion} puedeEscribir={puedeEscribir} dinero={(n) => formatMoneyExacto(n, prefs)} fecha={(d) => formatDate(d, prefs)} />
+}

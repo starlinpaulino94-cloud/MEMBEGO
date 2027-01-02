@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { ADMIN_ROLES } from '@/types'
 import { conEmpresa } from '@/lib/tenant'
+import { leerFiltrosDeMovimientos } from '@/modules/registros/panel-nuevo'
 import { getRegistrosParaExport, registrosToCsv } from '@/modules/registros/queries'
 
 export const dynamic = 'force-dynamic'
@@ -26,7 +27,10 @@ export async function GET(req: NextRequest) {
   const timeZone = empresa?.zonaHoraria || 'America/Santo_Domingo'
 
   const sp = req.nextUrl.searchParams
-  const filtro = {
+  // «Exportar» del diseño nuevo manda además el botón elegido y si quiere todo; el de hoy no manda ninguno de los dos.
+  const parametros = Object.fromEntries(sp)
+  const nuevo = sp.has('incluye')
+  const filtro = nuevo ? leerFiltrosDeMovimientos(parametros.incluye === 'todo' ? { desde: parametros.desde, hasta: parametros.hasta } : parametros) : {
     q: sp.get('q') ?? undefined,
     tipo: sp.get('tipo') ?? undefined,
     estado: sp.get('estado') ?? undefined,

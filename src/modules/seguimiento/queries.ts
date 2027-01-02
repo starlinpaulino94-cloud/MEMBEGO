@@ -66,6 +66,8 @@ export interface SeguimientoFiltro {
   q?: string
   desde?: string
   hasta?: string
+  /** Una sola: su detalle (diseño nuevo). */
+  compraId?: string
 }
 
 export interface OpcionPromoGratis {
@@ -197,6 +199,7 @@ export async function getSeguimiento(
 
   // ── Lista filtrada ─────────────────────────────────────────────────────────
   const where: Prisma.ProductoCompraWhereInput = { ...base }
+  if (filtro.compraId) where.id = filtro.compraId
   if (filtro.promocionId) where.promocionId = filtro.promocionId
   if (filtro.desde || filtro.hasta) {
     where.createdAt = {

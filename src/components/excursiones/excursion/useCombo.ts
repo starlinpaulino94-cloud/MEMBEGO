@@ -8,7 +8,7 @@ import {
   generarCombinacionesCombo,
   optimizarItinerarioCombo,
   validarItinerarioCombo,
-} from '@/modules/excursiones/reservas/nucleo'
+} from '@/modules/excursiones/reservas/combos'
 import type { ActividadParaComboItem, TipoItem } from '@/modules/excursiones/catalogo/formulario'
 import type { ExcursionEditable } from './tipos'
 

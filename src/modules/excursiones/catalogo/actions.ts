@@ -24,11 +24,7 @@ import {
   calcularHoraRegreso,
   type EstadoExcursion,
 } from './nucleo'
-import {
-  validarItinerarioCombo,
-  generarCombinacionesCombo,
-  diasComunesCombo,
-} from '@/modules/excursiones/reservas/nucleo'
+import { validarItinerarioCombo, generarCombinacionesCombo, diasComunesCombo } from '@/modules/excursiones/reservas/combos'
 import { leerExcursionDeFormulario, type ErroresExcursion } from './formulario'
 
 export interface CatalogoActionState {

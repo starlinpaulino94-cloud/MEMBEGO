@@ -8,6 +8,9 @@ import {
 } from '@/lib/auth/permissions'
 import { hrefsNegadosPorPermisos } from '@/components/layout/nav-config'
 import { AppShell } from '@/components/layout/AppShell'
+import { MarcoEmpresa } from '@/components/layout/MarcoEmpresa'
+import { PiezasDelPanel } from '@/components/layout/PiezasDelPanel'
+import { PuertaRediseno } from '@/components/rediseno/PuertaRediseno'
 import { AdminCompanySwitcher } from '@/components/admin/AdminCompanySwitcher'
 import { SentryUserSync } from '@/components/SentryUserSync'
 import { getUnreadCount } from '@/modules/notificaciones/actions'
@@ -17,6 +20,7 @@ import { nombreSiEsDemo } from '@/modules/demo'
 import { sistemasParaLanzador } from '@/modules/integraciones/sso'
 import { contextoDeNavegacion } from '@/modules/navegacion/contexto'
 import { badgesDeNavegacion } from '@/modules/navegacion/badges'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 /**
  * Empresas entre las que este usuario puede cambiar: superadmin ve todas;
@@ -101,7 +105,7 @@ export default async function AdminLayout({
   //
   // Escondidas, quien retiraba el launcher se quedaba sin ellas por ningún
   // sitio. Vuelven al menú, que es de donde salieron.
-  const [notifCount, empresas, demo, sistemasExternos, permisos] = await Promise.all([
+  const [notifCount, empresas, demo, sistemasExternos, permisos, nuevo] = await Promise.all([
     getUnreadCount().catch(() => 0),
     empresasDisponibles(
       user.metadata.role,
@@ -114,6 +118,7 @@ export default async function AdminLayout({
     // renderiza en el servidor en cada request, así que negar una sección la
     // quita de todas las superficies de navegación de inmediato).
     permisosDelUsuario(user.metadata.role, user.metadata.dbUserId),
+    redisenoEncendido(user.email),
   ])
   const negadas = hrefsNegadosPorPermisos(user.metadata.role, permisos)
 
@@ -125,7 +130,7 @@ export default async function AdminLayout({
   //
   // La autorizacion NO cambia ni un apice: `requireSection` sigue negando
   // exactamente lo mismo. Lo que cambia es que ya no se ofrece lo que niega.
-  const [ctx, badges] = await Promise.all([
+  const [ctxDeHoy, badges] = await Promise.all([
     contextoDeNavegacion({
       role: user.metadata.role,
       companyId: user.metadata.companyId,
@@ -137,7 +142,7 @@ export default async function AdminLayout({
       permisos,
       ocultas: negadas,
     }),
-    badgesDeNavegacion(user.metadata.role, user.metadata.companyId).catch(() => ({})),
+    badgesDeNavegacion(user.metadata.role, user.metadata.companyId, { conPedidos: nuevo }).catch(() => ({})),
   ])
   const nombreEmpresaActiva =
     empresas.find((e) => e.id === (user.metadata.companyId ?? null))?.name ?? null
@@ -155,35 +160,32 @@ export default async function AdminLayout({
         .catch(() => null)
     : null
 
-  return (
-    <AppShell
-      // El menú se resuelve por el rol REAL del usuario dentro del ámbito
-      // COMPANY: un SUPERADMIN aquí ve el panel de la empresa (sin quedar
-      // bloqueado por permisos de empleado) y vuelve a Plataforma con la
-      // píldora del header. Los roles de empresa ven lo suyo.
-      ctx={ctx}
-      title="MembeGo"
-      userEmail={user.email}
-      userName={await nombreDeMiCuenta(user.metadata.dbUserId)}
-      notifCount={notifCount}
-      badges={badges}
-      sistemasExternos={sistemasExternos}
-      nombreEmpresa={nombreEmpresaActiva}
-      sedeEmpresa={sedeEmpresaActiva}
-      // El conmutador vive en la barra lateral, bajo la marca (contrato
-      // Stitch): sobre qué empresa trabajas se lee antes de decidir a dónde
-      // ir. Con una sola empresa no se monta y la columna pinta su tarjeta
-      // estática con el mismo aspecto.
-      conmutadorEmpresa={
-        empresas.length >= 2 ? (
-          <AdminCompanySwitcher
-            empresas={empresas}
-            activaId={user.metadata.companyId ?? null}
-            sede={sedeEmpresaActiva}
-          />
-        ) : undefined
-      }
-    >
+  const conmutador =
+    empresas.length >= 2 ? (
+      <AdminCompanySwitcher empresas={empresas} activaId={user.metadata.companyId ?? null} sede={nuevo ? null : sedeEmpresaActiva} />
+    ) : undefined
+  const marco = {
+    // El menú se resuelve por el rol REAL del usuario dentro del ámbito
+    // COMPANY: un SUPERADMIN aquí ve el panel de la empresa (sin quedar
+    // bloqueado por permisos de empleado) y vuelve a Plataforma con la
+    // píldora del header. Los roles de empresa ven lo suyo.
+    ctx: nuevo ? { ...ctxDeHoy, menuNuevo: true } : ctxDeHoy,
+    title: 'MembeGo',
+    userEmail: user.email,
+    userName: await nombreDeMiCuenta(user.metadata.dbUserId),
+    notifCount,
+    badges,
+    sistemasExternos,
+    nombreEmpresa: nombreEmpresaActiva,
+    // El conmutador vive en la barra lateral, bajo la marca (contrato
+    // Stitch): sobre qué empresa trabajas se lee antes de decidir a dónde
+    // ir. Con una sola empresa no se monta y la columna pinta su tarjeta
+    // estática con el mismo aspecto.
+    conmutadorEmpresa: conmutador,
+  }
+  const contenido = (
+    <>
+      <PiezasDelPanel />
       <SentryUserSync userId={user.metadata.dbUserId} email={user.email} role={user.metadata.role} companyId={user.metadata.companyId} />
       {/* Antes que nada: si esta empresa es de práctica, que se sepa desde el
           primer vistazo y en todas las pantallas del panel. */}
@@ -191,6 +193,19 @@ export default async function AdminLayout({
       {/* Viniste de un paso del asistente de configuración: el camino de vuelta (7.5). */}
       <RetornoAlAsistente />
       {children}
+    </>
+  )
+
+  if (nuevo) {
+    return (
+      <PuertaRediseno superficie="panel">
+        <MarcoEmpresa {...marco}>{contenido}</MarcoEmpresa>
+      </PuertaRediseno>
+    )
+  }
+  return (
+    <AppShell {...marco} sedeEmpresa={sedeEmpresaActiva}>
+      {contenido}
     </AppShell>
   )
 }

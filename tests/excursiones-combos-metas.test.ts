@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { validarDisponibilidadCombo } from '@/modules/excursiones/reservas/nucleo'
+import { validarDisponibilidadCombo } from '@/modules/excursiones/reservas/combos'
 import { validarMeta } from '@/modules/excursiones/metricas/nucleo'
 import { rangoDeParametros } from '@/modules/excursiones/reportes/nucleo'
 

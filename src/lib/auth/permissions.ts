@@ -233,6 +233,20 @@ export const FUNCIONES_NEGADAS_POR_ROL: Partial<Record<AppRole, Partial<Record<A
 }
 
 /**
+ * Funciones que NO vienen con la sección: las traen solo estos roles, y a cualquier otra persona se le pueden CONCEDER una por una
+ * (queda un `true` en sus permisos). Revertir una visita devuelve un uso: de entrada, solo el dueño y quien dirige la operación.
+ */
+export const FUNCIONES_QUE_SE_CONCEDEN: Partial<Record<AdminSection, Readonly<Record<string, readonly AppRole[]>>>> = {
+  scanner: { revertir: ['SUPERADMIN', 'ADMINISTRADOR', 'ADMIN_EMPRESA', 'GERENTE'] },
+}
+
+/** ¿Hace falta que alguien se la dé a mano? */
+export function hayQueConcederla(role: AppRole, section: AdminSection, funcion: string): boolean {
+  const roles = FUNCIONES_QUE_SE_CONCEDEN[section]?.[funcion]
+  return !!roles && !roles.includes(role)
+}
+
+/**
  * ¿Puede este rol abrir esta sección del panel?
  *
  * ────────────────────────────────────────────────────────────────────────────
@@ -274,7 +288,7 @@ export interface PermisosUsuario {
   v: 1
   /** Sección → true (conceder más allá del rol) | false (negar pese al rol). */
   secciones?: Record<string, boolean>
-  /** Sección → función → false (negada). Solo se guardan negaciones. */
+  /** Sección → función → false (negada) | true (concedida; solo las de `FUNCIONES_QUE_SE_CONCEDEN`). */
   funciones?: Record<string, Record<string, boolean>>
 }
 
@@ -337,6 +351,8 @@ export function resolverPermisosUsuario(raw: unknown): PermisosUsuario | null {
       const limpio: Record<string, boolean> = {}
       for (const [f, v] of Object.entries(fns as Record<string, unknown>)) {
         if (v === false) limpio[f] = false
+        // Un `true` suelto no abre nada: solo vale en las funciones que de verdad se conceden.
+        else if (v === true && FUNCIONES_QUE_SE_CONCEDEN[sec as AdminSection]?.[f]) limpio[f] = true
       }
       if (Object.keys(limpio).length) funciones[sec] = limpio
     }
@@ -416,7 +432,8 @@ export function funcionPermitida(
   if (!seccionPermitida(role, section, permisos)) return false
   if (ROLES_EXENTOS_PERMISOS.includes(role)) return true
   if (FUNCIONES_NEGADAS_POR_ROL[role]?.[section]?.includes(funcion)) return false
-  return permisos?.funciones?.[section]?.[funcion] !== false
+  const ajuste = permisos?.funciones?.[section]?.[funcion]
+  return hayQueConcederla(role, section, funcion) ? ajuste === true : ajuste !== false
 }
 
 /**
@@ -429,6 +446,7 @@ export function permisosDesdeSeleccion(
   seleccion: {
     secciones: Partial<Record<AdminSection, boolean>>
     funcionesNegadas: Partial<Record<AdminSection, string[]>>
+    funcionesConcedidas?: Partial<Record<AdminSection, string[]>>
   }
 ): PermisosUsuario | null {
   const secciones: Record<string, boolean> = {}
@@ -439,8 +457,13 @@ export function permisosDesdeSeleccion(
   }
   const funciones: Record<string, Record<string, boolean>> = {}
   for (const [sec, negadas] of Object.entries(seleccion.funcionesNegadas)) {
-    if (!negadas?.length) continue
-    funciones[sec] = Object.fromEntries(negadas.map((f) => [f, false]))
+    // Negar lo que de todos modos no trae no es una diferencia.
+    const reales = (negadas ?? []).filter((f) => !hayQueConcederla(role, sec as AdminSection, f))
+    if (reales.length) funciones[sec] = Object.fromEntries(reales.map((f) => [f, false]))
+  }
+  for (const [sec, dadas] of Object.entries(seleccion.funcionesConcedidas ?? {})) {
+    const reales = (dadas ?? []).filter((f) => hayQueConcederla(role, sec as AdminSection, f))
+    if (reales.length) funciones[sec] = { ...funciones[sec], ...Object.fromEntries(reales.map((f) => [f, true])) }
   }
   if (!Object.keys(secciones).length && !Object.keys(funciones).length) return null
   return { v: 1, secciones, funciones }
@@ -466,6 +489,8 @@ const SECCION_POR_PREFIJO: ReadonlyArray<readonly [string, AdminSection]> = [
   // Membego Supply: el portal del proveedor (escáner y entregas) cuelga de
   // la misma sección y capacidad que Supply V1, `supply` / MEMBEGO_SUPPLIER.
   ['/admin/supply', 'supply'],
+  // «Mensajes» del rediseño vive en la dirección del módulo retirado: avisar a un grupo es la sección de avisos.
+  ['/admin/whatsapp', 'notificaciones'],
 ]
 
 /**

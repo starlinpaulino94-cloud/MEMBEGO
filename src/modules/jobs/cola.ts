@@ -76,8 +76,8 @@ export function claveDedup(carga: CargaTrabajo): string {
     case 'recompensas-referido':
       return `recomp:${carga.companyId}:${carga.referidoId}`
     case 'campana-dirigida':
-      // El lote es la unidad idempotente: cada desplazamiento se procesa una vez.
-      return `camp:${carga.campanaId}:${carga.desde}`
+      // El lote es la unidad idempotente: cada desplazamiento se procesa una vez por activación.
+      return `camp:${carga.campanaId}:${carga.desde}${carga.activacion ? `:${carga.activacion}` : ''}`
     case 'meta-evento':
       // El evento ya es único en la base (claveDedupe); aquí, uno por fila.
       return `meta:${carga.eventoId}`

@@ -13,7 +13,7 @@ import { inicioDeHoyEn } from '@/modules/reportes/rango'
  * columna no sirve, `zonaSegura` degrada a la de la plataforma en vez de tumbar
  * la pantalla.
  */
-const zonaDeEmpresa = cache(async (companyId: string): Promise<string> => {
+export const zonaDeEmpresa = cache(async (companyId: string): Promise<string> => {
   const fila = await conEmpresa(companyId, (tx) =>
     tx.company.findUnique({ where: { id: companyId }, select: { zonaHoraria: true } })
   ).catch(() => null)
