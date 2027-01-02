@@ -5,12 +5,13 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { cuantoSale } from '@/modules/admin/marketing/nucleo'
 import { actualizarRuletaPremio, cambiarActivoRuletaPremio } from '@/modules/gamificacion/ruletaActions'
 
 interface Premio {
   id: string
   nombre: string
+  /** «Sale 7 de cada 100 veces». */
+  sale: string
   tipo: string
   promocionId: string | null
   peso: number
@@ -23,7 +24,6 @@ interface Premio {
 export function PremiosDeRuleta({ premios }: { premios: readonly Premio[] }) {
   const router = useRouter()
   const [ocupado, empezar] = useTransition()
-  const total = premios.reduce((s, p) => s + (p.activo ? p.peso : 0), 0)
   const hacer = (accion: () => Promise<string | undefined>) =>
     empezar(async () => {
       const error = await accion().catch(() => 'No se pudo guardar. Intenta de nuevo.')
@@ -43,7 +43,7 @@ export function PremiosDeRuleta({ premios }: { premios: readonly Premio[] }) {
           <i className="emp-muestra" style={p.color ? { background: p.color } : undefined} aria-hidden />
           <span>
             <b>{p.nombre}</b>
-            <small>{cuantoSale(p.peso, p.activo, total)}</small>
+            <small>{p.sale}</small>
           </span>
           <Button variant="secondary" size="icon" aria-label={`Que salga menos ${p.nombre}`} disabled={ocupado || p.peso <= 1} onClick={() => pesar(p, p.peso - 1)}>
             <span aria-hidden>−</span>

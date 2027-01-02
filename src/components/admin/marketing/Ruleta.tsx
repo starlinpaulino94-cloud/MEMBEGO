@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input'
 import { Tabla } from '@/components/ui/tabla'
 import { Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
 import { direccion } from '@/modules/admin/diario/nucleo'
-import { selloActiva } from '@/modules/admin/marketing/nucleo'
+import { cuantoSale, selloActiva } from '@/modules/admin/marketing/nucleo'
 import type { getRuletaDesde } from '@/modules/admin/marketing/premios'
 import type { getRuletaPremiosAdmin } from '@/modules/engagement/ruleta'
 import { cambiarActivoRuletaPremio, eliminarRuletaPremio } from '@/modules/gamificacion/ruletaActions'
@@ -20,6 +20,7 @@ const n = (x: number) => x.toLocaleString('en-US')
 const entrega = (p: PremioDeRuleta) => (p.tipo === 'NADA' ? 'Sin premio' : (p.promocion?.titulo ?? 'Falta elegir la promoción'))
 
 export function RuletaNueva({ premios, mes, tabla }: { premios: PremioDeRuleta[]; mes: Awaited<ReturnType<typeof getRuletaDesde>> | null; tabla: boolean }) {
+  const total = premios.reduce((s, p) => s + (p.activo ? p.probabilidad : 0), 0)
   const vacia = <SinNada>Todavía no hay premios. Crea al menos dos, uno de ellos «Sigue participando».</SinNada>
   return (
     <div className="emp-pantalla">
@@ -76,7 +77,7 @@ export function RuletaNueva({ premios, mes, tabla }: { premios: PremioDeRuleta[]
       ) : (
         <div className="emp-cols" data-dos>
           <Tarjeta id="ruleta-premios" titulo="Premios">
-            {premios.length === 0 ? vacia : <PremiosDeRuleta premios={premios.map((p) => ({ id: p.id, nombre: p.nombre, tipo: p.tipo, promocionId: p.promocionId, peso: p.probabilidad, color: p.color, orden: p.orden, activo: p.activo }))} />}
+            {premios.length === 0 ? vacia : <PremiosDeRuleta premios={premios.map((p) => ({ id: p.id, nombre: p.nombre, sale: cuantoSale(p.probabilidad, p.activo, total), tipo: p.tipo, promocionId: p.promocionId, peso: p.probabilidad, color: p.color, orden: p.orden, activo: p.activo }))} />}
             {/* Lleva al formulario con el nombre puesto: un premio sin decir qué entrega no se puede crear. */}
             <form action={RUTA_RULETA} className="emp-anotar">
               <input type="hidden" name="premio" value="nuevo" />

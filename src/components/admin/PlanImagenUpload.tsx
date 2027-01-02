@@ -26,7 +26,6 @@ import { mensajeDeStorage } from '@/lib/storage-errores'
 import { useRef, useState } from 'react'
 import { Crop, ImageIcon, Loader2, Trash2, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
-import { createClient } from '@/lib/supabase/client'
 import { uniqueFileName } from '@/lib/storage'
 import { rutaPlan } from '@/lib/storage-rutas'
 import { Button } from '@/components/ui/button'
@@ -81,7 +80,8 @@ export function PlanImagenUpload({
 
     setSubiendo(true)
     try {
-      const supabase = createClient()
+      // A demanda: son 230 KB que solo hacen falta al subir una foto.
+      const supabase = (await import('@/lib/supabase/client')).createClient()
       const ext = archivo.name.split('.').pop()?.toLowerCase() || 'jpg'
       const ruta = rutaPlan(companyId, planId, uniqueFileName(ext))
       const { error } = await supabase.storage

@@ -1,15 +1,13 @@
 import { Campo } from '@/components/ui/campo'
 import { FormSection } from '@/components/ui/form-section'
 import { Input } from '@/components/ui/input'
-import { SelectorColor, type ColorDePaleta } from '@/components/ui/selector-color'
+import { SelectorColor } from '@/components/ui/selector-color'
 import { PlanImagenUpload } from '@/components/admin/PlanImagenUpload'
-import {
-  COLOR_MARCA_POR_DEFECTO,
-  contrasteDeMarca,
-  normalizeCompanyBrandColor,
-  paletaDeMarca,
-} from '@/lib/company-branding'
+import { COLOR_MARCA_POR_DEFECTO, normalizeCompanyBrandColor } from '@/lib/company-branding'
+import { paletaDelPlan } from './paleta-del-plan'
 import { NOMBRE_PLAN_MAX, type ErroresPlan, type ValoresPlan } from '@/modules/planes/formulario'
+
+export { paletaDelPlan }
 
 /**
  * LOS CAMPOS DE UN PLAN (auditoría admin · fase 7, tarea 7.2; 04 · F-01, F-04, F-06, F-07).
@@ -31,16 +29,6 @@ import { NOMBRE_PLAN_MAX, type ErroresPlan, type ValoresPlan } from '@/modules/p
 
 const AREA =
   'w-full rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive'
-
-/** La paleta cerrada y, si el plan ya tenía un color que no está en ella, ese color primero, para que guardar no lo pierda. */
-export function paletaDelPlan(actual: string): ColorDePaleta[] {
-  const base = paletaDeMarca()
-  const color = normalizeCompanyBrandColor(actual)
-  if (color && !base.some((c) => c.valor === color)) {
-    return [{ valor: color, nombre: 'Color actual', ...contrasteDeMarca(color) }, ...base]
-  }
-  return base
-}
 
 export interface EmpresaOpcion {
   id: string

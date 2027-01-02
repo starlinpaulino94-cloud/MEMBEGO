@@ -10,7 +10,6 @@ import { mensajeDeStorage } from '@/lib/storage-errores'
 import { useRef, useState } from 'react'
 import { Crop, ImageIcon, Loader2, Trash2, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
-import { createClient } from '@/lib/supabase/client'
 import { uniqueFileName } from '@/lib/storage'
 import { rutaCampana, rutaPublicacion } from '@/lib/storage-rutas'
 import { Button } from '@/components/ui/button'
@@ -67,7 +66,8 @@ export function CampanaImagenUpload({
     }
     setUploading(true)
     try {
-      const supabase = createClient()
+      // A demanda: son 230 KB que solo hacen falta al subir una foto.
+      const supabase = (await import('@/lib/supabase/client')).createClient()
       const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
       const path = (de === 'publicacion' ? rutaPublicacion : rutaCampana)(companyId, campanaId, uniqueFileName(ext))
       const { error } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: true })

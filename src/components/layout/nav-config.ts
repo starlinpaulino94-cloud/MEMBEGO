@@ -136,6 +136,7 @@ export type CapacidadNav =
   | 'DEALS_MARKETPLACE'
   | 'POS_CAJA'
   | 'MEMBEGO_SUPPLIER'
+  | 'HOME_BUILDER'
 
 /** Verticales de negocio (espejo de `CATEGORIAS`, por el mismo motivo). */
 export type TipoEmpresaNav = 'CAR_WASH' | 'BARBERIA' | 'RESTAURANTE' | 'GYM' | 'EXCURSIONES'
@@ -1443,7 +1444,8 @@ const ESPACIO_EMPRESA_NUEVO: Workspace = {
           pestanas: [
             '/admin/campanas',
             { href: '/admin/audiencia/campanas', label: 'Campañas segmentadas', keywords: ['dirigidas', 'segmentadas'], dentroDe: '/admin/campanas' },
-            { href: '/admin/personalizacion/portada', label: 'Portada', keywords: ['banner', 'portada'] },
+            // Sin el editor de inicio la pantalla no existe: la pestaña tampoco.
+            { href: '/admin/personalizacion/portada', label: 'Portada', keywords: ['banner', 'portada'], capacidad: 'HOME_BUILDER' },
             '/admin/publicaciones',
             '/admin/notificaciones',
             '/admin/automatizaciones',

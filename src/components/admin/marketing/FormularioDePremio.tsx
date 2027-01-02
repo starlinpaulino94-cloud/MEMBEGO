@@ -1,6 +1,6 @@
 import { SelectorColor } from '@/components/ui/selector-color'
 import { Switch } from '@/components/ui/switch'
-import { paletaDelPlan } from '@/components/admin/PlanCampos'
+import { paletaDelPlan } from '@/components/admin/paleta-del-plan'
 import { Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
 import { actualizarRuletaPremio, cambiarActivoRuletaPremio, crearRuletaPremio } from '@/modules/gamificacion/ruletaActions'
 import { FormAccion, type Accion } from '../diario/FormAccion'

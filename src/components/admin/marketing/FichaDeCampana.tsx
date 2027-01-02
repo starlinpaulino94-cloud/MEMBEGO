@@ -88,7 +88,7 @@ export function FichaDeCampana({ c, cuando }: { c: Campana; cuando: (d: Date) =>
         </Tarjeta>
         <Tarjeta id="camp-detalles" titulo="Detalles">
           <dl className="emp-lineas">
-            <Dato etiqueta="Canales">{canales}</Dato>
+            <Dato etiqueta="Canales">{canales.charAt(0).toUpperCase() + canales.slice(1)}</Dato>
             <Dato etiqueta="Frecuencia">{limite}</Dato>
             <Dato etiqueta="Prioridad">{c.prioridad}</Dato>
             {c.programadaEn ? <Dato etiqueta="Programada para">{cuando(c.programadaEn)}</Dato> : null}

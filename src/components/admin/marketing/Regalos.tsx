@@ -169,7 +169,9 @@ export function FichaDeRegalo({ r, cuando }: { r: RegaloAdminItem; cuando: (d: D
       <Tarjeta id="regalo-datos" titulo="Datos">
         <p>{queSeRegalo(r)}</p>
         {r.mensaje ? <p className="emp-aviso">{r.mensaje}</p> : null}
-        <Cobrar r={r} />
+        <div className="emp-acciones">
+          <Cobrar r={r} />
+        </div>
       </Tarjeta>
       <Tarjeta id="regalo-regalo" titulo="El regalo">
         <dl className="emp-lineas">

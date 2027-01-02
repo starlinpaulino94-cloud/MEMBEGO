@@ -9,6 +9,7 @@ import {
 import { hrefsNegadosPorPermisos } from '@/components/layout/nav-config'
 import { AppShell } from '@/components/layout/AppShell'
 import { MarcoEmpresa } from '@/components/layout/MarcoEmpresa'
+import { PiezasDelPanel } from '@/components/layout/PiezasDelPanel'
 import { PuertaRediseno } from '@/components/rediseno/PuertaRediseno'
 import { AdminCompanySwitcher } from '@/components/admin/AdminCompanySwitcher'
 import { SentryUserSync } from '@/components/SentryUserSync'
@@ -184,6 +185,7 @@ export default async function AdminLayout({
   }
   const contenido = (
     <>
+      <PiezasDelPanel />
       <SentryUserSync userId={user.metadata.dbUserId} email={user.email} role={user.metadata.role} companyId={user.metadata.companyId} />
       {/* Antes que nada: si esta empresa es de práctica, que se sepa desde el
           primer vistazo y en todas las pantallas del panel. */}

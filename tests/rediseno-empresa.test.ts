@@ -38,6 +38,7 @@ const CAPACIDADES: CapacidadNav[] = [
   'PEDIDOS_MEMBEGO',
   'DEALS_MARKETPLACE',
   'MEMBEGO_SUPPLIER',
+  'HOME_BUILDER',
 ]
 const ROLES: AppRole[] = [...new Set<AppRole>([...ADMIN_ROLES, 'EMPLEADO'])]
 /** Sin dato de capacidades, con todas, con ninguna y con cada una por separado. */
@@ -230,4 +231,25 @@ test('Inventario: lo ya vencido y lo que no tiene costo se dicen, nunca se calla
   assert.equal(sinCosto(0), '')
   assert.equal(sinCosto(null), '')
   assert.equal(sinCosto(7), ', sin contar 7 sin costo')
+})
+
+test('«Campañas segmentadas» vive dentro de «Campañas»; quien solo tiene aquella conserva su pestaña', () => {
+  const ctx: ContextoNav = { role: 'ADMIN_EMPRESA', scope: 'COMPANY', menuNuevo: true }
+  const barra = pestanasDeModulo('/admin/audiencia/campanas', ctx)!
+  assert.ok(!barra.pestanas.some((p) => p.href === '/admin/audiencia/campanas'))
+  assert.equal(barra.pestanas.find((p) => p.activa)?.href, '/admin/campanas')
+  const sola = pestanasDeModulo('/admin/audiencia/campanas', { ...ctx, ocultas: ['/admin/campanas'] })
+  assert.ok(!sola || sola.pestanas.some((p) => p.href === '/admin/audiencia/campanas' && p.activa))
+})
+
+test('sin el editor de inicio, la pestaña «Portada» no se ofrece: la pantalla no existe', () => {
+  const con = (capacidades: CapacidadNav[]) => rutasOfrecidas({ role: 'ADMIN_EMPRESA', scope: 'COMPANY', menuNuevo: true, capacidades }).includes('/admin/personalizacion/portada')
+  assert.ok(con(['HOME_BUILDER']))
+  assert.ok(!con([]))
+})
+
+test('toda capacidad que esconde algo del menú llega al menú: si falta en la lista, la pantalla desaparece para todos', () => {
+  const tipo = /export type CapacidadNav =([\s\S]*?)\n\n/.exec(leer('src/components/layout/nav-config.ts'))![1]!
+  const lista = /CAPACIDADES_DEL_MENU[^=]*= \[([\s\S]*?)\n\]/.exec(leer('src/modules/navegacion/contexto.ts'))![1]!
+  for (const [, c] of tipo.matchAll(/'(\w+)'/g)) assert.ok(lista.includes(`'${c}'`), c)
 })

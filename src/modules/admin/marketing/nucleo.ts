@@ -142,8 +142,19 @@ const HECHOS_DEL_REFERIDO: Record<string, string> = {
 }
 export const hechoDelReferido = (tipo: string) => HECHOS_DEL_REFERIDO[tipo] ?? 'Movimiento'
 
-const CANALES_DE_COMPARTIR: Record<string, string> = { native: 'Menú de compartir', copy: 'Enlace copiado', qr: 'Código QR', whatsapp: 'WhatsApp', telegram: 'Telegram', facebook: 'Facebook', x: 'X', email: 'Correo', sms: 'SMS', directo: 'Directo' }
+const CANALES_DE_COMPARTIR: Record<string, string> = { native: 'Menú de compartir', copy: 'Enlace copiado', qr: 'Código QR', whatsapp: 'WhatsApp', telegram: 'Telegram', facebook: 'Facebook', instagram: 'Instagram', x: 'X', email: 'Correo', sms: 'SMS', directo: 'Directo' }
 export const canalDeCompartir = (canal: string) => CANALES_DE_COMPARTIR[canal] ?? canal
+
+/** Los últimos 30 días seguidos, también los que no tuvieron nada: sin los ceros, un solo día parecía el mes entero. */
+export function treintaDias(registros: readonly { dia: string; registros: number }[], ahora: Date): { texto: string; pie: string; n: number }[] {
+  const fmt = new Intl.DateTimeFormat('es-DO', { timeZone: 'America/Santo_Domingo', day: '2-digit', month: 'short' })
+  const n = new Map(registros.map((r) => [r.dia, r.registros]))
+  return Array.from({ length: 30 }, (_, i) => {
+    const dia = fmt.format(new Date(ahora.getTime() - (29 - i) * 86_400_000))
+    // Con treinta columnas los números de abajo se montarían: se escribe uno de cada cinco, y todos están en «Ver los datos».
+    return { texto: dia.replace('-', ' '), pie: i % 5 === 4 ? String(Number.parseInt(dia, 10)) : '', n: n.get(dia) ?? 0 }
+  })
+}
 
 // ── Reglas de recompensa ───────────────────────────────────────────────────────────────────────────────────────────────────
 

@@ -15,10 +15,8 @@ import { invitacion, RUTA_INVITACIONES, RUTA_RENDIMIENTO } from './rutas'
 
 type Resumen = Awaited<ReturnType<typeof getResumenDeInvitaciones>>
 const n = (x: number) => x.toLocaleString('en-US')
-const sello = (estado: string) => {
-  const e = campanaEstadoUi(estado)
-  return { texto: e.label, tono: e.variant === 'outline' ? ('warning' as const) : (e.variant as 'success' | 'warning' | 'secondary') }
-}
+const TONOS = { ACTIVA: 'success', BORRADOR: 'warning' } as const
+const sello = (estado: string) => ({ texto: campanaEstadoUi(estado).label, tono: TONOS[estado as keyof typeof TONOS] ?? ('secondary' as const) })
 /** Lo que se le puede hacer: una finalizada no vuelve. */
 const paso = (estado: string) => (estado === 'FINALIZADA' ? null : estado === 'ACTIVA' ? (['pausar', 'Pausar'] as const) : (['activar', 'Activar'] as const))
 

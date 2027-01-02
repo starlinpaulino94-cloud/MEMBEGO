@@ -1696,7 +1696,7 @@
   & .emp-k .emp-chips a { background: var(--background); }
   & .emp-chips a[aria-current="page"][aria-current="page"] { background: var(--foreground); color: var(--background); }
   & .emp-chips > [data-slot="button"][aria-pressed="true"] { background: var(--foreground); color: var(--background); }
-  & .emp-chips > .emp-mini[data-slot="button"] { min-height: 0; padding: 0; overflow: hidden; }
+  & .emp-chips > .emp-mini[data-slot="button"] { min-height: 0; padding: 0; border-radius: 0.9375rem; overflow: hidden; }
   & .emp-chips > .emp-mini[data-slot="button"][aria-pressed="true"] { outline: 3px solid var(--primary); }
   & .emp-chips a:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
   & .emp-tramos { display: grid; gap: 0.625rem; font-size: 0.8125rem; }

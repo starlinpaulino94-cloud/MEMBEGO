@@ -32,6 +32,7 @@ import { ReglaRecompensaToggle } from '@/components/admin/ReglaRecompensaToggle'
 import { cn } from '@/lib/utils'
 import { RendimientoNuevo } from '@/components/admin/marketing/Rendimiento'
 import { puedeFuncion } from '@/lib/auth/guards'
+import { treintaDias } from '@/modules/admin/marketing/nucleo'
 import { zonaSegura } from '@/lib/zona-horaria'
 import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
@@ -88,8 +89,7 @@ export default async function ReferidosPage() {
         dinero={fmtMoney}
         puedeVerDinero={puedeVerDinero}
         cuando={(f) => f.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short', timeZone: zona })}
-        // Con muchos días los números de abajo se montarían: se escribe uno de cada cinco, y todos están en «Ver los datos».
-        dias={d.registrosDiarios.map((x, i, todos) => ({ texto: x.dia, pie: todos.length <= 10 || i % 5 === 0 ? String(Number.parseInt(x.dia, 10)) : '', n: x.registros }))}
+        dias={treintaDias(d.registrosDiarios, new Date())}
       />
     )
   }
