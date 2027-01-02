@@ -7,7 +7,7 @@ import { contextoDeReporte, permisosDeReportes } from '@/modules/admin/reportes/
 import { getDinero } from '@/modules/admin/reportes/dinero'
 import { clientesActivos, visitasPorPersona } from '@/modules/admin/reportes/extras'
 import { cuantos, enPorcentaje, uno, vecesAlMes } from '@/modules/admin/reportes/nucleo'
-import { AvisosDelReporte, Barras, CifrasConCambio, Datos, DiaADia, ExportarReporte, FiltroDelPeriodo, MarcoDeReporte, Persona, QueMide } from './piezas'
+import { AvisosDelReporte, Barras, CifrasConCambio, Datos, DiaADia, ExportarReporte, FiltroDelPeriodo, Grupos, MarcoDeReporte, Persona, QueMide } from './piezas'
 
 const RUTA = '/admin/reportes/clientes'
 
@@ -43,7 +43,7 @@ export async function Clientes({ companyId, sp }: { companyId: string; sp: Param
       <FiltroDelPeriodo ctx={ctx} ruta={RUTA} sp={sp} />
       <AvisosDelReporte ctx={ctx} incompleto={r.incompleto || (puede.dinero && !dinero)} />
       {veces ? <Barras id="veces" titulo="Cuántas veces vienen al mes" vacio="Nadie vino en este periodo." datos={vecesAlMes(veces, ctx.rango.dias)} /> : null}
-      <div className="emp-cols">
+      <Grupos>
         <Datos
           id="volvieron"
           titulo="¿Los nuevos volvieron?"
@@ -63,8 +63,8 @@ export async function Clientes({ companyId, sp }: { companyId: string; sp: Param
             ['Aceptan promociones', cuantos(r.consentimiento.promos)],
           ]}
         />
-      </div>
       <DiaADia ctx={ctx} id="altas" titulo="Altas, día a día" serie={r.serie} valor={(p) => p.nuevos} />
+      </Grupos>
       <div className="emp-cols">
         <Barras id="llegaron" titulo="Por dónde llegaron" datos={r.porCanal.map((f) => [f.nombre, f.clientes] as const)} />
         <Barras id="de-donde" titulo="De dónde son" datos={r.porCiudad.map((f) => [f.nombre, f.clientes] as const)} />
@@ -85,6 +85,7 @@ export async function Clientes({ companyId, sp }: { companyId: string; sp: Param
       ) : nombres ? null : (
         <p className="emp-mut">Para ver quién dejó más hacen falta dos permisos: ver dinero y ver datos personales.</p>
       )}
+      <Grupos>
       {riesgo ? (
         <Tarjeta id="como-estan" titulo="¿Cuáles están activos, en riesgo o dormidos?">
           <div className="emp-acciones print:hidden">
@@ -102,6 +103,7 @@ export async function Clientes({ companyId, sp }: { companyId: string; sp: Param
           ...(dinero ? [['Compra promedio', 'Lo cobrado entre la cantidad de cobros'] as const] : []),
         ]}
       />
+      </Grupos>
     </MarcoDeReporte>
   )
 }

@@ -7,7 +7,7 @@ import { contextoDeReporte, permisosDeReportes } from '@/modules/admin/reportes/
 import { membresiasPorMes } from '@/modules/admin/reportes/extras'
 import { cuantos, diaCorto, enPorcentaje, mesCorto, uno } from '@/modules/admin/reportes/nucleo'
 import { CampoOpciones, SinNada } from '../diario/piezas'
-import { AvisosDelReporte, Barras, Botones, CifrasConCambio, Datos, DiaADia, EnColumnas, ExportarReporte, FiltroDelPeriodo, MarcoDeReporte, Ojo, QueMide } from './piezas'
+import { AvisosDelReporte, Barras, Botones, CifrasConCambio, Datos, DiaADia, EnColumnas, ExportarReporte, FiltroDelPeriodo, Grupos, MarcoDeReporte, Ojo, QueMide } from './piezas'
 
 const RUTA = '/admin/reportes/membresias'
 
@@ -50,7 +50,7 @@ export async function Membresias({ companyId, sp }: { companyId: string; sp: Par
         </Ojo>
       ) : null}
       {meses ? <EnColumnas id="por-mes" titulo="Membresías activas por mes" datos={meses.map((m) => ({ texto: mesCorto(m.mes), n: m.n }))} /> : null}
-      <div className="emp-cols">
+      <Grupos>
         <Datos
           id="cambios"
           titulo="Cambios de plan"
@@ -62,7 +62,6 @@ export async function Membresias({ companyId, sp }: { companyId: string; sp: Par
           ]}
         />
         <Barras id="motivos" titulo="Motivos de cancelación" vacio="Nadie dejó un motivo en este periodo." datos={r.motivos.map((m) => [m.motivo, m.total] as const)} />
-      </div>
       <DiaADia
         ctx={ctx}
         id="altas-bajas"
@@ -72,6 +71,7 @@ export async function Membresias({ companyId, sp }: { companyId: string; sp: Par
         detalle={(p) => `${cuantos(p.activadas)} nuevas, ${cuantos(p.renovadas)} renovadas, ${cuantos(p.bajas)} bajas`}
         nota="Cada columna suma nuevas, renovadas y bajas. En «Ver los datos» van por separado."
       />
+      </Grupos>
       <Tarjeta id="planes" titulo="Qué planes se mueven">
         {r.porPlan.length ? (
           <Tabla
@@ -90,6 +90,7 @@ export async function Membresias({ companyId, sp }: { companyId: string; sp: Par
           <SinNada>Ningún plan se movió en este periodo.</SinNada>
         )}
       </Tarjeta>
+      <Grupos>
       <Botones
         id="detalle"
         titulo="Abre el detalle"
@@ -102,6 +103,7 @@ export async function Membresias({ companyId, sp }: { companyId: string; sp: Par
         ]}
       />
       <QueMide datos={[['Tasa de renovación', 'Renovaciones entre renovaciones y bajas']]} />
+      </Grupos>
     </MarcoDeReporte>
   )
 }

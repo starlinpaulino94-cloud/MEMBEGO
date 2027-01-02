@@ -14,7 +14,7 @@ import { clientesActivos, masVendidos, vuelvenAComprar } from '@/modules/admin/r
 import { cuantos, diaDeSemana, dineroEnColumnas, enPorcentaje, trabajoPorTipo, uno } from '@/modules/admin/reportes/nucleo'
 import { FilaDeLista } from '../diario/piezas'
 import { Cifras, NOMBRE_DE_CIFRA } from './Cifras'
-import { AvisosDelReporte, Barras, Botones, CampoSucursal, CifrasConCambio, ExportarReporte, FiltroDelPeriodo, MarcoDeReporte, Persona } from './piezas'
+import { AvisosDelReporte, Barras, Botones, CampoSucursal, CifrasConCambio, ExportarReporte, FiltroDelPeriodo, Grupos, MarcoDeReporte, Persona } from './piezas'
 
 const RUTA = '/admin/reportes'
 const TONO = { bueno: 'Buena señal', malo: 'Atención', neutro: 'Dato' } as const
@@ -132,7 +132,7 @@ export async function Resumen({ companyId, sp }: { companyId: string; sp: Parame
           />
         </Tarjeta>
       ) : null}
-      <div className="emp-cols">
+      <Grupos>
         <Barras id="por-plan" titulo="Membresías activas por plan" vacio="Nadie tiene una membresía activa." datos={r.activasPorPlan.map((p) => [p.plan, p.count] as const)} />
         {frases.length ? (
           <Tarjeta id="que-dicen" titulo="Qué dicen estos números">
@@ -148,7 +148,6 @@ export async function Resumen({ companyId, sp }: { companyId: string; sp: Parame
             </ul>
           </Tarjeta>
         ) : null}
-      </div>
       <Botones
         id="disponibles"
         titulo="Reportes disponibles"
@@ -163,6 +162,7 @@ export async function Resumen({ companyId, sp }: { companyId: string; sp: Parame
           ['Crecimiento', a(`${RUTA}/crecimiento`)],
         ]}
       />
+      </Grupos>
     </MarcoDeReporte>
   )
 }

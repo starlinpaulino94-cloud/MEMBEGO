@@ -1,9 +1,9 @@
 import { redirect } from 'next/navigation'
 import { Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
 import { leerPaginacion } from '@/lib/paginacion'
-import { dia, direccion, enFrase, texto, type Parametros } from '@/modules/admin/diario/nucleo'
+import { dia, direccion, texto, type Parametros } from '@/modules/admin/diario/nucleo'
 import { contextoDeReporte } from '@/modules/admin/reportes/contexto'
-import { uno } from '@/modules/admin/reportes/nucleo'
+import { enClaro, queHizo, uno } from '@/modules/admin/reportes/nucleo'
 import { cambiosDe, contarAuditoria, ENTIDAD_LABEL, getAuditoria, opcionesDeAccion } from '@/modules/auditoria/queries'
 import { Avatar, Cabecera, CampoDia, CampoOpciones, CampoTexto, FilaDeLista, Filtros, Paginas, POR_PAGINA, SinNada } from '../diario/piezas'
 import { Datos } from './piezas'
@@ -22,7 +22,7 @@ export async function Actividad({ companyId, sp }: { companyId: string; sp: Para
     const cambios = cambiosDe(x.payload, x.entidadTipo)
     return (
       <div className="emp-pantalla">
-        <Cabecera titulo={x.accionLabel} texto={x.detalle ?? undefined} volver={volver} />
+        <Cabecera titulo={x.accionLabel} texto={x.detalle ? enClaro(x.detalle) : undefined} volver={volver} />
         <Datos
           id="que-cambio"
           titulo="Qué cambió"
@@ -67,9 +67,9 @@ export async function Actividad({ companyId, sp }: { companyId: string; sp: Para
               <FilaDeLista
                 key={x.id}
                 delante={<Avatar nombre={x.usuario ?? 'El sistema'} />}
-                titulo={`${x.usuario ?? 'El sistema'}: ${enFrase(x.accionLabel)}`}
+                titulo={queHizo(x.usuario ?? 'El sistema', x.accion, x.accionLabel)}
                 href={direccion(RUTA, { ...filtros, pagina: paginacion.pagina > 1 ? String(paginacion.pagina) : undefined, ver: x.id })}
-                detalle={x.detalle ?? ENTIDAD_LABEL[x.entidadTipo] ?? x.entidadTipo}
+                detalle={x.detalle ? enClaro(x.detalle) : (ENTIDAD_LABEL[x.entidadTipo] ?? x.entidadTipo)}
                 dato={ctx.fechaHora(x.fecha)}
               />
             ))}

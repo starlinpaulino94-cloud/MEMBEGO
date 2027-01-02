@@ -1634,6 +1634,8 @@
   & .emp-cols[data-dos] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
   & .emp-cols:empty { display: none; }
   & .emp-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.1875rem, 1fr)); gap: 0.9375rem; }
+  /* Con siete cifras o más, seis por fila como en la demo: más juntas, un monto largo pisa al de al lado. */
+  & .emp-nums:has(> :nth-child(7)) { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
   & .emp-nums dt { color: var(--muted-foreground); font-size: 0.8125rem; }
   & .emp-nums dd { font-family: var(--rd-letra-titulo); font-size: 1.4375rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; white-space: nowrap; }
   /* Cuánto cambió contra el periodo anterior: va debajo de la cifra, chiquito. */

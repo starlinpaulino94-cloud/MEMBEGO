@@ -7,9 +7,17 @@ import { contextoDeReporte, permisosDeReportes } from '@/modules/admin/reportes/
 import { clientesPorMes, quienTraeMas, recompensasOtorgadas, seguidoresYReferidos } from '@/modules/admin/reportes/extras'
 import { cuantos, enPorcentaje, mesCorto, uno } from '@/modules/admin/reportes/nucleo'
 import { SinNada } from '../diario/piezas'
-import { AvisosDelReporte, Barras, Botones, CifrasConCambio, Datos, DiaADia, EnColumnas, ExportarReporte, FiltroDelPeriodo, MarcoDeReporte, Persona, QueMide } from './piezas'
+import { AvisosDelReporte, Barras, Botones, CifrasConCambio, Datos, DiaADia, EnColumnas, ExportarReporte, FiltroDelPeriodo, Grupos, MarcoDeReporte, Persona, QueMide } from './piezas'
 
 const RUTA = '/admin/reportes/crecimiento'
+/** Los cuatro pasos de la demo. Los otros seis que se guardan (compartir, abrir la página…) siguen en el archivo de Excel. */
+const PASOS = [
+  ['CLICK', 'Clics'],
+  ['REGISTRO', 'Registros'],
+  ['VERIFICADO', 'Verificados'],
+  ['MEMBRESIA', 'Con membresía'],
+] as const
+const CANAL: Record<string, string> = { whatsapp: 'WhatsApp', copy: 'Enlace copiado', qr: 'Código QR', instagram: 'Instagram', facebook: 'Facebook', telegram: 'Telegram', email: 'Correo', native: 'Compartido desde el teléfono', twitter: 'X', sms: 'Mensaje de texto' }
 
 export async function Crecimiento({ companyId, sp }: { companyId: string; sp: Parametros }) {
   const ctx = await contextoDeReporte(companyId, sp)
@@ -44,11 +52,11 @@ export async function Crecimiento({ companyId, sp }: { companyId: string; sp: Pa
       <FiltroDelPeriodo ctx={ctx} ruta={RUTA} sp={sp} />
       <AvisosDelReporte ctx={ctx} incompleto={r.incompleto} />
       {meses ? <EnColumnas id="nuevos" titulo="Clientes nuevos por mes" datos={meses.map((m) => ({ texto: mesCorto(m.mes), n: m.n }))} /> : null}
+      <Grupos>
       <DiaADia ctx={ctx} id="clics" titulo="Clics y registros, día a día" serie={r.serie} valor={(p) => p.clics} detalle={(p) => `${cuantos(p.clics)} clics, ${cuantos(p.registros)} registros`} nota="La altura es la cantidad de clics. En «Ver los datos» están también los registros." />
-      <div className="emp-cols">
-        <Barras id="embudo" titulo="El embudo, paso a paso" vacio="Nadie usó una invitación en este periodo." datos={r.embudo.map((p) => [p.nombre, p.eventos] as const)} />
-        <Barras id="por-donde" titulo="Por dónde entra la gente" vacio="Nadie usó una invitación en este periodo." datos={r.porCanal.map((c) => [c.nombre, c.clics] as const)} />
-      </div>
+        <Barras id="embudo" titulo="El embudo, paso a paso" vacio="Nadie usó una invitación en este periodo." datos={PASOS.map(([clave, nombre]) => [nombre, r.embudo.find((p) => p.clave === clave)?.eventos ?? 0] as const)} />
+        <Barras id="por-donde" titulo="Por dónde entra la gente" vacio="Nadie usó una invitación en este periodo." datos={r.porCanal.map((c) => [CANAL[c.nombre.toLowerCase()] ?? c.nombre, c.clics] as const)} />
+      </Grupos>
       <Tarjeta id="quien" titulo="Quién trae más gente">
         {quien?.length ? (
           <Tabla
@@ -66,7 +74,7 @@ export async function Crecimiento({ companyId, sp }: { companyId: string; sp: Pa
           <SinNada>{puede.datos ? 'Nadie ha traído gente en este periodo.' : 'Son nombres de personas: hace falta el permiso de ver datos personales.'}</SinNada>
         )}
       </Tarjeta>
-      <div className="emp-cols">
+      <Grupos>
         <Datos
           id="enlaces"
           titulo="Los enlaces de invitación"
@@ -99,25 +107,7 @@ export async function Crecimiento({ companyId, sp }: { companyId: string; sp: Pa
             ['Membresías en otra empresa', cuantos(r.fueraDeLaEmpresa.membresias)],
           ]}
         />
-      </div>
-      {r.campanas.length || invitaciones ? (
-        <Tarjeta id="campanas" titulo="Campañas Invita y gana">
-          {r.campanas.length ? (
-            <Tabla
-              caption="Campañas Invita y gana"
-              filas={r.campanas}
-              claveDe={(c) => c.nombre}
-              columnas={[
-                { clave: 'nombre', encabezado: 'Campaña' },
-                { clave: 'clics', encabezado: 'Clics', alineacion: 'derecha', celda: (c) => cuantos(c.clics) },
-                { clave: 'registros', encabezado: 'Registros', alineacion: 'derecha', celda: (c) => cuantos(c.registros) },
-                { clave: 'premios', encabezado: 'Premios', alineacion: 'derecha', celda: (c) => cuantos(c.premios) },
-              ]}
-            />
-          ) : null}
-        </Tarjeta>
-      ) : null}
-      {invitaciones ? <Botones id="ver-campanas" enlaces={[['Ver campañas', '/admin/invitaciones']]} /> : null}
+      {invitaciones ? <Botones id="campanas" titulo="Campañas Invita y gana" enlaces={[['Ver campañas', '/admin/invitaciones']]} /> : null}
       <QueMide
         datos={[
           ['Seguidores y Referidos', 'Los que tienes hoy, desde siempre'],
@@ -125,6 +115,7 @@ export async function Crecimiento({ companyId, sp }: { companyId: string; sp: Pa
           ['De registro a membresía', 'Membresías entre registros'],
         ]}
       />
+      </Grupos>
     </MarcoDeReporte>
   )
 }

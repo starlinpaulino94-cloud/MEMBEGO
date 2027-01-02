@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cambio, columnasDeSerie, COMPROBACIONES, comoSeCobra, dineroEnColumnas, ordenPedido, parte, periodoPedido, porcentajes, porDiaDeSemana, trabajoPorTipo, vecesAlMes, vistaPedida } from '../src/modules/admin/reportes/nucleo'
+import { cambio, columnasDeSerie, COMPROBACIONES, comoSeCobra, dineroEnColumnas, enClaro, ordenPedido, parte, periodoPedido, porcentajes, porDiaDeSemana, queHizo, sinParentesis, trabajoPorTipo, vecesAlMes, vistaPedida } from '../src/modules/admin/reportes/nucleo'
 
 const leer = (ruta: string) => readFileSync(join(process.cwd(), ruta), 'utf8')
 const PAGINAS = 'src/app/(admin)/admin'
@@ -86,4 +86,12 @@ test('ninguna pantalla nueva de reportes ofrece lo que Membego no hace', () => {
     assert.doesNotMatch(s, /Reportar un pago|a domicilio/i, f)
     assert.doesNotMatch(s, /\btext-(xs|sm|base|lg|xl)\b/, `${f}: tamaño de letra a mano`)
   }
+})
+
+test('la actividad se lee como frases, y lo que se guardó como código no sale como código', () => {
+  assert.equal(queHizo('Karina', 'CAJA_ABIERTA', 'Caja abierta'), 'Karina abrió la caja')
+  assert.equal(queHizo('El sistema', 'ALGO_NUEVO', 'Algo nuevo'), 'El sistema: Algo nuevo')
+  assert.equal(enClaro('activacion_membresia'), 'Activacion membresia')
+  assert.equal(enClaro('Marta Pérez, RD$500'), 'Marta Pérez, RD$500')
+  assert.equal(sinParentesis('(sin asignar)'), 'Sin asignar')
 })

@@ -39,6 +39,7 @@ export async function resolverCasoForm(_previo: Respuesta, datos: FormData): Pro
 
 /** «Generar los comprobantes que faltan»: los del mismo periodo que se está mirando. */
 export async function generarComprobantesForm(_previo: Respuesta, datos: FormData): Promise<Respuesta> {
+  if (!(await requireSection('pagos', 'confirmar_pago'))) return { error: 'Tu usuario no puede resolver cobros.' }
   const r = await generarComprobantesPendientesAccion(Number(datos.get('dias')))
   return r.ok ? { ok: true, mensaje: r.mensaje } : { error: r.error }
 }

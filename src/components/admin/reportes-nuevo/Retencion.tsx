@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge'
+import { BotonImprimir } from '@/components/ui/boton-imprimir'
 import { Tabla } from '@/components/ui/tabla'
 import { Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
 import { puedeFuncion, requireSection } from '@/lib/auth/guards'
@@ -13,8 +14,7 @@ import { getUmbralesRetencion } from '@/modules/riesgo/umbrales'
 import { Escribirle } from '../clientela/piezas'
 import { fichaDeCliente } from '../clientela/rutas'
 import { Cabecera, Cifras, Paginas, POR_PAGINA, SinNada } from '../diario/piezas'
-import { Imprimir } from './Imprimir'
-import { Barras, Botones, Persona } from './piezas'
+import { Barras, Persona } from './piezas'
 import { Umbrales } from './Umbrales'
 
 const RUTA = '/admin/retencion'
@@ -31,12 +31,14 @@ export async function Retencion({ companyId, sp }: { companyId: string; sp: Para
   const nunca = grupo('nunca')
   const paginacion = leerPaginacion(sp, POR_PAGINA)
   const contactar = panel.sinRenovar.slice(paginacion.saltar, paginacion.saltar + paginacion.tomar)
+  // De antes del registro de movimientos no se sabe cuántos renovaron: esos meses no salen, en vez de salir en cero.
+  const meses = panel.meses.filter((m) => panel.renovacionesDesde && m.mes >= panel.renovacionesDesde).reverse().map((m) => ({ ...m, sinRenovar: panel.sinRenovarPorMes.get(m.mes) ?? 0 }))
   return (
     <div className="emp-pantalla">
       <Cabecera titulo="Retención">
         <Ir href={`${RUTA}/export?formato=xlsx`}>Exportar Excel</Ir>
         <Ir href={`${RUTA}?ver=umbrales`}>Umbrales</Ir>
-        <Imprimir />
+        <BotonImprimir label="Imprimir" icono={false} />
       </Cabecera>
       <Cifras
         etiqueta="Cómo va la retención"
@@ -116,16 +118,22 @@ export async function Retencion({ companyId, sp }: { companyId: string; sp: Para
       </Tarjeta>
       <Paginas ruta={RUTA} parametros={{}} paginacion={paginacion} total={panel.sinRenovar.length} que="clientes" />
       <Tarjeta id="mes-a-mes" titulo="Mes a mes">
-        <Tabla
-          caption="Mes a mes"
-          filas={panel.meses}
-          claveDe={(m) => m.mes}
-          columnas={[
-            { clave: 'mes', encabezado: 'Mes', celda: (m) => mesCorto(m.mes) },
-            { clave: 'renovaciones', encabezado: 'Renovaron', alineacion: 'derecha', celda: (m) => (panel.renovacionesDesde && m.mes >= panel.renovacionesDesde ? cuantos(m.renovaciones) : 'Sin registro') },
-            { clave: 'visitas', encabezado: 'Visitas', alineacion: 'derecha', celda: (m) => cuantos(m.visitas) },
-          ]}
-        />
+        {meses.length ? (
+          <Tabla
+            caption="Mes a mes"
+            filas={meses}
+            claveDe={(m) => m.mes}
+            columnas={[
+              { clave: 'mes', encabezado: 'Mes', celda: (m) => mesCorto(m.mes) },
+              { clave: 'vencieron', encabezado: 'Vencieron', alineacion: 'derecha', celda: (m) => cuantos(m.renovaciones + m.sinRenovar) },
+              { clave: 'renovaron', encabezado: 'Renovaron', alineacion: 'derecha', celda: (m) => cuantos(m.renovaciones) },
+              { clave: 'sin', encabezado: 'Sin renovar', alineacion: 'derecha', celda: (m) => cuantos(m.sinRenovar) },
+              { clave: 'tasa', encabezado: 'Tasa', alineacion: 'derecha', celda: (m) => <b>{enPorcentaje(parte(m.renovaciones, m.renovaciones + m.sinRenovar))}</b> },
+            ]}
+          />
+        ) : (
+          <SinNada>Todavía no hay renovaciones registradas.</SinNada>
+        )}
       </Tarjeta>
       {r.porPlan.length ? (
         <Tarjeta id="planes" titulo="Qué planes se usan">
@@ -136,14 +144,20 @@ export async function Retencion({ companyId, sp }: { companyId: string; sp: Para
             columnas={[
               { clave: 'plan', encabezado: 'Plan' },
               { clave: 'vendidos', encabezado: 'Usos vendidos', alineacion: 'derecha', celda: (p) => cuantos(p.usosIncluidos) },
-              { clave: 'consumidos', encabezado: 'Consumidos', alineacion: 'derecha', celda: (p) => cuantos(Math.max(0, p.usosIncluidos - p.usosRestantes)) },
+              { clave: 'consumidos', encabezado: 'Consumido', alineacion: 'derecha', celda: (p) => cuantos(Math.max(0, p.usosIncluidos - p.usosRestantes)) },
               { clave: 'porciento', encabezado: '%', alineacion: 'derecha', celda: (p) => <b>{enPorcentaje(p.consumido)}</b> },
             ]}
           />
         </Tarjeta>
       ) : null}
-      <p className="emp-mut">El servicio pagado sin prestar no es dinero por ganar: es un compromiso con tus clientes.</p>
-      {riesgo ? <Botones id="quien-los-tiene" enlaces={[['Ver quién los tiene y no viene', '/admin/riesgo?usos=con&sinVisitas=30&vence=0']]} /> : null}
+      <Tarjeta>
+        <p>El servicio pagado sin prestar no es dinero por ganar: es un compromiso con tus clientes.</p>
+        {riesgo ? (
+          <div className="emp-acciones print:hidden">
+            <Ir href="/admin/riesgo?usos=con&sinVisitas=30&vence=0">Ver quién los tiene y no viene</Ir>
+          </div>
+        ) : null}
+      </Tarjeta>
     </div>
   )
 }

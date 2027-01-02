@@ -120,9 +120,9 @@ export const canjesPorBeneficio = (companyId: string, { desde, hasta }: Tramo, s
         SELECT p."nombre", count(*) AS n FROM "visits" v JOIN "memberships" m ON m."id" = v."membershipId" JOIN "plans" p ON p."id" = m."planId"
          WHERE v."companyId" = ${companyId} AND v."fechaVisita" >= ${desde} AND v."fechaVisita" < ${hasta} ${filtro('v')} GROUP BY 1
         UNION ALL
-        SELECT coalesce(t."snapshot"->>'beneficio', t."snapshot"->>'servicio', 'Promoción'), count(*) FROM "transactions" t
+        SELECT regexp_replace(coalesce(t."snapshot"->>'beneficio', t."snapshot"->>'servicio', 'Promoción'), '^Transferencia enviada · ', ''), count(*) FROM "transactions" t
          WHERE t."companyId" = ${companyId} AND t."tipo"::text IN ('PROMOTION_USE', 'BENEFIT_USE', 'REWARD_REDEMPTION', 'COUPON_USE') AND t."estado"::text IN ('APPROVED', 'APPLIED')
-           AND t."visitId" IS NULL AND t."createdAt" >= ${desde} AND t."createdAt" < ${hasta} ${filtro('t')} GROUP BY 1
+           AND t."visitId" IS NULL AND coalesce(t."snapshot"->>'beneficio', t."snapshot"->>'servicio', '') NOT LIKE 'Consumo gift card%' AND t."createdAt" >= ${desde} AND t."createdAt" < ${hasta} ${filtro('t')} GROUP BY 1
       ) x GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 8`
     return filas.map((f) => [f.nombre, Number(f.n)] as [string, number])
   })

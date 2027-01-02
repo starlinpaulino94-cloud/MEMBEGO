@@ -8,7 +8,7 @@ import { contextoDeReporte, permisosDeReportes } from '@/modules/admin/reportes/
 import { promocionesDelPeriodo } from '@/modules/admin/reportes/extras'
 import { cuantos, enPorcentaje, parte, uno } from '@/modules/admin/reportes/nucleo'
 import { FilaDeLista } from '../diario/piezas'
-import { AvisosDelReporte, Barras, CifrasConCambio, Datos, DiaADia, ExportarReporte, FiltroDelPeriodo, MarcoDeReporte, Ojo } from './piezas'
+import { AvisosDelReporte, Barras, CifrasConCambio, Datos, DiaADia, ExportarReporte, FiltroDelPeriodo, Grupos, MarcoDeReporte, Ojo } from './piezas'
 
 const RUTA = '/admin/reportes/promociones'
 
@@ -79,7 +79,7 @@ export async function Promociones({ companyId, sp }: { companyId: string; sp: Pa
           />
         </Tarjeta>
       ) : null}
-      <div className="emp-cols">
+      <Grupos>
         <Barras id="estados" titulo="Qué se movió, estado por estado" datos={r.porEstado.map((e) => [e.nombre, e.movimientos] as const)} />
         <Datos
           id="hoy"
@@ -107,10 +107,10 @@ export async function Promociones({ companyId, sp }: { companyId: string; sp: Pa
             ['Compartidos acumulados', cuantos(r.vitrina.compartidos)],
           ]}
         />
-      </div>
       <Tarjeta id="limites" titulo="Límites">
         <p>Los usos respetan el límite total y el límite por cliente de cada promoción.</p>
       </Tarjeta>
+      </Grupos>
     </MarcoDeReporte>
   )
 }

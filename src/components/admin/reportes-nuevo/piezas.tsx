@@ -1,3 +1,4 @@
+import { Children } from 'react'
 import Link from 'next/link'
 import { CLASE_IMPRIMIBLE, ESTILOS_DE_IMPRESION } from '@/components/ui/reporte-imprimible'
 import { Dato, Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
@@ -5,11 +6,11 @@ import { Columnas, Tramos } from '@/components/admin/marketing/piezas'
 import type { Kpi } from '@/modules/reportes/queries'
 import { direccion, type Parametros } from '@/modules/admin/diario/nucleo'
 import type { ContextoDeReporte } from '@/modules/admin/reportes/contexto'
-import { AGRUPAR, cambio, columnasDeSerie, COMPARAR, cuantos, PERIODOS } from '@/modules/admin/reportes/nucleo'
+import { AGRUPAR, cambio, columnasDeSerie, COMPARAR, cuantos, PERIODOS, sinParentesis } from '@/modules/admin/reportes/nucleo'
 import { fichaDeCliente } from '../clientela/rutas'
 import { Cabecera, CampoOpciones, Exportar, Filtros, SinNada } from '../diario/piezas'
 import { CamposDelPeriodo } from './CamposDelPeriodo'
-import { Imprimir } from './Imprimir'
+import { BotonImprimir } from '@/components/ui/boton-imprimir'
 
 /** Las piezas que comparten los reportes: el marco que también se imprime, las cifras con su comparación, los dibujos y los avisos. */
 
@@ -38,7 +39,7 @@ export function MarcoDeReporte({
       <Cabecera titulo={titulo} texto={texto}>
         {antes}
         {exportar ? <Ir href={exportar}>Exportar Excel</Ir> : null}
-        <Imprimir />
+        <BotonImprimir label="Imprimir" icono={false} />
         {despues}
       </Cabecera>
       <p className="emp-mut hidden print:block">
@@ -132,6 +133,25 @@ export function AvisosDelReporte({ ctx, incompleto, filtro }: { ctx: ContextoDeR
 }
 
 /** Una tarjeta con barras acostadas y, si hay, el botón que lleva a su reporte. Sin datos, lo dice. */
+/**
+ * Las tarjetas chicas van de tres en tres; si quedan cuatro, de dos en dos, y una sola ocupa todo el ancho: la misma cuenta que
+ * hace la demo. Lo que no sale hoy (un permiso, un dato que falta) no deja hueco.
+ */
+export function Grupos({ children }: { children: React.ReactNode }) {
+  const quedan = Children.toArray(children)
+  const filas: React.ReactNode[][] = []
+  while (quedan.length) filas.push(quedan.splice(0, quedan.length === 4 ? 2 : 3))
+  return filas.map((fila, i) =>
+    fila.length === 1 ? (
+      fila[0]
+    ) : (
+      <div key={i} className="emp-cols">
+        {fila}
+      </div>
+    )
+  )
+}
+
 export function Barras({
   id,
   titulo,
@@ -149,7 +169,7 @@ export function Barras({
 }) {
   return (
     <Tarjeta id={id} titulo={titulo}>
-      {datos.some(([, n]) => n > 0) ? <Tramos datos={datos} escrito={escrito} /> : <SinNada>{vacio}</SinNada>}
+      {datos.some(([, n]) => n > 0) ? <Tramos datos={datos.map(([nombre, n]) => [sinParentesis(nombre), n] as const)} escrito={escrito} /> : <SinNada>{vacio}</SinNada>}
       {children}
     </Tarjeta>
   )

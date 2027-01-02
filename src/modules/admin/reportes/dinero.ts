@@ -1,7 +1,8 @@
 import 'server-only'
 import { Prisma } from '@prisma/client'
 import { conEmpresa } from '@/lib/tenant'
-import { MAX_DIAS_SERIE, sumarDias, variacion, type Rango } from '@/modules/reportes/rango'
+import { leerRango, MAX_DIAS_SERIE, sumarDias, variacion, type Rango } from '@/modules/reportes/rango'
+import { ESTADOS_ABIERTOS } from '@/modules/orders/domain'
 import type { Kpi } from '@/modules/reportes/queries'
 import type { Paginacion } from '@/lib/paginacion'
 import { normalizarBusqueda } from '@/modules/busqueda/normalizar'
@@ -21,7 +22,7 @@ const COBRADOS = Prisma.sql`('APPROVED', 'APPLIED')`
 /** Cada cobro del tramo: cuándo, quién, dónde, cómo, cuánto y de qué fue. */
 export const cobros = (companyId: string, desde: Date, hasta: Date) => Prisma.sql`
   SELECT t."id", t."createdAt" AS fecha, t."clienteId", t."sucursalId", t."empleadoId", t."metodoCobro"::text AS metodo,
-         coalesce(t."monto", 0) AS monto, coalesce(t."snapshot"->>'detalle', t."snapshot"->>'servicio') AS que,
+         coalesce(t."monto", 0) AS monto, regexp_replace(coalesce(t."snapshot"->>'detalle', t."snapshot"->>'servicio'), '^Plan Plan ', 'Plan ') AS que,
          CASE WHEN jsonb_typeof(t."snapshot"->'descuento') = 'string' AND t."snapshot"->>'descuento' ~ '^[0-9]+(\.[0-9]+)?$'
               THEN (t."snapshot"->>'descuento')::numeric ELSE 0 END
          -- El descuento de bienvenida vive en la membresía: se anota en su primer pago, no en cada renovación.
@@ -228,4 +229,19 @@ export async function getCobros(
       })),
     }
   })
+}
+
+/** Lo que el negocio cobró de sus pedidos de la app este mes (los entregados) y lo que le falta por cobrar (los que siguen abiertos). */
+export async function dineroDePedidos(tx: Tx, companyId: string, timeZone: string) {
+  const mes = leerRango({ rango: 'mes' }, timeZone)
+  const [cobrado, abiertos, ultimos] = [
+    await tx.membegoOrder.aggregate({ where: { companyId, status: 'COMPLETED', completedAt: { gte: mes.desde, lt: mes.hasta } }, _sum: { total: true } }),
+    await tx.membegoOrder.aggregate({ where: { companyId, status: { in: [...ESTADOS_ABIERTOS] } }, _sum: { total: true } }),
+    await tx.membegoOrder.findMany({ where: { companyId, status: 'COMPLETED' }, orderBy: { completedAt: 'desc' }, take: 5, select: { id: true, code: true, total: true, paymentMethod: true, customer: { select: { nombre: true } } } }),
+  ]
+  return {
+    cobrado: Number(cobrado._sum.total ?? 0),
+    porCobrar: Number(abiertos._sum.total ?? 0),
+    ultimos: ultimos.map((p) => ({ id: p.id, codigo: p.code, total: Number(p.total), metodo: p.paymentMethod, cliente: p.customer.nombre })),
+  }
 }

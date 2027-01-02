@@ -7,7 +7,7 @@ import { getCobradoPorDia, getCobros, getDinero } from '@/modules/admin/reportes
 import { cuantos, dineroEnColumnas, enPorcentaje, ingresosDel, porcentajes, uno } from '@/modules/admin/reportes/nucleo'
 import { fichaDeCliente } from '../clientela/rutas'
 import { Avatar, FilaDeLista, SinNada } from '../diario/piezas'
-import { AvisosDelReporte, Barras, Botones, CampoEmpleado, CampoSucursal, CifrasConCambio, Datos, DiaADia, ExportarReporte, FiltroDelPeriodo, MarcoDeReporte, Ojo, QueMide } from './piezas'
+import { AvisosDelReporte, Barras, Botones, CampoEmpleado, CampoSucursal, CifrasConCambio, Datos, DiaADia, ExportarReporte, FiltroDelPeriodo, Grupos, MarcoDeReporte, Ojo, QueMide } from './piezas'
 
 const RUTA = '/admin/reportes/finanzas'
 
@@ -82,11 +82,12 @@ export async function Finanzas({ companyId, sp }: { companyId: string; sp: Param
           <SinNada>Nadie ha pagado en este periodo.</SinNada>
         )}
       </Tarjeta>
+      <Grupos>
       <DiaADia ctx={ctx} id="dia-a-dia" titulo="El ingreso de caja, día a día" serie={serie} valor={(p) => p.monto} escrito={enColumnas.escrito} nota={enColumnas.nota} detalle={(p) => `${ctx.dinero(p.monto)}, ${cuantos(p.operaciones)} ${p.operaciones === 1 ? 'operación' : 'operaciones'}`} />
       {completo ? (
-        <div className="emp-cols">
           <Barras id="intentos" titulo="Intentos de pago en línea" vacio="Nadie intentó pagar en línea en este periodo." datos={r.intentos.map((i) => [ESTADO_INTENTO[i.estado] ?? i.estado, i.total] as const)} />
-          {r.motivosRechazo.length ? (
+      ) : null}
+      {completo && r.motivosRechazo.length ? (
             <Tarjeta id="rechazos" titulo="Por qué se rechazaron">
               <ul>
                 {r.motivosRechazo.map((m) => (
@@ -94,12 +95,7 @@ export async function Finanzas({ companyId, sp }: { companyId: string; sp: Param
                 ))}
               </ul>
             </Tarjeta>
-          ) : null}
-        </div>
-      ) : (
-        <p className="emp-mut">Los pagos en línea y la estimación son de todo el negocio. Quita el filtro para verlos.</p>
-      )}
-      <div className="emp-cols">
+      ) : null}
         {empleado ? null : (
           <Datos
             id="deshechas"
@@ -120,7 +116,6 @@ export async function Finanzas({ companyId, sp }: { companyId: string; sp: Param
             ]}
           />
         ) : null}
-      </div>
       <Botones
         id="detalle"
         titulo="Abre el detalle"
@@ -139,6 +134,8 @@ export async function Finanzas({ companyId, sp }: { companyId: string; sp: Param
           ['Tasa de aprobación', 'Aprobados entre aprobados y rechazados'],
         ]}
       />
+      </Grupos>
+      {completo ? null : <p className="emp-mut">Los pagos en línea y la estimación son de todo el negocio. Quita el filtro para verlos.</p>}
     </MarcoDeReporte>
   )
 }

@@ -9,7 +9,7 @@ import { cuantos, dineroEnColumnas, enPorcentaje } from '@/modules/admin/reporte
 import { ETIQUETA_CANAL_ANALITICA } from '@/modules/analytics/domain'
 import { resultadosDeMembegoEnTx } from '@/modules/analytics/queries'
 import { Cabecera, SinNada } from '../diario/piezas'
-import { AvisosDelReporte, Barras, Botones, CifrasConCambio, Datos, DiaADia, FiltroDelPeriodo, MarcoDeReporte, QueMide } from './piezas'
+import { AvisosDelReporte, Barras, Botones, CifrasConCambio, Datos, DiaADia, FiltroDelPeriodo, Grupos, MarcoDeReporte, QueMide } from './piezas'
 
 const RUTA = '/admin/resultados-membego'
 
@@ -116,6 +116,7 @@ export async function Resultados({ companyId, sp }: { companyId: string; sp: Par
           <SinNada>Ninguna oferta se movió en este periodo.</SinNada>
         )}
       </Tarjeta>
+      <Grupos>
       <Botones id="ver" enlaces={[...(catalogo ? [['Ver mi catálogo', '/admin/catalogo'] as const] : []), ...(ofertas ? [['Ver mis ofertas', '/admin/deals'] as const] : [])]} />
       <QueMide
         datos={[
@@ -123,6 +124,7 @@ export async function Resultados({ companyId, sp }: { companyId: string; sp: Par
           ['Clientes nuevos', 'Nunca habían completado un pedido contigo'],
         ]}
       />
+      </Grupos>
     </MarcoDeReporte>
   )
 }

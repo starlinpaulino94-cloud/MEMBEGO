@@ -52,7 +52,8 @@ export async function GET(req: NextRequest) {
   // La pantalla nueva filtra por sucursal y cuenta cada cobro una sola vez: su archivo tiene que decir lo mismo.
   const nuevo = await redisenoEncendido(user.email)
   const sucursal = nuevo && sp.incluye !== 'todo' ? (await getSucursales(companyId)).find((s) => s.id === sp.sucursal) : undefined
-  const reporte = await getReporte(companyId, rango, timeZone, { verFinancieros, sucursalId: sucursal?.id })
+  const permisos = { verFinancieros }
+  const reporte = await getReporte(companyId, rango, timeZone, { ...permisos, sucursalId: sucursal?.id })
   if (nuevo && verFinancieros) {
     const d = await getDinero(companyId, rango, { sucursalId: sucursal?.id })
     Object.assign(reporte, { ingresosCaja: d.caja, ingresosMembresias: d.membresias })

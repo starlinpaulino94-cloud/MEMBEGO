@@ -182,3 +182,48 @@ export function comoSeCobra(modelo: string, porcentaje: number, porPedido: strin
   if (modelo === 'HYBRID') return `Pagas ${porPedido} por cada pedido de la app, o ${porcentaje} % si el pago está verificado.`
   return `Pagas ${porPedido} por cada pedido de la app.`
 }
+
+/** «(sin asignar)» → «Sin asignar». */
+export const sinParentesis = (s: string): string => (/^\(.*\)$/.test(s) ? mayuscula(s.slice(1, -1)) : s)
+/** «activacion_membresia» → «Activacion membresia»: un detalle guardado como código no se enseña como código. */
+export const enClaro = (s: string): string => (/^[a-z0-9]+(_[a-z0-9]+)+$/.test(s) ? mayuscula(s.replaceAll('_', ' ')) : s)
+
+/** «Karina abrió la caja»: cada acción en pasado, para leer la actividad como una historia. */
+const HIZO: Record<string, string> = {
+  VISITA_CONFIRMADA: 'confirmó una visita',
+  VISITA_REVERTIDA: 'revirtió una visita',
+  PAGO_APROBADO: 'aprobó un pago',
+  PAGO_RECHAZADO: 'rechazó un pago',
+  MEMBRESIA_CANCELADA: 'canceló una membresía',
+  MEMBRESIA_DESACTIVADA: 'desactivó una membresía',
+  MEMBRESIA_RENOVADA: 'renovó una membresía',
+  MEMBRESIA_ELIMINADA: 'eliminó una membresía',
+  QR_GENERADO: 'generó un QR',
+  QR_USADO: 'usó un QR',
+  QR_COMPARTIDO: 'compartió un QR',
+  CAJA_ABIERTA: 'abrió la caja',
+  CAJA_CERRADA: 'cerró la caja',
+  CAJA_MOVIMIENTO: 'registró un movimiento de caja',
+  COBRO_REGISTRADO: 'registró un cobro',
+  COMPROBANTE_IMPRESO: 'imprimió un comprobante',
+  TRANSACCION_ANULADA: 'anuló una venta',
+  REFERIDO_COMPLETADO: 'completó un referido',
+  RECOMPENSA_OTORGADA: 'otorgó una recompensa',
+  NOTA_INTERNA: 'dejó una nota',
+  PLANTILLA_RECIBO_ACTUALIZADA: 'cambió la plantilla del recibo',
+  CUENTA_ELIMINADA: 'eliminó una cuenta',
+  ENTRAR_COMO_USADO: 'entró como otro usuario',
+  CAPACIDADES_ACTUALIZADAS: 'cambió los módulos de la empresa',
+  PLAN_CREADO: 'creó un plan',
+  PLAN_ACTUALIZADO: 'cambió un plan',
+  PLAN_PAUSADO: 'pausó un plan',
+  PLAN_REANUDADO: 'reanudó un plan',
+  PLAN_ELIMINADO: 'eliminó un plan',
+  PROMOCION_CREADA: 'creó una promoción',
+  UBICACION_GUARDADA: 'guardó una ubicación',
+  UBICACION_ELIMINADA: 'eliminó una ubicación',
+  SUCURSAL_UBICACION_GUARDADA: 'guardó la ubicación de una sucursal',
+  SUCURSAL_UBICACION_VERIFICADA: 'verificó la ubicación de una sucursal',
+}
+/** Las que no tienen frase propia se leen igual, con su nombre de siempre detrás de dos puntos. */
+export const queHizo = (quien: string, accion: string, etiqueta: string): string => (Object.hasOwn(HIZO, accion) ? `${quien} ${HIZO[accion]}` : `${quien}: ${etiqueta}`)

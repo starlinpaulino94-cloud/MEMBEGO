@@ -6,7 +6,7 @@ import { canjesPorBeneficio, tiempoPromedio, visitasEnPie, visitasRevertidas } f
 import { cuantos, uno } from '@/modules/admin/reportes/nucleo'
 import { fichaDeCliente } from '../clientela/rutas'
 import { FilaDeLista, SinNada } from '../diario/piezas'
-import { AvisosDelReporte, Barras, Botones, CampoEmpleado, CampoSucursal, CifrasConCambio, Datos, DiaADia, ExportarReporte, FiltroDelPeriodo, MarcoDeReporte, Ojo, QueMide } from './piezas'
+import { AvisosDelReporte, Barras, Botones, CampoEmpleado, CampoSucursal, CifrasConCambio, Datos, DiaADia, ExportarReporte, FiltroDelPeriodo, Grupos, MarcoDeReporte, Ojo, QueMide } from './piezas'
 
 const RUTA = '/admin/reportes/operacion'
 
@@ -55,8 +55,8 @@ export async function Operacion({ companyId, sp }: { companyId: string; sp: Para
         <Barras id="por-servicio" titulo="Por servicio" datos={filas(r.porServicio)} />
       </div>
       {r.porEmpleado ? null : <p className="emp-mut">Tu cuenta no puede ver el reparto por empleado. Lo demás está completo.</p>}
+      <Grupos>
       <DiaADia ctx={ctx} id="canjes" titulo="Canjes, día a día" serie={r.serie} valor={(p) => p.canjes} detalle={(p) => `${cuantos(p.canjes)} canjes, ${cuantos(p.descontados)} descontaron un uso`} />
-      <div className="emp-cols">
         <Barras id="donde" titulo="Dónde se canjea" datos={filas(r.porSucursal)} />
         {beneficios ? <Barras id="beneficio" titulo="Por beneficio" datos={beneficios} /> : null}
         {r.filtro ? null : (
@@ -70,7 +70,6 @@ export async function Operacion({ companyId, sp }: { companyId: string; sp: Para
             ]}
           />
         )}
-      </div>
       {revertidas ? (
         <Tarjeta id="revertidas" titulo="Visitas revertidas">
           {revertidas.length ? (
@@ -107,6 +106,7 @@ export async function Operacion({ companyId, sp }: { companyId: string; sp: Para
           minutos !== null ? (['Tiempo promedio', 'De que se empieza un vehículo a que está listo, en la fila del día'] as const) : (['Por beneficio', 'El plan o la promoción con que se atendió'] as const),
         ]}
       />
+      </Grupos>
     </MarcoDeReporte>
   )
 }

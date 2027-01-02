@@ -3,7 +3,7 @@ import { direccion, type Parametros } from '@/modules/admin/diario/nucleo'
 import { contextoDeReporte, permisosDeReportes } from '@/modules/admin/reportes/contexto'
 import { cuantos, enPorcentaje, porDiaDeSemana, uno } from '@/modules/admin/reportes/nucleo'
 import { CampoOpciones } from '../diario/piezas'
-import { AvisosDelReporte, Barras, Botones, CampoSucursal, CifrasConCambio, EnColumnas, ExportarReporte, FiltroDelPeriodo, MarcoDeReporte, Ojo, QueMide } from './piezas'
+import { AvisosDelReporte, Barras, Botones, CampoSucursal, CifrasConCambio, EnColumnas, ExportarReporte, FiltroDelPeriodo, Grupos, MarcoDeReporte, Ojo, QueMide } from './piezas'
 
 const RUTA = '/admin/reportes/citas'
 
@@ -67,6 +67,7 @@ export async function Citas({ companyId, sp }: { companyId: string; sp: Parametr
         {r.porEmpleado ? <Barras id="quien-atendio" titulo="Quién atendió" datos={filas(r.porEmpleado)} /> : null}
       </div>
       {r.porEmpleado ? null : <p className="emp-mut">Tu cuenta no puede ver el reparto por persona. Lo demás está completo.</p>}
+      <Grupos>
       <Botones
         id="detalle"
         titulo="Abre el detalle"
@@ -84,6 +85,7 @@ export async function Citas({ companyId, sp }: { companyId: string; sp: Parametr
           ['El estado', 'Es el de hoy: una cita cancelada después sale cancelada en el día para el que era'],
         ]}
       />
+      </Grupos>
     </MarcoDeReporte>
   )
 }

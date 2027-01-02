@@ -5,7 +5,7 @@ import { direccion, type Parametros } from '@/modules/admin/diario/nucleo'
 import { contextoDeReporte } from '@/modules/admin/reportes/contexto'
 import { COMPROBACIONES, cuantos, uno } from '@/modules/admin/reportes/nucleo'
 import { conciliar } from '@/modules/observabilidad/conciliacion'
-import { Cabecera, CampoOpciones, FilaDeLista, Filtros, Opciones, SinNada } from '../diario/piezas'
+import { Avatar, Cabecera, CampoOpciones, FilaDeLista, Filtros, Opciones, SinNada } from '../diario/piezas'
 import { Actualizar } from './Actualizar'
 import { Caso, Casos } from './Casos'
 
@@ -44,12 +44,12 @@ export async function Conciliacion({ companyId, sp }: { companyId: string; sp: P
     )
   }
 
-  const filas = COMPROBACIONES.map((c) => ({ ...c, mal: r.hallazgos.filter((h) => c.claves.includes(h.clave)) }))
   const conocidas = COMPROBACIONES.flatMap((c) => c.claves)
   const otras = r.hallazgos.filter((h) => !conocidas.includes(h.clave))
-  const mal = [...filas.flatMap((c) => c.mal.map((h) => ({ h, de: c.titulo }))), ...otras.map((h) => ({ h, de: '' }))]
-  const bien = filas.filter((c) => c.mal.length === 0)
-  const nada = (estado === 'cuadra' && !bien.length) || (estado === 'diferencia' && !mal.length)
+  const filas = [...COMPROBACIONES.map((c) => ({ ...c, mal: r.hallazgos.filter((h) => c.claves.includes(h.clave)) })), ...(otras.length ? [{ titulo: 'Otras comprobaciones', bien: '', claves: [], mal: otras }] : [])]
+  const hayMal = filas.some((c) => c.mal.length > 0)
+  const hayBien = filas.some((c) => c.mal.length === 0)
+  const nada = (estado === 'cuadra' && !hayBien) || (estado === 'diferencia' && !hayMal)
   return (
     <div className="emp-pantalla">
       <Cabecera titulo="Conciliación" texto="Comprueba solo que cobros, membresías y canjes cuadren entre sí.">
@@ -64,28 +64,34 @@ export async function Conciliacion({ companyId, sp }: { companyId: string; sp: P
           <SinNada>{estado === 'cuadra' ? 'Todas tienen alguna diferencia.' : 'No hay ninguna diferencia.'}</SinNada>
         ) : (
           <ul>
-            {estado === 'cuadra'
-              ? null
-              : mal.map(({ h, de }) => (
-                  <FilaDeLista
-                    key={h.clave}
-                    titulo={h.titulo}
-                    href={a({ ver: h.clave })}
-                    detalle={[de, `${cuantos(h.cantidad)} ${h.cantidad === 1 ? 'caso' : 'casos'}`].filter(Boolean).join(', ')}
-                    dato={h.monto === null ? undefined : ctx.dinero(h.monto)}
-                    sello={{ texto: 'Diferencia', tono: h.severidad === 'ALTA' ? 'destructive' : 'warning' }}
-                    acciones={
-                      <Ir href={a({ ver: h.clave })} etiqueta={`Explicar y cerrar: ${h.titulo}`}>
-                        Explicar y cerrar
-                      </Ir>
-                    }
-                  />
-                ))}
-            {estado === 'diferencia' ? null : bien.map((c) => <FilaDeLista key={c.titulo} titulo={c.titulo} detalle={c.bien} sello={{ texto: 'Cuadra', tono: 'success' }} />)}
+            {filas.flatMap((c) =>
+              c.mal.length
+                ? estado === 'cuadra'
+                  ? []
+                  : c.mal.map((h) => (
+                      <FilaDeLista
+                        key={h.clave}
+                        delante={<Avatar nombre={c.titulo} />}
+                        titulo={c.titulo}
+                        href={a({ ver: h.clave })}
+                        detalle={`${h.titulo}: ${cuantos(h.cantidad)} ${h.cantidad === 1 ? 'caso' : 'casos'}`}
+                        dato={h.monto === null ? undefined : ctx.dinero(h.monto)}
+                        sello={{ texto: 'Diferencia', tono: h.severidad === 'ALTA' ? 'destructive' : 'warning' }}
+                        acciones={
+                          <Ir href={a({ ver: h.clave })} etiqueta={`Explicar y cerrar: ${h.titulo}`}>
+                            Explicar y cerrar
+                          </Ir>
+                        }
+                      />
+                    ))
+                : estado === 'diferencia'
+                  ? []
+                  : [<FilaDeLista key={c.titulo} delante={<Avatar nombre={c.titulo} />} titulo={c.titulo} detalle={c.bien} sello={{ texto: 'Cuadra', tono: 'success' }} />]
+            )}
           </ul>
         )}
       </Tarjeta>
-      {!puedeResolver && mal.length ? <p className="emp-mut">Puedes ver los casos, pero no resolver cobros: pídeselo a quien aprueba los pagos.</p> : null}
+      {!puedeResolver && hayMal ? <p className="emp-mut">Puedes ver los casos, pero no resolver cobros: pídeselo a quien aprueba los pagos.</p> : null}
       <p className="emp-mut">Las entregas pendientes se revisan siempre completas, sin importar el periodo. Nada se corrige solo: cada caso lo cierra una persona y queda en la actividad con su nombre.</p>
     </div>
   )

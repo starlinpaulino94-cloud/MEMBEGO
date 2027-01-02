@@ -7,7 +7,7 @@ import { contextoDeReporte, permisosDeReportes } from '@/modules/admin/reportes/
 import { tarjetasDeRegalo } from '@/modules/admin/reportes/extras'
 import { cuantos, enPorcentaje, uno } from '@/modules/admin/reportes/nucleo'
 import { FilaDeLista, Opciones, SinNada } from '../diario/piezas'
-import { AvisosDelReporte, Barras, CifrasConCambio, Datos, DiaADia, ExportarReporte, FiltroDelPeriodo, MarcoDeReporte, Ojo } from './piezas'
+import { AvisosDelReporte, Barras, CifrasConCambio, Datos, DiaADia, ExportarReporte, FiltroDelPeriodo, Grupos, MarcoDeReporte, Ojo } from './piezas'
 
 const RUTA = '/admin/reportes/regalos'
 const ESTADOS = [
@@ -69,12 +69,10 @@ export async function Regalos({ companyId, sp }: { companyId: string; sp: Parame
           )}
         </Tarjeta>
       ) : null}
+      <Grupos>
       <DiaADia ctx={ctx} id="dia-a-dia" titulo="Enviados y aceptados, día a día" serie={r.serie} valor={(p) => p.enviados} detalle={(p) => `${cuantos(p.enviados)} enviados, ${cuantos(p.aceptados)} aceptados`} nota="La altura es la cantidad de enviados. En «Ver los datos» están también los aceptados." />
-      <div className="emp-cols">
         <Barras id="que" titulo="Qué se regala" vacio="Nadie regaló nada en este periodo." datos={r.porTipo.map((f) => [f.nombre, f.total] as const)} />
         <Barras id="como" titulo="Cómo acabaron" vacio="Nadie regaló nada en este periodo." datos={r.desenlaces.map((f) => [f.nombre, f.total] as const)} />
-      </div>
-      <div className="emp-cols">
         <Datos
           id="gift-cards"
           titulo="Gift cards"
@@ -103,7 +101,7 @@ export async function Regalos({ companyId, sp }: { companyId: string; sp: Parame
             </div>
           ) : null}
         </Datos>
-      </div>
+      </Grupos>
       <Tarjeta id="quien" titulo="Quién más regala">
         {r.topRemitentes?.length ? (
           <Tabla

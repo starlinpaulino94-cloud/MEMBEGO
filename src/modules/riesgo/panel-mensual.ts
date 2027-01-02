@@ -44,6 +44,8 @@ export interface PanelMensual {
   sinRenovar: SinRenovar[]
   meses: MesDelNegocio[]
   /** Primer mes con registro de renovaciones; antes de él el cero no significa «no hubo». */
+  /** De los que siguen sin renovar, en qué mes vencieron. */
+  sinRenovarPorMes: Map<string, number>
   renovacionesDesde: string | null
 }
 
@@ -129,6 +131,7 @@ export async function getPanelMensual(companyId: string, zonaHoraria: string | n
       totalSinRenovar: filas.length,
       sinRenovar: filas.slice(0, TOPE_DE_LISTA),
       meses: meses.map((mes) => ({ mes, renovaciones: r.get(mes) ?? 0, visitas: v.get(mes) ?? 0 })),
+      sinRenovarPorMes: filas.reduce((m, f) => m.set(mesEn(f.vencio, zona), (m.get(mesEn(f.vencio, zona)) ?? 0) + 1), new Map<string, number>()),
       renovacionesDesde: primera ? mesEn(primera.ocurridoEn, zona) : null,
     }
   })
