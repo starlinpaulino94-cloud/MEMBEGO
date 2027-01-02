@@ -30,6 +30,10 @@ import { Badge } from '@/components/ui/badge'
 import { ReglaRecompensaForm } from '@/components/admin/ReglaRecompensaForm'
 import { ReglaRecompensaToggle } from '@/components/admin/ReglaRecompensaToggle'
 import { cn } from '@/lib/utils'
+import { RendimientoNuevo } from '@/components/admin/marketing/Rendimiento'
+import { puedeFuncion } from '@/lib/auth/guards'
+import { zonaSegura } from '@/lib/zona-horaria'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -74,6 +78,21 @@ export default async function ReferidosPage() {
   const where = companyId ? { companyId } : {}
   const prefs = await getRegionalPrefs(companyId)
   const fmtMoney = (n: number) => formatMoney(n, prefs)
+
+  if (await redisenoEncendido(user.email)) {
+    const [d, puedeVerDinero] = await Promise.all([getEmpresaReferidosDashboard(companyId), puedeFuncion('reportes', 'ver_financieros')])
+    const zona = zonaSegura(prefs?.zonaHoraria)
+    return (
+      <RendimientoNuevo
+        d={d}
+        dinero={fmtMoney}
+        puedeVerDinero={puedeVerDinero}
+        cuando={(f) => f.toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short', timeZone: zona })}
+        // Con muchos días los números de abajo se montarían: se escribe uno de cada cinco, y todos están en «Ver los datos».
+        dias={d.registrosDiarios.map((x, i, todos) => ({ texto: x.dia, pie: todos.length <= 10 || i % 5 === 0 ? String(Number.parseInt(x.dia, 10)) : '', n: x.registros }))}
+      />
+    )
+  }
 
   let dash: EmpresaReferidosDashboard | null = null
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

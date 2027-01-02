@@ -5,6 +5,8 @@ import { resolveCompanyId } from '@/lib/auth/company-context'
 import { PageHeader } from '@/components/ui/page-header'
 import { CampanaInvitacionForm } from '@/components/invitaciones/CampanaInvitacionForm'
 import Link from 'next/link'
+import { FormularioDeInvitacion } from '@/components/admin/marketing/FormularioDeInvitacion'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Nueva campaña de invitación' }
@@ -25,6 +27,7 @@ export default async function NuevaCampanaInvitacionPage() {
         })
     )
     : []
+  if (companyId && (await redisenoEncendido(user.email))) return <FormularioDeInvitacion companyId={companyId} promociones={promociones} />
 
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-6">

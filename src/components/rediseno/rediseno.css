@@ -1655,6 +1655,8 @@
   & .emp-k [data-slot="tabla"] tbody th { font-weight: 500; }
   & .emp-con-foto { display: flex; align-items: center; gap: 0.5rem; }
   & .emp-mini { flex: none; width: 3.0625rem; height: 3.0625rem; border-radius: 0.9375rem; }
+  & .emp-mini.emp-mini-alta { width: 6rem; height: 7.5rem; }
+  & .emp-al-lado { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0.8125rem; }
 
   /* ── El Inicio ── */
   & .emp-dia { display: grid; grid-template-columns: 1.7fr 1fr; gap: 0.8125rem; }
@@ -1693,6 +1695,9 @@
   & .emp-chips a { position: relative; display: inline-grid; place-items: center; min-height: 2.375rem; padding: 0 0.875rem; border-radius: 0.8125rem; background: var(--card); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
   & .emp-k .emp-chips a { background: var(--background); }
   & .emp-chips a[aria-current="page"][aria-current="page"] { background: var(--foreground); color: var(--background); }
+  & .emp-chips > [data-slot="button"][aria-pressed="true"] { background: var(--foreground); color: var(--background); }
+  & .emp-chips > .emp-mini[data-slot="button"] { min-height: 0; padding: 0; overflow: hidden; }
+  & .emp-chips > .emp-mini[data-slot="button"][aria-pressed="true"] { outline: 3px solid var(--primary); }
   & .emp-chips a:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
   & .emp-tramos { display: grid; gap: 0.625rem; font-size: 0.8125rem; }
   & .emp-tramos span { display: flex; justify-content: space-between; gap: 0.75rem; }
@@ -1768,6 +1773,8 @@
   & .emp-av[data-color="4"] { background: oklch(0.45 0.15 290); }
   & .emp-av[data-color="5"] { background: oklch(0.45 0.09 60); }
   & .emp-persona { min-height: 3.5rem; }
+  & .emp-muestra { flex: none; width: 1.125rem; height: 1.125rem; border-radius: 0.375rem; background: var(--primary); }
+  & .emp-li > .emp-muestra + span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   & .emp-li > :is(.emp-av, .emp-mini):first-child { flex: none; }
   & .emp-li > :is(.emp-av, .emp-mini) + span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   & .emp-acciones > [data-variant="link"] { padding-inline: 0; }
@@ -1786,6 +1793,10 @@
     & :is(.emp-nombre, tbody :is(th, td) > .emp-lnk)::after { content: ""; position: absolute; inset: -0.9375rem 0; }
     & .emp-volver { min-height: 2.75rem; }
     & .emp-chips a::after { content: ""; position: absolute; inset: -0.1875rem 0; }
+  }
+  @media (min-width: 64rem) {
+    & .emp-al-lado { grid-template-columns: minmax(0, 1fr) 19.5rem; }
+    & .emp-al-lado > aside { position: sticky; top: 1rem; }
   }
   @media (max-width: 53.75rem) {
     & .emp-menu { width: 10.25rem; }

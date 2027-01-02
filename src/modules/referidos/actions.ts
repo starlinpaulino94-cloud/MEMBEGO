@@ -845,12 +845,12 @@ export async function getEmpresaReferidosDashboard(
             GROUP BY 1 ORDER BY 2 DESC LIMIT 10`
         ),
         tx.$queryRaw<{ dia: Date; n: bigint }[]>(
-          Prisma.sql`SELECT date_trunc('day', "createdAt") AS dia, count(*)::bigint AS n
+          Prisma.sql`SELECT date_trunc('day', "createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Santo_Domingo') AS dia, count(*)::bigint AS n
             FROM "referidos" WHERE ${companySql} AND "sospechoso" = false AND "createdAt" >= ${hace30d}
             GROUP BY 1 ORDER BY 1`
         ),
         tx.$queryRaw<{ mes: Date; registros: bigint; membresias: bigint }[]>(
-          Prisma.sql`SELECT date_trunc('month', "createdAt") AS mes,
+          Prisma.sql`SELECT date_trunc('month', "createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Santo_Domingo') AS mes,
               count(*)::bigint AS registros,
               count(*) FILTER (WHERE estado = 'COMPLETADO')::bigint AS membresias
             FROM "referidos" WHERE ${companySql} AND "sospechoso" = false AND "createdAt" >= ${hace6m}
@@ -923,8 +923,9 @@ export async function getEmpresaReferidosDashboard(
     { etapa: 'Recompensas entregadas', valor: recompensasEntregadas, tasaPct: null },
   ]
 
-  const fmtMes = new Intl.DateTimeFormat('es-DO', { timeZone: 'America/Santo_Domingo', month: 'short', year: '2-digit' })
-  const fmtDia = new Intl.DateTimeFormat('es-DO', { timeZone: 'America/Santo_Domingo', day: '2-digit', month: 'short' })
+  // Ya vienen agrupados con la hora del país: se leen tal cual (con la zona otra vez, el 1 de enero salía «dic»).
+  const fmtMes = new Intl.DateTimeFormat('es-DO', { timeZone: 'UTC', month: 'short', year: '2-digit' })
+  const fmtDia = new Intl.DateTimeFormat('es-DO', { timeZone: 'UTC', day: '2-digit', month: 'short' })
 
   return {
     kpis: {

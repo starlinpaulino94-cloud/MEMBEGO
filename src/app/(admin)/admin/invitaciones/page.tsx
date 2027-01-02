@@ -18,6 +18,12 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CampanaEstadoButton } from '@/components/invitaciones/CampanaEstadoButton'
+import { InvitacionesNuevas } from '@/components/admin/marketing/Invitaciones'
+import { puedeSeccion } from '@/lib/auth/guards'
+import { texto } from '@/modules/admin/diario/nucleo'
+import { getResumenDeInvitaciones } from '@/modules/admin/marketing/invitaciones'
+import { normalizarBusqueda } from '@/modules/busqueda/normalizar'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Campañas de Invitación' }
@@ -26,7 +32,7 @@ function fmtDate(d: Date) {
   return formatDate(d)
 }
 
-export default async function AdminInvitacionesPage() {
+export default async function AdminInvitacionesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireRole(ADMIN_ROLES)
   // Las campañas son por empresa: un superadmin debe tener una empresa ACTIVA
   // en el selector del panel. resolveCompanyId respeta esa selección
@@ -34,6 +40,15 @@ export default async function AdminInvitacionesPage() {
   const companyId = await resolveCompanyId(user)
   if (!companyId) {
     return <SinEmpresaActiva seccion="tus campañas de Invita y Gana" />
+  }
+
+  if (await redisenoEncendido(user.email)) {
+    const sp = await searchParams
+    const filtros = { q: texto(sp.q) || undefined, estado: texto(sp.estado) || undefined }
+    const [datos, puedeVerRendimiento] = await Promise.all([getResumenDeInvitaciones(companyId), puedeSeccion('referidos')])
+    const busca = normalizarBusqueda(filtros.q ?? '')
+    const campanas = datos.campanas.filter((c) => (!filtros.estado || c.estado === filtros.estado) && normalizarBusqueda(`${c.nombre} ${c.titulo}`).includes(busca))
+    return <InvitacionesNuevas datos={{ ...datos, campanas }} filtros={filtros} puedeVerRendimiento={puedeVerRendimiento} />
   }
 
   const campanas = await getCampanasEmpresa(companyId)

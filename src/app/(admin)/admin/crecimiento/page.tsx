@@ -12,6 +12,8 @@ import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
 import { Badge } from '@/components/ui/badge'
 import Link from 'next/link'
 import { ArrowRight, Gift, Share2, Trophy, Users } from 'lucide-react'
+import { ReglasDelPrograma } from '@/components/admin/marketing/ReglasDelPrograma'
+import { redisenoEncendido } from '@/modules/rediseno/interruptor'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +29,7 @@ function Toggle({ name, checked, label }: { name: string; checked: boolean; labe
   )
 }
 
-export default async function CrecimientoPage() {
+export default async function CrecimientoPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireRole(ADMIN_ROLES)
   // Config por empresa: el superadmin usa la empresa ACTIVA del selector.
   const companyId = await resolveCompanyId(user)
@@ -35,6 +37,8 @@ export default async function CrecimientoPage() {
   if (!companyId) {
     return <SinEmpresaActiva seccion="tu programa de crecimiento" />
   }
+
+  if (await redisenoEncendido(user.email)) return <ReglasDelPrograma companyId={companyId} sp={await searchParams} />
 
   const { config, rules } = await getGrowthAdminData(companyId)
 

@@ -1,11 +1,10 @@
-import Image from 'next/image'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ImageOff } from 'lucide-react'
 import { SinEmpresaActiva } from '@/components/admin/SinEmpresaActiva'
+import { Avatar, Cabecera, FilaDeLista, SinNada } from '@/components/admin/diario/piezas'
+import { Ir, Tarjeta } from '@/components/admin/inicio-nuevo/piezas'
+import { tarjetaDePortada } from '@/components/admin/marketing/rutas'
 import { ListaTarjetas } from '@/components/admin/portada/ListaTarjetas'
-import { Button } from '@/components/ui/button'
-import { PageHeader } from '@/components/ui/page-header'
+import { FotoProducto } from '@/components/cliente/inicio-nuevo/FotoProducto'
 import { resolveCompanyId } from '@/lib/auth/company-context'
 import { requireRole } from '@/lib/auth/guards'
 import { conEmpresa } from '@/lib/tenant'
@@ -30,7 +29,14 @@ export default async function PortadaPage() {
     bannersAMedida(companyId),
   ])
   if (!empresa) {
-    return <p className="text-small">Publica tu negocio en el marketplace para armar su portada.</p>
+    return (
+      <div className="emp-pantalla">
+        <Cabecera titulo="Tarjetas de portada" />
+        <Tarjeta>
+          <SinNada>Publica tu negocio en el marketplace para armar su portada.</SinNada>
+        </Tarjeta>
+      </div>
+    )
   }
   const destinos = await destinosDeEmpresa(empresa, 'app')
   const ahora = new Date()
@@ -59,43 +65,36 @@ export default async function PortadaPage() {
   ]
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <PageHeader
-        title="Tarjetas de portada"
-        description="Son las fotos grandes con las que abre el Inicio del cliente."
-        action={
-          filas.length < MAX_TARJETAS_POR_EMPRESA ? (
-            <Button asChild>
-              <Link href="/admin/personalizacion/portada/nueva">Agregar tarjeta</Link>
-            </Button>
-          ) : null
-        }
-      />
-      <section className="rounded-2xl border border-border bg-card px-4 py-2">
+    <div className="emp-pantalla">
+      <Cabecera titulo="Tarjetas de portada">
+        {filas.length < MAX_TARJETAS_POR_EMPRESA ? (
+          <Ir href={tarjetaDePortada('nueva')} variante="default">
+            Agregar tarjeta
+          </Ir>
+        ) : null}
+      </Cabecera>
+      <Tarjeta>
+        <p className="emp-mut">Son las fotos grandes con las que abre el Inicio del cliente.</p>
         <ListaTarjetas filas={filas} />
-      </section>
-
+      </Tarjeta>
       {sinFoto.length > 0 ? (
-        <section className="space-y-2 rounded-2xl border border-border bg-card p-4">
-          <h2 className="flex items-center gap-2 text-h3">
-            <ImageOff className="size-4" aria-hidden />
-            Necesitan una foto sin letras
-          </h2>
-          <p className="text-small text-muted-foreground">Su imagen ya trae texto, así que no salen en la portada nueva. Sube una foto sin letras para cada una.</p>
-          <ul className="divide-y divide-border">
+        <Tarjeta id="portada-sin-foto" titulo="Necesitan una foto sin letras">
+          <p className="emp-mut">Su imagen ya trae texto, así que no salen en la portada. Sube una foto sin letras para cada una.</p>
+          <ul>
             {sinFoto.map((s) => (
-              <li key={s.clave} className="flex items-center gap-3 py-2.5">
-                <span className="relative block size-12 shrink-0 overflow-hidden rounded-xl bg-muted">
-                  {s.imagen ? <Image src={s.imagen} alt="" fill sizes="48px" className="object-cover" /> : null}
-                </span>
-                <span className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold">{s.titulo}</span>
-                <Button asChild size="sm" variant="secondary">
-                  <Link href={s.href}>Poner foto</Link>
-                </Button>
-              </li>
+              <FilaDeLista
+                key={s.clave}
+                delante={s.imagen ? <FotoProducto src={s.imagen} nombre="" sizes="49px" className="emp-mini" /> : <Avatar nombre={s.titulo} />}
+                titulo={s.titulo}
+                acciones={
+                  <Ir href={s.href} etiqueta={`Poner foto a ${s.titulo}`}>
+                    Poner foto
+                  </Ir>
+                }
+              />
             ))}
           </ul>
-        </section>
+        </Tarjeta>
       ) : null}
     </div>
   )

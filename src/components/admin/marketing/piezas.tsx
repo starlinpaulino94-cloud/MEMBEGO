@@ -1,3 +1,4 @@
+import { Dato } from '@/components/admin/inicio-nuevo/piezas'
 import { Cabecera } from '../diario/piezas'
 import { FormAccion, type Accion } from '../diario/FormAccion'
 
@@ -35,5 +36,50 @@ export function Confirmar({
         {children}
       </FormAccion>
     </div>
+  )
+}
+
+/** Barras acostadas: cada una contra la mayor. El número va escrito: el dibujo solo ayuda. */
+export function Tramos({ datos }: { datos: readonly (readonly [string, number])[] }) {
+  const mayor = Math.max(...datos.map(([, n]) => n), 1)
+  return (
+    <ul className="emp-tramos">
+      {datos.map(([texto, n]) => (
+        <li key={texto}>
+          <span>
+            {texto} <b>{n.toLocaleString('en-US')}</b>
+          </span>
+          <i style={{ '--parte': `${(n / mayor) * 100}%` } as React.CSSProperties} aria-hidden />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Columnas, con sus números también en «Ver los datos» para quien no ve el dibujo. `pie`: lo que cabe debajo de la columna. */
+export function Columnas({ datos }: { datos: readonly { texto: string; pie: string; n: number; detalle?: string }[] }) {
+  const mayor = Math.max(...datos.map((d) => d.n), 1)
+  return (
+    <>
+      <div className="emp-barras" aria-hidden>
+        {datos.map((d) => (
+          <div key={d.texto}>
+            <span>{d.n > 0 ? d.n : ''}</span>
+            <i style={{ height: `${(d.n / mayor) * 72}%` }} />
+            <span>{d.pie}</span>
+          </div>
+        ))}
+      </div>
+      <details className="emp-datos">
+        <summary>Ver los datos</summary>
+        <dl>
+          {datos.map((d) => (
+            <Dato key={d.texto} etiqueta={d.texto}>
+              {d.detalle ?? d.n}
+            </Dato>
+          ))}
+        </dl>
+      </details>
+    </>
   )
 }

@@ -1,6 +1,8 @@
 import type { CampanaCanal, CampanaDirigidaEstado } from '@prisma/client'
 import { utcDesdeLocal, ymdEnTz } from '@/modules/citas/disponibilidad'
-import type { Sello } from '@/modules/admin/clientela/nucleo'
+import { usos, type Sello } from '@/modules/admin/clientela/nucleo'
+import { enFrase } from '@/modules/admin/diario/nucleo'
+import { TRIGGER_LABEL } from '@/modules/growth/reglas'
 
 /** REGLAS DE «MARKETING» EN EL PANEL NUEVO (docs/rediseno · fase 6, entrega 4). Puras: sin base de datos, para poder probarlas. */
 
@@ -103,3 +105,104 @@ export function resultadoDeEjecutar(r: { cumpleanos: number; porVencer: number; 
 
 /** El primer instante del mes, con la hora del negocio. */
 export const inicioDelMes = (ahora: Date, zona: string) => utcDesdeLocal(`${ymdEnTz(ahora, zona).slice(0, 7)}-01`, '00:00', zona)
+
+// ── Invita y gana ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Los pasos del embudo, en orden y con el nombre del hecho que los anota. */
+export const PASOS_DEL_ENLACE = [
+  ['COMPARTIDA', 'Compartidas'],
+  ['ENLACE_ABIERTO', 'Abrieron el enlace'],
+  ['LANDING_VISTA', 'Vieron la página'],
+  ['REGISTRO_INICIADO', 'Empezaron el registro'],
+  ['REGISTRO_COMPLETADO', 'Se registraron'],
+  ['PREMIO_RECLAMADO', 'Reclamaron premio'],
+  ['MEMBRESIA_ADQUIRIDA', 'Adquirieron membresía'],
+  ['PRIMER_CANJE', 'Primer canje'],
+] as const
+
+/** «48 %», o una raya cuando no hay de qué sacarla: 0 de 0 no es cero por ciento. */
+export const tasa = (parte: number, de: number) => (de > 0 ? `${Math.round((parte / de) * 100)} %` : '—')
+
+/** «Meta de 3 amigos, gana lavado gratis». */
+export const metaDeInvitacion = (meta: number, premio?: string | null) => [`Meta de ${meta} ${meta === 1 ? 'amigo' : 'amigos'}`, premio?.trim() ? `gana ${enFrase(premio.trim())}` : null].filter(Boolean).join(', ')
+
+const HECHOS_DEL_REFERIDO: Record<string, string> = {
+  LINK: 'Creó su enlace',
+  SHARE: 'Compartió su enlace',
+  CLICK: 'Abrieron su enlace',
+  REGISTRO_INICIADO: 'Alguien empezó el registro',
+  REGISTRO: 'Logró un registro',
+  VERIFICADO: 'Su invitado verificó el correo',
+  MEMBRESIA: 'Su invitado activó una membresía',
+  COMPRA: 'Su invitado compró',
+  RECOMPENSA: 'Premio entregado',
+  FRAUDE: 'Intento bloqueado',
+  REGISTRO_GLOBAL: 'Logró un registro en MembeGo',
+  MEMBRESIA_GLOBAL: 'Su invitado activó una membresía',
+}
+export const hechoDelReferido = (tipo: string) => HECHOS_DEL_REFERIDO[tipo] ?? 'Movimiento'
+
+const CANALES_DE_COMPARTIR: Record<string, string> = { native: 'Menú de compartir', copy: 'Enlace copiado', qr: 'Código QR', whatsapp: 'WhatsApp', telegram: 'Telegram', facebook: 'Facebook', x: 'X', email: 'Correo', sms: 'SMS', directo: 'Directo' }
+export const canalDeCompartir = (canal: string) => CANALES_DE_COMPARTIR[canal] ?? canal
+
+// ── Reglas de recompensa ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+const PARA_QUIEN: Record<string, string> = { REFERENTE: 'para quien invita', REFERIDO: 'para el invitado', AMBOS: 'para ambos' }
+const cantidad = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
+function premioDicho(tipo: string, valor: number, promocion?: string | null): string {
+  switch (tipo) {
+    case 'PUNTOS':
+      return `${cantidad(valor)} ${valor === 1 ? 'punto' : 'puntos'}`
+    case 'CREDITOS':
+      return `RD$${cantidad(valor)} de crédito`
+    case 'BENEFICIO':
+      return promocion ?? 'un beneficio digital'
+    case 'LAVADOS_GRATIS':
+      return `${cantidad(valor)} ${valor === 1 ? 'uso gratis' : 'usos gratis'}`
+    case 'DESCUENTO_PORCENTAJE':
+      return `${cantidad(valor)} % de descuento`
+    default:
+      return `RD$${cantidad(valor)} de descuento`
+  }
+}
+/** «Se registra: 50 puntos para el invitado». */
+export function reglaDicha(r: { trigger: string; valorCondicion: number; beneficiario: string; recompensaTipo: string; recompensaValor: number; recompensaPromocion?: string | null }): string {
+  const cuando = r.trigger === 'N_REFERIDOS' ? `Trae ${r.valorCondicion} ${r.valorCondicion === 1 ? 'referido' : 'referidos'}` : (TRIGGER_LABEL[r.trigger as keyof typeof TRIGGER_LABEL] ?? r.trigger)
+  return `${cuando}: ${premioDicho(r.recompensaTipo, r.recompensaValor, r.recompensaPromocion)} ${PARA_QUIEN[r.beneficiario] ?? ''}`.trim()
+}
+export const premioPorCantidadDicho = (r: { valorCondicion: number; tipoRecompensa: string; valorRecompensa: number }) => `Cada ${r.valorCondicion} ${r.valorCondicion === 1 ? 'referido' : 'referidos'}: ${premioDicho(r.tipoRecompensa, r.valorRecompensa)}`
+export const selloActiva = (activa: boolean): Sello => (activa ? { texto: 'Activa', tono: 'success' } : { texto: 'Pausada', tono: 'secondary' })
+
+// ── Ruleta ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** «Sale 7 de cada 100 veces»: su peso entre los de todos los premios encendidos, que es como sortea el servidor. */
+export function cuantoSale(peso: number, encendido: boolean, total: number): string {
+  if (!encendido) return 'No sale: está apagado'
+  const de100 = (peso / Math.max(total, 1)) * 100
+  return de100 > 0 && de100 < 1 ? 'Sale menos de 1 de cada 100 veces' : `Sale ${Math.round(de100)} de cada 100 veces`
+}
+
+// ── Regalos ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const TIPOS_DE_REGALO = [
+  ['TRANSFERENCIA_USOS', 'Transferencia de usos'],
+  ['REGALO_COMPRA', 'Promoción regalada'],
+  ['REGALO_MEMBRESIA', 'Membresía regalada'],
+] as const
+const SELLO_DE_REGALO: Record<string, Sello> = {
+  PENDIENTE: { texto: 'Pendiente', tono: 'warning' },
+  ACEPTADO: { texto: 'Aceptado', tono: 'success' },
+  RECHAZADO: { texto: 'Rechazado', tono: 'destructive' },
+  EXPIRADO: { texto: 'Expirado', tono: 'secondary' },
+  CANCELADO: { texto: 'Cancelado', tono: 'destructive' },
+}
+export const ESTADOS_DE_REGALO = Object.entries(SELLO_DE_REGALO).map(([v, s]) => [v, s.texto] as const)
+/** «Pendiente» a secas no dice si falta cobrar o que la otra persona responda: lo primero es trabajo del negocio. */
+export const selloDeRegalo = (estado: string, espera: 'PAGO' | 'RESPUESTA' | null): Sello => (estado === 'PENDIENTE' && espera === 'PAGO' ? { texto: 'Por cobrar', tono: 'warning' } : (SELLO_DE_REGALO[estado] ?? { texto: estado, tono: 'secondary' }))
+export const queSeRegalo = (r: { tipo: string; usos: number; beneficio: string }) => (r.tipo === 'TRANSFERENCIA_USOS' ? `Transfirió ${usos(r.usos)} de ${r.beneficio}` : `Regaló ${r.beneficio}`)
+export const SELLO_DE_GIFT_CARD: Record<string, Sello> = {
+  PENDIENTE_PAGO: { texto: 'Por pagar', tono: 'warning' },
+  ACTIVA: { texto: 'Activa', tono: 'success' },
+  AGOTADA: { texto: 'Agotada', tono: 'secondary' },
+  CANCELADA: { texto: 'Cancelada', tono: 'destructive' },
+}
